@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -15,6 +15,7 @@ import { hydrateAuthentication } from '../lib/authenticateApi'
 import { getAuthSession } from '../lib/localAuth'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/institutionLeadership'
+import { createInstitutionRequestScope } from '../lib/institutionRequestScope'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -35,6 +36,12 @@ function FormField({ label, children }) {
 }
 
 export default function InstitutionPage() {
+  // A changed verified identity must not inherit any institution state or credentials.
+  const accountId = getAuthSession()?.userId || ''
+  return <InstitutionWorkspace key={accountId} accountId={accountId}/>
+}
+
+function InstitutionWorkspace({ accountId }) {
   const [list, setList] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
   // Institution administration never accepts ordinary teacher memberships.
@@ -57,7 +64,12 @@ export default function InstitutionPage() {
   const registerClassroomExitGuard = useCallback((guard) => {
     classroomExitGuardRef.current = guard
   }, [])
-  const [overview, setOverview] = useState(null)
+  const [overviewRecord, setOverview] = useState(null)
+  const overview = overviewRecord?.id === selectedId ? overviewRecord : null
+  const scopeRef = useRef(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState('')
+  const [dialogError, setDialogError] = useState('')
   const [loading, setLoading] = useState(true)
   const [listRetryAttempt, setListRetryAttempt] = useState(0)
   const [working, setWorking] = useState(false)
@@ -84,37 +96,81 @@ export default function InstitutionPage() {
     return () => { active = false }
   }, [listRetryAttempt])
 
-  useEffect(() => {
-    if (!selectedId) { setOverview(null); return undefined }
-    let active = true
+  useLayoutEffect(() => {
+    const scope = createInstitutionRequestScope(accountId, selectedId)
+    scopeRef.current = scope
     setOverview(null)
     setIssued(null)
     setModal(null)
-    getInstitutionOverview(selectedId).then((result) => {
-      if (!active) return
-      if (result.ok) { setOverview(result.data); setError('') }
-      else setError(result.error)
-    })
-    return () => { active = false }
+    setWorking(false)
+    setRefreshing(false)
+    setRefreshError('')
+    setDialogError('')
+    setSelectedClassId('')
+    setPersonQuery('')
+    setOpenClassroomSetup(false)
+    setAccount({ name: '', email: '', role: 'teacher' })
+    setInvite({ email: '', role: 'teacher' })
+    setClassDraft({ name: '', subject: '' })
+    setAssignment({ classId: '', membershipId: '' })
+    setDelegatingCoordinator(false)
+    return () => { scope.invalidate(); scopeRef.current = null }
+  }, [accountId, selectedId])
+
+  const isCurrent = (scope) => Boolean(scope && scopeRef.current === scope
+    && scope.isActive(getAuthSession()?.userId || '', scope.orgId))
+
+  useEffect(() => {
+    if (selectedId) void refresh(selectedId)
   }, [selectedId])
 
   async function refresh(id = selectedId) {
+    const scope = scopeRef.current
+    if (!id || !isCurrent(scope) || scope.orgId !== id) return false
+    const ticket = scope.beginRead()
+    setRefreshing(true)
+    setRefreshError('')
     const result = await getInstitutionOverview(id)
-    if (result.ok) { setOverview(result.data); setError('') }
-    else setError(result.error)
+    if (!isCurrent(scope) || !scope.isLatestRead(ticket)) return false
+    setRefreshing(false)
+    if (result.ok && result.data?.id === id) {
+      setOverview(result.data)
+      return true
+    }
+    // Do not continue presenting records if the server withdrew access.
+    if ([401, 403, 404].includes(result.status)) {
+      setOverview(null); setIssued(null); setModal(null)
+    }
+    setRefreshError(result.error || 'Institution records could not be verified. Please retry.')
+    return false
   }
 
-  async function run(action, success) {
-    if (working) return false
+  async function run(action, success, onSuccess) {
+    const scope = scopeRef.current
+    if (!isCurrent(scope) || !overview || refreshError || !scope.beginWrite()) return false
     setWorking(true)
     setError('')
+    setDialogError('')
     setNotice('')
-    const result = await action()
-    setWorking(false)
-    if (!result.ok) { setError(result.error); return false }
-    if (success) setNotice(success)
-    await refresh()
-    return result.data || true
+    try {
+      const result = await action()
+      if (!isCurrent(scope)) return false
+      if (!result.ok) {
+        const message = result.error || 'The change could not be saved. Please retry.'
+        if (modal) setDialogError(message)
+        else setError(message)
+        return false
+      }
+      // Commit UI success only in the originating scope. A failed subsequent
+      // GET must not turn a successful write into a retryable form submission.
+      onSuccess?.(result.data)
+      if (success) setNotice(success)
+      await refresh(scope.orgId)
+      return isCurrent(scope)
+    } finally {
+      scope.endWrite()
+      if (isCurrent(scope)) setWorking(false)
+    }
   }
 
   async function addOrganization(event) {
@@ -136,26 +192,25 @@ export default function InstitutionPage() {
   async function addAccount(event) {
     event.preventDefault()
     setIssued(null)
-    const created = await run(() => createInstitutionAccount(selectedId, account))
-    if (created) {
-      setIssued({ name: created.name, login: created.login, password: created.temporary_password })
-      setAccount({ name: '', email: '', role: 'teacher' })
-      setModal('credentials')
-      setNotice('Account created. Give the one-time credentials to this person securely.')
-    }
+    await run(() => createInstitutionAccount(selectedId, account),
+      'Account created. Give the one-time credentials to this person securely.', (created) => {
+        setIssued({ name: created.name, login: created.login, password: created.temporary_password })
+        setAccount({ name: '', email: '', role: 'teacher' })
+        setModal('credentials')
+      })
   }
 
   async function inviteAccount(event) {
     event.preventDefault()
-    const created = await run(
+    await run(
       () => inviteExistingInstitutionAccount(selectedId, invite),
       'Invitation is waiting in the person’s Kakshya Institutions workspace.',
+      () => {
+        setInvite({ email: '', role: 'teacher' })
+        setModal(null)
+        setDelegatingCoordinator(false)
+      },
     )
-    if (created) {
-      setInvite({ email: '', role: 'teacher' })
-      setModal(null)
-      setDelegatingCoordinator(false)
-    }
   }
 
   async function respondToInvite(id, action) {
@@ -178,20 +233,20 @@ export default function InstitutionPage() {
 
   async function addClass(event) {
     event.preventDefault()
-    const created = await run(() => createInstitutionClass(selectedId, classDraft), 'Class created. Assign a teacher to begin.')
-    if (created) {
+    await run(() => createInstitutionClass(selectedId, classDraft), 'Class created. Assign a teacher to begin.', (created) => {
       setClassDraft({ name: '', subject: '' })
       setSelectedClassId(created.id)
       setModal(null)
-    }
+    })
   }
 
   async function addAssignment(event) {
     event.preventDefault()
-    const result = await run(() => assignInstitutionMember(
+    await run(() => assignInstitutionMember(
       selectedId, assignment.classId, assignment.membershipId,
-    ), 'Class assignment saved.')
-    if (result) { setAssignment((current) => ({ ...current, membershipId: '' })); setModal(null) }
+    ), 'Class assignment saved.', () => {
+      setAssignment((current) => ({ ...current, membershipId: '' })); setModal(null)
+    })
   }
 
   async function unassignMember(classId, user) {
@@ -204,9 +259,8 @@ export default function InstitutionPage() {
 
   async function removeMember(member) {
     if (!window.confirm('Remove ' + member.name + ' from this institution and pause their access to its classes?')) return
-    const result = await run(() => deactivateInstitutionAccount(selectedId, member.membership_id),
-      'Institution access removed.')
-    if (result) setIssued(null)
+    await run(() => deactivateInstitutionAccount(selectedId, member.membership_id),
+      'Institution access removed.', () => setIssued(null))
   }
 
   const members = overview?.members || []
@@ -229,6 +283,7 @@ export default function InstitutionPage() {
   const isPlatformStaff = Boolean(getAuthSession()?.isStaff)
 
   function showTab(next) {
+    if (working || scopeRef.current?.writePending() || modal === 'credentials') return
     if (activeTab === 'classroom' && next !== 'classroom'
         && classroomExitGuardRef.current?.() === false) return
     setOpenClassroomSetup(false)
@@ -247,6 +302,7 @@ export default function InstitutionPage() {
   }
 
   function showOrganization(id) {
+    if (working || scopeRef.current?.writePending() || modal === 'credentials') return
     if (activeTab === 'classroom' && classroomExitGuardRef.current?.() === false) return
     setModal(null)
     setSearchParams({
@@ -256,6 +312,7 @@ export default function InstitutionPage() {
   }
 
   function inviteAcademicCoordinator() {
+    if (working || scopeRef.current?.writePending() || refreshError) return
     if (!canAppointAcademicCoordinator(overview?.role)) return
     openModal('invite-person')
     setInvite({ email: '', role: 'coordinator' })
@@ -263,19 +320,24 @@ export default function InstitutionPage() {
   }
 
   function openModal(kind) {
+    if (working || scopeRef.current?.writePending() || refreshError) return
+    setDialogError('')
     setError('')
     setDelegatingCoordinator(false)
     setModal(kind)
   }
 
   function closeModal() {
-    if (working) return
+    if (working || scopeRef.current?.writePending()) return
+    setDialogError('')
     setModal(null)
     setIssued(null)
     setDelegatingCoordinator(false)
   }
 
   function openAssign(classId) {
+    if (working || scopeRef.current?.writePending() || refreshError) return
+    setDialogError('')
     setError('')
     setSelectedClassId(classId)
     setAssignment({ classId, membershipId: '' })
@@ -284,7 +346,7 @@ export default function InstitutionPage() {
 
   return (
     <WorkspaceShell label="Institutions" mode="study">
-      <main className="app-page-enter ui-container-standard ui-page pb-14">
+      <div className="app-page-enter ui-container-standard ui-page pb-14">
         {(!list || loading || organizations.length > 0) ? (
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -298,8 +360,8 @@ export default function InstitutionPage() {
               </p>
             )}
           </div>
-          {overview ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working}>
-            <RefreshCw size={15}/> Refresh
+          {selectedId ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working || refreshing}>
+            <RefreshCw size={15}/> {refreshing ? 'Refreshing…' : 'Refresh'}
           </button> : null}
         </header>
         ) : null}
@@ -311,6 +373,12 @@ export default function InstitutionPage() {
             <RefreshCw size={15}/> Retry loading institutions
           </button>}
         </div> : null}
+        {refreshError ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">
+          <p>{refreshError}</p>
+          {overview ? <p className="mt-1">Showing last loaded records. Refresh before making further changes.</p> : null}
+          <button type="button" className={secondary + ' mt-2'} disabled={working || refreshing}
+            onClick={() => refresh()}>Retry institution records</button>
+        </div> : null}
         {notice ? <p role="status" className="mt-3 flex items-center gap-2 text-[12px] font-medium text-success-strong"><CheckCircle2 size={16}/>{notice}</p> : null}
         {loading ? <p role="status" className="mt-6 text-[13px] text-muted"><Loader2 size={16} className="mr-2 inline animate-spin"/> Loading your institutions…</p> : null}
 
@@ -319,7 +387,7 @@ export default function InstitutionPage() {
             {organizations.length > 1 ? (
               <div className="mt-5 max-w-[380px]">
                 <FormField label="Institution">
-                  <select aria-label="Select institution" className={field} value={selectedId} onChange={(e) => showOrganization(e.target.value)}>
+                  <select aria-label="Select institution" disabled={working || modal === 'credentials'} className={field} value={selectedId} onChange={(e) => showOrganization(e.target.value)}>
                     {organizations.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.role}</option>)}
                   </select>
                 </FormField>
@@ -393,7 +461,7 @@ export default function InstitutionPage() {
           </>
         ) : null}
 
-        {selectedId && !overview && !error ? <p role="status" className="mt-5 text-[13px] text-muted">Loading institution records…</p> : null}
+        {selectedId && !overview && !error && !refreshError ? <p role="status" className="mt-5 text-[13px] text-muted">Loading institution records…</p> : null}
 
         {overview ? (
           <>
@@ -649,9 +717,9 @@ export default function InstitutionPage() {
 
             {(modal === 'create-person' || modal === 'invite-person') && !delegatingCoordinator ? (
               <div className="mt-4 flex gap-2 border-b border-line pb-3">
-                <button type="button" onClick={() => openModal('create-person')}
+                <button type="button" disabled={working} onClick={() => openModal('create-person')}
                   className={modal === 'create-person' ? primary : secondary}><Plus size={14}/> Create account</button>
-                <button type="button" onClick={() => openModal('invite-person')}
+                <button type="button" disabled={working} onClick={() => openModal('invite-person')}
                   className={modal === 'invite-person' ? primary : secondary}><Mail size={14}/> Invite existing</button>
               </div>
             ) : null}
@@ -745,10 +813,11 @@ export default function InstitutionPage() {
               </div>
             ) : null}
 
-            {error ? <p role="alert" className="mt-4 text-[12px] font-medium text-danger">{error}</p> : null}
+            {dialogError ? <p role="alert" className="mt-4 rounded-lg bg-danger-soft p-3 text-[13px] font-medium text-danger-strong">{dialogError}</p> : null}
+            {working ? <p role="status" className="mt-3 text-[12px] text-muted">Saving and refreshing institution records…</p> : null}
           </section>
         </div> : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }
