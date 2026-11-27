@@ -68,7 +68,7 @@ test('room setup prioritizes paired status, guidance, and hides dangerous mainte
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /Rooms & boards/)
   assert.match(ui, /Room setup overview/)
-  assert.match(ui, /Set up a classroom in three steps/)
+  assert.doesNotMatch(ui, /Set up a classroom in three steps/)
   assert.match(ui, /Assigned classes/)
   assert.match(ui, /Paired · connection not verified/)
   assert.match(ui, /Needs pairing/)
@@ -78,7 +78,8 @@ test('room setup prioritizes paired status, guidance, and hides dangerous mainte
   assert.match(ui, /Remove room/)
   assert.match(ui, /The current board will be unpaired/)
   assert.match(ui, /This is not a permanent deletion/)
-  assert.match(ui, /Online means a valid paired board reported within the last 75 seconds/)
+  assert.match(ui, /qrGuideRoomId === room\.id/)
+  assert.doesNotMatch(ui, /No daily teacher PIN or personal Library access is used during board setup/)
 })
 
 
@@ -88,7 +89,7 @@ test('room actions stay compact and More is a non-stretching overlay', () => {
   assert.match(ui, /relative shrink-0/)
   assert.match(ui, /aria-label=\{'More actions for '/)
   assert.match(ui, /className="space-y-3"/)
-  assert.match(ui, /<details className="rounded-xl border border-line bg-white px-4 py-2\.5">/)
+  assert.match(ui, /Dismiss pairing help/)
   assert.doesNotMatch(ui, /overflow-hidden rounded-\[24px\]/)
   assert.doesNotMatch(ui, /Set up a classroom in three steps<\/h4>/)
 })
