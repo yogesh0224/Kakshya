@@ -473,7 +473,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     }
     const issued = await act('room', () => createRoomDevice(orgId, roomName, roomClassIds))
     if (!issued) return
-    setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
+    // The board-first QR is now the default. The creation endpoint still
+    // issues a fallback manual code, but it is not shown unnecessarily.
+    setNotice('Room created. Open /classroom on its smartboard, choose Show pairing QR, then scan and approve using your coordinator phone.')
     setRoomName('')
     setRoomClassIds([])
     setRoomFormOpen(false)
@@ -930,7 +932,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <ol className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-3">
             {[
               { label: 'Create a room', help: 'Name the room and assign classes to it.' },
-              { label: 'Pair its board', help: 'Enter the one-time setup code on the board device.' },
+              { label: 'Pair its board', help: 'Show the QR on the smartboard and approve it on your coordinator phone.' },
               { label: 'Set timetable', help: 'Choose teaching hours in Schedule.' },
             ].map((step, index) => <li key={step.label}
               className="flex items-start gap-2 rounded-lg bg-[#F8FAFD] p-3">
@@ -952,7 +954,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex items-center justify-between gap-2">
             <div>
               <h4 className="text-[16px] font-bold text-ink">Add teaching room</h4>
-              <p className="mt-1 text-[12px] text-muted">The setup code appears after saving.</p>
+              <p className="mt-1 text-[12px] text-muted">After saving, open /classroom on the room board to display a pairing QR.</p>
             </div>
             <button type="button" className={outline + ' !min-h-9'} aria-label="Close room form"
               onClick={() => setRoomFormOpen(false)}><X size={16}/></button>
@@ -979,7 +981,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <button type="button" className={outline} onClick={() => setRoomFormOpen(false)}>Cancel</button>
             <button type="submit" className={button}
               disabled={Boolean(busy) || !roomName.trim() || !roomClassIds.length}>
-              {busy === 'room' ? 'Creating…' : 'Create room & get setup code'}
+              {busy === 'room' ? 'Creating…' : 'Create room'}
             </button>
           </div>
         </form>}
@@ -1033,8 +1035,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </p>}
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3">
                 {!room.paired && <button type="button" className={button + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
-                  onClick={() => newPairCode(room)}>
-                  <MonitorUp size={16}/> Pair board
+                  onClick={() => setNotice('Open /classroom on the physical board, choose Show pairing QR, then scan the QR with your signed-in coordinator phone. Select ' + roomLabel(room.name) + ' and confirm the six digits shown on the board.')}>
+                  <MonitorUp size={16}/> Pair board via QR
                 </button>}
                 <button type="button" className={outline + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
                   aria-label={'Edit room: ' + roomLabel(room.name)}
@@ -1051,6 +1053,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   <summary className={outline + ' !min-h-10 !px-3 !text-[12px] cursor-pointer list-none'}
                     aria-label={'More actions for ' + roomLabel(room.name)}>More</summary>
                   <div className="absolute right-0 top-full z-30 mt-1.5 flex w-[195px] flex-col gap-1 rounded-xl border border-[#DCE4F1] bg-white p-1.5 shadow-lg">
+                    {!room.paired && <button type="button"
+                      className="focus-ring min-h-9 rounded-lg px-3 text-left text-[12px] font-medium text-ink hover:bg-subtle"
+                      disabled={Boolean(busy)} onClick={() => newPairCode(room)}>Manual setup code</button>}
                     {room.paired && <button type="button"
                       className="focus-ring min-h-9 rounded-lg px-3 text-left text-[12px] font-medium text-ink hover:bg-subtle"
                       disabled={Boolean(busy)} onClick={() => newPairCode(room)}>Replace setup code</button>}
