@@ -8,7 +8,7 @@ import { classroomSetupRepair } from '../lib/classroomSetupRepair'
 import { canLaunchFromDay, requiresManualRoomChoice } from '../lib/classroomLaunchActions'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
-  MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
+  MonitorUp, Plus, QrCode, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
 } from 'lucide-react'
 import {
   issueClassCredential, loadClassShifts,
