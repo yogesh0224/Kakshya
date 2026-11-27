@@ -6,6 +6,7 @@ const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
 const InstitutionTeacherWorkspacePage = lazy(() => import('./pages/InstitutionTeacherWorkspacePage'))
 const ClassBoardPage = lazy(() => import('./pages/ClassBoardPage'))
 const ClassShiftApprovalPage = lazy(() => import('./pages/ClassShiftApprovalPage'))
+const RoomBoardPairApprovalPage = lazy(() => import('./pages/RoomBoardPairApprovalPage'))
 const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLessonReaderPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
@@ -380,6 +381,7 @@ function AppRoutes() {
 
         <Route path="/classroom" element={<ClassBoardPage />} />
         <Route path="/classroom/activate" element={<RequireAuth><ClassShiftApprovalPage /></RequireAuth>} />
+        <Route path="/classroom/pair" element={<RequireAuth><RoomBoardPairApprovalPage /></RequireAuth>} />
         <Route path="/join" element={<JoinClassPage />} />
         <Route path="/join/:code" element={<JoinClassPage />} />
 
