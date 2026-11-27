@@ -507,7 +507,16 @@ export default function ClassBoardPage() {
           <p className="mt-3 text-[11px] font-bold uppercase tracking-widest text-muted">Verification number shown only on this board</p>
           <p className="mt-1 font-mono text-[32px] font-bold tracking-[0.24em] text-ink">{qrPairing.verification_code}</p>
           <p role="status" className="mt-2 text-[12px] text-muted">Waiting for coordinator approval · Expires in 10 minutes</p>
-          {localOnlyQr && <p className="mt-2 text-[12px] text-attention-strong">Your phone cannot scan a localhost web address from another device. Use the deployed site or a reachable local network address.</p>}
+          {localOnlyQr && <div className="mt-2 space-y-2">
+            <p className="text-[12px] text-attention-strong">A phone cannot open localhost on this computer. For local testing, copy the link into another signed-in browser profile on this PC; for a real board use the deployed site.</p>
+            <button type="button" className="focus-ring text-[12px] font-semibold text-brand underline"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(approvalOrigin + '/classroom/pair?challenge=' + encodeURIComponent(qrPairing.approval_token))
+                  setError('')
+                } catch { setError('Could not copy the local pairing link. Use the QR on a reachable public site.') }
+              }}>Copy QR approval link for local testing</button>
+          </div>}
           <button type="button" className={outline + ' mt-4'} onClick={() => setQrPairing(null)}>Cancel this QR</button>
         </> : <button type="button" className={button + ' mt-5 w-full'}
           disabled={Boolean(busy)} onClick={() => void beginQrPairing()}>
