@@ -59,6 +59,10 @@ export function resolveClassWorkspace(classId) {
     name: summary.title,
     subject: summary.subject || 'Not specified',
     institution: summary.institution || summary.context || 'Not specified',
+    organizationId: summary.serverBacked && summary.organizationId
+      ? String(summary.organizationId) : '',
+    organizationName: summary.organizationName || '',
+    ownershipScope: summary.serverBacked && summary.organizationId ? 'institution' : 'personal',
     students: summary.students || 0,
     operationalStatus: summary.operationalStatus || 'active',
     archived: Boolean(summary.archived),

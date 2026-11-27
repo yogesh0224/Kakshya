@@ -337,6 +337,18 @@ class AdminInstitutionTeacherDetailView(APIView):
                 "detail": "This action only removes teacher memberships. Other institution roles must be managed separately.",
             }, status=status.HTTP_409_CONFLICT)
 
+        # Platform staff teacher removal must honor the same unfinished-board
+        # rule as institution owners. Otherwise this alternate endpoint can
+        # revoke the only legitimate path to saving a live Class Memory.
+        from classrooms.institution_views import unfinished_board_turn_exists
+        if unfinished_board_turn_exists(
+            organization=institution, teacher=membership.user,
+        ):
+            return Response({
+                "code": "unfinished_board_lesson",
+                "detail": "This teacher has an unfinished board lesson. Save and hand over, or recover the last saved checkpoint, before removing their institution role.",
+            }, status=status.HTTP_409_CONFLICT)
+
         membership.active = False
         membership.save(update_fields=["active"])
         # Keep staff removal consistent with institution-owner removal: an

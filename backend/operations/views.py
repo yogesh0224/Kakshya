@@ -420,6 +420,34 @@ class AdminUserDetailView(APIView):
                 user.save(update_fields=["is_active"])
                 changes["is_active"] = {"from": before_active, "to": is_active}
 
+        # Emergency account/teaching suspension cannot leave a reusable
+        # 4-digit institution PIN behind. Serialize against PIN issuance on
+        # each institution row; PIN issuance and board claim re-authorize
+        # against the user's current active/entitlement state under this lock.
+        # No Class Memory is finalized here: only a separate audited staff
+        # action may commit its last acknowledged checkpoint.
+        if (request.data.get("is_active") is False
+                or request.data.get("teaching_enabled") is False):
+            from classroom_access.models import TeacherDailyPin
+            from classroom_access.services import revoke_teacher_pins_for_membership_change
+            from .models import Institution, InstitutionMembership
+            # Lock ALL school memberships, including schools without an
+            # issued PIN yet. Otherwise simultaneous first-time PIN issuance
+            # could land after the initial PIN query but before revocation.
+            # Historical PINs without a current membership are included too.
+            affected_institutions = Institution.objects.select_for_update().filter(
+                Q(pk__in=InstitutionMembership.objects.filter(
+                    user=user,
+                ).values("institution_id"))
+                | Q(pk__in=TeacherDailyPin.objects.filter(
+                    teacher=user, revoked_at__isnull=True,
+                ).values("institution_id"))
+            ).order_by("pk")
+            for institution in affected_institutions:
+                revoke_teacher_pins_for_membership_change(
+                    institution=institution, teacher=user, actor=request.user,
+                )
+
         if changes:
             changed_keys = set(changes)
             identity_keys = {"name", "email", "username"}

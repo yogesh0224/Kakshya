@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
 import { classifyCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
+import { resolveLaunchRoom } from '../lib/classroomLaunchRoom'
+import { formatRoomSetupCode } from '../lib/classroomPairingCode'
+import { classroomSetupRepair } from '../lib/classroomSetupRepair'
+import { canLaunchFromDay, requiresManualRoomChoice } from '../lib/classroomLaunchActions'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
-  MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
+  MonitorUp, Plus, QrCode, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
 } from 'lucide-react'
 import {
   issueClassCredential, loadClassShifts,
@@ -69,15 +73,15 @@ function SecretDialog({ secret, onClose }) {
         {pairing ? 'Setup code for ' + roomLabel(secret.name) : sharedPin ? 'Today’s teaching PIN' : 'Class account details'}
       </h2>
       <p className="mt-2 text-[13px] leading-6 text-muted">
-        {pairing ? 'On the room device or in a separate browser profile, paste this at /classroom — not the 4-digit teaching PIN.' : sharedPin ? 'For assigned teachers after a shift opens. Keep it private.' : 'Keep this password private.'}
+        {pairing ? 'On the room board, open /classroom and enter this code. Not the teacher PIN.' : sharedPin ? 'For assigned teachers after a shift opens. Keep it private.' : 'Keep this password private.'}
       </p>
       {!pairing && <p className="mt-4 text-[12px] text-muted">{sharedPin ? 'Teaching date: ' : 'Login ID: '}{secret.name}</p>}
       <div className="mt-4 rounded-xl border border-[#CFE0FE] bg-brand-soft px-4 py-5 text-center">
         <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#60718C]">{pairing ? 'ROOM SETUP CODE · ONE USE' : sharedPin ? '4-DIGIT TEACHING PIN' : 'PASSWORD'}</p>
-        <p className={'mt-2 select-all break-all font-mono font-bold text-ink ' + (sharedPin ? 'text-[28px] tracking-[0.25em]' : 'text-[15px] tracking-[0.05em] sm:text-[17px]')}>{secret.value}</p>
+        <p className={'mt-2 select-all break-all font-mono font-bold text-ink ' + (sharedPin ? 'text-[28px] tracking-[0.25em]' : 'text-[15px] tracking-[0.05em] sm:text-[17px]')}>{pairing ? formatRoomSetupCode(secret.value) : secret.value}</p>
       </div>
       <p className="mt-4 text-[12px] leading-5 text-[#67572B]">
-        {pairing ? 'Expires in 10 minutes. Pairing remains valid after setup, but does not guarantee the board is currently online.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
+        {pairing ? 'Expires in 10 minutes. Code is case-sensitive; spaces only separate groups. Pairing stays active after setup.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
       </p>
       <div className="mt-6 flex gap-2">
         <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : pairing ? 'Copy setup code' : sharedPin ? 'Copy PIN' : 'Copy password'}</button>
@@ -120,6 +124,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingRoomId, setEditingRoomId] = useState('')
   const [editingRoomName, setEditingRoomName] = useState('')
   const [roomSearch, setRoomSearch] = useState('')
+  const [qrGuideRoomId, setQrGuideRoomId] = useState('')
   const [launchRooms, setLaunchRooms] = useState({})
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
@@ -135,6 +140,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const previousWorkspaceRef = useRef('')
   const [date, setDate] = useState(nepalDate)
   const [timetableOpenToken, setTimetableOpenToken] = useState(0)
+  const [oneOffOpenToken, setOneOffOpenToken] = useState(0)
   useEffect(() => {
     if (!fullSchedulePage) return
     setCoordinatorMode('manage')
@@ -151,7 +157,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     room.enabled && room.classes?.some((klass) => klass.id === selected?.id))
   const pairedClassRooms = classRooms.filter((room) => room.paired)
   const activeRooms = roomDevices.filter((room) => room.enabled)
-  const connectedRooms = activeRooms.filter((room) => room.paired)
+  const pairedRooms = activeRooms.filter((room) => room.paired)
+  const onlineRooms = pairedRooms.filter((room) => room.connection_status === 'online')
   const roomsToPair = activeRooms.filter((room) => !room.paired)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
@@ -195,18 +202,40 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   useEffect(() => {
     if (!ready || !orgId) return undefined
     let alive = true
-    setRoomsLoading(true)
-    loadRoomDevices(orgId).then((result) => {
-      if (!alive) return
-      setRoomsLoading(false)
-      if (result.ok) {
-        setRoomDevices(result.data?.rooms || [])
-        setRoomError('')
-      } else {
-        setRoomError(result.error || 'Room devices are unavailable.')
-      }
-    })
-    return () => { alive = false }
+    let inFlight = false
+    const load = (initial = false) => {
+      if (inFlight) return
+      inFlight = true
+      if (initial) setRoomsLoading(true)
+      void loadRoomDevices(orgId).then((result) => {
+        if (!alive) return
+        if (result.ok) {
+          setRoomDevices(result.data?.rooms || [])
+          setRoomError('')
+        } else {
+          // A disconnected coordinator cannot claim a board is still online.
+          setRoomDevices((current) => current.map((room) => ({
+            ...room, connection_status: 'unknown',
+          })))
+          setRoomError(result.error || 'Room devices are unavailable.')
+        }
+      }).catch(() => {
+        if (alive) {
+          setRoomDevices((current) => current.map((room) => ({
+            ...room, connection_status: 'unknown',
+          })))
+          setRoomError('Room status is unavailable.')
+        }
+      }).finally(() => {
+        inFlight = false
+        if (alive) setRoomsLoading(false)
+      })
+    }
+    load(true)
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') load()
+    }, 30 * 1000)
+    return () => { alive = false; clearInterval(timer) }
   }, [orgId, ready])
 
   useEffect(() => {
@@ -398,12 +427,28 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     }
   }, [])
 
+  // Today's one-off lesson is edited in the date view, not in the weekly editor.
+  function openOneOffClass() {
+    if (!selected) return
+    setOneOffOpenToken((n) => n + 1)
+    selectWorkspaceSection('schedule')
+    setScheduleParams((previous) => {
+      const params = new URLSearchParams(previous)
+      params.set('tab', 'classroom')
+      params.set('ttView', 'date')
+      params.set('ttDate', date)
+      params.set('ttClass', String(selected.id))
+      return params
+    })
+  }
+
   async function launchClass(shiftItem) {
     if (!selected || busy) return
-    const roomId = launchRooms[shiftItem.id] || pairedClassRooms[0]?.id
-    const room = pairedClassRooms.find((item) => item.id === roomId)
+    const room = resolveLaunchRoom(pairedClassRooms, launchRooms[shiftItem.id])
     if (!room) {
-      setError('Assign this class to a paired room board before launching.')
+      setError(pairedClassRooms.length > 1
+        ? 'Choose a paired room before launching.'
+        : 'Assign this class to a paired room board before launching.')
       return
     }
     const launched = await act('shift-launch',
@@ -412,6 +457,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         '. The opening QR/code will appear automatically on its paired board.')
     if (launched) {
       setShiftId(shiftItem.id)
+      await Promise.all([refresh(), refreshDayPlan()])
     }
   }
 
@@ -428,7 +474,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     }
     const issued = await act('room', () => createRoomDevice(orgId, roomName, roomClassIds))
     if (!issued) return
-    setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
+    // The board-first QR is now the default. The creation endpoint still
+    // issues a fallback manual code, but it is not shown unnecessarily.
+    setNotice('Room created. Pair its board when ready.')
+    setQrGuideRoomId(issued.room?.id || '')
     setRoomName('')
     setRoomClassIds([])
     setRoomFormOpen(false)
@@ -503,12 +552,48 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const nextSetupStep = setupSteps.find((step) => !step.ready)
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
 
+  function fixDaySetup(item) {
+    if (!item?.class_id) return
+    setClassId(String(item.class_id))
+    const target = classroomSetupRepair(item)
+    if (target === 'class' || target === 'teachers') {
+      onOpenClasses?.(item.class_id)
+    } else if (target === 'assign-room' || target === 'pair') {
+      // Never generate/revoke a pairing secret automatically.
+      selectWorkspaceSection('rooms')
+      const assigned = roomDevices.some((room) => room.enabled &&
+        room.classes?.some((klass) => String(klass.id) === String(item.class_id)))
+      setRoomFormOpen(target === 'assign-room' && !assigned && activeRooms.length === 0)
+      setRoomSearch(target === 'pair' && activeRooms.length > 3 ? item.class_name : '')
+    } else if (target === 'schedule') {
+      selectWorkspaceSection('schedule')
+      setScheduleParams((previous) => {
+        const params = new URLSearchParams(previous)
+        params.set('tab', 'classroom')
+        params.set('ttClass', String(item.class_id))
+        params.set('ttView', 'date')
+        params.set('ttDate', date)
+        return params
+      })
+    } else if (target === 'choose-room') {
+      selectWorkspaceSection('today')
+      setClassToolsOpen(true)
+    }
+  }
+
   const { needsSetup, needsLaunch, scheduledOrPrepared } = classifyCoordinatorDayPlan(dayPlan)
   const dayStatusSummary = [
     needsSetup.length > 0 ? needsSetup.length + ' need setup' : '',
     needsLaunch.length > 0 ? needsLaunch.length + ' ready to launch' : '',
     scheduledOrPrepared.length > 0 ? scheduledOrPrepared.length + ' scheduled or prepared' : '',
   ].filter(Boolean).join(' · ')
+  async function launchReadyShift(item) {
+    if (!canLaunchFromDay(item) || busy || date !== nepalDate()) return
+    const result = await act('shift-launch',
+      () => launchRoomShift(orgId, item.room_id, item.shift_id),
+      'Launch recorded for ' + roomLabel(item.room_name) + '. Check board connection; teacher approval is still required.')
+    if (result) await Promise.all([refreshDayPlan(), refresh()])
+  }
   const renderDayStatusItem = (item, canLaunch) => (
     <div key={item.shift_id || item.routine_id}
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
@@ -520,20 +605,25 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {item.label} · {nepalTime(item.opens_at)}–{nepalTime(item.closes_at)}
         </p>
         {!canLaunch && <p className="mt-1 text-[12px] text-attention-strong">{item.reason}</p>}
+        {canLaunchFromDay(item) && roomDevices.find((room) => room.id === item.room_id)?.connection_status !== 'online' &&
+          <p className="mt-1 text-[12px] text-attention-strong">
+            Board connection not verified. The QR appears when its board is connected.
+          </p>}
       </div>
       {canLaunch
-        ? <span className={'text-[12px] font-semibold ' +
-            (item.already_launched ? 'text-success-strong' : 'text-brand')}>
-            {item.auto_prepare
-              ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)
-              : item.already_launched ? 'Board prepared' : 'Ready to launch'}
-          </span>
+        ? canLaunchFromDay(item)
+          ? <button type="button" className={button} disabled={Boolean(busy)}
+              onClick={() => launchReadyShift(item)}>
+              <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' : 'Launch on ' + roomLabel(item.room_name)}
+            </button>
+          : <span className={'text-[12px] font-semibold ' +
+              (item.already_launched ? 'text-success-strong' : 'text-muted')}>
+              {item.auto_prepare
+                ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)
+                : 'Board prepared'}
+            </span>
         : <button type="button" className={outline}
-            onClick={() => {
-              setClassId(item.class_id)
-              if (item.routine_id) selectWorkspaceSection('schedule')
-              else setClassToolsOpen(true)
-            }}>
+            onClick={() => fixDaySetup(item)}>
             Fix setup <ArrowRight size={14}/>
           </button>}
     </div>
@@ -629,7 +719,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     </p>}
             </div>
             {!dayPlan.loading && !dayPlan.error &&
-              dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare) &&
+              needsLaunch.length > 1 &&
               <button type="button" className={button} disabled={Boolean(busy)}
                 onClick={launchAllToday}>
                 <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
@@ -701,7 +791,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-[14px] font-bold text-ink">Prepare {selected.name}</h4>
             <span className="text-[12px] font-semibold text-muted">
-              {setupReadyCount} of 3 ready
+              {setupReadyCount} of 3 access checks
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-subtle p-3">
@@ -739,15 +829,21 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         {teacherReadinessKnown && eligiblePinTeachers.length > 0 && pairedClassRooms.length > 0 &&
           <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">
             <Check size={16}/>
-            Teacher and board setup complete. View Schedule for teaching hours.
+            Teacher and board linked. Set teaching hours; each teacher gets a daily PIN.
           </p>}
         {!runnableDayShifts.length && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3">
             <p className="text-[13px] text-muted">No lesson for this class today.</p>
-            <button type="button" className={outline + ' !min-h-10'}
-              onClick={() => openSetup('shift-section-title', { newShift: true })}>
-              Add a lesson <ArrowRight size={14}/>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={outline + ' !min-h-10'}
+                onClick={openOneOffClass}>
+                Add one-off class <ArrowRight size={14}/>
+              </button>
+              <button type="button" className={outline + ' !min-h-10'}
+                onClick={() => openSetup('shift-section-title', { newShift: true })}>
+                Set weekly timetable <ArrowRight size={14}/>
+              </button>
+            </div>
           </div>
         )}
         <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
@@ -764,24 +860,26 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     : item.status === 'closed' ? 'Finished' : item.status}
               </p>
             </div>
-            {item.status === 'planned' && <div className="flex flex-wrap items-center gap-2">
+            {requiresManualRoomChoice(item, dayPlan) && pairedClassRooms.length > 1 && <div className="flex flex-wrap items-center gap-2">
               {pairedClassRooms.length > 1 && <select className={input}
                 aria-label={'Daily launch room for ' + item.label}
-                value={launchRooms[item.id] || pairedClassRooms[0].id}
+                value={launchRooms[item.id] || ''}
                 onChange={(event) => setLaunchRooms((previous) => ({
                   ...previous, [item.id]: event.target.value,
                 }))}>
+                <option value="">Choose room</option>
                 {pairedClassRooms.map((room) => <option key={room.id} value={room.id}>
                   {roomLabel(room.name)}
                 </option>)}
               </select>}
               <button type="button" className={button}
-                disabled={Boolean(busy) || !pairedClassRooms.length || !teacherLaunchAllowed}
+                disabled={Boolean(busy) || !teacherLaunchAllowed ||
+                   !resolveLaunchRoom(pairedClassRooms, launchRooms[item.id])}
                 onClick={() => launchClass(item)}>
                 <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
-                  'Launch class on ' + roomLabel(pairedClassRooms.find(
-                    (room) => room.id === (launchRooms[item.id] || pairedClassRooms[0]?.id)
-                  )?.name || 'board')}
+                  resolveLaunchRoom(pairedClassRooms, launchRooms[item.id])
+                    ? 'Launch class on ' + roomLabel(resolveLaunchRoom(pairedClassRooms, launchRooms[item.id]).name)
+                    : 'Choose room to launch'}
               </button>
             </div>}
           </div>)}
@@ -812,17 +910,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   setRoomClassIds(selected ? [selected.id] : [])
                   setRoomError('')
                 }}><Plus size={15}/>{roomFormOpen ? 'Close form' : 'Add room'}</button>
-              <Link to="/classroom" target="_blank" rel="noopener noreferrer"
-                className={outline + ' !min-h-10 !px-3 !text-[12px]'}
-                title="Open on the board device or in another browser profile">
-                Board screen <ArrowRight size={14}/>
-              </Link>
+
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2" aria-label="Room setup overview">
             {[
-              { value: activeRooms.length, label: 'Rooms' },
-              { value: connectedRooms.length, label: 'Paired' },
+              { value: pairedRooms.length, label: 'Paired' },
+              { value: onlineRooms.length, label: 'Online now' },
               { value: roomsToPair.length, label: 'Need pairing' },
             ].map((metric) => <span key={metric.label}
               className="inline-flex items-center gap-2 rounded-lg border border-[#E1E9F4] bg-[#F7F9FD] px-3 py-1.5">
@@ -831,36 +925,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </span>)}
           </div>
         </div>
-        <details className="rounded-xl border border-line bg-white px-4 py-2.5">
-          <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-[#3565A4]">
-            Set up a classroom in three steps
-          </summary>
-          <ol className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-3">
-            {[
-              { label: 'Create a room', help: 'Name the room and assign classes to it.' },
-              { label: 'Pair its board', help: 'Enter the one-time setup code on the board device.' },
-              { label: 'Set timetable', help: 'Choose teaching hours in Schedule.' },
-            ].map((step, index) => <li key={step.label}
-              className="flex items-start gap-2 rounded-lg bg-[#F8FAFD] p-3">
-              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#E7EEFA] text-[11px] font-bold text-[#365C99]">
-                {index + 1}
-              </span>
-              <div>
-                <p className="text-[12px] font-semibold text-ink">{step.label}</p>
-                <p className="mt-1 text-[11px] text-muted">{step.help}</p>
-              </div>
-            </li>)}
-          </ol>
-          <p className="mt-2 text-[11px] text-muted">
-            Paired does not mean currently online. Board approval still requires a teacher.
-          </p>
-        </details>
+
         {roomFormOpen && <form onSubmit={addRoom}
           className="rounded-xl border border-[#C8D9F6] bg-[#F7FAFF] p-4" aria-label="Add teaching room">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h4 className="text-[16px] font-bold text-ink">Add teaching room</h4>
-              <p className="mt-1 text-[12px] text-muted">The setup code appears after saving.</p>
+              <p className="mt-1 text-[12px] text-muted">After saving, open /classroom on the room board to display a pairing QR.</p>
             </div>
             <button type="button" className={outline + ' !min-h-9'} aria-label="Close room form"
               onClick={() => setRoomFormOpen(false)}><X size={16}/></button>
@@ -887,7 +958,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <button type="button" className={outline} onClick={() => setRoomFormOpen(false)}>Cancel</button>
             <button type="submit" className={button}
               disabled={Boolean(busy) || !roomName.trim() || !roomClassIds.length}>
-              {busy === 'room' ? 'Creating…' : 'Create room & get setup code'}
+              {busy === 'room' ? 'Creating…' : 'Create room'}
             </button>
           </div>
         </form>}
@@ -909,7 +980,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
               room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
             )).map((room) => <article key={room.id}
-              className="min-w-0 rounded-xl border border-[#DEE6F2] bg-white p-3.5 shadow-[0_1px_5px_rgba(33,66,111,.025)]">
+              className="min-w-0 rounded-xl border border-[#DEE6F2] bg-white p-4">
               <div className="flex items-start gap-3">
                 <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg ' +
                   (room.paired ? 'bg-[#ECF8F2] text-[#278259]' : 'bg-[#EEF4FF] text-[#3168BA]')}>
@@ -918,7 +989,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 <div className="min-w-0 flex-1">
                   <h5 className="truncate text-[14px] font-bold text-ink">{roomLabel(room.name)}</h5>
                   <p className={'mt-0.5 text-[11px] font-medium ' + (room.paired ? 'text-[#2B7453]' : 'text-[#9A641E]')}>
-                    {room.paired ? 'Paired · online unverified' : 'Needs pairing'}
+                    {!room.paired ? 'Needs pairing'
+                      : room.connection_status === 'online' ? 'Online · board reporting'
+                        : room.connection_status === 'offline' ? 'Offline · no recent heartbeat'
+                          : 'Paired · connection not verified'}
                   </p>
                 </div>
               </div>
@@ -938,7 +1012,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </p>}
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3">
                 {!room.paired && <button type="button" className={button + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
-                  onClick={() => newPairCode(room)}>
+                  onClick={() => setQrGuideRoomId((current) => current === room.id ? '' : room.id)}>
                   <MonitorUp size={16}/> Pair board
                 </button>}
                 <button type="button" className={outline + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
@@ -956,6 +1030,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   <summary className={outline + ' !min-h-10 !px-3 !text-[12px] cursor-pointer list-none'}
                     aria-label={'More actions for ' + roomLabel(room.name)}>More</summary>
                   <div className="absolute right-0 top-full z-30 mt-1.5 flex w-[195px] flex-col gap-1 rounded-xl border border-[#DCE4F1] bg-white p-1.5 shadow-lg">
+                    {!room.paired && <button type="button"
+                      className="focus-ring min-h-9 rounded-lg px-3 text-left text-[12px] font-medium text-ink hover:bg-subtle"
+                      disabled={Boolean(busy)} onClick={() => newPairCode(room)}>Manual setup code</button>}
                     {room.paired && <button type="button"
                       className="focus-ring min-h-9 rounded-lg px-3 text-left text-[12px] font-medium text-ink hover:bg-subtle"
                       disabled={Boolean(busy)} onClick={() => newPairCode(room)}>Replace setup code</button>}
@@ -968,6 +1045,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   </div>
                 </details>
               </div>
+              {qrGuideRoomId === room.id && !room.paired && <div role="status"
+                className="mt-3 flex items-start gap-2.5 rounded-lg bg-[#F5F8FD] px-3 py-3">
+                <QrCode size={17} className="mt-0.5 shrink-0 text-[#3269C5]"/>
+                <p className="min-w-0 flex-1 text-[12px] leading-5 text-[#50617B]">
+                  On the board, open <strong className="font-semibold text-ink">kakshyaa.com/classroom</strong> and show the QR. Scan it to approve <strong className="font-semibold text-ink">{roomLabel(room.name)}</strong>.
+                </p>
+                <button type="button" className="focus-ring shrink-0 rounded-md p-1 text-muted hover:text-ink"
+                  aria-label="Dismiss pairing help" onClick={() => setQrGuideRoomId('')}>
+                  <X size={15}/>
+                </button>
+              </div>}
               {editingRoomId === room.id && <form onSubmit={(event) => saveRoomClasses(event, room)}
                 className="mt-4 rounded-xl border border-[#CDDBF1] bg-[#F7FAFF] p-4">
                 <h6 className="text-[13px] font-bold text-ink">Edit {roomLabel(room.name)}</h6>
@@ -1053,6 +1141,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         onOpenRooms={() => selectWorkspaceSection('rooms')}
         onManageTeachers={onOpenClasses}
         openEditorToken={timetableOpenToken}
+        openOneOffToken={oneOffOpenToken}
         onRegisterNavigationGuard={registerScheduleExitGuard}
       />}
 

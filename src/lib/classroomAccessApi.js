@@ -271,6 +271,7 @@ export async function loginClassBoard(values) {
 }
 export const loadBoardLobby = () => board('/api/classroom-access/lobby/')
 export const loadRoomBoardLobby = () => board('/api/classroom-access/rooms/lobby/')
+export const sendRoomBoardHeartbeat = () => board('/api/classroom-access/rooms/heartbeat/', { method: 'POST', body: {} })
 export const renewRoomBoardSession = () => board('/api/classroom-access/rooms/renew/', { method: 'POST', body: {} })
 export async function pairRoomBoard(pairingCode) {
   const result = await board('/api/classroom-access/rooms/pair/', {
@@ -279,6 +280,35 @@ export async function pairRoomBoard(pairingCode) {
   if (result.ok) clearAuthenticatedSession()
   return result
 }
+// Board-first device pairing. Approval token goes to the coordinator's
+// scanned QR; the independent board_token stays ONLY in this browser's RAM.
+export const startBoardQrPairing = () => board(
+  '/api/classroom-access/rooms/pairing/request/',
+  { method: 'POST', body: {} },
+)
+export const pollBoardQrPairing = (boardToken) => board(
+  '/api/classroom-access/rooms/pairing/status/',
+  { method: 'POST', body: { board_token: boardToken } },
+)
+export async function claimBoardQrPairing(boardToken) {
+  const result = await board('/api/classroom-access/rooms/pairing/claim/', {
+    method: 'POST', body: { board_token: boardToken },
+  })
+  if (result.ok) clearAuthenticatedSession()
+  return result
+}
+export const approveBoardQrPairing = (orgId, roomId, approvalToken, code) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/pair-approve/',
+  {
+    method: 'POST', csrf: true,
+    body: {
+      approval_token: approvalToken,
+      verification_code: code,
+      confirm: true,
+    },
+  },
+)
+
 export const requestRoomShiftChallenge = (shiftId) => board(
   '/api/classroom-access/rooms/shifts/' + encodeURIComponent(shiftId) + '/activation-challenge/',
   { method: 'POST', body: {} },

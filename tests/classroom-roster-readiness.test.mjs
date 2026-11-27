@@ -9,7 +9,8 @@ test('board handoff explains spent PIN turn versus other assigned but ineligible
   assert.match(ui, /unavailable_teacher_count/)
   assert.match(ui, /No teachers remaining for this shift/)
   assert.match(ui, /All scheduled lessons for the available teachers have finished/)
-  assert.match(ui, /other assigned teacher/)
+  assert.match(ui, /Coordinator: Institutions → Classrooms → Teacher access/)
+  assert.match(ui, /teacher\{unavailable === 1 \? ' needs' : 's need'\} access/)
   assert.match(ui, /A teacher can return later only when another lesson is scheduled for them/)
 })
 
@@ -44,7 +45,7 @@ test('inactive teachers are identified in staff People without allowing classroo
 
 test('paired smartboards remain neutral and assignment changes require a saved edit', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Paired · online unverified/)
+  assert.match(ui, /Paired · connection not verified/)
   assert.match(ui, /Needs pairing/)
   assert.match(ui, /Pair board/)
   assert.match(ui, /aria-label=\{'Edit room: '/)

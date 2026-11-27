@@ -7,7 +7,7 @@ from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
-from rest_framework.test import APIClient, APITestCase
+from rest_framework.test import APIClient, APIRequestFactory, APITestCase, force_authenticate
 from pypdf import PdfWriter
 
 from teaching.models import ClassMemory, TeachingMoment, TeachingSession
@@ -194,8 +194,22 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(student_response.data[0]["teacher_name"], "Teacher")
 
     def test_class_list_queries_do_not_grow_with_number_of_classes(self):
-        # On every browser refresh /api/classes/ must stay a bounded query,
-        # rather than issuing two serializer queries per joined class.
+        # A full Django test-client GET also measures session/auth/password
+        # middleware DB reads. Those are fixed per HTTP request, not an N+1
+        # caused by classroom list serialization. Measure the view itself
+        # before/after adding 11 classes and still exercise its real route.
+        from .views import ClassListCreateView
+
+        factory = APIRequestFactory()
+
+        def view_with_query_count():
+            request = factory.get("/api/classes/")
+            force_authenticate(request, user=self.teacher)
+            with CaptureQueriesContext(connection) as queries:
+                response = ClassListCreateView.as_view()(request)
+                payload = list(response.data)
+            return payload, len(queries)
+
         for index in range(12):
             classroom = Classroom.objects.create(
                 name=f"Course {index}", created_by=self.teacher,
@@ -208,19 +222,32 @@ class ClassroomApiTests(APITestCase):
                 classroom=classroom, user=self.student,
                 role=ClassMembership.Role.STUDENT,
             )
-        self.client.force_login(self.teacher)
-        with CaptureQueriesContext(connection) as queries:
-            response = self.client.get("/api/classes/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 12)
+            if index == 0:
+                one_class, single_count = view_with_query_count()
+
+        all_classes, many_count = view_with_query_count()
+        self.assertEqual(len(one_class), 1)
+        self.assertEqual(len(all_classes), 12)
         self.assertTrue(all(
-            classroom["membership_role"] == "teacher" and classroom["student_count"] == 1
-            for classroom in response.data
+            classroom["membership_role"] == "teacher"
+            and classroom["student_count"] == 1
+            for classroom in all_classes
         ))
+        # Stronger than lifting the old five-query threshold: catches growth
+        # as classrooms are added while retaining the same view budget.
         self.assertLessEqual(
-            len(queries), 5,
-            f"Class listing should be batched, not N+1: {len(queries)} queries",
+            many_count, 5,
+            f"Class list view should batch role/count lookups: {many_count} queries",
         )
+        self.assertLessEqual(
+            many_count, single_count + 1,
+            f"Class list query count grew from {single_count} to {many_count}",
+        )
+
+        self.client.force_login(self.teacher)
+        actual_response = self.client.get("/api/classes/")
+        self.assertEqual(actual_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(actual_response.data), 12)
 
     def test_lookup_join_request_and_approval_flow(self):
         classroom = self.create_classroom()

@@ -46,17 +46,23 @@ def _assert_available_room_name(*, institution, name, exclude_pk=None):
         raise ValidationError("A room with this name or number already exists.")
 
 
-def serialize_room(room):
-    current_session = room.device_sessions.filter(
-        device_generation=room.generation, revoked_at__isnull=True,
-        expires_at__gt=timezone.now(),
-    ).order_by("-created_at").first()
+_UNRESOLVED_ROOM_SESSION = object()
+
+
+def serialize_room(room, *, current_session=_UNRESOLVED_ROOM_SESSION):
+    from .room_presence import room_presence
+    if current_session is _UNRESOLVED_ROOM_SESSION:
+        current_session = room.device_sessions.filter(
+            device_generation=room.generation, revoked_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).order_by("-created_at").first()
     return {
         "id": str(room.pk),
         "name": room.name,
         "enabled": room.enabled,
         "paired_at": room.paired_at,
         "paired": current_session is not None,
+        **room_presence(session=current_session),
         # Coordinator-only warning before the hard 180-day re-pair deadline.
         "re_pair_by": (
             current_session.created_at + ROOM_SESSION_ABSOLUTE_AGE
@@ -243,6 +249,18 @@ def issue_pair_code(*, coordinator, room, now=None):
     room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled or not room.classrooms.exists():
         raise ValidationError("This room must be enabled and assigned to a class.")
+    # The manual fallback must protect unfinished native board teaching as
+    # strongly as QR pairing; replacing its session during live teaching
+    # could strand a teacher's last acknowledged Class Memory checkpoint.
+    if ShiftTeachingState.objects.filter(
+        room_session__room=room,
+        current_teacher__isnull=False,
+        started_at__isnull=False,
+    ).exists():
+        raise ValidationError(
+            "This room has an unfinished board lesson. Save and hand over "
+            "before issuing a replacement setup code."
+        )
     # One new code replaces any older pairing or room session.
     room.generation += 1
     room.save(update_fields=["generation"])

@@ -6,6 +6,7 @@ const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
 const InstitutionTeacherWorkspacePage = lazy(() => import('./pages/InstitutionTeacherWorkspacePage'))
 const ClassBoardPage = lazy(() => import('./pages/ClassBoardPage'))
 const ClassShiftApprovalPage = lazy(() => import('./pages/ClassShiftApprovalPage'))
+const RoomBoardPairApprovalPage = lazy(() => import('./pages/RoomBoardPairApprovalPage'))
 const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLessonReaderPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
@@ -137,6 +138,15 @@ function RequireLiveTeachingStartAccess({ children }) {
   if (!canStartTeachingSession(session.userId)) return <Navigate to="/teach" replace />
 
   return children
+}
+
+// The API independently enforces this institutional teaching boundary.
+function RequirePersonalLessonStart({ children }) {
+  const { classId } = useParams()
+  const item = resolveClassWorkspace(classId)
+  return item?.serverBacked && item.organizationId
+    ? <Navigate to={'/institution-workspace/' + encodeURIComponent(item.organizationId)} replace />
+    : children
 }
 
 function RequireActiveTeachingSession({ children }) {
@@ -371,6 +381,7 @@ function AppRoutes() {
 
         <Route path="/classroom" element={<ClassBoardPage />} />
         <Route path="/classroom/activate" element={<RequireAuth><ClassShiftApprovalPage /></RequireAuth>} />
+        <Route path="/classroom/pair" element={<RequireAuth><RoomBoardPairApprovalPage /></RequireAuth>} />
         <Route path="/join" element={<JoinClassPage />} />
         <Route path="/join/:code" element={<JoinClassPage />} />
 
@@ -401,7 +412,7 @@ function AppRoutes() {
         <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><RetiredAssignmentsPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/library" element={<RequireAuth><RequireTeachingEntitlement><LibraryPage /></RequireTeachingEntitlement></RequireAuth>} />
-        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
+        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><RequirePersonalLessonStart><LivePreflightPage /></RequirePersonalLessonStart></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
         <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
         <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassMemoryPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />

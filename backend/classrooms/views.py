@@ -92,7 +92,7 @@ def normalize_class_code(value):
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())[:12]
 
 
-class ClassListCreateView(APIView):
+class ClassListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request):
         # The dashboard is loaded on every refresh. Use one database query
         # rather than extra role/count queries for every teaching or joined
@@ -211,7 +211,7 @@ class ClassListCreateView(APIView):
         )
 
 
-class ClassLookupView(APIView):
+class ClassLookupView(PrivateClassroomResponseMixin, APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "class_lookup"
@@ -238,7 +238,7 @@ class ClassLookupView(APIView):
         )
 
 
-class ClassAnnouncementListCreateView(APIView):
+class ClassAnnouncementListCreateView(PrivateClassroomResponseMixin, APIView):
     """Latest class post; append-only history so posting never rewrites the past."""
 
     @staticmethod
@@ -280,7 +280,7 @@ class ClassAnnouncementListCreateView(APIView):
         return Response(self.serialize(post), status=status.HTTP_201_CREATED)
 
 
-class ClassDetailView(APIView):
+class ClassDetailView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(
             Classroom.objects.select_related("created_by"),
@@ -296,7 +296,7 @@ class ClassDetailView(APIView):
         )
 
 
-class MembershipListCreateView(APIView):
+class MembershipListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
@@ -354,7 +354,7 @@ class MembershipListCreateView(APIView):
         )
 
 
-class MembershipDetailView(APIView):
+class MembershipDetailView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def delete(self, request, class_id, membership_id):
         classroom = get_object_or_404(Classroom, id=class_id)
@@ -382,7 +382,7 @@ class MembershipDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class ClassJoinRequestListCreateView(APIView):
+class ClassJoinRequestListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
@@ -477,7 +477,7 @@ class ClassJoinRequestListCreateView(APIView):
         )
 
 
-class MyClassJoinRequestsListView(APIView):
+class MyClassJoinRequestsListView(PrivateClassroomResponseMixin, APIView):
     """Current user's personal-class requests, never another applicant's queue.
 
     Keep the payload small and explicitly cap list length. A pending request
@@ -518,7 +518,7 @@ class MyClassJoinRequestsListView(APIView):
         return Response(records)
 
 
-class MyClassJoinRequestView(APIView):
+class MyClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
     """Current user's join state, never the teacher's request queue."""
 
     def get(self, request, class_id):
@@ -546,7 +546,7 @@ class MyClassJoinRequestView(APIView):
         })
 
 
-class ApproveClassJoinRequestView(APIView):
+class ApproveClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, class_id, request_id):
         classroom = get_object_or_404(Classroom, id=class_id)
@@ -585,7 +585,7 @@ class ApproveClassJoinRequestView(APIView):
         return Response(MembershipSerializer(membership).data)
 
 
-class DeclineClassJoinRequestView(APIView):
+class DeclineClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, class_id, request_id):
         classroom = get_object_or_404(Classroom, id=class_id)
@@ -771,6 +771,14 @@ def _delete_unreferenced_asset_files(file_entries):
     """
     for storage, name in file_entries:
         try:
+            # Between the initial transaction and on_commit, an imported
+            # asset or reconciliation job may have reattached this same
+            # legacy key. Recheck BOTH fields before deleting actual bytes.
+            # Referenced objects must be preserved even if cleanup is late.
+            if ResourceAsset.objects.filter(
+                Q(file=name) | Q(rendered_pdf=name)
+            ).exists():
+                continue
             storage.delete(name)
         except Exception:
             logger.exception("Orphaned private Library object after asset removal")
@@ -900,7 +908,7 @@ class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
         )
 
 
-class ResourceStorageUsageView(APIView):
+class ResourceStorageUsageView(PrivateClassroomResponseMixin, APIView):
     def get(self, request):
         # Account-scoped aggregate: no upload URLs, resource names or file
         # contents are exposed; students can inspect only their own usage.

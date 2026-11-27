@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, ClassMembership, Resource
+from classrooms.private_responses import PrivateClassroomResponseMixin
 from .access import (batched_saved_memory_resource_ids, projected_memory_snapshot_for_member, student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot)
 from .models import (
     AnnotationDocument,
@@ -28,6 +29,7 @@ from .serializers import (
 )
 from .reuse import reuse_class_memory_materials
 from .compressed_responses import PrivateMemoryJsonResponseMixin
+from .payload_limits import validate_personal_stage, validate_personal_strokes
 from .services import (
     AnnotationRevisionConflict,
     append_moment,
@@ -98,6 +100,15 @@ def teacher_session_or_403(request, session_id):
     if (not active_teacher_membership(request.user, session.classroom)
             or session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
+    # Protect every personal teaching mutation, not only session creation.
+    # Legacy and malformed institution sessions may lack board_turn, but
+    # still must not be edited/finished through a teacher browser session.
+    # The paired-board and interrupted-board recovery APIs are separate.
+    if session.classroom.organization_id:
+        return session, Response(
+            {"detail": "Institution teaching must be saved on the paired room board or through authorized board recovery."},
+            status=status.HTTP_409_CONFLICT,
+        )
     if not classroom_accepts_changes(session.classroom):
         return session, Response(
             {"detail": f"This class is {session.classroom.operational_status}; live teaching changes are locked."},
@@ -125,7 +136,7 @@ def member_session_or_403(request, session_id):
     return session, None
 
 
-class StartTeachingSessionView(APIView):
+class StartTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     def post(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not has_teaching_entitlement(request.user):
@@ -135,6 +146,14 @@ class StartTeachingSessionView(APIView):
             )
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        # Institution/school lessons start only after board pairing, scheduled
+        # opening approval and the teacher's daily PIN. A normal browser session
+        # must not bypass those controls through this personal teaching endpoint.
+        if classroom.organization_id:
+            return Response(
+                {"detail": "This is an institution class. Open it on the paired room board."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not classroom_accepts_changes(classroom):
             return Response(
                 {"detail": f"This class is {classroom.operational_status}; live teaching cannot start."},
@@ -204,7 +223,7 @@ class StartTeachingSessionView(APIView):
         )
 
 
-class ActiveTeachingSessionView(APIView):
+class ActiveTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         membership = active_membership(request.user, classroom)
@@ -225,7 +244,7 @@ class ActiveTeachingSessionView(APIView):
         return Response(serialize_session_for_member(session, membership))
 
 
-class TeachingSessionStateView(APIView):
+class TeachingSessionStateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -259,6 +278,19 @@ class TeachingSessionStateView(APIView):
                 {"detail": "current_stage must be an object."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # The shared board writes board_turn only from a PIN-verified,
+        # room-bound server flow. Never let a personal browser manufacture
+        # this marker: subsequent personal writes and Finish would be locked.
+        # Reject even null/false values so the field remains server-owned.
+        if "board_turn" in current_stage:
+            return Response(
+                {"detail": "board_turn is reserved for the paired classroom board."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            validate_personal_stage(current_stage)
+        except DjangoValidationError as exc:
+            return validation_error_response(exc)
         if current_stage.get("mode") == "resource":
             selected = current_stage.get("resource")
             resource_id = (
@@ -297,7 +329,7 @@ class TeachingSessionStateView(APIView):
         return Response(TeachingSessionSerializer(session).data)
 
 
-class WhiteboardListCreateView(APIView):
+class WhiteboardListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -326,7 +358,7 @@ class WhiteboardListCreateView(APIView):
         )
 
 
-class WhiteboardBackgroundView(APIView):
+class WhiteboardBackgroundView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def patch(self, request, session_id, board_id):
         session, denied = teacher_session_or_403(request, session_id)
@@ -376,7 +408,7 @@ class WhiteboardBackgroundView(APIView):
         return Response(WhiteboardSerializer(board).data)
 
 
-class TeachingMomentCreateView(APIView):
+class TeachingMomentCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -461,7 +493,7 @@ class TeachingMomentCreateView(APIView):
         )
 
 
-class AnnotationDocumentView(APIView):
+class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -489,6 +521,10 @@ class AnnotationDocumentView(APIView):
                 {"detail": "strokes must be an array."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        try:
+            validate_personal_strokes(strokes)
+        except DjangoValidationError as exc:
+            return validation_error_response(exc)
         expected_revision = request.data.get("expected_revision")
         if type(expected_revision) is not int or expected_revision < 0:
             return Response(
@@ -566,17 +602,29 @@ class AnnotationDocumentView(APIView):
         return Response(AnnotationDocumentSerializer(document).data)
 
 
-class EndTeachingSessionView(APIView):
+class EndTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     def post(self, request, session_id):
         session, denied = teacher_session_or_403(request, session_id)
         if denied:
             return denied
 
+        title = request.data.get("title", "")
+        if title is not None and not isinstance(title, str):
+            return Response(
+                {"detail": "Lesson title must be text."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        title = (title or "").strip()
+        if len(title) > 255:
+            return Response(
+                {"detail": "Lesson title must have at most 255 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             memory = end_teaching_session(
                 session=session,
                 user=request.user,
-                title=str(request.data.get("title", "")).strip(),
+                title=title,
             )
         except DjangoValidationError as exc:
             return validation_error_response(exc)
@@ -588,7 +636,7 @@ class EndTeachingSessionView(APIView):
 
 
 
-class ClassMemoryReuseView(APIView):
+class ClassMemoryReuseView(PrivateClassroomResponseMixin, APIView):
     """Copy teacher-owned file and link references, never the past teaching state."""
 
     def post(self, request, class_id, memory_id):
@@ -681,8 +729,44 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
                 "next_page": page + 1 if has_more else None,
             })
 
-        # Preserve the teacher-only snapshot-free summary above. For older
-        # full-history clients batch permissions once, even for 100+ lessons.
+        # Opt-in bounded full history for modern teacher clients. Existing
+        # array responses stay untouched until the frontend adopts this path.
+        # Avoid a page count query and never reveal other teachers' lessons.
+        if request.query_params.get("view") == "page":
+            if membership.role != ClassMembership.Role.TEACHER:
+                return Response(status=status.HTTP_403_FORBIDDEN)
+            try:
+                page = int(request.query_params.get("page", "1"))
+                limit = int(request.query_params.get("limit", "20"))
+            except (TypeError, ValueError):
+                return Response({"detail": "page and limit must be integers."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if page < 1 or not 1 <= limit <= 50 or page > 10000:
+                return Response({"detail": "Invalid page or limit."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            offset = (page - 1) * limit
+            rows = list(
+                memories.select_related("session")
+                .order_by("-created_at", "-id")[offset:offset + limit + 1]
+            )
+            has_more = len(rows) > limit
+            page_rows = rows[:limit]
+            authorized_ids = batched_saved_memory_resource_ids(page_rows, membership)
+            payloads = [
+                serialize_memory_for_member(
+                    item, membership, authorized_resource_ids=authorized_ids,
+                )
+                for item in page_rows
+            ]
+            return Response({
+                "results": [item for item in payloads if item is not None],
+                "page": page,
+                "has_more": has_more,
+                "next_page": page + 1 if has_more else None,
+            })
+
+        # Preserve the legacy full-history array. For older clients batch
+        # permissions once, even for 100+ lessons.
         memories = list(memories.select_related("session").order_by("-created_at"))
         authorized_ids = batched_saved_memory_resource_ids(memories, membership)
         payloads = [
@@ -728,7 +812,7 @@ def serialize_bookmark(bookmark):
     }
 
 
-class TeacherMemoryBookmarksView(APIView):
+class TeacherMemoryBookmarksView(PrivateClassroomResponseMixin, APIView):
     """Teacher private metadata only, never part of an immutable memory snapshot."""
 
     def get(self, request, memory_id):
@@ -766,7 +850,7 @@ class TeacherMemoryBookmarksView(APIView):
         )
 
 
-class TeacherMemoryBookmarkDetailView(APIView):
+class TeacherMemoryBookmarkDetailView(PrivateClassroomResponseMixin, APIView):
     def delete(self, request, memory_id, bookmark_id):
         memory, denied = bookmark_memory_or_forbidden(request, memory_id)
         if denied:

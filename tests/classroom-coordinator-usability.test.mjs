@@ -34,9 +34,9 @@ test('Today shows each room launch stage and links missing setup to the selected
   assert.match(ui, /needsSetup\.map/)
   assert.match(ui, /item\.room_name \|\| 'Room not ready'/)
   assert.match(ui, /Board prepared/)
-  assert.match(ui, /Ready to launch/)
+  assert.match(ui, /Launch on /)
   assert.match(ui, /Fix setup/)
-  assert.match(ui, /setClassId\(item\.class_id\)/)
+  assert.match(ui, /setClassId\(String\(item\.class_id\)\)/)
   assert.match(ui, /setClassToolsOpen\(true\)/)
   assert.match(ui, /opening QR\/code will appear automatically/)
   assert.match(ui, /setNotice\(''\)/)
@@ -70,9 +70,9 @@ test('extra class cancellation remains revision-controlled and audit-safe', () =
 })
 test('coordinator cannot confuse a paired room with an actually online board', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Paired · online unverified/)
+  assert.match(ui, /Paired · connection not verified/)
   assert.match(ui, /Needs pairing/)
-  assert.match(ui, /Pairing remains valid after setup, but does not guarantee the board is currently online/)
+  assert.match(ui, /Pairing stays active after setup/)
 })
 
 test('daily PIN can be viewed unchanged without a forced rotation', () => {

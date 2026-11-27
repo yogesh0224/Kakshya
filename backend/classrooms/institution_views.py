@@ -140,6 +140,25 @@ def require_staff(request, organization):
     return None
 
 
+def unfinished_board_turn_exists(*, organization, teacher, classroom=None):
+    """Fail closed before revoking a teacher's last path to save Class Memory.
+
+    Check the authoritative native session, not merely the scheduled shift
+    window or ShiftTeachingState: an unsaved board lesson may remain ACTIVE
+    after the bell, after the board disconnects, or after a PIN expires.
+    The caller holds the Institution row lock, shared with PIN/start claims.
+    """
+    sessions = TeachingSession.objects.filter(
+        classroom__organization=organization,
+        started_by=teacher,
+        status=TeachingSession.Status.ACTIVE,
+        current_stage__has_key="board_turn",
+    )
+    if classroom is not None:
+        sessions = sessions.filter(classroom=classroom)
+    return sessions.exists()
+
+
 class InstitutionListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request):
         # Staff can manage an institution; assigned teachers only see their
@@ -262,7 +281,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
         })
 
 
-class InstitutionInviteExistingView(APIView):
+class InstitutionInviteExistingView(PrivateClassroomResponseMixin, APIView):
     """Invite only an existing identity; access starts after self-acceptance."""
 
     @transaction.atomic
@@ -320,7 +339,7 @@ class InstitutionInviteExistingView(APIView):
                         status=status.HTTP_201_CREATED)
 
 
-class InstitutionInvitationAnswerView(APIView):
+class InstitutionInvitationAnswerView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, invitation_id, action):
         invitation = get_object_or_404(
@@ -574,7 +593,7 @@ class InstitutionMemberCreateView(PrivateClassroomResponseMixin, APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class InstitutionMemberDetailView(APIView):
+class InstitutionMemberDetailView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def delete(self, request, org_id, member_id):
         # Match the lock order used by daily PIN issuance and staff removal.
@@ -592,6 +611,11 @@ class InstitutionMemberDetailView(APIView):
             staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
         ):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        if unfinished_board_turn_exists(organization=org, teacher=member.user):
+            return Response({
+                "code": "unfinished_board_lesson",
+                "detail": "This teacher has an unfinished board lesson. Save and hand over, or recover its last saved checkpoint, before removing institution access.",
+            }, status=status.HTTP_409_CONFLICT)
         member.active = False
         member.save(update_fields=["active"])
         # Immediately revoke access to this institution's classrooms.
@@ -605,7 +629,7 @@ class InstitutionMemberDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class InstitutionClassListCreateView(APIView):
+class InstitutionClassListCreateView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, org_id):
         org = get_object_or_404(Institution, id=org_id, active=True)
@@ -626,7 +650,7 @@ class InstitutionClassListCreateView(APIView):
         return Response(read_classroom(classroom), status=status.HTTP_201_CREATED)
 
 
-class InstitutionClassAssignmentView(APIView):
+class InstitutionClassAssignmentView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, org_id, class_id):
         org = get_object_or_404(Institution, id=org_id, active=True)
@@ -664,7 +688,7 @@ class InstitutionClassAssignmentView(APIView):
         }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
-class InstitutionClassUnassignmentView(APIView):
+class InstitutionClassUnassignmentView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def delete(self, request, org_id, class_id, member_id):
         org = get_object_or_404(
@@ -685,6 +709,13 @@ class InstitutionClassUnassignmentView(APIView):
         if member.user_id == classroom.created_by_id:
             return Response({"detail": "Class creator access cannot be removed here."},
                             status=status.HTTP_400_BAD_REQUEST)
+        if unfinished_board_turn_exists(
+            organization=org, teacher=member.user, classroom=classroom,
+        ):
+            return Response({
+                "code": "unfinished_board_lesson",
+                "detail": "This teacher has an unfinished lesson in this class. Save and hand over, or recover its last saved checkpoint, before unassigning them.",
+            }, status=status.HTTP_409_CONFLICT)
         removed_teacher = ClassMembership.objects.filter(
             classroom=classroom, user=member.user,
             role=ClassMembership.Role.TEACHER,

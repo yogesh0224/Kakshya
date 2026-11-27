@@ -48,7 +48,7 @@ export default function TimetableWorkspace({
   orgId, classroom, classes = [], rooms = [], teachers = [], shifts = [],
   shiftsReady = true, shiftsLoading = false, shiftsError = '', onRetryShifts,
   date, onDateChange, onSelectClass, onRefreshShifts, onOpenRooms, onManageTeachers,
-  openEditorToken, onRegisterNavigationGuard,
+  openEditorToken, openOneOffToken = 0, onRegisterNavigationGuard,
 }) {
   const [params, setParams] = useSearchParams()
   const view = params.get('ttView') === 'weekly' ? 'weekly'
@@ -66,6 +66,7 @@ export default function TimetableWorkspace({
   const [blockId, setBlockId] = useState('')
   const versionRef = useRef(0)
   const openRef = useRef(0)
+  const oneOffRef = useRef(0)
   const baselineRef = useRef('')
   const viewRef = useRef(view)
   const dateDirtyRef = useRef(false)
@@ -357,6 +358,13 @@ export default function TimetableWorkspace({
       label: row.label, start: row.start, end: row.end,
     } : { label: 'Extra class', start: clock(start), end: clock(start + 45) })
   }
+  useEffect(() => {
+    if (!openOneOffToken || oneOffRef.current === openOneOffToken ||
+        view !== 'date' || !classroom || !routinesReady || !shiftsReady || saving) return
+    oneOffRef.current = openOneOffToken
+    openExtra(null)
+  }, [openOneOffToken, view, classroom?.id, targetDate, routinesReady, shiftsReady, saving])
+
   const saveExtra = async (event) => {
     event.preventDefault()
     if (!shiftsReady || !extraDraft || saving) return

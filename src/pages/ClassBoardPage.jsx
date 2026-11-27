@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  ArrowRight, Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, WifiOff, X,
+  ArrowRight, Loader2, LockKeyhole, LogOut, Monitor, QrCode, RefreshCw, WifiOff, X,
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
 import ClassBoardDayView from '../components/ClassBoardDayView'
 import { selectBoardView } from '../lib/classroomBoardFlow'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
-import { roomSetupCodeError } from '../lib/classroomPairingCode'
+import { normalizeRoomSetupCode, roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
-  loadRoomBoardLobby, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
+  loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
+  startBoardQrPairing, pollBoardQrPairing, claimBoardQrPairing,
   nepalTime, requestShiftChallenge, startBoardTeacher,
 } from '../lib/classroomAccessApi'
 
@@ -39,6 +40,8 @@ export default function ClassBoardPage() {
   const [lobby, setLobby] = useState(null)
   const [form, setForm] = useState({ login_name: '', password: '' })
   const [pairingCode, setPairingCode] = useState('')
+  const [qrPairing, setQrPairing] = useState(null)
+  const qrClaimingRef = useRef(false)
   const [pending, setPending] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -142,6 +145,80 @@ export default function ClassBoardPage() {
     const ticker = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(ticker)
   }, [])
+
+  // Board-first pairing is separate from daily teaching QR approval. The
+  // coordinator's QR carries only an approval token; the board-only claim
+  // token stays in React memory and is never placed in the QR or URL.
+  useEffect(() => {
+    if (lobby || !qrPairing?.board_token) return undefined
+    let active = true
+    let inFlight = false
+    const poll = async () => {
+      if (!active || inFlight || qrClaimingRef.current) return
+      if (Date.now() >= Date.parse(qrPairing.expires_at)) {
+        setQrPairing(null)
+        setError('This board pairing QR has expired. Generate a new one.')
+        return
+      }
+      inFlight = true
+      const statusResult = await pollBoardQrPairing(qrPairing.board_token)
+      inFlight = false
+      if (!active) return
+      if (!statusResult.ok) {
+        if (statusResult.status === 401) {
+          setQrPairing(null)
+          setError('Pairing expired. Generate a new QR on this board.')
+        }
+        return
+      }
+      if (statusResult.data?.status !== 'approved') return
+      qrClaimingRef.current = true
+      refreshFenceRef.current.beginSessionChange()
+      let claim
+      try {
+        claim = await claimBoardQrPairing(qrPairing.board_token)
+      } finally {
+        refreshFenceRef.current.endSessionChange()
+        qrClaimingRef.current = false
+      }
+      if (!active) return
+      if (!claim?.ok) {
+        setQrPairing(null)
+        setError(claim?.error || 'Could not finish pairing. Start with a new QR.')
+        return
+      }
+      setQrPairing(null)
+      setPairingCode('')
+      nextRenewalAtRef.current = 0
+      await refresh()
+    }
+    void poll()
+    const timer = setInterval(() => { void poll() }, 3000)
+    return () => { active = false; clearInterval(timer) }
+  }, [lobby, qrPairing?.board_token, refresh])
+  // Proof of recent device activity, not a teaching grant. Do not send from
+  // legacy class sessions, hidden tabs, or the coordinator's personal browser.
+  // Never update coordinator presence optimistically from the browser.
+  useEffect(() => {
+    if (lobby?.board_mode !== 'room') return undefined
+    let alive = true
+    let inFlight = false
+    const pulse = async () => {
+      if (!alive || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      try { await sendRoomBoardHeartbeat() } finally { inFlight = false }
+    }
+    void pulse()
+    const timer = setInterval(() => { void pulse() }, 20 * 1000)
+    const visibleAgain = () => { void pulse() }
+    document.addEventListener('visibilitychange', visibleAgain)
+    return () => {
+      alive = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visibleAgain)
+    }
+  }, [lobby?.board_mode])
+
   useEffect(() => {
     if (lobby?.board_mode !== 'room') return undefined
     let mounted = true
@@ -199,6 +276,34 @@ export default function ClassBoardPage() {
     setForm({ login_name: '', password: '' })
     await refresh()
   }
+  async function pasteRoomSetupCode() {
+    if (typeof navigator.clipboard?.readText !== 'function') {
+      setError('Clipboard paste is unavailable here. Use Ctrl+V or type the grouped code.')
+      return
+    }
+    try {
+      const pasted = await navigator.clipboard.readText()
+      const issue = roomSetupCodeError(pasted)
+      if (issue) { setError(issue); return }
+      setPairingCode(pasted)
+      setError('')
+    } catch {
+      setError('Clipboard access was blocked. Use Ctrl+V or type the grouped code.')
+    }
+  }
+
+  async function beginQrPairing() {
+    if (busy) return
+    setBusy('qr-pair'); setError(''); setOffline(false)
+    const result = await startBoardQrPairing()
+    setBusy('')
+    if (!result.ok) {
+      setError(result.error || 'Cannot start pairing. Check the classroom service.')
+      return
+    }
+    setQrPairing(result.data)
+  }
+
   async function pairBoard(event) {
     event.preventDefault()
     if (busy) return
@@ -208,7 +313,7 @@ export default function ClassBoardPage() {
     refreshFenceRef.current.beginSessionChange()
     let result
     try {
-      result = await pairRoomBoard(pairingCode.trim())
+      result = await pairRoomBoard(normalizeRoomSetupCode(pairingCode))
     } catch {
       result = { ok: false, error: 'Could not pair this board. Please retry.' }
     } finally {
@@ -383,45 +488,97 @@ export default function ClassBoardPage() {
   </Shell>
 
   if (!lobby) return <Shell compact>
-    <div className="rounded-panel border border-line bg-surface p-6 sm:p-8">
+    <div className="rounded-[22px] border border-[#DFE6EF] bg-white px-6 py-7 shadow-[0_12px_32px_rgba(28,53,89,.035)] sm:px-9 sm:py-8">
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23}/></span>
-        <div>
-          <h1 className="text-[24px] font-bold tracking-tight text-ink">Set up this room board</h1>
-          <p className="text-[13px] text-muted">Connect the board to its classroom once.</p>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EEF4FF] text-[#185CE4]"><Monitor size={20}/></span>
+        <div className="min-w-0">
+          <h1 className="text-[21px] font-bold tracking-tight text-ink">Set up this room board</h1>
+          <p className="mt-0.5 text-[12px] text-muted">One-time device pairing</p>
         </div>
       </div>
-      <form onSubmit={pairBoard} className="mt-6 space-y-4">
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room setup code</span>
-          <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
-            className={field + ' font-mono'} placeholder="Paste the long setup code"
-            value={pairingCode} onChange={(event) => {
-              setPairingCode(event.target.value); if (error) setError('')
-            }}/>
-          <span className="mt-2 block text-[12px] text-muted">From Institutions → Classrooms → Rooms & boards. Not your daily teaching PIN.</span>
-        </label>
-        {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
-        <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
-          {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
-          {busy === 'pair' ? 'Connecting…' : 'Connect room board'} <ArrowRight size={17}/>
+
+      {qrPairing ? <section className="mt-6 text-center" aria-label="Board pairing QR">
+        <p className="mb-4 text-[14px] font-medium text-[#455872]">Scan with your coordinator's phone</p>
+        <div className="inline-flex rounded-xl border border-[#E3E9F2] bg-white p-3">
+          <QRCodeSVG value={approvalOrigin + '/classroom/pair?challenge=' + encodeURIComponent(qrPairing.approval_token)} size={208} marginSize={4}/>
+        </div>
+        <p className="mt-5 text-[11px] font-semibold uppercase tracking-[.14em] text-[#71819A]">Match this number</p>
+        <p className="mt-1 font-mono text-[35px] font-semibold tracking-[.22em] text-ink">{qrPairing.verification_code}</p>
+        <p role="status" className="mt-3 flex items-center justify-center gap-2 text-[12px] text-muted">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#3D83E5]"/>
+          Waiting for approval <span aria-hidden="true">·</span> 10 min
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-4">
+          {localOnlyQr && <button type="button"
+            className="focus-ring text-[12px] font-semibold text-[#175DEB] hover:underline"
+            title="Open the approval link in another signed-in browser profile on this computer"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(approvalOrigin + '/classroom/pair?challenge=' + encodeURIComponent(qrPairing.approval_token))
+                setError('')
+              } catch { setError('Could not copy the test link.') }
+            }}>Copy test link</button>}
+          <button type="button" className="focus-ring text-[12px] font-medium text-muted hover:text-ink"
+            onClick={() => setQrPairing(null)}>Cancel</button>
+        </div>
+      </section> : <section className="mt-7 text-center" aria-label="Pair classroom board">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#F0F5FC] text-[#1A60D3]"><QrCode size={26}/></span>
+        <h2 className="mt-4 text-[19px] font-semibold tracking-tight text-ink">Connect this board</h2>
+        <p className="mt-1 text-[13px] text-muted">Approve the QR from your coordinator's phone.</p>
+        <button type="button" className={button + ' mt-6 w-full'}
+          disabled={Boolean(busy)} onClick={() => void beginQrPairing()}>
+          {busy === 'qr-pair' ? <Loader2 className="animate-spin" size={18}/> : <QrCode size={18}/>}
+          {busy === 'qr-pair' ? 'Starting…' : 'Show pairing QR'}
         </button>
-      </form>
-      <details className="mt-5 border-t border-line pt-4">
-        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use an existing class login instead</summary>
-        <form onSubmit={logIn} className="mt-4 space-y-3">
-          <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class login ID</span>
-            <input autoComplete="username" required maxLength={80} className={field} value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>
-          </label>
-          <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class password</span>
-            <input type="password" autoComplete="current-password" required className={field} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/>
-          </label>
-          <button type="submit" disabled={Boolean(busy)} className={outline + ' w-full'}><LockKeyhole size={16}/> Sign in with legacy class account</button>
-        </form>
+      </section>}
+
+      {error && <p role="alert" className="mt-5 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger-strong">{error}</p>}
+
+      <details className="group mt-6 border-t border-[#E7ECF3] pt-4">
+        <summary className="focus-ring cursor-pointer text-[12px] font-medium text-muted hover:text-ink">Other setup options</summary>
+        <div className="mt-4 space-y-3">
+          <details className="rounded-xl border border-line px-4 py-3">
+            <summary className="focus-ring cursor-pointer text-[12px] font-medium text-ink">Manual setup code (backup)</summary>
+            <form onSubmit={pairBoard} className="mt-4 space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-[12px] font-medium text-ink">Room setup code</span>
+                <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
+                  className={field + ' font-mono'} placeholder="Enter setup code"
+                  value={pairingCode} onChange={(event) => {
+                    setPairingCode(event.target.value); if (error) setError('')
+                  }}/>
+                <span className="mt-1.5 block text-[11px] text-muted">Case-sensitive. Not your daily teaching PIN.</span>
+              </label>
+              <button type="button" className="focus-ring text-[12px] font-semibold text-brand hover:underline"
+                onClick={pasteRoomSetupCode}>Paste from clipboard</button>
+              <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
+                {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
+                {busy === 'pair' ? 'Connecting…' : 'Connect board'}
+              </button>
+            </form>
+          </details>
+          <details className="rounded-xl border border-line px-4 py-3">
+            <summary className="focus-ring cursor-pointer text-[12px] font-medium text-ink">Legacy class login (older setup)</summary>
+            <form onSubmit={logIn} className="mt-4 space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-[12px] font-medium text-ink">Class login ID</span>
+                <input autoComplete="username" required maxLength={80} className={field}
+                  value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[12px] font-medium text-ink">Class password</span>
+                <input type="password" autoComplete="current-password" required className={field}
+                  value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/>
+              </label>
+              <button type="submit" disabled={Boolean(busy)} className={outline + ' w-full'}>
+                <LockKeyhole size={16}/> Sign in with legacy class account
+              </button>
+            </form>
+          </details>
+        </div>
       </details>
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
     </div>
-    <p className="mt-4 text-center text-[12px] text-muted">Teachers use their personal account on their phone after scanning the opening QR.</p>
   </Shell>
 
   return <Shell teaching={boardView.mode === 'teaching'}>

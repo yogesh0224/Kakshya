@@ -88,11 +88,13 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
 
           {showActions && (!item.operationalStatus || item.operationalStatus === 'active') ? (
             <Link
-              to={basePath + '/start'}
+              to={item.serverBacked && item.organizationId
+                ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
+                : basePath + '/start'}
               className="ui-control ui-control-md ui-button ui-priority-action focus-ring"
             >
               <Presentation size={16.5} strokeWidth={2} aria-hidden="true" />
-              Start teaching
+              {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Start teaching'}
             </Link>
           ) : null}
         </div>
