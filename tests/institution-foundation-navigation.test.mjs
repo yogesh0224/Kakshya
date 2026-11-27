@@ -16,6 +16,8 @@ test('native modal isolates background, restores focus and protects one-time cre
   assert.match(page, /dialog\.showModal\(\)/)
   assert.match(page, /opener\?\.isConnected/)
   assert.match(page, /onCancel=\{\(event\) => \{ event\.preventDefault\(\)/)
+  assert.match(page, /modal !== 'credentials' && event.target === event.currentTarget/)
+  assert.match(page, /getBoundingClientRect\(\)/)
   assert.match(page, /await navigator\.clipboard\.writeText/)
   assert.match(page, /Could not copy\. Select and copy/)
   assert.match(page, /if \(modal === 'credentials'\) return false/)

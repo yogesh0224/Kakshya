@@ -750,6 +750,15 @@ function InstitutionWorkspace({ accountId }) {
 
         {modal ? <dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="institution-dialog-title" tabIndex={-1}
           onCancel={(event) => { event.preventDefault(); if (modal !== 'credentials') closeModal() }}
+          onPointerDown={(event) => {
+            // Native dialog backdrop events target the dialog itself. Check
+            // its bounds so clicking empty space inside the form never closes it.
+            if (modal !== 'credentials' && event.target === event.currentTarget && event.button === 0) {
+              const bounds = event.currentTarget.getBoundingClientRect()
+              if (event.clientX < bounds.left || event.clientX > bounds.right ||
+                  event.clientY < bounds.top || event.clientY > bounds.bottom) closeModal()
+            }
+          }}
           className="m-auto w-[calc(100%_-_2rem)] max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-[14px] border border-line bg-white p-5 text-ink shadow-2xl backdrop:bg-[#0D1730]/50 sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
