@@ -910,9 +910,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   setRoomClassIds(selected ? [selected.id] : [])
                   setRoomError('')
                 }}><Plus size={15}/>{roomFormOpen ? 'Close form' : 'Add room'}</button>
-              <span className="text-[11px] leading-4 text-muted">
-                Open <code className="font-mono">/classroom</code> on the dedicated room board (not this coordinator browser).
-              </span>
+
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2" aria-label="Room setup overview">
@@ -927,30 +925,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </span>)}
           </div>
         </div>
-        <details className="rounded-xl border border-line bg-white px-4 py-2.5">
-          <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-[#3565A4]">
-            Set up a classroom in three steps
-          </summary>
-          <ol className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-3">
-            {[
-              { label: 'Create a room', help: 'Name the room and assign classes to it.' },
-              { label: 'Pair its board', help: 'Show the QR on the smartboard and approve it on your coordinator phone.' },
-              { label: 'Set timetable', help: 'Choose teaching hours in Schedule.' },
-            ].map((step, index) => <li key={step.label}
-              className="flex items-start gap-2 rounded-lg bg-[#F8FAFD] p-3">
-              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#E7EEFA] text-[11px] font-bold text-[#365C99]">
-                {index + 1}
-              </span>
-              <div>
-                <p className="text-[12px] font-semibold text-ink">{step.label}</p>
-                <p className="mt-1 text-[11px] text-muted">{step.help}</p>
-              </div>
-            </li>)}
-          </ol>
-          <p className="mt-2 text-[11px] text-muted">
-            Online means a valid paired board reported within the last 75 seconds. Teaching still requires teacher approval.
-          </p>
-        </details>
+
         {roomFormOpen && <form onSubmit={addRoom}
           className="rounded-xl border border-[#C8D9F6] bg-[#F7FAFF] p-4" aria-label="Add teaching room">
           <div className="flex items-center justify-between gap-2">
@@ -1005,7 +980,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
               room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
             )).map((room) => <article key={room.id}
-              className="min-w-0 rounded-xl border border-[#DEE6F2] bg-white p-3.5 shadow-[0_1px_5px_rgba(33,66,111,.025)]">
+              className="min-w-0 rounded-xl border border-[#DEE6F2] bg-white p-4">
               <div className="flex items-start gap-3">
                 <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg ' +
                   (room.paired ? 'bg-[#ECF8F2] text-[#278259]' : 'bg-[#EEF4FF] text-[#3168BA]')}>
@@ -1038,7 +1013,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3">
                 {!room.paired && <button type="button" className={button + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
                   onClick={() => setQrGuideRoomId((current) => current === room.id ? '' : room.id)}>
-                  <MonitorUp size={16}/> Pair board via QR
+                  <MonitorUp size={16}/> Pair board
                 </button>}
                 <button type="button" className={outline + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
                   aria-label={'Edit room: ' + roomLabel(room.name)}
@@ -1071,14 +1046,15 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </details>
               </div>
               {qrGuideRoomId === room.id && !room.paired && <div role="status"
-                className="mt-3 rounded-xl border border-[#BBD2F6] bg-[#F4F8FF] p-4">
-                <h6 className="text-[13px] font-bold text-ink">Pair {roomLabel(room.name)} without typing a setup code</h6>
-                <p className="mt-2 text-[12px] leading-5 text-muted">1. On the physical smartboard, open <strong>kakshyaa.com/classroom</strong> and select <strong>Show pairing QR</strong>.</p>
-                <p className="mt-1 text-[12px] leading-5 text-muted">2. Scan its QR using your coordinator phone, signed into Kakshya.</p>
-                <p className="mt-1 text-[12px] leading-5 text-muted">3. Choose <strong>{roomLabel(room.name)}</strong>, then enter the six digits shown on the physical board. Approve, and the board will connect automatically.</p>
-                <p className="mt-2 text-[11px] text-muted">No daily teacher PIN or personal Library access is used during board setup. For manual pairing, choose More → Manual setup code.</p>
-                <button type="button" className="focus-ring mt-3 text-[12px] font-semibold text-brand underline"
-                  onClick={() => setQrGuideRoomId('')}>Close setup steps</button>
+                className="mt-3 flex items-start gap-2.5 rounded-lg bg-[#F5F8FD] px-3 py-3">
+                <QrCode size={17} className="mt-0.5 shrink-0 text-[#3269C5]"/>
+                <p className="min-w-0 flex-1 text-[12px] leading-5 text-[#50617B]">
+                  On the board, open <strong className="font-semibold text-ink">kakshyaa.com/classroom</strong> and show the QR. Scan it to approve <strong className="font-semibold text-ink">{roomLabel(room.name)}</strong>.
+                </p>
+                <button type="button" className="focus-ring shrink-0 rounded-md p-1 text-muted hover:text-ink"
+                  aria-label="Dismiss pairing help" onClick={() => setQrGuideRoomId('')}>
+                  <X size={15}/>
+                </button>
               </div>}
               {editingRoomId === room.id && <form onSubmit={(event) => saveRoomClasses(event, room)}
                 className="mt-4 rounded-xl border border-[#CDDBF1] bg-[#F7FAFF] p-4">
