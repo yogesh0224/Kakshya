@@ -75,9 +75,9 @@ test('class-to-room changes require explicit edit and save', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /aria-label=\{'Edit room: ' \+ roomLabel\(room\.name\)\}/)
   assert.match(ui, /Classes allowed in this room/)
-  assert.match(ui, /setEditingClassIds\(opening \? \(room\.classes \|\| \[\]\)\.map/)
+  assert.match(ui, /setEditingClassIds\(\(room\.classes \|\| \[\]\)\.map/)
   assert.doesNotMatch(ui, /Assign \{selected\.name\}/)
-  assert.match(ui, /onSubmit=\{\(event\) => saveRoomClasses\(event, room\)\}/)
+  assert.match(ui, /onSubmit=\{\(event\) => saveRoomClasses\(event, editingRoom\)\}/)
   assert.match(ui, /Save room changes/)
 })
 
