@@ -476,7 +476,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!issued) return
     // The board-first QR is now the default. The creation endpoint still
     // issues a fallback manual code, but it is not shown unnecessarily.
-    setNotice('Room created. Use Pair board via QR on its room card for the next steps.')
+    setNotice('Room created. Pair its board when ready.')
     setQrGuideRoomId(issued.room?.id || '')
     setRoomName('')
     setRoomClassIds([])
