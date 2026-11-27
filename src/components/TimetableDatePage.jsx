@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { ArrowLeft, CalendarClock, Check, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { clockMinutes, clockString, shortDate } from '../lib/timetableModel'
 import { nepalDate } from '../lib/classroomAccessApi'
@@ -25,7 +25,7 @@ export default function TimetableDatePage({
   const [editingRule, setEditingRule] = useState('')
   const [lessonDraft, setLessonDraft] = useState([])
   const [localError, setLocalError] = useState('')
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDirtyChange?.(Boolean(editingRule || extraDraft))
     return () => onDirtyChange?.(false)
   }, [editingRule, extraDraft, onDirtyChange])

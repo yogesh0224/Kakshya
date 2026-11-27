@@ -349,11 +349,12 @@ function InstitutionWorkspace({ accountId }) {
   async function copyCredentials() {
     if (!issued) return
     const scope = scopeRef.current
+    const dialog = dialogRef.current
     try {
       await navigator.clipboard.writeText(issued.login + '\\n' + issued.password)
-      if (isCurrent(scope)) setCopyStatus('Credentials copied. Share them securely.')
+      if (isCurrent(scope) && dialogRef.current === dialog && dialog?.open) setCopyStatus('Credentials copied. Share them securely.')
     } catch {
-      if (isCurrent(scope)) setCopyStatus('Could not copy. Select and copy the credentials manually.')
+      if (isCurrent(scope) && dialogRef.current === dialog && dialog?.open) setCopyStatus('Could not copy. Select and copy the credentials manually.')
     }
   }
 
@@ -749,7 +750,7 @@ function InstitutionWorkspace({ accountId }) {
 
         {modal ? <dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="institution-dialog-title" tabIndex={-1}
           onCancel={(event) => { event.preventDefault(); if (modal !== 'credentials') closeModal() }}
-          className="m-auto w-[calc(100%-2rem)] max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-[14px] border border-line bg-white p-5 text-ink shadow-2xl backdrop:bg-[#0D1730]/50 sm:p-6">
+          className="m-auto w-[calc(100%_-_2rem)] max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-[14px] border border-line bg-white p-5 text-ink shadow-2xl backdrop:bg-[#0D1730]/50 sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="institution-dialog-title" className="text-[19px] font-semibold text-ink">

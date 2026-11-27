@@ -69,7 +69,7 @@ test('backend flags and period history govern allowed one-date changes', () => {
   const date = read('src/components/TimetableDatePage.jsx')
   const api = read('src/lib/classroomAccessApi.js')
   assert.match(workspace, /!row\.dateChangesAvailable/)
-  assert.match(date, /disabled=\{saving \|\| !row\.dateChangesAvailable\}/)
+  assert.match(date, /disabled=\{saving \|\| hasOpenEditor \|\| !row\.dateChangesAvailable\}/)
   assert.match(workspace, /saveWeeklyDateChange\(/)
   assert.match(workspace, /removeWeeklyDateChange\(/)
   assert.match(workspace, /skipWeeklyRoutineDate\(/)

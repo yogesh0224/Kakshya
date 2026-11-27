@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw,
@@ -162,7 +162,7 @@ export default function TimetableWorkspace({
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   const hasUnsaved = () => Boolean(draft && payloadDirty(draft) !== baselineRef.current)
-  useEffect(() => {
+  useLayoutEffect(() => {
     onRegisterNavigationGuard?.(() => {
       if (saving) return false
       if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
