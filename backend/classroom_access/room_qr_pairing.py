@@ -21,6 +21,7 @@ from django.utils import timezone
 from authenticate.models import User
 from .models import (
     RoomDevice, RoomDeviceSession, RoomPairingCode, ShiftActivationChallenge,
+    ShiftTeachingState,
 )
 from .room_services import ROOM_SESSION_AGE, _digest
 from .services import audit, require_coordinator
@@ -76,6 +77,21 @@ def start_board_pairing(*, now=None):
     }
 
 
+def _require_room_turn_finished(room):
+    # Re-pairing increments the device generation and revokes its old cookie.
+    # Never do that while a native board lesson is still assigned to a
+    # teacher, including after shift expiry or temporary disconnection.
+    if ShiftTeachingState.objects.filter(
+        room_session__room=room,
+        current_teacher__isnull=False,
+        started_at__isnull=False,
+    ).exists():
+        raise ValidationError(
+            "This room has an unfinished board lesson. Save and hand over, "
+            "or recover its acknowledged checkpoint before replacing the board."
+        )
+
+
 def approve_board_pairing(*, coordinator, room, approval_token,
                           verification_code, now=None):
     now = now or timezone.now()
@@ -97,6 +113,7 @@ def approve_board_pairing(*, coordinator, room, approval_token,
     require_coordinator(coordinator, room.institution)
     if not room.enabled or not room.institution.active or not room.classrooms.exists():
         raise ValidationError("This room is unavailable or has no assigned class.")
+    _require_room_turn_finished(room)
     ttl = max(1, int(pending["expires"] - now.timestamp()))
     approval = {
         "institution_id": str(room.institution_id),
@@ -150,6 +167,7 @@ def claim_board_pairing(*, board_token, now=None):
             or room.generation != approved["room_generation"]
             or not room.classrooms.exists()):
         raise PermissionDenied("Room setup has changed. Start pairing again.")
+    _require_room_turn_finished(room)
 
     # Exactly the same board-generation and session invalidation contract as
     # long-code re-pairing. No teacher/PIN authority is granted.
