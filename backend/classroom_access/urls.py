@@ -11,6 +11,10 @@ from .views import (
     ClassroomAccessStatusView, ClassCredentialIssueView, ClassShiftListCreateView, ClassShiftDetailView,
     DailyTeacherPinView, TeachingPeriodCreateView,
 )
+from .room_qr_pairing_views import (
+    BoardPairRequestView, BoardPairStatusView, BoardPairClaimView,
+    CoordinatorRoomPairApproveView,
+)
 from .room_views import (
     RoomDeviceListView, RoomDevicePairCodeView, RoomDeviceRevokeView,
     RoomDeviceDetailView, RoomDeviceRestoreView, CoordinatorRoomShiftLaunchView, CoordinatorDayLaunchView,
@@ -120,6 +124,9 @@ urlpatterns = [
         BoardTeacherEndView.as_view(), name="board-teaching-end",
     ),
     path("classroom-access/rooms/pair/", RoomPairView.as_view(), name="room-pair"),
+    path("classroom-access/rooms/pairing/request/", BoardPairRequestView.as_view(), name="room-qr-pair-request"),
+    path("classroom-access/rooms/pairing/status/", BoardPairStatusView.as_view(), name="room-qr-pair-status"),
+    path("classroom-access/rooms/pairing/claim/", BoardPairClaimView.as_view(), name="room-qr-pair-claim"),
     path("classroom-access/rooms/lobby/", RoomLobbyView.as_view(), name="room-lobby"),
     path("classroom-access/rooms/heartbeat/", RoomHeartbeatView.as_view(), name="room-heartbeat"),
     path("classroom-access/rooms/renew/", RoomSessionRenewView.as_view(), name="room-session-renew"),
@@ -151,6 +158,10 @@ urlpatterns = [
     path(
         "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/pair-code/",
         RoomDevicePairCodeView.as_view(), name="institution-room-pair-code",
+    ),
+    path(
+        "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/pair-approve/",
+        CoordinatorRoomPairApproveView.as_view(), name="institution-room-qr-pair-approve",
     ),
     path(
         "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/assignments/",
