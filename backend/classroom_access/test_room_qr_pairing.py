@@ -15,7 +15,9 @@ from authenticate.models import User, TeachingEntitlement
 from classrooms.models import Classroom
 from operations.models import Institution, InstitutionMembership
 
-from .models import RoomDevice, RoomDeviceSession, RoomPairingCode
+from .models import (
+    ClassShift, RoomDevice, RoomDeviceSession, RoomPairingCode, ShiftTeachingState,
+)
 
 
 @override_settings(
@@ -184,6 +186,43 @@ class RoomQrPairingTests(APITestCase):
         self.assertEqual(result.status_code, 409)
         self.assertFalse(RoomDeviceSession.objects.exists())
 
+    def test_unfinished_teacher_turn_blocks_approval_and_later_claim(self):
+        challenge = self.begin()
+        now = timezone.now()
+        shift = ClassShift.objects.create(
+            classroom=self.classroom, local_date=now.date(),
+            label="Unfinished", opens_at=now-timedelta(hours=1),
+            closes_at=now+timedelta(hours=1),
+            status=ClassShift.Status.ACTIVE,
+        )
+        previous_board = RoomDeviceSession.objects.create(
+            room=self.room, token_digest="d" * 64,
+            device_generation=self.room.generation,
+            expires_at=now+timedelta(days=1),
+        )
+        state = ShiftTeachingState.objects.create(
+            shift=shift, room_session=previous_board,
+            current_teacher=self.teacher, started_at=now,
+        )
+        blocked = self.approve(challenge)
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("unfinished", str(blocked.data).lower())
+        state.current_teacher = None
+        state.started_at = None
+        state.save(update_fields=["current_teacher", "started_at"])
+        self.assertEqual(self.approve(challenge).status_code, 200)
+        state.current_teacher = self.teacher
+        state.started_at = now
+        state.save(update_fields=["current_teacher", "started_at"])
+        claim = self.board.post(
+            self.claim_url, {"board_token": challenge["board_token"]},
+            format="json",
+        )
+        self.assertEqual(claim.status_code, 409)
+        self.assertEqual(RoomDeviceSession.objects.count(), 1)
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.generation, 1)
+
     def test_pairing_request_expires_and_cannot_be_reused(self):
         challenge = self.begin()
         future = timezone.now() + timedelta(minutes=11)
@@ -207,10 +246,6 @@ class RoomQrPairingTests(APITestCase):
             institution=new_org, user=self.coordinator,
             role=InstitutionMembership.Role.COORDINATOR,
         )
-        second_room = RoomDevice.objects.create(
-            institution=new_org, name="101",
-        )
-        second_room.classrooms.add(self.classroom)
         challenge = self.begin()
         outsider_url = (
             f"/api/institutions/{new_org.pk}/room-devices/"
