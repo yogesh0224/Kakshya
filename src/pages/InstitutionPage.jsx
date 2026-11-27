@@ -57,6 +57,10 @@ function InstitutionWorkspace({ accountId }) {
   const activeTab = ['overview', 'people', 'classes', 'classroom'].includes(searchParams.get('tab'))
     ? searchParams.get('tab') : defaultTab
   const [modal, setModal] = useState(null)
+  const dialogRef = useRef(null)
+  const dialogOpenerRef = useRef(null)
+  const headingRef = useRef(null)
+  const [copyStatus, setCopyStatus] = useState('')
   const [personQuery, setPersonQuery] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
   const [openClassroomSetup, setOpenClassroomSetup] = useState(false)
@@ -302,10 +306,59 @@ function InstitutionWorkspace({ accountId }) {
   const canCreate = Boolean(list?.can_create)
   const isPlatformStaff = Boolean(getAuthSession()?.isStaff)
 
+  const canLeaveInstitution = () => {
+    if (working || scopeRef.current?.writePending()) return false
+    if (modal === 'credentials') return false
+    return classroomExitGuardRef.current?.() !== false
+  }
+
+  const dialogOpen = Boolean(modal)
+  useLayoutEffect(() => {
+    if (!dialogOpen) return undefined
+    const dialog = dialogRef.current
+    if (!dialog) return undefined
+    const previousOverflow = document.body.style.overflow
+    dialog.showModal()
+    document.body.style.overflow = 'hidden'
+    return () => {
+      if (dialog.open) dialog.close()
+      document.body.style.overflow = previousOverflow
+      const opener = dialogOpenerRef.current
+      if (opener?.isConnected && !opener.disabled) opener.focus()
+      else headingRef.current?.focus()
+      dialogOpenerRef.current = null
+    }
+  }, [dialogOpen])
+
+  useLayoutEffect(() => {
+    if (!modal) return
+    setCopyStatus('')
+    const dialog = dialogRef.current
+    const target = modal === 'credentials' ? dialog?.querySelector('[data-credential-done]')
+      : dialog?.querySelector('input:not([disabled]), select:not([disabled])')
+    ;(target || dialog)?.focus()
+  }, [modal])
+
+  useEffect(() => {
+    if (!working && modal !== 'credentials') return undefined
+    const warn = (event) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [working, modal])
+
+  async function copyCredentials() {
+    if (!issued) return
+    const scope = scopeRef.current
+    try {
+      await navigator.clipboard.writeText(issued.login + '\\n' + issued.password)
+      if (isCurrent(scope)) setCopyStatus('Credentials copied. Share them securely.')
+    } catch {
+      if (isCurrent(scope)) setCopyStatus('Could not copy. Select and copy the credentials manually.')
+    }
+  }
+
   function showTab(next) {
-    if (working || scopeRef.current?.writePending() || modal === 'credentials') return
-    if (activeTab === 'classroom' && next !== 'classroom'
-        && classroomExitGuardRef.current?.() === false) return
+    if (next === activeTab || !canLeaveInstitution()) return
     setOpenClassroomSetup(false)
     setModal(null)
     setError('')
@@ -322,8 +375,7 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   function showOrganization(id) {
-    if (working || scopeRef.current?.writePending() || modal === 'credentials') return
-    if (activeTab === 'classroom' && classroomExitGuardRef.current?.() === false) return
+    if (id === selectedId || !canLeaveInstitution()) return
     setModal(null)
     setSearchParams({
       org: id,
@@ -341,6 +393,7 @@ function InstitutionWorkspace({ accountId }) {
 
   function openModal(kind) {
     if (working || refreshing || scopeRef.current?.writePending() || refreshError) return
+    if (!modal) dialogOpenerRef.current = document.activeElement
     setDialogError('')
     setError('')
     setDelegatingCoordinator(false)
@@ -357,6 +410,7 @@ function InstitutionWorkspace({ accountId }) {
 
   function openAssign(classId) {
     if (working || refreshing || scopeRef.current?.writePending() || refreshError) return
+    if (!modal) dialogOpenerRef.current = document.activeElement
     setDialogError('')
     setError('')
     setSelectedClassId(classId)
@@ -365,26 +419,51 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   return (
-    <WorkspaceShell label="Institutions" mode="study">
+    <WorkspaceShell label="Institutions" mode="study" onBeforeNavigate={canLeaveInstitution}>
       <div className="app-page-enter ui-container-standard ui-page pb-14">
         {(!list || loading || organizations.length > 0) ? (
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className={'font-semibold tracking-[-0.035em] text-ink ' +
-              (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
-              {overview?.name || (!loading && !organizations.length ? 'Institutions' : 'Your institution')}
+            <h1 ref={headingRef} tabIndex={-1} className="break-words text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">
+              {overview?.name || selectedOrganization?.name || 'Institutions'}
             </h1>
-            {overview && activeTab === 'overview' && (
-              <p className="mt-1 text-[13px] text-muted">
-                {overview.role === 'owner' ? 'School home' : 'School overview'}
-              </p>
-            )}
+            {selectedOrganization && <p className="mt-1 text-[13px] text-muted">
+              {selectedOrganization.role === 'owner' ? 'Institution owner' : selectedOrganization.role === 'coordinator' ? 'Academic coordinator' : 'Institution manager'}
+            </p>}
           </div>
+          <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+            {organizations.length > 1 ? (
+              <div className="w-full min-w-0 sm:w-[280px]">
+                <FormField label="Institution">
+                  <select aria-label="Select institution" disabled={working || modal === 'credentials'} className={field} value={selectedId} onChange={(e) => showOrganization(e.target.value)}>
+                    {organizations.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.role}</option>)}
+                  </select>
+                </FormField>
+              </div>
+            ) : null}
           {selectedId ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working || refreshing}>
             <RefreshCw size={15}/> {refreshing ? 'Refreshing…' : 'Refresh'}
           </button> : null}
+          </div>
         </header>
         ) : null}
+
+        {selectedOrganization ? (
+              <nav className="mt-4 flex flex-wrap gap-1 border-b border-line" aria-label="Institution sections">
+              {[
+                { id: 'overview', text: 'Overview', icon: LayoutDashboard },
+                { id: 'people', text: 'People', icon: UsersRound },
+                { id: 'classes', text: 'Classes', icon: BookOpen },
+                { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
+              ].map(({ id, text, icon: Icon }) => (
+                <button key={id} type="button" onClick={() => showTab(id)} disabled={working || modal === 'credentials'} aria-current={activeTab === id ? 'page' : undefined}
+                  className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 sm:px-4 text-[13px] font-semibold transition-colors ' +
+                    (activeTab === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
+                  <Icon size={16} aria-hidden="true"/>{text}
+                </button>
+              ))}
+              </nav>
+            ) : null}
 
         {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">
           <p>{error}</p>
@@ -410,16 +489,6 @@ function InstitutionWorkspace({ accountId }) {
 
         {!loading && list && !unavailableOrganization ? (
           <>
-            {organizations.length > 1 ? (
-              <div className="mt-5 max-w-[380px]">
-                <FormField label="Institution">
-                  <select aria-label="Select institution" disabled={working || modal === 'credentials'} className={field} value={selectedId} onChange={(e) => showOrganization(e.target.value)}>
-                    {organizations.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.role}</option>)}
-                  </select>
-                </FormField>
-              </div>
-            ) : null}
-
             {(list.invitations || []).length ? (
               <section aria-label="Pending institution invitations" className="mt-5 rounded-xl border border-brand/25 bg-white p-4">
                 <h2 className="text-[15px] font-semibold text-ink">You're invited to an institution</h2>
@@ -491,23 +560,6 @@ function InstitutionWorkspace({ accountId }) {
 
         {overview ? (
           <>
-            {(activeTab !== 'overview' || !['owner', 'coordinator'].includes(overview.role)) ? (
-              <nav className="mt-4 flex gap-1 overflow-x-auto border-b border-line" aria-label="Institution sections">
-              {[
-                { id: 'overview', text: 'Overview', icon: LayoutDashboard },
-                { id: 'people', text: 'People', icon: UsersRound },
-                { id: 'classes', text: 'Classes', icon: BookOpen },
-                { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
-              ].map(({ id, text, icon: Icon }) => (
-                <button key={id} type="button" onClick={() => showTab(id)} aria-current={activeTab === id ? 'page' : undefined}
-                  className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-[13px] font-semibold transition-colors ' +
-                    (activeTab === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
-                  <Icon size={16}/>{text}
-                </button>
-              ))}
-              </nav>
-            ) : null}
-
             {activeTab === 'overview' ? (
               <section aria-label="Institution overview">
                 <InstitutionLeadershipPanel
@@ -695,30 +747,9 @@ function InstitutionWorkspace({ accountId }) {
           </>
         ) : null}
 
-        {modal ? <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0D1730]/50 p-3 sm:p-6"
-          role="presentation" onMouseDown={(event) => { if (modal !== 'credentials' && event.target === event.currentTarget) closeModal() }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="institution-dialog-title"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && modal !== 'credentials') {
-                event.stopPropagation()
-                closeModal()
-              }
-              if (event.key !== 'Tab') return
-              const focusable = [...event.currentTarget.querySelectorAll(
-                'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]',
-              )].filter((node) => node.getClientRects().length)
-              if (!focusable.length) return
-              const first = focusable[0]
-              const last = focusable[focusable.length - 1]
-              if (event.shiftKey && document.activeElement === first) {
-                event.preventDefault()
-                last.focus()
-              } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault()
-                first.focus()
-              }
-            }}
-            className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-[14px] border border-line bg-white p-5 shadow-2xl sm:p-6">
+        {modal ? <dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="institution-dialog-title" tabIndex={-1}
+          onCancel={(event) => { event.preventDefault(); if (modal !== 'credentials') closeModal() }}
+          className="m-auto w-[calc(100%-2rem)] max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-[14px] border border-line bg-white p-5 text-ink shadow-2xl backdrop:bg-[#0D1730]/50 sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="institution-dialog-title" className="text-[19px] font-semibold text-ink">
@@ -737,8 +768,8 @@ function InstitutionWorkspace({ accountId }) {
                       'These one-time login credentials will not be shown again.'}
                 </p>
               </div>
-              <button type="button" aria-label="Close dialog" className="focus-ring rounded-md p-1.5 hover:bg-subtle"
-                onClick={closeModal} disabled={working}><X size={19}/></button>
+              {modal !== 'credentials' && <button type="button" aria-label="Close dialog" className="focus-ring rounded-md p-1.5 hover:bg-subtle"
+                onClick={closeModal} disabled={working}><X size={19}/></button>}
             </div>
 
             {(modal === 'create-person' || modal === 'invite-person') && !delegatingCoordinator ? (
@@ -751,7 +782,7 @@ function InstitutionWorkspace({ accountId }) {
             ) : null}
 
             {modal === 'create-person' ? <form className="mt-4 space-y-3" onSubmit={addAccount}>
-              <FormField label="Full name"><input className={field} required autoFocus minLength={2} maxLength={150}
+              <FormField label="Full name"><input className={field} required minLength={2} maxLength={150}
                 value={account.name} onChange={(e) => setAccount((v) => ({...v, name: e.target.value}))}/></FormField>
               <FormField label={account.role === 'student' ? 'Email (optional for students)' : 'Email'}>
                 <input className={field} type="email" required={account.role !== 'student'} value={account.email}
@@ -772,7 +803,7 @@ function InstitutionWorkspace({ accountId }) {
             </form> : null}
 
             {modal === 'invite-person' ? <form className="mt-4 space-y-3" onSubmit={inviteAccount}>
-              <FormField label="Existing Kakshya email"><input className={field} type="email" required autoFocus
+              <FormField label="Existing Kakshya email"><input className={field} type="email" required
                 value={invite.email} onChange={(e) => setInvite((v) => ({...v, email: e.target.value}))}/></FormField>
               {delegatingCoordinator ? (
                 <p className="rounded-lg border border-line bg-subtle p-3 text-[12px] text-ink">
@@ -794,7 +825,7 @@ function InstitutionWorkspace({ accountId }) {
             </form> : null}
 
             {modal === 'create-class' ? <form className="mt-4 space-y-3" onSubmit={addClass}>
-              <FormField label="Class name"><input autoFocus className={field} required minLength={2} maxLength={180}
+              <FormField label="Class name"><input className={field} required minLength={2} maxLength={180}
                 placeholder="e.g. Grade 10 A" value={classDraft.name}
                 onChange={(e) => setClassDraft((v) => ({...v, name: e.target.value}))}/></FormField>
               <FormField label="Subject"><input className={field} maxLength={180} placeholder="e.g. Mathematics"
@@ -807,7 +838,7 @@ function InstitutionWorkspace({ accountId }) {
 
             {modal === 'assign-person' ? <form className="mt-4 space-y-3" onSubmit={addAssignment}>
               <FormField label="Institution member">
-                <select autoFocus required className={field} value={assignment.membershipId}
+                <select required className={field} value={assignment.membershipId}
                   onChange={(e) => setAssignment((v) => ({ ...v, membershipId: e.target.value }))}>
                   <option value="">Select teacher or student</option>
                   {peopleToAssign.map((person) =>
@@ -822,27 +853,27 @@ function InstitutionWorkspace({ accountId }) {
             </form> : null}
 
             {modal === 'credentials' && issued ? (
-              <div className="mt-4 space-y-3" role="status">
+              <div className="mt-4 space-y-3">
                 <div className="rounded-lg border border-attention/35 bg-attention-soft p-4">
                   <p className="text-[12px] font-semibold text-ink">Login</p>
                   <p className="mt-1 break-all text-[13px]">{issued.login}</p>
                   <p className="mt-3 text-[12px] font-semibold text-ink">Temporary password</p>
                   <p className="mt-1 break-all font-mono text-[13px] font-semibold">{issued.password}</p>
                 </div>
-                <p className="text-[12px] text-muted">Give these details to {issued.name} securely. They must choose a new password when signing in.</p>
+                <p className="text-[12px] text-muted">Give these details to {issued.name} securely. They must choose a new password when signing in. Select Done only after saving or sharing them securely.</p>
+                {copyStatus && <p role="status" className="text-[12px] text-muted">{copyStatus}</p>}
                 <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" className={secondary} onClick={() => navigator.clipboard?.writeText(issued.login + '\n' + issued.password)}>
+                  <button type="button" className={secondary} onClick={copyCredentials}>
                     <ClipboardCopy size={14}/> Copy credentials
                   </button>
-                  <button type="button" autoFocus className={primary} onClick={closeModal}>Done</button>
+                  <button type="button" data-credential-done className={primary} disabled={working} onClick={closeModal}>Done</button>
                 </div>
               </div>
             ) : null}
 
             {dialogError ? <p role="alert" className="mt-4 rounded-lg bg-danger-soft p-3 text-[13px] font-medium text-danger-strong">{dialogError}</p> : null}
             {working ? <p role="status" className="mt-3 text-[12px] text-muted">Saving and refreshing institution records…</p> : null}
-          </section>
-        </div> : null}
+        </dialog> : null}
       </div>
     </WorkspaceShell>
   )

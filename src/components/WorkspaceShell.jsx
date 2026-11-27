@@ -91,7 +91,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
           </Link>
         </div>
 
-        <nav aria-label="Workspace navigation" className="space-y-1 px-3 pt-3">
+        <nav aria-label="Workspace navigation" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4 pt-3">
           {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
             <div key={to}>
               {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
@@ -199,7 +199,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
 }
 
 function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen = false,
-  onToggleMobileNav = () => {}, mobileMenuButtonRef }) {
+  onToggleMobileNav = () => {}, mobileMenuButtonRef, onBeforeNavigate }) {
   useClassroomDirectory()
   const navigate = useNavigate()
   const location = useLocation()
@@ -279,7 +279,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   }, [accountOpen])
 
   async function signOut() {
-    if (signingOut) return
+    if (signingOut || onBeforeNavigate?.() === false) return
     setSigningOut(true)
     setSignOutError('')
     const result = await logoutFromKakshya()
@@ -477,7 +477,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   )
 }
 
-function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false }) {
+function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileMenuButtonRef = useRef(null)
   const drawerRef = useRef(null)
@@ -502,7 +502,15 @@ function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideS
   }, [mobileOpen])
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFD]">
+    <div className="flex min-h-screen bg-[#F8FAFD]" onClickCapture={(event) => {
+      if (!onBeforeNavigate || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = event.target.closest?.('a[href]')
+      if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
+      const target = new URL(anchor.href, window.location.href)
+      if (target.origin !== window.location.origin || (target.pathname === window.location.pathname && target.search === window.location.search)) return
+      if (onBeforeNavigate() === false) { event.preventDefault(); event.stopPropagation() }
+    }}>
+      {onBeforeNavigate && <a href="#institution-main-content" onClick={(event) => { event.preventDefault(); document.getElementById('institution-main-content')?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>}
       {!hideSidebar ? <WorkspaceSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
         drawerRef={drawerRef} closeButtonRef={closeButtonRef} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -513,9 +521,10 @@ function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideS
             mobileNavOpen={mobileOpen}
             onToggleMobileNav={() => setMobileOpen((open) => !open)}
             mobileMenuButtonRef={mobileMenuButtonRef}
+            onBeforeNavigate={onBeforeNavigate}
           />
         ) : null}
-        <main className="min-w-0 flex-1">{children}</main>
+        <main id={onBeforeNavigate ? 'institution-main-content' : undefined} tabIndex={onBeforeNavigate ? -1 : undefined} className="min-w-0 flex-1">{children}</main>
       </div>
     </div>
   )

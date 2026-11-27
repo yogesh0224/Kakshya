@@ -37,7 +37,8 @@ export default function TimetableDatePage({
   const canAddExtra = shiftsReady && !isPast && !saving
   const activeEditing = recurring.find((row) => row.ruleId === editingRule)
   const beginDateEdit = (row) => {
-    if (!shiftsReady || !canChange(row) || !row.dateChangesAvailable) return
+    if (saving || !shiftsReady || !canChange(row) || !row.dateChangesAvailable) return
+    if (editingRule || extraDraft) return
     setEditingRule(row.ruleId)
     setLessonDraft((row.lessonPeriods || []).map(fromPeriod))
     setLocalError('')
@@ -67,13 +68,20 @@ export default function TimetableDatePage({
     if (saved) { setEditingRule(''); setLessonDraft([]); setLocalError('') }
   }
   const confirmLeave = () => {
-    if (editingRule && !window.confirm('Discard your changes for this date?')) return false
-    if (extraDraft && !window.confirm('Discard the extra class form?')) return false
+    if (saving) return false
+    if ((editingRule || extraDraft) && !window.confirm('Discard unsaved changes for this date?')) return false
     onDirtyChange?.(false)
     return true
   }
   const back = () => { if (confirmLeave()) onBack() }
   const editWeekly = () => { if (confirmLeave()) onEditWeekly() }
+  const hasOpenEditor = Boolean(editingRule || extraDraft)
+  const closeDateEditor = () => {
+    if (!saving && window.confirm('Discard unsaved changes for this date?')) { setEditingRule(''); setLessonDraft([]); setLocalError('') }
+  }
+  const closeExtraEditor = () => {
+    if (!saving && window.confirm('Discard the extra class form?')) onCloseExtra()
+  }
   return <section className="w-full space-y-5 pb-8" aria-label="Change one date">
     <header className="border-b border-[#E6EBF3] pb-4">
       <button type="button" onClick={back}
@@ -145,7 +153,7 @@ export default function TimetableDatePage({
           <button type="button" className={outline} onClick={addLesson}><Plus size={14}/> Add lesson</button>
           {localError && <p role="alert" className="text-[12px] text-danger-strong">{localError}</p>}
           <div className="flex flex-wrap justify-end gap-2 border-t border-[#E8EEF5] pt-3">
-            <button type="button" className={outline} onClick={() => { setEditingRule(''); setLocalError('') }}>Cancel</button>
+            <button type="button" className={outline} disabled={saving} onClick={closeDateEditor}>Cancel</button>
             <button type="button" disabled={saving} className={primary} onClick={saveDate}>
               {saving ? 'Saving…' : 'Save this date'} <Check size={14}/>
             </button>
@@ -162,15 +170,15 @@ export default function TimetableDatePage({
 
       {editingRule !== row.ruleId && <footer className="flex flex-wrap items-center gap-2 border-t border-[#EDF1F6] bg-[#FCFDFF] px-4 py-3 sm:px-5">
         {canChange(row) && !row.skipped && <button type="button" className={outline}
-          disabled={saving || !row.dateChangesAvailable}
+          disabled={saving || hasOpenEditor || !row.dateChangesAvailable}
           title={!row.dateChangesAvailable ? 'One-date lesson edits are not enabled on this server' : ''}
           onClick={() => beginDateEdit(row)}><Pencil size={14}/> Edit this date</button>}
         {canChange(row) && !row.skipped && <button type="button" className={outline}
-          disabled={saving} onClick={() => onSkip(row)}>Skip classes</button>}
+          disabled={saving || hasOpenEditor} onClick={() => onSkip(row)}>Skip classes</button>}
         {row.skipped && canRestore(row) && <button type="button" className={outline}
-          disabled={saving} onClick={() => onRestore(row)}><RotateCcw size={14}/> Restore classes</button>}
+          disabled={saving || hasOpenEditor} onClick={() => onRestore(row)}><RotateCcw size={14}/> Restore classes</button>}
         {row.changed && !row.skipped && canChange(row) && row.dateChangesAvailable && <button type="button" className={outline}
-          disabled={saving} onClick={() => onRestoreRegular(row)}>Use regular timetable</button>}
+          disabled={saving || hasOpenEditor} onClick={() => onRestoreRegular(row)}>Use regular timetable</button>}
         {canChange(row) && !row.dateChangesAvailable && !row.skipped &&
           <span className="text-[11px] text-muted">One-date lesson edits are not enabled.</span>}
       </footer>}
@@ -185,8 +193,8 @@ export default function TimetableDatePage({
             <p className="text-[12px] text-muted">{row.start}–{row.end}{row.status === 'cancelled' ? ' · Cancelled' : ' · Manual opening'}</p>
           </div>
           {canChange(row) && <div className="flex items-center gap-2">
-            <button type="button" className={outline} onClick={() => onOpenExtra(row)}>Edit</button>
-            <button type="button" className={outline} disabled={saving} onClick={() => onCancelExtra(row)}><Trash2 size={14}/> Cancel</button>
+            <button type="button" className={outline} disabled={saving || hasOpenEditor} onClick={() => onOpenExtra(row)}>Edit</button>
+            <button type="button" className={outline} disabled={saving || hasOpenEditor} onClick={() => onCancelExtra(row)}><Trash2 size={14}/> Cancel</button>
           </div>}
         </div>)}
       </div>
@@ -196,7 +204,7 @@ export default function TimetableDatePage({
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-[15px] font-bold text-ink">{extraDraft.id ? 'Edit extra class' : 'Add extra class'}</h3>
         <button type="button" aria-label="Close extra class" className="focus-ring rounded-md p-2"
-          onClick={onCloseExtra}><X size={16}/></button>
+          disabled={saving} onClick={closeExtraEditor}><X size={16}/></button>
       </div>
       <form onSubmit={onSaveExtra} className="mt-4 grid gap-3 sm:grid-cols-[minmax(180px,1.4fr)_minmax(125px,1fr)_minmax(125px,1fr)]">
         <label className="min-w-0 text-[12px] font-semibold text-muted">Class name
@@ -213,13 +221,13 @@ export default function TimetableDatePage({
         </label>
         <p className="text-[11px] text-muted sm:col-span-3">Extra classes are opened manually from Today.</p>
         <div className="flex flex-wrap justify-end gap-2 sm:col-span-3">
-          <button type="button" className={outline} onClick={onCloseExtra}>Cancel</button>
+          <button type="button" className={outline} disabled={saving} onClick={closeExtraEditor}>Cancel</button>
           <button type="submit" className={primary} disabled={saving}>
             {saving ? 'Saving…' : 'Save class'} <Check size={14}/>
           </button>
         </div>
       </form>
-    </section> : canAddExtra && <button type="button" className={outline} onClick={() => onOpenExtra(null)}>
+    </section> : canAddExtra && <button type="button" className={outline} disabled={hasOpenEditor} onClick={() => onOpenExtra(null)}>
       <Plus size={15}/> Add extra class
     </button>}
 

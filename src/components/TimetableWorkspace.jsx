@@ -164,8 +164,9 @@ export default function TimetableWorkspace({
   const hasUnsaved = () => Boolean(draft && payloadDirty(draft) !== baselineRef.current)
   useEffect(() => {
     onRegisterNavigationGuard?.(() => {
+      if (saving) return false
       if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
-      if (dateDirtyRef.current && !window.confirm('Discard unsaved changes for this date?')) return false
+      if ((dateDirtyRef.current || extraDraft) && !window.confirm('Discard unsaved changes for this date?')) return false
       // One confirmation applies to the whole navigation.
       baselineRef.current = ''
       dateDirtyRef.current = false
@@ -174,7 +175,7 @@ export default function TimetableWorkspace({
       return true
     })
     return () => onRegisterNavigationGuard?.(null)
-  }, [draft, extraDraft, onRegisterNavigationGuard])
+  }, [draft, extraDraft, saving, onRegisterNavigationGuard])
   const closeEditor = () => {
     if (saving) return
     if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return
@@ -204,11 +205,11 @@ export default function TimetableWorkspace({
     if (view !== 'date') setExtraDraft(null)
   }, [view])
   useEffect(() => {
-    if (!(view === 'weekly' && hasUnsaved()) && !(view === 'date' && dateDirtyRef.current)) return undefined
+    if (!saving && !(view === 'weekly' && hasUnsaved()) && !(view === 'date' && (dateDirtyRef.current || extraDraft))) return undefined
     const onBeforeUnload = (event) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [draft, extraDraft, dateDirty, view])
+  }, [draft, extraDraft, dateDirty, view, saving])
   const beginEdit = (newBlock = false, skipExtraGuard = false) => {
     if (!classroom || saving) return
     if (!routinesReady) { setError('Load the existing timetable before editing.'); return }

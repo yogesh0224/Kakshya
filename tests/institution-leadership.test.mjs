@@ -69,11 +69,12 @@ test('coordinator has academic actions but cannot appoint coordinators or issue 
   assert.match(api, /Invite the existing Kakshya account as an academic coordinator/)
 })
 
-test('owner landing exposes three clear tasks without the secondary tab bar and empty history card', () => {
+test('owner landing exposes tasks and consistent section navigation without empty history', () => {
   const page = read('src/pages/InstitutionPage.jsx')
   const panel = read('src/components/InstitutionLeadershipPanel.jsx')
   const sidebar = read('src/components/WorkspaceShell.jsx')
-  assert.match(page, /activeTab !== 'overview' \|\| !\['owner', 'coordinator'\]\.includes\(overview\.role\)/)
+  assert.match(page, /\{selectedOrganization \? \([\s\S]*?aria-label="Institution sections"/)
+  assert.doesNotMatch(page, /activeTab !== 'overview' \|\| !\['owner', 'coordinator'\]/)
   assert.match(page, /\{lessons\.length \? \(/)
   assert.doesNotMatch(page, /No saved lessons yet/)
   assert.match(panel, /Who manages your classes\?/)
