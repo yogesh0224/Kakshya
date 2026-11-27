@@ -120,9 +120,7 @@ def board_pairing_status(*, board_token, now=None):
     approved = cache.get(_key("accepted", digest))
     if isinstance(approved, dict):
         return {"status": "approved", "room_name": approved["room_name"]}
-    return {"status": "waiting", "expires_at": timezone.datetime.fromtimestamp(
-        pending["expires"], tz=timezone.get_current_timezone(),
-    )}
+    return {"status": "waiting"}
 
 
 @transaction.atomic
