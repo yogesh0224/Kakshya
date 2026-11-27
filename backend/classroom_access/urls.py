@@ -40,12 +40,13 @@ from .teaching_views import (
 )
 
 from .board_connection_views import (
-    BoardConnectionStartView, BoardConnectionApproveView, BoardConnectionStatusView, BoardConnectionClaimView,
+    BoardConnectionStartView, BoardConnectionApproveView, BoardConnectionStatusView, BoardConnectionClaimView, BoardConnectionCancelView,
 )
 
 urlpatterns = [
     path("classroom-access/rooms/connect/start/", BoardConnectionStartView.as_view(), name="board-connect-start"),
     path("classroom-access/rooms/connect/status/", BoardConnectionStatusView.as_view(), name="board-connect-status"),
+    path("classroom-access/rooms/connect/cancel/", BoardConnectionCancelView.as_view(), name="board-connect-cancel"),
     path("classroom-access/rooms/connect/claim/", BoardConnectionClaimView.as_view(), name="board-connect-claim"),
     path("institutions/<uuid:org_id>/room-devices/<uuid:room_id>/connect/", BoardConnectionApproveView.as_view(), name="board-connect-approve"),
     path(

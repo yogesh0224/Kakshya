@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { startBoardConnection, checkBoardConnection, claimBoardConnection } from '../lib/classroomAccessApi'
+import { startBoardConnection, checkBoardConnection, claimBoardConnection, cancelBoardConnection } from '../lib/classroomAccessApi'
 
 const primary = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-50'
 const secondary = 'focus-ring min-h-11 rounded-xl border border-line px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-50'
@@ -60,13 +60,25 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
       const result = await claimBoardConnection(request.device_token, approval.room_id)
       if (!result.ok) {
         setError(result.error || 'Could not confirm this board. Generate a new code.')
-        setRequest(null); setApproval(null); return
+        generation.current += 1; setRequest(null); setApproval(null); return
       }
       generation.current += 1; setRequest(null); setApproval(null)
       await onPaired()
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
-  const reset = () => { generation.current += 1; setRequest(null); setApproval(null); setError('') }
+  async function reset() {
+    if (lock.current) return
+    lock.current = true
+    const token = request?.device_token
+    generation.current += 1; setRequest(null); setApproval(null); setError('')
+    setBusy(true); onBusy(true)
+    try {
+      if (token) {
+        const result = await cancelBoardConnection(token)
+        if (!result.ok && result.status !== 403) setError('Could not confirm cancellation. The previous request expires automatically; use a fresh code.')
+      }
+    } finally { lock.current = false; setBusy(false); onBusy(false) }
+  }
   return <section aria-label="Connect using a short code" className="mt-6 space-y-4">
     {!request || seconds <= 0 ? <>
       <p className="text-[14px] text-muted">Generate a six-digit code, then enter it in your school administrator’s Kakshya account.</p>

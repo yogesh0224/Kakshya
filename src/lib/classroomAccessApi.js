@@ -341,3 +341,5 @@ export async function claimBoardConnection(deviceToken, roomId) {
   if (result.ok) { boardCsrf = ''; clearAuthenticatedSession() }
   return result
 }
+
+export const cancelBoardConnection = (deviceToken) => board('/api/classroom-access/rooms/connect/cancel/', { method: 'POST', body: { device_token: deviceToken } })

@@ -1,0 +1,128 @@
+"""Local-only Django integration tests for short-code board enrollment."""
+from datetime import timedelta
+
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from authenticate.models import User
+from classrooms.models import Classroom
+from operations.models import Institution, InstitutionMembership
+from .models import BoardConnectionRequest, RoomDeviceSession, RoomPairingCode
+from .room_services import create_room
+
+@override_settings(KAKSHYA_CLASSROOM_ACCESS_ENABLED=True, KAKSHYA_CLASSROOM_LOBBY_ENABLED=True)
+class BoardConnectionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner = User.objects.create_user(username="pair-owner", password="Test-only-Password-1!")
+        self.teacher = User.objects.create_user(username="pair-teacher", password="Test-only-Password-2!")
+        self.org = Institution.objects.create(name="Pair school", code="PAIR-SCHOOL", created_by=self.owner)
+        self.membership = InstitutionMembership.objects.create(institution=self.org, user=self.owner, role="owner")
+        InstitutionMembership.objects.create(institution=self.org, user=self.teacher, role="teacher")
+        self.klass = Classroom.objects.create(organization=self.org, name="Pair class", created_by=self.owner)
+        self.room = create_room(coordinator=self.owner, institution=self.org, name="101", class_ids=[str(self.klass.pk)])
+        self.other_room = create_room(coordinator=self.owner, institution=self.org, name="102", class_ids=[str(self.klass.pk)])
+        self.board = APIClient()
+        self.manager = APIClient()
+        self.manager.force_login(self.owner)
+        self.root = "/api/classroom-access/rooms/connect/"
+        self.approve_url = f"/api/institutions/{self.org.pk}/room-devices/{self.room.pk}/connect/"
+
+    def start(self, board=None):
+        result = (board or self.board).post(self.root + "start/", {}, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertRegex(result.data["code"], r"^[0-9]{6}$")
+        self.assertIn("no-store", result["Cache-Control"])
+        return result.data
+
+    def approve(self, request, client=None):
+        return (client or self.manager).post(self.approve_url, {"code": request["code"]}, format="json")
+
+    def claim(self, request, room=None, client=None):
+        return (client or self.board).post(self.root + "claim/",
+            {"device_token": request["device_token"], "room_id": str((room or self.room).pk)}, format="json")
+
+    def test_happy_path_two_device_proof_cookie_and_replay(self):
+        req = self.start()
+        row = BoardConnectionRequest.objects.get()
+        self.assertNotEqual(row.code_digest, req["code"])
+        self.assertNotEqual(row.device_digest, req["device_token"])
+        self.assertEqual(self.claim(req).status_code, 403)
+        self.assertEqual(self.approve(req).status_code, 200)
+        self.assertFalse(RoomDeviceSession.objects.exists())
+        status = self.board.post(self.root + "status/", {"device_token": req["device_token"]}, format="json")
+        self.assertEqual(status.data["room_id"], str(self.room.pk))
+        self.assertEqual(status.data["institution_name"], self.org.name)
+        self.assertNotIn("device_token", status.data)
+        self.assertEqual(self.claim(req, self.other_room).status_code, 403)
+        forged = dict(req, device_token=req["code"])
+        self.assertEqual(self.claim(forged).status_code, 403)
+        success = self.claim(req)
+        self.assertEqual(success.status_code, 200, success.data)
+        self.assertTrue(success.cookies["kakshya_room_board"]["httponly"])
+        self.assertEqual(success.cookies["kakshya_room_board"]["path"], "/api/classroom-access/")
+        self.assertNotIn("device_token", success.data)
+        self.assertEqual(self.claim(req).status_code, 403)
+        self.assertEqual(RoomDeviceSession.objects.count(), 1)
+
+    def test_teacher_anonymous_and_cross_tenant_denied(self):
+        req = self.start()
+        other = APIClient()
+        other.force_login(self.teacher)
+        self.assertIn(self.approve(req, APIClient()).status_code, (401, 403))
+        self.assertEqual(self.approve(req, other).status_code, 403)
+        foreign = Institution.objects.create(name="Foreign school", code="FOREIGN-PAIR", created_by=self.owner)
+        foreign_class = Classroom.objects.create(organization=foreign, name="Foreign class", created_by=self.owner)
+        InstitutionMembership.objects.create(institution=foreign, user=self.owner, role="owner")
+        foreign_room = create_room(coordinator=self.owner, institution=foreign, name="F1", class_ids=[str(foreign_class.pk)])
+        response = self.manager.post(f"/api/institutions/{self.org.pk}/room-devices/{foreign_room.pk}/connect/",
+            {"code": req["code"]}, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(RoomDeviceSession.objects.exists())
+
+    def test_expiry_cancel_and_revoked_approval_fail_closed(self):
+        req = self.start()
+        self.assertEqual(self.approve(req).status_code, 200)
+        BoardConnectionRequest.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.claim(req).status_code, 403)
+        req = self.start()
+        self.assertEqual(self.board.post(self.root + "cancel/", {"device_token": req["device_token"]}, format="json").status_code, 200)
+        self.assertEqual(self.approve(req).status_code, 403)
+        req = self.start()
+        self.assertEqual(self.approve(req).status_code, 200)
+        self.membership.active = False
+        self.membership.save(update_fields=["active"])
+        self.assertEqual(self.claim(req).status_code, 403)
+        self.assertFalse(RoomDeviceSession.objects.exists())
+
+    def test_competing_requests_cannot_replace_existing_board(self):
+        first, second = self.start(), self.start()
+        self.assertEqual(self.approve(first).status_code, 200)
+        self.assertEqual(self.approve(first).status_code, 400)
+        self.assertEqual(self.approve(second).status_code, 200)
+        self.assertEqual(self.claim(first).status_code, 200)
+        self.assertEqual(self.claim(second).status_code, 403)
+        self.assertEqual(RoomDeviceSession.objects.count(), 1)
+        third = self.start()
+        self.assertEqual(self.approve(third).status_code, 400)
+
+    def test_board_creation_does_not_issue_legacy_code_and_old_client_still_can(self):
+        root = f"/api/institutions/{self.org.pk}/room-devices/"
+        result = self.manager.post(root, {"name": "103", "class_ids": [str(self.klass.pk)], "pairing_mode": "board"}, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertNotIn("pairing_code", result.data)
+        self.assertFalse(RoomPairingCode.objects.exists())
+        legacy = self.manager.post(root, {"name": "104", "class_ids": [str(self.klass.pk)]}, format="json")
+        self.assertEqual(legacy.status_code, 201, legacy.data)
+        self.assertEqual(len(legacy.data["pairing_code"]), 32)
+
+    def test_board_csrf_and_rate_limit(self):
+        self.assertEqual(APIClient(enforce_csrf_checks=True).post(self.root + "start/", {}, format="json").status_code, 403)
+        req = self.start()
+        for _ in range(10):
+            result = self.manager.post(self.approve_url, {"code": "not-code"}, format="json")
+            self.assertEqual(result.status_code, 400)
+        self.assertEqual(self.approve(req).status_code, 429)
+        self.assertFalse(RoomDeviceSession.objects.exists())

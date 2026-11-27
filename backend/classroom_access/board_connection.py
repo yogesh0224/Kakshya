@@ -130,3 +130,13 @@ def claim_connection(*, token, room_id, now=None):
     row.save(update_fields=["consumed_at"])
     audit(institution=institution, actor=row.approved_by, action="board_connection_claimed", target_id=room.pk)
     return session, session_token
+
+
+@transaction.atomic
+def cancel_connection(*, token, now=None):
+    now = now or timezone.now()
+    row = BoardConnectionRequest.objects.select_for_update().filter(device_digest=_device_digest(token)).first()
+    _valid(row, now)
+    row.consumed_at = now
+    row.save(update_fields=["consumed_at"])
+    return {"status": "cancelled"}

@@ -9,7 +9,7 @@ from rest_framework.exceptions import NotFound
 from .lobby_views import ClassOnlyAPIView, _count_attempt, _clear_cookie, no_store_response
 from .room_views import _set_room_cookie
 from .views import CoordinatorAccessView
-from .board_connection import create_connection, approve_connection, connection_status, claim_connection
+from .board_connection import create_connection, approve_connection, connection_status, claim_connection, cancel_connection
 
 
 def _enabled():
@@ -80,3 +80,12 @@ class BoardConnectionClaimView(ClassOnlyAPIView):
         _set_room_cookie(response, token)
         _clear_cookie(response)
         return response
+
+
+class BoardConnectionCancelView(ClassOnlyAPIView):
+    def post(self, request):
+        _enabled()
+        try:
+            return no_store_response(cancel_connection(token=request.data.get("device_token")))
+        except PermissionDenied as exc:
+            return _rejected(exc)

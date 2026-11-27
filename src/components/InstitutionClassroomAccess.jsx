@@ -964,7 +964,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </div>
           {roomsLoading && <p role="status" className="p-5 text-[13px] text-muted">Loading rooms…</p>}
           {roomsReadError && <div role="alert" className="m-4 rounded-lg bg-danger-soft p-4 text-[13px] text-danger-strong"><p>{roomsReadError}</p><button type="button" className={outline + ' mt-2'} onClick={refreshRooms}>Retry rooms</button></div>}
-          {roomError && !roomFormOpen && !editingRoomId && <p role="alert" className="m-4 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}
+          {roomError && !roomFormOpen && !editingRoomId && !connectRoom && <p role="alert" className="m-4 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}
           {roomsReady && !roomsLoading && <div className="divide-y divide-line">
             {visibleRooms.map((room) => <article key={room.id} className="flex flex-wrap items-start gap-3 p-4 sm:items-center sm:gap-4">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><MonitorUp size={21}/></span>
@@ -1003,7 +1003,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <details className="rounded-xl border border-line bg-white p-4">
           <summary className="cursor-pointer text-[13px] font-semibold text-muted">Help & existing board setups</summary>
           <div className="mt-3 space-y-3 text-[13px] text-muted">
-            <p>Open the board screen on the classroom device in its own browser profile. Use the setup code for its room.</p>
+            <p>Open the board screen on the classroom device in its own browser profile. Generate a short connection code and approve it from the room directory.</p>
             <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>Board screen <ArrowRight size={15}/></Link>
             <details className="border-t border-line pt-3">
               <summary className="cursor-pointer font-semibold">Legacy class login</summary>
