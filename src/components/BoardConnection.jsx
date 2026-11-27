@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react'
+import { startBoardConnection, checkBoardConnection, claimBoardConnection } from '../lib/classroomAccessApi'
+
+const primary = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-50'
+const secondary = 'focus-ring min-h-11 rounded-xl border border-line px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-50'
+
+export default function BoardConnection({ onPaired, onBusy, disabled }) {
+  const [request, setRequest] = useState(null)
+  const [approval, setApproval] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [clock, setClock] = useState(Date.now())
+  const lock = useRef(false)
+  const generation = useRef(0)
+  useEffect(() => () => { generation.current += 1 }, [])
+  const seconds = request ? Math.max(0, Math.ceil((Date.parse(request.expires_at) - clock) / 1000)) : 0
+  async function start() {
+    if (lock.current || disabled) return
+    lock.current = true
+    const current = ++generation.current
+    setBusy(true); onBusy(true); setError(''); setRequest(null); setApproval(null)
+    try {
+      const result = await startBoardConnection()
+      if (generation.current !== current) return
+      if (!result.ok || !/^[0-9]{6}$/.test(result.data?.code || '') || !result.data?.device_token ||
+          !Number.isFinite(Date.parse(result.data?.expires_at))) {
+        setError(result.error || 'Could not generate a board code. Try again.'); return
+      }
+      setClock(Date.now()); setRequest(result.data)
+    } finally { lock.current = false; setBusy(false); onBusy(false) }
+  }
+  useEffect(() => {
+    if (!request) return undefined
+    const current = generation.current
+    let stopped = false
+    let inFlight = false
+    const poll = async () => {
+      if (stopped || inFlight || lock.current || Date.now() >= Date.parse(request.expires_at)) return
+      inFlight = true
+      try {
+        const result = await checkBoardConnection(request.device_token)
+        if (stopped || generation.current !== current) return
+        if (result.ok && result.data?.status === 'approved') {
+          setApproval(result.data); setError('')
+        } else if (result.ok && result.data?.status === 'waiting') setError('')
+        else if (result.status === 403 || result.status === 401) {
+          setRequest(null); setApproval(null); setError('Connection expired or unavailable. Generate a new code.')
+        } else setError(result.error || 'Connection status unavailable. Retrying…')
+      } finally { inFlight = false }
+    }
+    const timer = setInterval(() => { setClock(Date.now()); void poll() }, 3000)
+    const ticker = setInterval(() => setClock(Date.now()), 1000)
+    void poll()
+    return () => { stopped = true; clearInterval(timer); clearInterval(ticker) }
+  }, [request])
+  async function confirm() {
+    if (lock.current || disabled || !request || !approval || seconds <= 0) return
+    lock.current = true; setBusy(true); onBusy(true); setError('')
+    try {
+      const result = await claimBoardConnection(request.device_token, approval.room_id)
+      if (!result.ok) {
+        setError(result.error || 'Could not confirm this board. Generate a new code.')
+        setRequest(null); setApproval(null); return
+      }
+      generation.current += 1; setRequest(null); setApproval(null)
+      await onPaired()
+    } finally { lock.current = false; setBusy(false); onBusy(false) }
+  }
+  const reset = () => { generation.current += 1; setRequest(null); setApproval(null); setError('') }
+  return <section aria-label="Connect using a short code" className="mt-6 space-y-4">
+    {!request || seconds <= 0 ? <>
+      <p className="text-[14px] text-muted">Generate a six-digit code, then enter it in your school administrator’s Kakshya account.</p>
+      <button type="button" className={primary} disabled={busy || disabled} onClick={start}>{busy ? 'Generating…' : request ? 'Generate new code' : 'Get connection code'}</button>
+      {request && <p role="status" className="text-[13px] text-muted">The previous code expired.</p>}
+    </> : approval ? <div className="rounded-xl border border-line p-4 text-center">
+      <p className="text-[13px] text-muted">Confirm this physical room</p>
+      <h2 className="mt-2 break-words text-2xl font-bold text-ink">{approval.room_name}</h2>
+      <p className="mt-1 break-words text-muted">{approval.institution_name}</p>
+      <p className="my-4 text-[13px] text-muted">Only confirm if this is the room you are in.</p>
+      <button type="button" className={primary} disabled={busy || disabled} onClick={confirm}>{busy ? 'Connecting…' : 'Confirm and connect'}</button>
+      <button type="button" className={secondary + ' mt-2 w-full'} disabled={busy} onClick={reset}>Wrong room? Start again</button>
+    </div> : <div className="rounded-xl border border-line bg-subtle p-5 text-center">
+      <p className="text-[13px] font-semibold text-muted">Board connection code</p>
+      <p className="my-3 font-mono text-4xl font-bold tracking-widest text-ink">{request.code.slice(0,3)} {request.code.slice(3)}</p>
+      <p className="text-[13px] text-muted">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>
+      <p role="status" className="mt-3 font-semibold text-ink">Waiting for administrator approval</p>
+      <p className="mt-2 text-[13px] text-muted">Institutions → Classrooms → Rooms &amp; boards → Connect board</p>
+      <button type="button" className={secondary + ' mt-4'} disabled={busy} onClick={reset}>Cancel request</button>
+    </div>}
+    {error && <p role="alert" className="rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
+  </section>
+}

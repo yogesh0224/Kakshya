@@ -59,7 +59,7 @@ class RoomDeviceListView(CoordinatorAccessView):
                 coordinator=request.user, institution=org,
                 name=request.data.get("name"), class_ids=request.data.get("class_ids"),
             )
-            code = issue_pair_code(coordinator=request.user, room=room)
+            code = {} if request.data.get("pairing_mode") == "board" else issue_pair_code(coordinator=request.user, room=room)
         except ValidationError as exc:
             return validation_response(exc)
         return no_store_response({

@@ -145,7 +145,7 @@ test('room pairing is the default board setup and legacy class account is second
   assert.match(board, /requestRoomShiftChallenge/)
   assert.match(board, /Use an existing class login instead/)
   assert.match(board, /'Room ' \+ lobby\.room_name/)
-  assert.match(coordinator, /Create room & get setup code/)
+  assert.match(coordinator, /Create room/)
   assert.match(coordinator, /roomClassIds/)
   assert.match(coordinator, /Connect board/)
   assert.match(coordinator, /revokeRoomDevice/)

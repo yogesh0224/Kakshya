@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
 import ClassBoardDayView from '../components/ClassBoardDayView'
+import BoardConnection from '../components/BoardConnection'
 import { selectBoardView } from '../lib/classroomBoardFlow'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
@@ -39,6 +40,7 @@ export default function ClassBoardPage() {
   const [lobby, setLobby] = useState(null)
   const [form, setForm] = useState({ login_name: '', password: '' })
   const [pairingCode, setPairingCode] = useState('')
+  const [connectionBusy, setConnectionBusy] = useState(false)
   const [pending, setPending] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -179,7 +181,7 @@ export default function ClassBoardPage() {
 
   async function logIn(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || connectionBusy) return
     setBusy('login'); setError(''); setOffline(false)
     refreshFenceRef.current.beginSessionChange()
     let result
@@ -201,7 +203,7 @@ export default function ClassBoardPage() {
   }
   async function pairBoard(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || connectionBusy) return
     const issue = roomSetupCodeError(pairingCode)
     if (issue) { setError(issue); return }
     setBusy('pair'); setError(''); setOffline(false)
@@ -391,7 +393,13 @@ export default function ClassBoardPage() {
           <p className="text-[13px] text-muted">Connect the board to its classroom once.</p>
         </div>
       </div>
-      <form onSubmit={pairBoard} className="mt-6 space-y-4">
+      <BoardConnection disabled={Boolean(busy)} onBusy={setConnectionBusy} onPaired={async () => {
+        nextRenewalAtRef.current = 0
+        await refresh()
+      }}/>
+      <details className="mt-5 border-t border-line pt-4">
+      <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a long setup code instead</summary>
+      <form onSubmit={pairBoard} className="mt-4 space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room setup code</span>
           <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
@@ -402,11 +410,12 @@ export default function ClassBoardPage() {
           <span className="mt-2 block text-[12px] text-muted">From Institutions → Classrooms → Rooms & boards. Not your daily teaching PIN.</span>
         </label>
         {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
-        <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
+        <button type="submit" disabled={Boolean(busy) || connectionBusy} className={button + ' w-full'}>
           {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
           {busy === 'pair' ? 'Connecting…' : 'Connect room board'} <ArrowRight size={17}/>
         </button>
       </form>
+      </details>
       <details className="mt-5 border-t border-line pt-4">
         <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use an existing class login instead</summary>
         <form onSubmit={logIn} className="mt-4 space-y-3">
@@ -416,7 +425,7 @@ export default function ClassBoardPage() {
           <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class password</span>
             <input type="password" autoComplete="current-password" required className={field} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/>
           </label>
-          <button type="submit" disabled={Boolean(busy)} className={outline + ' w-full'}><LockKeyhole size={16}/> Sign in with legacy class account</button>
+          <button type="submit" disabled={Boolean(busy) || connectionBusy} className={outline + ' w-full'}><LockKeyhole size={16}/> Sign in with legacy class account</button>
         </form>
       </details>
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}

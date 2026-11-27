@@ -78,9 +78,13 @@ export const removeWeeklyDateChange = (orgId, routineId, localDate, revision) =>
 )
 const roomRoot = (orgId) => orgRoot(orgId) + 'room-devices/'
 export const loadRoomDevices = (orgId) => personal(roomRoot(orgId))
-export const createRoomDevice = (orgId, name, classIds) => personal(roomRoot(orgId), {
-  method: 'POST', csrf: true, body: { name, class_ids: classIds },
+export const createRoomDevice = (orgId, name, classIds, pairingMode = 'legacy') => personal(roomRoot(orgId), {
+  method: 'POST', csrf: true, body: { name, class_ids: classIds, pairing_mode: pairingMode },
 })
+export const approveBoardConnection = (orgId, roomId, code) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/connect/',
+  { method: 'POST', csrf: true, body: { code } },
+)
 export const issueRoomPairCode = (orgId, roomId) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/pair-code/',
   { method: 'POST', csrf: true, body: {} },
@@ -328,4 +332,12 @@ export function nepalTime(value) {
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('en-NP', {
     timeZone: 'Asia/Kathmandu', hour: 'numeric', minute: '2-digit', hour12: true,
   }).format(date)
+}
+
+export const startBoardConnection = () => board('/api/classroom-access/rooms/connect/start/', { method: 'POST', body: {} })
+export const checkBoardConnection = (deviceToken) => board('/api/classroom-access/rooms/connect/status/', { method: 'POST', body: { device_token: deviceToken } })
+export async function claimBoardConnection(deviceToken, roomId) {
+  const result = await board('/api/classroom-access/rooms/connect/claim/', { method: 'POST', body: { device_token: deviceToken, room_id: roomId } })
+  if (result.ok) { boardCsrf = ''; clearAuthenticatedSession() }
+  return result
 }

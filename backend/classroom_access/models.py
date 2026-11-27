@@ -514,3 +514,16 @@ class ShiftActivationChallenge(models.Model):
                 name="shift_qr_exactly_one_board_session",
             ),
         ]
+
+
+class BoardConnectionRequest(models.Model):
+    """Temporary device proof plus a coordinator-approved room, never a user session."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code_digest = models.CharField(max_length=64, unique=True)
+    device_digest = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField(db_index=True)
+    room = models.ForeignKey(RoomDevice, null=True, blank=True, on_delete=models.CASCADE)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE)
+    room_generation = models.PositiveIntegerField(null=True, blank=True)
+    room_name = models.CharField(max_length=80, blank=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)

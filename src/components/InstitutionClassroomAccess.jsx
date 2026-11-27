@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import {
   issueClassCredential, loadClassShifts,
-  loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
+  approveBoardConnection, loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
   previewInstitutionDay, launchInstitutionDay,
   updateRoomClasses, loadTeacherPinReadiness,
@@ -190,6 +190,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomFilter, setRoomFilter] = useState('all')
   const [roomError, setRoomError] = useState('')
   const [roomFormOpen, setRoomFormOpen] = useState(false)
+  const [connectRoom, setConnectRoom] = useState(null)
+  const [connectCode, setConnectCode] = useState('')
+  const [connectApproved, setConnectApproved] = useState(false)
   const [editingRoomId, setEditingRoomId] = useState('')
   const [editingRoomName, setEditingRoomName] = useState('')
   const [roomSearch, setRoomSearch] = useState('')
@@ -515,13 +518,34 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       setRoomError('Choose a room name and at least one class.')
       return
     }
-    const issued = await act('room', () => createRoomDevice(orgId, roomName.trim(), roomClassIds))
+    const issued = await act('room', () => createRoomDevice(orgId, roomName.trim(), roomClassIds, 'board'))
     if (!issued) return
-    setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
+    if (issued.room?.id) {
+      setConnectRoom(issued.room); setConnectCode(''); setConnectApproved(false)
+    } else if (issued.pairing_code) {
+      setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
+    }
     setRoomName('')
     setRoomClassIds([])
     setRoomFormOpen(false)
     await refreshRooms()
+  }
+  function openConnection(room) {
+    setConnectRoom(room); setConnectCode(''); setConnectApproved(false); setRoomError('')
+  }
+  function closeConnection() {
+    if (busy || roomActionRef.current) return false
+    setConnectRoom(null); setConnectCode(''); setConnectApproved(false); setRoomError('')
+    return true
+  }
+  async function approveConnection(event) {
+    event.preventDefault()
+    if (!connectRoom || !/^[0-9]{6}$/.test(connectCode) || busy || roomActionRef.current) return
+    if (!window.confirm('Approve the board showing this code for ' + roomLabel(connectRoom.name) + '? The board must confirm the room before it connects.')) return
+    const result = await act('room-connect', () => approveBoardConnection(orgId, connectRoom.id, connectCode))
+    if (result?.status === 'approved' && result.room_id === connectRoom.id) {
+      setConnectApproved(true); setConnectCode('')
+    } else if (result) setRoomError('Could not verify the approval. Refresh before trying again.')
   }
   async function newPairCode(room) {
     if (!roomsReady || roomsLoading || busy || roomActionRef.current) return
@@ -585,12 +609,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   useLayoutEffect(() => {
     const guard = () => {
       if (dayLaunchLock.current || roomActionRef.current || (busy && busy.startsWith('room')) || secret) return false
+      if (connectRoom) return false
       return (!roomFormOpen && !editingRoomId) || closeRoomForm()
     }
-    guard.needsConfirmation = () => Boolean(dayLaunchLock.current || roomFormOpen || editingRoomId || secret || (busy && busy.startsWith('room')) || roomActionRef.current)
+    guard.needsConfirmation = () => Boolean(dayLaunchLock.current || connectRoom || roomFormOpen || editingRoomId || secret || (busy && busy.startsWith('room')) || roomActionRef.current)
     roomExitGuardRef.current = guard
     return () => { roomExitGuardRef.current = null }
-  }, [roomFormOpen, editingRoomId, roomName, roomClassIds, editingRoomName, editingClassIds, roomDevices, busy, secret])
+  }, [roomFormOpen, editingRoomId, roomName, roomClassIds, editingRoomName, editingClassIds, roomDevices, busy, secret, connectRoom])
 
   const setupSteps = [
     {
@@ -954,7 +979,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 <p className="mt-1 break-words text-[13px] text-ink">{room.classes?.length ? room.classes.map((klass) => klass.name).join(', ') : 'No assigned classes'}</p>
               </div>
               <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
-                {!room.paired && <button type="button" className={button + ' !min-h-10'} disabled={roomWritesDisabled} onClick={() => newPairCode(room)}><MonitorUp size={15}/> Connect board</button>}
+                {!room.paired && <button type="button" className={button + ' !min-h-10'} disabled={roomWritesDisabled} onClick={() => openConnection(room)}><MonitorUp size={15}/> Connect board</button>}
                 <button type="button" className={outline + ' !min-h-10'} disabled={roomWritesDisabled}
                   aria-label={'Edit room: ' + roomLabel(room.name)} onClick={() => {
                     setEditingRoomId(room.id); setEditingRoomName(room.name)
@@ -992,15 +1017,36 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </details>
         {roomFormOpen && <RoomDialog title="Add teaching room" onClose={closeRoomForm}>
           <form aria-label="Add teaching room" onSubmit={addRoom}>
-            <p className="mb-4 text-[13px] leading-5 text-muted">Create the physical room first. After saving, we will show a setup code for its board. You can connect it later.</p>
+            <p className="mb-4 text-[13px] leading-5 text-muted">Create the physical room first. After saving, you can connect its board now or later.</p>
             <Field label="Room number or name"><input className={input} required maxLength={80} placeholder="e.g. 204 or Science Lab" value={roomName} disabled={Boolean(busy)} onChange={(event) => setRoomName(event.target.value)}/></Field>
             <RoomClassChoices classes={classes} ids={roomClassIds} setIds={setRoomClassIds} disabled={Boolean(busy)}/>
             {roomError && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button type="button" className={outline} disabled={Boolean(busy)} onClick={closeRoomForm}>Cancel</button>
-              <button type="submit" className={button} disabled={roomWritesDisabled || !roomName.trim() || !roomClassIds.length}>{busy === 'room' ? 'Creating…' : 'Create room & get setup code'}</button>
+              <button type="submit" className={button} disabled={roomWritesDisabled || !roomName.trim() || !roomClassIds.length}>{busy === 'room' ? 'Creating…' : 'Create room'}</button>
             </div>
           </form>
+        </RoomDialog>}
+        {connectRoom && <RoomDialog title={'Connect board to ' + roomLabel(connectRoom.name)} onClose={closeConnection}>
+          {connectApproved ? <div className="space-y-3">
+            <p role="status" className="text-[14px] font-semibold text-ink">Approved. Ask the person at the board to confirm the room name.</p>
+            <p className="text-[13px] text-muted">Approval is not pairing yet. Once the board confirms, refresh the room list.</p>
+            <button type="button" className={button} onClick={() => { if (closeConnection()) void refreshRooms() }}>Done &amp; refresh rooms</button>
+          </div> : <form onSubmit={approveConnection}>
+            <p className="text-[13px] leading-5 text-muted">On the classroom device, open Kakshya’s board screen and select Get connection code. Enter the six digits displayed there.</p>
+            <label className="mt-4 block text-[13px] font-semibold">Board connection code
+              <input className={input + ' mt-1 font-mono text-lg tracking-widest'} inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} required value={connectCode} onChange={(event) => setConnectCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} disabled={Boolean(busy)} placeholder="000000"/>
+            </label>
+            {roomError && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" className={outline} disabled={Boolean(busy)} onClick={closeConnection}>Cancel</button>
+              <button type="submit" className={button} disabled={Boolean(busy) || connectCode.length !== 6}>{busy === 'room-connect' ? 'Approving…' : 'Approve connection'}</button>
+            </div>
+            <details className="mt-5 border-t border-line pt-3">
+              <summary className="cursor-pointer text-[13px] text-muted">Use a long setup code instead</summary>
+              <button type="button" className={outline + ' mt-2'} disabled={roomWritesDisabled} onClick={() => { if (closeConnection()) void newPairCode(connectRoom) }}>Generate long setup code</button>
+            </details>
+          </form>}
         </RoomDialog>}
         {editingRoom && <RoomDialog title={'Manage ' + roomLabel(editingRoom.name)} onClose={closeRoomForm}>
           <form onSubmit={(event) => saveRoomClasses(event, editingRoom)}>
