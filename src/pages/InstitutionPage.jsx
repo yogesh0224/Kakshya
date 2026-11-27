@@ -49,7 +49,7 @@ function InstitutionWorkspace({ accountId }) {
   const organizations = (list?.institutions || []).filter((item) =>
     ['owner', 'coordinator', 'manager'].includes(item.role))
   const requestedOrg = searchParams.get('org')
-  const selectedOrganization = organizations.find((item) => item.id === requestedOrg) || organizations[0]
+  const selectedOrganization = requestedOrg ? organizations.find((item) => item.id === requestedOrg) : organizations[0]
   const selectedId = selectedOrganization?.id || ''
   // Coordinators open today's actual classroom operations rather than
   // repeating a principal's oversight dashboard.
@@ -71,6 +71,7 @@ function InstitutionWorkspace({ accountId }) {
   const [refreshError, setRefreshError] = useState('')
   const [dialogError, setDialogError] = useState('')
   const [loading, setLoading] = useState(true)
+  const unavailableOrganization = Boolean(list && !loading && requestedOrg && !selectedOrganization)
   const [listRetryAttempt, setListRetryAttempt] = useState(0)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -106,6 +107,8 @@ function InstitutionWorkspace({ accountId }) {
     setRefreshing(false)
     setRefreshError('')
     setDialogError('')
+    setNotice('')
+    setError('')
     setSelectedClassId('')
     setPersonQuery('')
     setOpenClassroomSetup(false)
@@ -147,7 +150,7 @@ function InstitutionWorkspace({ accountId }) {
 
   async function run(action, success, onSuccess) {
     const scope = scopeRef.current
-    if (!isCurrent(scope) || !overview || refreshError || !scope.beginWrite()) return false
+    if (!isCurrent(scope) || !overview || refreshing || refreshError || !scope.beginWrite()) return false
     setWorking(true)
     setError('')
     setDialogError('')
@@ -175,18 +178,24 @@ function InstitutionWorkspace({ accountId }) {
 
   async function addOrganization(event) {
     event.preventDefault()
-    if (working) return
+    const scope = scopeRef.current
+    if (!isCurrent(scope) || !scope.beginWrite()) return
     setWorking(true)
     setError('')
-    const result = await createInstitution(newOrg)
-    setWorking(false)
-    if (!result.ok) { setError(result.error); return }
-    setList((current) => ({
-      ...current, institutions: [...(current?.institutions || []), result.data],
-    }))
-    setNewOrg('')
-    setSearchParams({ org: result.data.id, tab: 'overview' })
-    setNotice('Institution created.')
+    try {
+      const result = await createInstitution(newOrg)
+      if (!isCurrent(scope)) return
+      if (!result.ok) { setError(result.error); return }
+      setList((current) => ({
+        ...current, institutions: [...(current?.institutions || []), result.data],
+      }))
+      setNewOrg('')
+      setSearchParams({ org: result.data.id, tab: 'overview' })
+      setNotice('Institution created.')
+    } finally {
+      scope.endWrite()
+      if (isCurrent(scope)) setWorking(false)
+    }
   }
 
   async function addAccount(event) {
@@ -214,21 +223,32 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   async function respondToInvite(id, action) {
-    if (working) return
+    const scope = scopeRef.current
+    if (!isCurrent(scope) || !scope.beginWrite()) return
     setWorking(true)
     setError('')
-    const result = await answerInstitutionInvitation(id, action)
-    setWorking(false)
-    if (!result.ok) { setError(result.error); return }
-    const updated = await listInstitutions()
-    if (updated.ok) {
-      setList(updated.data)
+    try {
+      const result = await answerInstitutionInvitation(id, action)
+      if (!isCurrent(scope)) return
+      if (!result.ok) { setError(result.error); return }
+      // Remove a resolved invitation even if reloading the list fails.
+      setList((current) => current ? {
+        ...current, invitations: (current.invitations || []).filter((item) => item.id !== id),
+      } : current)
+      const updated = await listInstitutions()
+      if (!isCurrent(scope)) return
+      if (action === 'accept') {
+        await hydrateAuthentication()
+        if (!isCurrent(scope)) return
+        void refreshClassroomDirectory()
+      }
+      if (updated.ok) setList(updated.data)
+      else setError('Invitation updated. Could not refresh institutions; retry to see the current list.')
+      setNotice(action === 'accept' ? 'Invitation accepted. Your existing Kakshya account is now linked.' : 'Invitation declined.')
+    } finally {
+      scope.endWrite()
+      if (isCurrent(scope)) setWorking(false)
     }
-    if (action === 'accept') {
-      await hydrateAuthentication()
-      void refreshClassroomDirectory()
-    }
-    setNotice(action === 'accept' ? 'Invitation accepted. Your existing Kakshya account is now linked.' : 'Invitation declined.')
   }
 
   async function addClass(event) {
@@ -312,7 +332,7 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   function inviteAcademicCoordinator() {
-    if (working || scopeRef.current?.writePending() || refreshError) return
+    if (working || refreshing || scopeRef.current?.writePending() || refreshError) return
     if (!canAppointAcademicCoordinator(overview?.role)) return
     openModal('invite-person')
     setInvite({ email: '', role: 'coordinator' })
@@ -320,7 +340,7 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   function openModal(kind) {
-    if (working || scopeRef.current?.writePending() || refreshError) return
+    if (working || refreshing || scopeRef.current?.writePending() || refreshError) return
     setDialogError('')
     setError('')
     setDelegatingCoordinator(false)
@@ -336,7 +356,7 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   function openAssign(classId) {
-    if (working || scopeRef.current?.writePending() || refreshError) return
+    if (working || refreshing || scopeRef.current?.writePending() || refreshError) return
     setDialogError('')
     setError('')
     setSelectedClassId(classId)
@@ -368,21 +388,27 @@ function InstitutionWorkspace({ accountId }) {
 
         {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">
           <p>{error}</p>
-          {!list && !loading && <button type="button" className={secondary + ' mt-3'}
+          {(!list && !loading || list && !loading && error.startsWith('Invitation updated.')) && <button type="button" className={secondary + ' mt-3'}
             onClick={() => setListRetryAttempt((attempt) => attempt + 1)}>
             <RefreshCw size={15}/> Retry loading institutions
           </button>}
         </div> : null}
         {refreshError ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">
           <p>{refreshError}</p>
-          {overview ? <p className="mt-1">Showing last loaded records. Refresh before making further changes.</p> : null}
+          {overview ? <p className="mt-1">Showing last loaded records. Refresh before changing people or classes.</p> : null}
           <button type="button" className={secondary + ' mt-2'} disabled={working || refreshing}
             onClick={() => refresh()}>Retry institution records</button>
         </div> : null}
         {notice ? <p role="status" className="mt-3 flex items-center gap-2 text-[12px] font-medium text-success-strong"><CheckCircle2 size={16}/>{notice}</p> : null}
         {loading ? <p role="status" className="mt-6 text-[13px] text-muted"><Loader2 size={16} className="mr-2 inline animate-spin"/> Loading your institutions…</p> : null}
 
-        {!loading && list ? (
+        {unavailableOrganization ? <section role="alert" className="mt-5 rounded-xl border border-line bg-white p-5">
+          <h2 className="text-[17px] font-semibold text-ink">Institution unavailable</h2>
+          <p className="mt-2 text-[13px] text-muted">This link does not match an institution you can manage. Return to your institutions to continue.</p>
+          <button type="button" className={primary + ' mt-4'} onClick={() => setSearchParams({})}>View my institutions</button>
+        </section> : null}
+
+        {!loading && list && !unavailableOrganization ? (
           <>
             {organizations.length > 1 ? (
               <div className="mt-5 max-w-[380px]">
