@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { classifyCoordinatorDayPlan } from '../src/lib/coordinatorDayPlan.js'
+import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../src/lib/coordinatorDayPlan.js'
 
 const ui = () => readFileSync(new URL('../src/components/InstitutionClassroomAccess.jsx', import.meta.url), 'utf8')
 
@@ -49,11 +49,24 @@ test('teacher, room and board readiness is not misreported due to a day without 
   const component = ui()
   assert.match(component, /\{setupReadyCount\} of 3 ready/)
   assert.match(component, /Teacher and board setup complete/)
-  assert.match(component, /No lesson for this class today/)
+  assert.match(component, /No materialized class opening for this class today/)
   assert.match(component, /Add a lesson/)
   assert.doesNotMatch(component, /complete: false/)
   assert.doesNotMatch(component, /\{setupReadyCount\} of 4 ready/)
   assert.match(component, /Teacher[s]? manage their PIN from their own account/)
   assert.match(component, /Legacy class login/)
   assert.match(component, /Pairing remains valid after setup, but does not guarantee the board is currently online/)
+})
+
+test('day preview must verify the requested Nepal date and shape before claiming emptiness', () => {
+  const date = '2026-11-27'
+  assert.equal(verifiedCoordinatorDayPlan(null, date), null)
+  assert.equal(verifiedCoordinatorDayPlan({ local_date: date, ready: [], skipped: null }, date), null)
+  assert.equal(verifiedCoordinatorDayPlan({ local_date: '2026-11-26', ready: [], skipped: [] }, date), null)
+  assert.equal(verifiedCoordinatorDayPlan({ local_date: date, ready: [null], skipped: [] }, date), null)
+  assert.deepEqual(verifiedCoordinatorDayPlan({ local_date: date, ready: [], skipped: [] }, date), { ready: [], skipped: [], localDate: date, loading: false, error: '' })
+  assert.match(ui(), /dayReadVersion\.current/)
+  assert.match(ui(), /\[orgId, coordinatorMode\]/)
+  assert.match(ui(), /dayLaunchLock\.current/)
+  assert.match(ui(), /No planned class openings need checking/)
 })

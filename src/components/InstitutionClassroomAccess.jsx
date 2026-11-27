@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
-import { classifyCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
+import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
@@ -203,6 +203,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const roomsWorkspace = coordinatorMode === 'manage' && setupSection === 'rooms'
   const [classToolsOpen, setClassToolsOpen] = useState(Boolean(initialOpenSetup))
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
+  const dayReadVersion = useRef(0)
+  const dayLaunchLock = useRef(false)
+  const [dayLaunchError, setDayLaunchError] = useState('')
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
   const workspaceNavRef = useRef(null)
@@ -233,7 +236,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const eligiblePinTeachers = teachers.filter((teacher) => eligiblePinIds.has(teacher.id))
   const teacherReadinessKnown = teacherPinReadiness.key === (selected && orgId ? orgId + '/' + selected.id : '')
     && !teacherPinReadiness.loading && !teacherPinReadiness.error
-  const teacherLaunchAllowed = !teacherReadinessKnown || eligiblePinTeachers.length > 0
+  const teacherLaunchAllowed = teacherReadinessKnown && eligiblePinTeachers.length > 0
   const otherAssignedCount = teachers.length - eligiblePinTeachers.length
   const requestedKey = selected && orgId ? orgId + '/' + selected.id : ''
   const ready = availability === 'ready' && loadedKey === requestedKey
@@ -288,58 +291,52 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
   async function refreshDayPlan() {
     if (!orgId) return
-    setDayPlan((prev) => ({ ...prev, loading: true, error: '' }))
-    const result = await previewInstitutionDay(orgId)
-    setDayPlan(result.ok ? {
-      ready: result.data?.ready || [], skipped: result.data?.skipped || [],
-      localDate: result.data?.local_date || '',
-      loading: false, error: '',
-    } : {
-      ready: [], skipped: [], loading: false,
-      error: result.error || 'Could not load the institution launch plan.',
-    })
+    const version = ++dayReadVersion.current
+    const expectedDate = nepalDate()
+    setDayPlan({ ready: [], skipped: [], loading: true, error: '' })
+    try {
+      const result = await previewInstitutionDay(orgId)
+      if (version !== dayReadVersion.current) return
+      const verified = result.ok && verifiedCoordinatorDayPlan(result.data, expectedDate)
+      setDayPlan(verified || { ready: [], skipped: [], loading: false,
+        error: result.error || 'Could not verify today’s classroom status. Refresh to try again.' })
+    } catch {
+      if (version === dayReadVersion.current) setDayPlan({ ready: [], skipped: [], loading: false,
+        error: 'Could not load today’s classroom status. Check your connection.' })
+    }
   }
 
   useEffect(() => {
-    if (!orgId || date !== nepalDate() || !ready) return undefined
-    let active = true
-    setDayPlan((prev) => ({ ...prev, loading: true, error: '' }))
-    previewInstitutionDay(orgId).then((result) => {
-      if (!active) return
-      setDayPlan(result.ok ? {
-        ready: result.data?.ready || [], skipped: result.data?.skipped || [],
-        localDate: result.data?.local_date || '',
-        loading: false, error: '',
-      } : {
-        ready: [], skipped: [], loading: false,
-        error: result.error || 'Could not load the institution launch plan.',
-      })
-    })
-    return () => { active = false }
-  }, [orgId, date, ready])
+    if (!orgId || coordinatorMode !== 'today') return undefined
+    void refreshDayPlan()
+    return () => { dayReadVersion.current += 1 }
+  }, [orgId, coordinatorMode])
 
   async function launchAllToday() {
-    if (!orgId || busy || date !== nepalDate() || dayPlan.loading) return
+    if (!orgId || busy || dayLaunchLock.current || date !== nepalDate() || dayPlan.loading || dayPlan.error || dayPlan.localDate !== nepalDate()) return
     const pending = classifyCoordinatorDayPlan(dayPlan).needsLaunch
     if (!pending.length) return
     if (!window.confirm(
       'Prepare ' + pending.length + ' scheduled class shift' + (pending.length === 1 ? '' : 's') +
       ' across the institution today? This will NOT start teacher lessons or give access to teacher files.',
     )) return
-    setBusy('day-launch')
-    setError('')
-    setNotice('')
-    const result = await launchInstitutionDay(orgId)
-    setBusy('')
-    if (!result.ok) { setError(result.error); return }
-    const data = result.data || {}
-    setDayLaunchReceipt(data)
-    const launchedCount = (data.launched || []).length
-    const skippedCount = (data.skipped || []).length
-    setNotice(launchedCount + ' class shift' + (launchedCount === 1 ? '' : 's') +
-      ' prepared for today.' + (skippedCount ? ' ' + skippedCount + ' need attention.' : '') +
-      ' The first assigned teacher must approve the board QR before PIN-only teaching.')
-    await Promise.all([refreshDayPlan(), refresh()])
+    dayLaunchLock.current = true
+    setBusy('day-launch'); setDayLaunchError(''); setNotice(''); setDayLaunchReceipt(null)
+    try {
+      const result = await launchInstitutionDay(orgId)
+      if (!result.ok) { setDayLaunchError(result.error || 'Could not prepare classrooms.'); return }
+      const data = result.data || {}
+      if (!Array.isArray(data.launched) || !Array.isArray(data.skipped)) {
+        setDayLaunchError('Could not verify the launch result. Refresh status before retrying.'); return
+      }
+      setDayLaunchReceipt(data)
+      await Promise.all([refreshDayPlan(), refresh()])
+    } catch {
+      setDayLaunchError('Could not verify the launch result. Refresh status before retrying.')
+    } finally {
+      dayLaunchLock.current = false
+      setBusy('')
+    }
   }
 
   async function refreshTeacherPins() {
@@ -414,6 +411,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     return result.data
   }
   function selectWorkspaceSection(section) {
+    if (dayLaunchLock.current) return false
     if (section !== 'rooms' && roomExitGuardRef.current?.() === false) return false
     if (section !== 'schedule' && fullSchedulePage) {
       if (scheduleExitGuardRef.current?.() === false) return false
@@ -586,10 +584,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
   useLayoutEffect(() => {
     const guard = () => {
-      if (roomActionRef.current || (busy && busy.startsWith('room')) || secret) return false
+      if (dayLaunchLock.current || roomActionRef.current || (busy && busy.startsWith('room')) || secret) return false
       return (!roomFormOpen && !editingRoomId) || closeRoomForm()
     }
-    guard.needsConfirmation = () => Boolean(roomFormOpen || editingRoomId || secret || (busy && busy.startsWith('room')) || roomActionRef.current)
+    guard.needsConfirmation = () => Boolean(dayLaunchLock.current || roomFormOpen || editingRoomId || secret || (busy && busy.startsWith('room')) || roomActionRef.current)
     roomExitGuardRef.current = guard
     return () => { roomExitGuardRef.current = null }
   }, [roomFormOpen, editingRoomId, roomName, roomClassIds, editingRoomName, editingClassIds, roomDevices, busy, secret])
@@ -603,12 +601,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     },
     {
       name: 'Assign a room', ready: classRooms.length > 0,
-      checking: roomsLoading, error: Boolean(roomError), retry: refreshRooms,
+      checking: roomsLoading, error: Boolean(roomsReadError), retry: refreshRooms,
       action: () => openSetup('board-section-title'), actionText: 'Choose room',
     },
     {
       name: 'Pair its board', ready: pairedClassRooms.length > 0,
-      checking: roomsLoading, error: Boolean(roomError), retry: refreshRooms,
+      checking: roomsLoading, error: Boolean(roomsReadError), retry: refreshRooms,
       action: () => openSetup('board-section-title'), actionText: 'Set up board',
     },
   ]
@@ -688,14 +686,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     </div>}
 
     {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
-    {!roomsWorkspace && !scheduleReadAllowed && (loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
+    {coordinatorMode !== 'today' && !roomsWorkspace && !scheduleReadAllowed && (loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
       <Loader2 size={18} className="animate-spin"/> Loading classroom…
     </p>}
-    {!roomsWorkspace && !loading && !selected && <div className="rounded-panel border border-line bg-white p-6">
+    {coordinatorMode !== 'today' && !roomsWorkspace && !loading && !selected && <div className="rounded-panel border border-line bg-white p-6">
       <p className="font-semibold text-ink">No class selected</p>
       <button type="button" className={button + ' mt-4'} onClick={onOpenClasses}>Create a class <ArrowRight size={15}/></button>
     </div>}
-    {!roomsWorkspace && !loading && selected && availability !== 'ready' && availability !== 'loading' && <section role="alert" className="rounded-panel border border-line bg-white p-4 sm:p-5">
+    {coordinatorMode !== 'today' && !roomsWorkspace && !loading && selected && availability !== 'ready' && availability !== 'loading' && <section role="alert" className="rounded-panel border border-line bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-3">
         <AlertCircle size={19} className="shrink-0 text-attention-strong"/>
         <div className="min-w-0 flex-1">
@@ -704,33 +702,33 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </div>
         <button type="button" onClick={() => void refresh()} className={outline}><RefreshCw size={15}/> Retry</button>
       </div>
-      {availability === 'disabled' && <details className="mt-3 border-t border-line pt-3 text-[12px] text-muted">
-        <summary className="focus-ring cursor-pointer text-brand">Local testing guide</summary>
-        <p className="mt-2">Run <code className="font-mono">python scripts/classroom_local_doctor.py</code> on the Django server. Enable <code className="font-mono">KAKSHYA_CLASSROOM_ACCESS_ENABLED=1</code> and <code className="font-mono">KAKSHYA_CLASSROOM_LOBBY_ENABLED=1</code> locally after checking the existing classroom schema.</p>
-      </details>}
+      {availability === 'disabled' && <p className="mt-3 text-[13px] text-muted">Classroom access is unavailable. Contact your Kakshya administrator for help.</p>}
     </section>}
 
-    {((selected && ((!loading && ready) || scheduleReadAllowed)) || roomsWorkspace) && <>
+    {((selected && ((!loading && ready) || scheduleReadAllowed)) || roomsWorkspace || coordinatorMode === 'today') && <>
       {coordinatorMode === 'today' && <section aria-label="Coordinator daily classroom dashboard" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-[19px] font-bold text-ink">Today</h3>
-            <p className="mt-1 text-[13px] text-muted">Weekly classes open automatically. Launch one-off shifts here.</p>
+            <h3 className="text-[22px] font-bold text-ink">Today’s classroom operations</h3>
+            <p className="mt-1 text-[13px] text-muted">Prepare upcoming classes. Teachers approve the board before teaching begins.</p>
           </div>
+          <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={outline + ' !min-h-10'} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
           <span aria-label="Daily classroom date" className="text-[12px] font-semibold text-muted">
-            {nepalDate()}
+            {new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: 'Asia/Kathmandu' }).format(new Date())}
           </span>
+          </div>
         </div>
-        {date === nepalDate() && <section className="mt-5 rounded-xl border border-brand/25 bg-brand-soft/30 p-4" aria-label="Launch all institution classes today">
+        {date === nepalDate() && <section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <h4 className="text-[16px] font-bold text-ink">All classrooms</h4>
+              <h4 className="text-[16px] font-bold text-ink">Upcoming class openings</h4>
               {dayPlan.loading ? <p role="status" className="mt-2 text-[12px] text-muted">Checking all classrooms…</p>
                 : dayPlan.error ? <p role="alert" className="mt-2 text-[12px] text-danger-strong">{dayPlan.error}</p>
                 : dayPlan.ready.length === 0 && dayPlan.skipped.length === 0
                   ? <div className="mt-2 flex flex-wrap items-center gap-3">
-                      <p className="text-[13px] text-muted">No classes scheduled today.</p>
+                      <p className="text-[13px] text-muted">No planned class openings need checking. See Schedule for all lessons.</p>
                       <button type="button" className="focus-ring text-[13px] font-semibold text-brand underline"
                         onClick={() => selectWorkspaceSection('schedule')}>
                         View weekly timetable
@@ -741,10 +739,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     </p>}
             </div>
             {!dayPlan.loading && !dayPlan.error &&
-              dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare) &&
+              dayPlan.localDate === nepalDate() && dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare) &&
               <button type="button" className={button} disabled={Boolean(busy)}
                 onClick={launchAllToday}>
-                <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
+                <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Prepare all manual openings'}
               </button>}
           </div>
           {!dayPlan.loading && !dayPlan.error &&
@@ -784,21 +782,20 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 Automatic slots show their opening QR 5 minutes before class. Teachers still approve access.
               </p>
             </div>}
-          {dayLaunchReceipt && <p role="status" className="mt-3 text-[12px] text-muted">
-            {(dayLaunchReceipt.launched || []).length} launched ·
-            {' '}{(dayLaunchReceipt.skipped || []).length} skipped
-          </p>}
-          <button type="button" className="focus-ring mt-3 text-[12px] font-semibold text-brand underline"
-            disabled={Boolean(busy)} onClick={() => void refreshDayPlan()}>Refresh status</button>
+          {dayLaunchError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{dayLaunchError}</p>}
+          {dayLaunchReceipt && <div role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">
+            {(dayLaunchReceipt.launched || []).length} prepared · {' '}{(dayLaunchReceipt.skipped || []).length} skipped. Teachers still approve the board.
+            {(dayLaunchReceipt.skipped || []).map((item, index) => <p key={item.shift_id || index} className="mt-1">{item.class_name || 'Class'}: {item.reason || 'Check classroom setup'}</p>)}
+          </div>}
         </section>}
-        <div className="mt-4 border-t border-line pt-4">
+        {selected ? <div className="mt-4 border-t border-line pt-4">
           <button type="button" className={outline} aria-expanded={classToolsOpen}
             onClick={() => setClassToolsOpen((open) => !open)}>
             {classToolsOpen ? 'Hide class setup' : 'Manage one class'}
             <ArrowRight size={15}/>
           </button>
-        </div>
-        {classToolsOpen && <section aria-label="Single class actions" className="mt-4">
+        </div> : <p className="mt-4 text-[13px] text-muted">Create a class to configure teaching hours. <button type="button" className="font-semibold text-brand underline" onClick={onOpenClasses}>Go to Classes</button></p>}
+        {classToolsOpen && selected && <section aria-label="Single class actions" className="mt-4">
           <label className="block text-[12px] font-semibold text-muted">Class
             <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px]'}
               value={selected?.id || ''} onChange={(event) => {
@@ -808,6 +805,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
+        {!ready || loading ? <div className="mt-4 rounded-lg border border-line p-4 text-[13px] text-muted" role={error ? 'alert' : 'status'}>
+          {loading || availability === 'loading' ? 'Loading selected class…' : error || 'Classroom details unavailable.'}
+          {!loading && <button type="button" className={outline + ' mt-2'} onClick={() => void refresh()}>Retry class details</button>}
+        </div> : <>
         {nextSetupStep && <section aria-label="Classroom setup checklist"
           className="mt-4 rounded-xl border border-line bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -855,7 +856,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </p>}
         {!runnableDayShifts.length && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3">
-            <p className="text-[13px] text-muted">No lesson for this class today.</p>
+            <p className="text-[13px] text-muted">No materialized class opening for this class today. Check Schedule for weekly lessons.</p>
             <button type="button" className={outline + ' !min-h-10'}
               onClick={() => openSetup('shift-section-title', { newShift: true })}>
               Add a lesson <ArrowRight size={14}/>
@@ -898,9 +899,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>}
           </div>)}
         </div>
+        </>}
         </section>}
       </section>}
-      {!roomsWorkspace && error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
+      {!roomsWorkspace && coordinatorMode !== 'today' && error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
       {coordinatorMode === 'manage' && <>
       {setupSection === 'teachers' && <p className="text-[12px] font-medium text-muted">
         Teacher access · Check PIN readiness and assignments below.

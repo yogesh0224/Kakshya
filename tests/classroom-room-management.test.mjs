@@ -93,6 +93,6 @@ test('room directory stays visible and advanced actions are inside the focused r
   assert.doesNotMatch(ui, /setRoomClassIds\(selected \?/)
   assert.match(ui, /Discard unsaved room changes/)
   assert.match(ui, /roomsReadVersion\.current/)
-  assert.match(ui, /roomsWorkspace\) && <>/)
+  assert.match(ui, /roomsWorkspace \|\| coordinatorMode === 'today'\) && <>/)
   assert.match(ui, /Retry rooms/)
 })

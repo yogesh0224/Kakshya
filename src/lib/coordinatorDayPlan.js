@@ -9,3 +9,12 @@ export function classifyCoordinatorDayPlan(dayPlan = {}) {
     scheduledOrPrepared: ready.filter((item) => item.auto_prepare || item.already_launched),
   }
 }
+
+// The launch preview is not a complete timetable: it includes planned shifts.
+// A malformed or wrong-day response must never become a verified empty plan.
+export function verifiedCoordinatorDayPlan(payload, expectedDate) {
+  if (payload?.local_date !== expectedDate || !Array.isArray(payload.ready) || !Array.isArray(payload.skipped)) return null
+  const valid = (row) => row && typeof row.class_id === 'string' && typeof row.class_name === 'string'
+  if (!payload.ready.every(valid) || !payload.skipped.every(valid)) return null
+  return { ready: payload.ready, skipped: payload.skipped, localDate: payload.local_date, loading: false, error: '' }
+}

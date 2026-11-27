@@ -33,7 +33,7 @@ test('one coordinator navigation separates Today, Schedule, Rooms, and Teacher a
 
 test('Today prioritizes institution-wide bulk launch and contextual readiness', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Launch all today/)
+  assert.match(ui, /Prepare all manual openings/)
   assert.match(ui, /onClick=\{launchAllToday\}/)
   assert.match(ui, /aria-label="Launch all institution classes today"/)
   assert.match(ui, /aria-label="Classroom setup checklist"/)
@@ -41,9 +41,9 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /aria-expanded=\{classToolsOpen\}/)
   assert.match(ui, /nextSetupStep\.name/)
   assert.match(ui, /All setup steps/)
-  assert.match(ui, /No classes scheduled today/)
+  assert.match(ui, /No planned class openings need checking/)
   assert.match(ui, /Manage one class/)
-  assert.match(ui, /classToolsOpen && <section/)
+  assert.match(ui, /classToolsOpen && selected && <section/)
   assert.match(ui, /nextSetupStep\.action/)
   assert.match(ui, /setupSteps\.map/)
   assert.match(ui, /Add a lesson/)
