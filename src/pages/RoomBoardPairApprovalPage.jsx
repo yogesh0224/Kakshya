@@ -68,7 +68,9 @@ export default function RoomBoardPairApprovalPage() {
         (room) => room.enabled && room.classes?.length,
       )
       setRooms(options)
-      setRoomId(options[0]?.id || '')
+      // Never silently bind a board to the first room in a school's list.
+      // The coordinator must explicitly identify its physical room.
+      setRoomId('')
     })
     return () => { active = false }
   }, [organizationId])
@@ -123,9 +125,9 @@ export default function RoomBoardPairApprovalPage() {
             </label>
             <label className="block">
               <span className="mb-2 block text-[12px] font-bold text-ink">Room to pair</span>
-              <select className={field} value={roomId}
+              <select className={field} value={roomId} required
                 onChange={(event) => setRoomId(event.target.value)} disabled={roomsLoading || !rooms.length}>
-                {!rooms.length && <option value="">{roomsLoading ? 'Loading rooms…' : 'No rooms ready'}</option>}
+                <option value="">{roomsLoading ? 'Loading rooms…' : !rooms.length ? 'No rooms ready' : 'Choose the physical room'}</option>
                 {rooms.map((room) => <option key={room.id} value={room.id}>
                   {/^room\b/i.test(room.name) ? room.name : 'Room ' + room.name}
                 </option>)}
