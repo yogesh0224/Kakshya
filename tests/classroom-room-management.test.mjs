@@ -83,6 +83,7 @@ test('room setup prioritizes paired status, guidance, and hides dangerous mainte
 
 
 test('room directory stays visible and advanced actions are inside the focused room dialog', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /function RoomDialog/)
   assert.match(ui, /dialog\.showModal\(\)/)
   assert.match(ui, /roomFormOpen && <RoomDialog/)
