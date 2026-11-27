@@ -249,6 +249,18 @@ def issue_pair_code(*, coordinator, room, now=None):
     room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled or not room.classrooms.exists():
         raise ValidationError("This room must be enabled and assigned to a class.")
+    # The manual fallback must protect unfinished native board teaching as
+    # strongly as QR pairing; replacing its session during live teaching
+    # could strand a teacher's last acknowledged Class Memory checkpoint.
+    if ShiftTeachingState.objects.filter(
+        room_session__room=room,
+        current_teacher__isnull=False,
+        started_at__isnull=False,
+    ).exists():
+        raise ValidationError(
+            "This room has an unfinished board lesson. Save and hand over "
+            "before issuing a replacement setup code."
+        )
     # One new code replaces any older pairing or room session.
     room.generation += 1
     room.save(update_fields=["generation"])
