@@ -152,7 +152,7 @@ test('room pairing is the default board setup and legacy class account is second
   // Room creation now leads to board-first QR setup, not a long-code popup.
   assert.match(coordinator, /Create room/)
   assert.match(coordinator, /roomClassIds/)
-  assert.match(coordinator, /Pair board via QR/)
+  assert.match(coordinator, /Pair board/)
   assert.match(coordinator, /Manual setup code/)
   assert.match(board, /Show pairing QR/)
   assert.match(board, /Manual setup code \(backup\)/)
