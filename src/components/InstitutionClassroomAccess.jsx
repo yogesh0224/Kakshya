@@ -809,6 +809,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {loading || availability === 'loading' ? 'Loading selected class…' : error || 'Classroom details unavailable.'}
           {!loading && <button type="button" className={outline + ' mt-2'} onClick={() => void refresh()}>Retry class details</button>}
         </div> : <>
+        {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
         {nextSetupStep && <section aria-label="Classroom setup checklist"
           className="mt-4 rounded-xl border border-line bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
