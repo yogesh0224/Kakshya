@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  ArrowRight, Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, WifiOff, X,
+  ArrowRight, Loader2, LockKeyhole, LogOut, Monitor, QrCode, RefreshCw, WifiOff, X,
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
 import ClassBoardDayView from '../components/ClassBoardDayView'
@@ -11,6 +11,7 @@ import { normalizeRoomSetupCode, roomSetupCodeError } from '../lib/classroomPair
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
+  startBoardQrPairing, pollBoardQrPairing, claimBoardQrPairing,
   nepalTime, requestShiftChallenge, startBoardTeacher,
 } from '../lib/classroomAccessApi'
 
@@ -39,6 +40,8 @@ export default function ClassBoardPage() {
   const [lobby, setLobby] = useState(null)
   const [form, setForm] = useState({ login_name: '', password: '' })
   const [pairingCode, setPairingCode] = useState('')
+  const [qrPairing, setQrPairing] = useState(null)
+  const qrClaimingRef = useRef(false)
   const [pending, setPending] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -142,6 +145,57 @@ export default function ClassBoardPage() {
     const ticker = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(ticker)
   }, [])
+
+  // Board-first pairing is separate from daily teaching QR approval. The
+  // coordinator's QR carries only an approval token; the board-only claim
+  // token stays in React memory and is never placed in the QR or URL.
+  useEffect(() => {
+    if (lobby || !qrPairing?.board_token) return undefined
+    let active = true
+    let inFlight = false
+    const poll = async () => {
+      if (!active || inFlight || qrClaimingRef.current) return
+      if (Date.now() >= Date.parse(qrPairing.expires_at)) {
+        setQrPairing(null)
+        setError('This board pairing QR has expired. Generate a new one.')
+        return
+      }
+      inFlight = true
+      const statusResult = await pollBoardQrPairing(qrPairing.board_token)
+      inFlight = false
+      if (!active) return
+      if (!statusResult.ok) {
+        if (statusResult.status === 401) {
+          setQrPairing(null)
+          setError('Pairing expired. Generate a new QR on this board.')
+        }
+        return
+      }
+      if (statusResult.data?.status !== 'approved') return
+      qrClaimingRef.current = true
+      refreshFenceRef.current.beginSessionChange()
+      let claim
+      try {
+        claim = await claimBoardQrPairing(qrPairing.board_token)
+      } finally {
+        refreshFenceRef.current.endSessionChange()
+        qrClaimingRef.current = false
+      }
+      if (!active) return
+      if (!claim?.ok) {
+        setQrPairing(null)
+        setError(claim?.error || 'Could not finish pairing. Start with a new QR.')
+        return
+      }
+      setQrPairing(null)
+      setPairingCode('')
+      nextRenewalAtRef.current = 0
+      await refresh()
+    }
+    void poll()
+    const timer = setInterval(() => { void poll() }, 3000)
+    return () => { active = false; clearInterval(timer) }
+  }, [lobby, qrPairing?.board_token, refresh])
   // Proof of recent device activity, not a teaching grant. Do not send from
   // legacy class sessions, hidden tabs, or the coordinator's personal browser.
   // Never update coordinator presence optimistically from the browser.
@@ -236,6 +290,18 @@ export default function ClassBoardPage() {
     } catch {
       setError('Clipboard access was blocked. Use Ctrl+V or type the grouped code.')
     }
+  }
+
+  async function beginQrPairing() {
+    if (busy) return
+    setBusy('qr-pair'); setError(''); setOffline(false)
+    const result = await startBoardQrPairing()
+    setBusy('')
+    if (!result.ok) {
+      setError(result.error || 'Cannot start pairing. Check the classroom service.')
+      return
+    }
+    setQrPairing(result.data)
   }
 
   async function pairBoard(event) {
@@ -430,7 +496,29 @@ export default function ClassBoardPage() {
           <p className="text-[13px] text-muted">Connect the board to its classroom once.</p>
         </div>
       </div>
-      <form onSubmit={pairBoard} className="mt-6 space-y-4">
+      <section className="mt-6 rounded-2xl border border-[#CEDFF6] bg-[#F7FAFF] p-5 text-center">
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-soft text-brand"><QrCode size={24}/></span>
+        <h2 className="mt-3 text-[19px] font-bold text-ink">Pair with your coordinator's phone</h2>
+        <p className="mt-2 text-[13px] leading-6 text-muted">No long code to type on this board. Display a QR, scan it with the coordinator's signed-in phone, choose the correct room, and confirm the six digits.</p>
+        {qrPairing ? <>
+          <div className="mx-auto mt-5 inline-flex rounded-2xl border border-line bg-white p-4">
+            <QRCodeSVG value={approvalOrigin + '/classroom/pair?challenge=' + encodeURIComponent(qrPairing.approval_token)} size={224} marginSize={4}/>
+          </div>
+          <p className="mt-3 text-[11px] font-bold uppercase tracking-widest text-muted">Verification number shown only on this board</p>
+          <p className="mt-1 font-mono text-[32px] font-bold tracking-[0.24em] text-ink">{qrPairing.verification_code}</p>
+          <p role="status" className="mt-2 text-[12px] text-muted">Waiting for coordinator approval · Expires in 10 minutes</p>
+          {localOnlyQr && <p className="mt-2 text-[12px] text-attention-strong">Your phone cannot scan a localhost web address from another device. Use the deployed site or a reachable local network address.</p>}
+          <button type="button" className={outline + ' mt-4'} onClick={() => setQrPairing(null)}>Cancel this QR</button>
+        </> : <button type="button" className={button + ' mt-5 w-full'}
+          disabled={Boolean(busy)} onClick={() => void beginQrPairing()}>
+          {busy === 'qr-pair' ? <Loader2 className="animate-spin" size={18}/> : <QrCode size={18}/>}
+          {busy === 'qr-pair' ? 'Starting…' : 'Show pairing QR'} <ArrowRight size={17}/>
+        </button>}
+      </section>
+      {error && <p role="alert" className="mt-4 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
+      <details className="mt-5 rounded-xl border border-line px-4 py-4">
+        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Manual setup code (backup)</summary>
+      <form onSubmit={pairBoard} className="mt-5 space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room setup code</span>
           <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
@@ -442,12 +530,12 @@ export default function ClassBoardPage() {
         </label>
         <button type="button" className="focus-ring text-[12px] font-semibold text-brand underline"
           onClick={pasteRoomSetupCode}>Paste setup code from clipboard</button>
-        {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
         <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
           {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
           {busy === 'pair' ? 'Connecting…' : 'Connect room board'} <ArrowRight size={17}/>
         </button>
       </form>
+      </details>
       <details className="mt-5 border-t border-line pt-4">
         <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Legacy class login (older setup)</summary>
         <p className="mt-2 text-[12px] text-muted">Only for boards using the old class account. New room boards use a setup code.</p>
