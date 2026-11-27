@@ -149,9 +149,15 @@ test('room pairing is the default board setup and legacy class account is second
   assert.match(board, /requestRoomShiftChallenge/)
   assert.match(board, /Legacy class login \(older setup\)/)
   assert.match(board, /'Room ' \+ lobby\.room_name/)
-  assert.match(coordinator, /Create room & get setup code/)
+  // Room creation now leads to board-first QR setup, not a long-code popup.
+  assert.match(coordinator, /Create room/)
   assert.match(coordinator, /roomClassIds/)
-  assert.match(coordinator, /Pair board/)
+  assert.match(coordinator, /Pair board via QR/)
+  assert.match(coordinator, /Manual setup code/)
+  assert.match(board, /Show pairing QR/)
+  assert.match(board, /Manual setup code \(backup\)/)
+  assert.ok(board.indexOf('Show pairing QR') < board.indexOf('Manual setup code (backup)'),
+    'QR pairing must be shown before the manual long-code fallback')
   assert.match(coordinator, /revokeRoomDevice/)
   assert.match(api, /\/api\/classroom-access\/rooms\/pair\//)
   assert.match(api, /\/api\/classroom-access\/rooms\/lobby\//)
