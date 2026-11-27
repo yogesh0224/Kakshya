@@ -124,6 +124,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingRoomId, setEditingRoomId] = useState('')
   const [editingRoomName, setEditingRoomName] = useState('')
   const [roomSearch, setRoomSearch] = useState('')
+  const [qrGuideRoomId, setQrGuideRoomId] = useState('')
   const [launchRooms, setLaunchRooms] = useState({})
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
@@ -475,7 +476,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!issued) return
     // The board-first QR is now the default. The creation endpoint still
     // issues a fallback manual code, but it is not shown unnecessarily.
-    setNotice('Room created. Open /classroom on its smartboard, choose Show pairing QR, then scan and approve using your coordinator phone.')
+    setNotice('Room created. Use Pair board via QR on its room card for the next steps.')
+    setQrGuideRoomId(issued.room?.id || '')
     setRoomName('')
     setRoomClassIds([])
     setRoomFormOpen(false)
@@ -1035,7 +1037,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </p>}
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3">
                 {!room.paired && <button type="button" className={button + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
-                  onClick={() => setNotice('Open /classroom on the physical board, choose Show pairing QR, then scan the QR with your signed-in coordinator phone. Select ' + roomLabel(room.name) + ' and confirm the six digits shown on the board.')}>
+                  onClick={() => setQrGuideRoomId((current) => current === room.id ? '' : room.id)}>
                   <MonitorUp size={16}/> Pair board via QR
                 </button>}
                 <button type="button" className={outline + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
@@ -1068,6 +1070,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   </div>
                 </details>
               </div>
+              {qrGuideRoomId === room.id && !room.paired && <div role="status"
+                className="mt-3 rounded-xl border border-[#BBD2F6] bg-[#F4F8FF] p-4">
+                <h6 className="text-[13px] font-bold text-ink">Pair {roomLabel(room.name)} without typing a setup code</h6>
+                <p className="mt-2 text-[12px] leading-5 text-muted">1. On the physical smartboard, open <strong>kakshyaa.com/classroom</strong> and select <strong>Show pairing QR</strong>.</p>
+                <p className="mt-1 text-[12px] leading-5 text-muted">2. Scan its QR using your coordinator phone, signed into Kakshya.</p>
+                <p className="mt-1 text-[12px] leading-5 text-muted">3. Choose <strong>{roomLabel(room.name)}</strong>, then enter the six digits shown on the physical board. Approve, and the board will connect automatically.</p>
+                <p className="mt-2 text-[11px] text-muted">No daily teacher PIN or personal Library access is used during board setup. For manual pairing, choose More → Manual setup code.</p>
+                <button type="button" className="focus-ring mt-3 text-[12px] font-semibold text-brand underline"
+                  onClick={() => setQrGuideRoomId('')}>Close setup steps</button>
+              </div>}
               {editingRoomId === room.id && <form onSubmit={(event) => saveRoomClasses(event, room)}
                 className="mt-4 rounded-xl border border-[#CDDBF1] bg-[#F7FAFF] p-4">
                 <h6 className="text-[13px] font-bold text-ink">Edit {roomLabel(room.name)}</h6>
