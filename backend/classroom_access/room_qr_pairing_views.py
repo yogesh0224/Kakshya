@@ -2,7 +2,7 @@
 import hashlib
 
 from django.contrib.auth import SESSION_KEY, logout as logout_personal_account
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -57,10 +57,14 @@ class BoardPairClaimView(ClassOnlyAPIView):
         token = request.data.get("board_token")
         try:
             session, cookie_token = claim_board_pairing(board_token=token)
-        except (PermissionDenied, RoomDevice.DoesNotExist):
+        except (PermissionDenied, ObjectDoesNotExist):
             return no_store_response(
                 {"detail": "This pairing was not approved or is no longer available. Start again."},
                 status.HTTP_409_CONFLICT,
+            )
+        except ValidationError as exc:
+            return no_store_response(
+                {"detail": " ".join(exc.messages)}, status.HTTP_409_CONFLICT,
             )
         # Physical boards must never retain the previous personal teacher
         # Django session. No coordinator credentials are ever returned here.
