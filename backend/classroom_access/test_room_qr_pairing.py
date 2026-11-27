@@ -207,6 +207,12 @@ class RoomQrPairingTests(APITestCase):
         blocked = self.approve(challenge)
         self.assertEqual(blocked.status_code, 400)
         self.assertIn("unfinished", str(blocked.data).lower())
+        manual = self.manager.post(
+            f"/api/institutions/{self.org.pk}/room-devices/{self.room.pk}/pair-code/",
+            {}, format="json",
+        )
+        self.assertEqual(manual.status_code, 400)
+        self.assertIn("unfinished", str(manual.data).lower())
         state.current_teacher = None
         state.started_at = None
         state.save(update_fields=["current_teacher", "started_at"])
