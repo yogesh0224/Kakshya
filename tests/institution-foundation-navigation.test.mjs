@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { shouldBlockInstitutionHistory } from '../src/lib/institutionHistoryGuard.js'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
 test('institution navigation preserves identity and uses a single section bar', () => {
@@ -36,4 +37,27 @@ test('dirty date editor cannot be silently replaced by another editor', () => {
   assert.match(date, /Discard unsaved changes for this date/)
   assert.match(workspace, /if \(saving\) return false/)
   assert.match(workspace, /dateDirtyRef\.current \|\| extraDraft/)
+})
+
+test('dirty institution history blocks before the editor can unmount', () => {
+  const currentLocation = { pathname: '/institutions', search: '?org=a&tab=classroom&ttView=weekly', hash: '' }
+  const previous = { pathname: '/institutions', search: '?org=a&tab=classroom', hash: '' }
+  for (const nextLocation of [previous, { pathname: '/app', search: '', hash: '' },
+    { ...currentLocation, search: '?org=b&tab=classroom&ttView=weekly' },
+    { ...currentLocation, search: '?org=a&tab=classroom&ttView=date&ttDate=2026-11-29' }]) {
+    const transition = { currentLocation, nextLocation, historyAction: 'POP' }
+    assert.equal(shouldBlockInstitutionHistory(transition, true), true)
+    assert.equal(shouldBlockInstitutionHistory(transition, false), false)
+    assert.equal(shouldBlockInstitutionHistory({ ...transition, historyAction: 'PUSH' }, true), false)
+  }
+  assert.equal(shouldBlockInstitutionHistory({ currentLocation, nextLocation: currentLocation, historyAction: 'POP' }, true), false)
+  const page = read('src/pages/InstitutionPage.jsx')
+  const app = read('src/App.jsx')
+  assert.match(app, /createBrowserRouter\(/)
+  assert.match(app, /<RouterProvider router=\{appRouter\}/)
+  assert.match(page, /useBlocker\(useCallback/)
+  assert.match(page, /if \(canLeaveInstitution\(\)\) historyBlocker\.proceed\(\)/)
+  assert.match(page, /historyBlocker\.reset\(\)/)
+  const workspace = read('src/components/TimetableWorkspace.jsx')
+  assert.doesNotMatch(workspace, /viewRef\.current = 'weekly'|viewRef\.current = 'date'/)
 })

@@ -163,17 +163,19 @@ export default function TimetableWorkspace({
   }
   const hasUnsaved = () => Boolean(draft && payloadDirty(draft) !== baselineRef.current)
   useLayoutEffect(() => {
-    onRegisterNavigationGuard?.(() => {
+    const guard = () => {
       if (saving) return false
       if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
       if ((dateDirtyRef.current || extraDraft) && !window.confirm('Discard unsaved changes for this date?')) return false
-      // One confirmation applies to the whole navigation.
-      baselineRef.current = ''
+      // Do not mutate any draft until every required confirmation succeeds.
+      baselineRef.current = payloadDirty(draft)
       dateDirtyRef.current = false
       setDraft(null)
       setExtraDraft(null)
       return true
-    })
+    }
+    guard.needsConfirmation = () => Boolean(saving || hasUnsaved() || dateDirtyRef.current || extraDraft)
+    onRegisterNavigationGuard?.(guard)
     return () => onRegisterNavigationGuard?.(null)
   }, [draft, extraDraft, saving, onRegisterNavigationGuard])
   const closeEditor = () => {
@@ -184,25 +186,11 @@ export default function TimetableWorkspace({
   }
   useEffect(() => {
     if (viewRef.current === view) return
-    const previous = viewRef.current
+    // The router blocker and explicit action guards decide BEFORE navigation.
+    // Never try to restore a previous route after its form has unmounted.
     viewRef.current = view
-    if (previous === 'date' && view !== 'date' && dateDirtyRef.current) {
-      if (!window.confirm('Discard unsaved changes for this date?')) {
-        viewRef.current = 'date'
-        setView('date', targetDate)
-        return
-      }
-      dateDirtyRef.current = false
-    }
-    if (previous === 'weekly' && view !== 'weekly' && draft && hasUnsaved()) {
-      if (!window.confirm('Discard unsaved timetable changes?')) {
-        viewRef.current = 'weekly'
-        setView('weekly')
-        return
-      }
-    }
     if (view !== 'weekly') { setDraft(null); baselineRef.current = '' }
-    if (view !== 'date') setExtraDraft(null)
+    if (view !== 'date') { dateDirtyRef.current = false; setExtraDraft(null) }
   }, [view])
   useEffect(() => {
     if (!saving && !(view === 'weekly' && hasUnsaved()) && !(view === 'date' && (dateDirtyRef.current || extraDraft))) return undefined
@@ -438,7 +426,7 @@ export default function TimetableWorkspace({
   if (view === 'date') return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
     {dailyDataStatus}
     {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
-    <TimetableDatePage date={targetDate} classroom={classroom} rows={selectedRows} teachers={teachers}
+    <TimetableDatePage key={orgId + '/' + classroom.id + '/' + targetDate} date={targetDate} classroom={classroom} rows={selectedRows} teachers={teachers}
       loading={loading} saving={saving} error={error}
       extraDraft={extraDraft} onSetExtraDraft={setExtraDraft} onOpenExtra={openExtra}
       onCloseExtra={() => setExtraDraft(null)} onSaveExtra={saveExtra}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
 import { classifyCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
@@ -97,8 +97,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const scheduleClass = scheduleParams.get('ttClass')
   const scheduleExitGuardRef = useRef(null)
   const registerScheduleExitGuard = useCallback((guard) => { scheduleExitGuardRef.current = guard }, [])
-  useEffect(() => {
-    onRegisterExitGuard?.(() => scheduleExitGuardRef.current?.() !== false)
+  useLayoutEffect(() => {
+    const guard = () => scheduleExitGuardRef.current?.() !== false
+    guard.needsConfirmation = () => Boolean(scheduleExitGuardRef.current?.needsConfirmation?.())
+    onRegisterExitGuard?.(guard)
     return () => onRegisterExitGuard?.(null)
   }, [onRegisterExitGuard])
   const selected = classes.find((item) => item.id === classId) || classes[0] || null
@@ -336,7 +338,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }
   function selectWorkspaceSection(section) {
     if (section !== 'schedule' && fullSchedulePage) {
-      if (scheduleExitGuardRef.current?.() === false) return
+      if (scheduleExitGuardRef.current?.() === false) return false
       setScheduleParams((previous) => {
         const p = new URLSearchParams(previous)
         p.delete('ttView'); p.delete('ttDate')
@@ -359,7 +361,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   function openSetup(section, { newShift = false } = {}) {
     const selectedSection = section === 'board-section-title' ? 'rooms'
       : section === 'shift-section-title' ? 'schedule' : 'teachers'
-    selectWorkspaceSection(selectedSection)
+    if (selectWorkspaceSection(selectedSection) === false) return
     setSetupFocus(section)
     if (newShift) setTimetableOpenToken((count) => count + 1)
   }

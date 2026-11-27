@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
 const InstitutionTeacherWorkspacePage = lazy(() => import('./pages/InstitutionTeacherWorkspacePage'))
@@ -346,14 +346,15 @@ function LoadingWorkspace() {
   return <SkeletonWorkspacePage label="Loading your classroom workspace…" />
 }
 
-function AppRoutes() {
+const AuthRevisionContext = createContext(0)
+
+// Keep every existing route and auth wrapper in the descendant Routes tree.
+// A single data-router root supplies supported navigation blocking without
+// rewriting the route definitions or introducing route loaders.
+function AppRouteContent() {
+  useContext(AuthRevisionContext)
   return (
-    <BrowserRouter
-      future={{
-        v7_startTransition: true,
-        v7_relativeSplatPath: true,
-      }}
-    >
+    <>
       <ScrollToTop />
       <Suspense fallback={<LoadingWorkspace />}>
         <Routes>
@@ -434,8 +435,19 @@ function AppRoutes() {
         <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
-    </BrowserRouter>
+    </>
   )
+}
+
+const appRouter = createBrowserRouter(
+  [{ path: '*', element: <AppRouteContent /> }],
+  { future: { v7_relativeSplatPath: true } },
+)
+
+function AppRoutes({ authSessionRevision }) {
+  return <AuthRevisionContext.Provider value={authSessionRevision}>
+    <RouterProvider router={appRouter} future={{ v7_startTransition: true }} />
+  </AuthRevisionContext.Provider>
 }
 
 function App() {
@@ -443,7 +455,7 @@ function App() {
   const [authUnavailable, setAuthUnavailable] = useState(false)
   const [authAttempt, setAuthAttempt] = useState(0)
   const [retrying, setRetrying] = useState(false)
-  const [, setAuthSessionRevision] = useState(0)
+  const [authSessionRevision, setAuthSessionRevision] = useState(0)
 
   useEffect(() => {
     const handleAuthChange = () => setAuthSessionRevision((revision) => revision + 1)
@@ -555,7 +567,7 @@ function App() {
     )
   }
   if (!authReady && !classBoardRoute) return <LoadingWorkspace />
-  return <AppRoutes />
+  return <AppRoutes authSessionRevision={authSessionRevision} />
 }
 
 export default App

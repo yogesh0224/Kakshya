@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
@@ -16,6 +16,7 @@ import { getAuthSession } from '../lib/localAuth'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/institutionLeadership'
 import { createInstitutionRequestScope } from '../lib/institutionRequestScope'
+import { shouldBlockInstitutionHistory } from '../lib/institutionHistoryGuard'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -311,6 +312,23 @@ function InstitutionWorkspace({ accountId }) {
     if (modal === 'credentials') return false
     return classroomExitGuardRef.current?.() !== false
   }
+
+  // POP is intercepted before a URL-driven tab, date or institution can
+  // unmount its editor. Explicit links/buttons retain their existing guards.
+  // A revoked identity must never be held on a private route by this guard.
+  const historyBlocker = useBlocker(useCallback((transition) =>
+    getAuthSession()?.userId === accountId && shouldBlockInstitutionHistory(
+      transition, working || scopeRef.current?.writePending() || modal === 'credentials'
+        || classroomExitGuardRef.current?.needsConfirmation?.(),
+    ), [accountId, working, modal]))
+  useEffect(() => {
+    if (historyBlocker.state !== 'blocked') return
+    if (canLeaveInstitution()) historyBlocker.proceed()
+    else {
+      historyBlocker.reset()
+      if (modal === 'credentials') setCopyStatus('Select Done after saving or sharing the credentials securely.')
+    }
+  }, [historyBlocker])
 
   const dialogOpen = Boolean(modal)
   useLayoutEffect(() => {

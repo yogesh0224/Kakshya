@@ -66,6 +66,55 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         page.locator('input[autocomplete="current-password"]').fill(password)
         page.locator('button[type="submit"]').click()
 
+    def test_unsaved_weekly_draft_survives_cancelled_navigation(self):
+        owner = self.page()
+        self.login(owner, "ci-teacher@example.test", PASSWORD)
+        owner.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+        org = self.require(owner, "POST", "/api/institutions/", 201,
+                           {"name": "Draft Guard " + uuid.uuid4().hex[:8]})
+        org_id = org["id"]
+        classroom = self.require(owner, "POST", f"/api/institutions/{org_id}/classes/", 201,
+                                 {"name": "Guard Class", "subject": "Mathematics"})
+        # Exercise actual React Router, form state and browser history with
+        # deterministic classroom read responses, regardless of local flags.
+        owner.route("**/api/classroom-access/status/", lambda route: route.fulfill(
+            json={"coordinator_setup_enabled": True}))
+        owner.route(f"**/api/institutions/{org_id}/classes/{classroom['id']}/class-shifts/",
+                    lambda route: route.fulfill(json={"shifts": []}))
+        owner.route(f"**/api/institutions/{org_id}/weekly-routines/",
+                    lambda route: route.fulfill(json={"routines": []}))
+        owner.route(f"**/api/institutions/{org_id}/room-devices/",
+                    lambda route: route.fulfill(json={"rooms": []}))
+        owner.goto(BASE + f"/institutions?org={org_id}")
+        sections = owner.get_by_role("navigation", name="Institution sections")
+        sections.get_by_role("button", name="Classrooms", exact=True).click()
+        owner.get_by_role("button", name="Schedule", exact=True).click()
+        owner.get_by_role("button", name="Set up timetable").click()
+        editor = owner.get_by_role("region", name="Weekly timetable editor")
+        subject = editor.get_by_role("textbox", name="Lesson 1 subject")
+        expect(subject).to_be_visible(timeout=15000)
+        subject.fill("Unsaved history regression")
+        editor_url = owner.url
+
+        def cancel_and_verify(action):
+            with owner.expect_event("dialog", timeout=10000):
+                owner.once("dialog", lambda dialog: dialog.dismiss())
+                action()
+            expect(owner).to_have_url(editor_url)
+            expect(subject).to_have_value("Unsaved history regression")
+
+        cancel_and_verify(lambda: sections.get_by_role("button", name="People", exact=True).click())
+        sidebar = owner.get_by_role("navigation", name="Workspace navigation")
+        cancel_and_verify(lambda: sidebar.get_by_role("link", name="Home", exact=True).click())
+        cancel_and_verify(lambda: owner.evaluate("history.back()"))
+        # Confirming discard must allow the genuine previous entry, not add
+        # another replacement or silently restore the editor.
+        with owner.expect_event("dialog", timeout=10000):
+            owner.once("dialog", lambda dialog: dialog.accept())
+            owner.evaluate("history.back()")
+        expect(editor).to_have_count(0)
+        expect(owner.get_by_role("heading", name="Timetable", exact=True)).to_be_visible()
+
     def test_institution_teaching_and_owner_oversight_share_the_existing_workspace(self):
         owner = self.page()
         teacher = self.page()
