@@ -771,9 +771,15 @@ def _delete_unreferenced_asset_files(file_entries):
     """
     for storage, name in file_entries:
         try:
+            # Recheck after commit: an import could have reused the key.
+            # Legacy direct Resource references also preserve the object.
+            if (ResourceAsset.objects.filter(Q(file=name) | Q(rendered_pdf=name)).exists()
+                    or Resource.objects.filter(storage_key=name).exists()):
+                continue
             storage.delete(name)
         except Exception:
-            logger.exception("Orphaned private Library object after asset removal")
+            # Do not expose object keys in exception strings or tracebacks.
+            logger.warning("Private Library cleanup deferred; reference check or storage operation failed")
 
 
 class ResourceAssetDetailView(PrivateClassroomResponseMixin, APIView):
