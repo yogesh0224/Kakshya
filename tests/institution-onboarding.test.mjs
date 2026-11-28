@@ -239,7 +239,10 @@ test('institution requests are discoverable to authenticated accounts', () => {
   const nav = read('src/components/WorkspaceShell.jsx')
   assert.match(institution, /<InstitutionAccessRequestPanel onApproved/)
   assert.match(institution, /Create personal workspace/)
-  assert.match(nav, /session\?\.authSource === 'django'[\s\S]*?Institutions/)
+  assert.match(nav, /to="\/for-institutions"/)
+  assert.match(nav, /label: 'Institution request'/)
+  assert.match(nav, /label: 'Institution invitation'/)
+  assert.doesNotMatch(nav, /label: 'Institutions'/)
 })
 
 test('all onboarding server writes use explicit authentication and auditable approval', () => {

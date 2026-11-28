@@ -99,7 +99,8 @@ test('operator can add a school through clear request instructions without bypas
   assert.match(page, /window\.location\.origin \+ '\/for-institutions'/)
   assert.match(page, /You approve it in Review requests/)
   assert.doesNotMatch(page, /const navItems =/)
-  assert.match(shell, /label: 'Institutions'/)
+  assert.match(shell, /currentInstitutionNavigation\.staff\s*\? \[\{ label: currentInstitutionNavigation\.multipleManaged \? 'My institutions' : 'My institution'/)
+  assert.doesNotMatch(shell, /label: 'Institutions'/)
   assert.doesNotMatch(shell, /Plans & institutions/)
 })
 
