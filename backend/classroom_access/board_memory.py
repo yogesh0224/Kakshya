@@ -264,6 +264,7 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         )
     }
     whiteboards = {}
+    annotation_targets = []
     for sheet in boards:
         row = existing_boards.get(sheet["id"])
         if row is None:
@@ -275,26 +276,42 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
             row.background_style = sheet.get("backgroundStyle", "grid")
             row.save(update_fields=["name", "background_style"])
         whiteboards[sheet["id"]] = row
-        key = f"whiteboard:{row.pk}"
-        old = session.annotation_documents.filter(target_key=key).first()
-        if old is None or old.strokes != sheet["strokes"]:
-            upsert_annotation_document(
-                session=session, target_kind=AnnotationDocument.TargetKind.WHITEBOARD,
-                target_key=key, strokes=sheet["strokes"],
-                expected_revision=old.revision if old else 0, whiteboard=row,
-            )
+        annotation_targets.append({
+            "target_key": f"whiteboard:{row.pk}",
+            "target_kind": AnnotationDocument.TargetKind.WHITEBOARD,
+            "strokes": sheet["strokes"],
+            "whiteboard": row,
+        })
     resource_pages = {}
     for entry in pages:
         item = _resource_or_denied(shift, teacher, entry["resourceId"])
         key = f"resource:{item.pk}:{entry['page']}"
         resource_pages[(str(item.pk), entry["page"])] = item
-        old = session.annotation_documents.filter(target_key=key).first()
-        if old is None or old.strokes != entry["strokes"]:
-            upsert_annotation_document(
-                session=session, target_kind=AnnotationDocument.TargetKind.RESOURCE,
-                target_key=key, strokes=entry["strokes"],
+        annotation_targets.append({
+            "target_key": key,
+            "target_kind": AnnotationDocument.TargetKind.RESOURCE,
+            "strokes": entry["strokes"],
+            "resource": item,
+            "resource_position": entry["page"],
+        })
+    # Only load documents for the submitted, resolved targets in the locked
+    # lesson. The shared upsert still owns revision checks and moment updates.
+    existing_documents = {
+        document.target_key: document
+        for document in session.annotation_documents.filter(
+            target_key__in=[target["target_key"] for target in annotation_targets],
+        ).only("target_key", "strokes", "revision")
+    }
+    for target in annotation_targets:
+        key = target["target_key"]
+        old = existing_documents.get(key)
+        if old is None or old.strokes != target["strokes"]:
+            # Refresh the map on success: two differently spelled UUIDs can
+            # resolve to the same resource/page key within one checkpoint.
+            existing_documents[key] = upsert_annotation_document(
+                session=session,
                 expected_revision=old.revision if old else 0,
-                resource=item, resource_position=entry["page"],
+                **target,
             )
     # Annotation upserts can change the latest visit's ink. Load existing
     # moments only AFTER those writes so departure comparisons use fresh data.

@@ -218,6 +218,58 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(list(TeachingMoment.objects.filter(session_id=lesson_id)
                               .values_list("pk", "client_key", "sequence")), original)
 
+    def test_batch_annotation_comparison_preserves_individual_revisions(self):
+        from classrooms.models import Resource
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        item = Resource.objects.create(
+            classroom=self.management, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.CLASS_VISIBLE,
+            name="Checkpoint material", source_url="https://example.org/reading",
+        )
+        self.activate()
+        payload = self.snapshot([])
+        payload["pages"] = [
+            {"resourceId": str(item.pk), "page": page, "strokes": []}
+            for page in range(1, 9)
+        ]
+        first = self.post(payload)
+        self.assertEqual(first.status_code, 200, first.data)
+        lesson_id = first.data["session_id"]
+        documents = AnnotationDocument.objects.filter(session_id=lesson_id)
+        before = dict(documents.values_list("target_key", "revision"))
+        self.assertEqual(len(before), 9)
+        with patch("classroom_access.board_memory.upsert_annotation_document") as upsert:
+            with CaptureQueriesContext(connection) as queries:
+                unchanged = self.post(payload, revision=1)
+            upsert.assert_not_called()
+        self.assertEqual(unchanged.status_code, 200, unchanged.data)
+        document_selects = [
+            query["sql"] for query in queries.captured_queries
+            if query["sql"].lstrip().upper().startswith("SELECT")
+            and '"teaching_annotationdocument"' in query["sql"]
+        ]
+        self.assertEqual(len(document_selects), 1, document_selects)
+        self.assertEqual(dict(documents.values_list("target_key", "revision")), before)
+
+        payload["pages"][0]["strokes"] = self.ink()
+        changed = self.post(payload, revision=2)
+        self.assertEqual(changed.status_code, 200, changed.data)
+        key = f"resource:{item.pk}:1"
+        expected = {**before, key: before[key] + 1}
+        self.assertEqual(dict(documents.values_list("target_key", "revision")), expected)
+        self.assertEqual(documents.get(target_key=key).strokes, self.ink())
+
+        # Revocation is rechecked on every request, even for unchanged ink.
+        Resource.objects.filter(pk=item.pk).update(
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        denied = self.post(payload, revision=3)
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertEqual(dict(documents.values_list("target_key", "revision")), expected)
+        self.assertEqual(self.get().data["revision"], 3)
+
     def test_revision_conflict_keeps_acknowledged_ink(self):
         self.activate()
         first = self.post(self.snapshot(self.ink()))

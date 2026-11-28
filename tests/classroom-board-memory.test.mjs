@@ -111,3 +111,16 @@ test('board checkpoint batches existing keys under the lesson lock without bypas
   assert.match(checkpoint, /if \(moment\.kind != visit\["kind"\][\s\S]*?Teaching visit identity changed/)
   assert.match(checkpoint, /apply_viewport_updates\(session, viewport_updates\)/)
 })
+
+
+test('checkpoint compares requested annotation documents in one batch under the session lock', () => {
+  const source = read('backend/classroom_access/board_memory.py')
+  const checkpoint = source.slice(source.indexOf('def checkpoint_board_memory('), source.indexOf('def finish_board_memory('))
+  assert.ok(checkpoint.indexOf('if session.revision != expected_revision:') < checkpoint.indexOf('annotation_targets = []'))
+  assert.match(checkpoint, /item = _resource_or_denied\(shift, teacher, entry\["resourceId"\]\)/)
+  assert.match(checkpoint, /existing_documents = \{[\s\S]*?session\.annotation_documents\.filter\(\s*target_key__in=\[target\["target_key"\] for target in annotation_targets\]/)
+  assert.doesNotMatch(checkpoint, /annotation_documents\.filter\(target_key=key\)\.first\(\)/)
+  assert.match(checkpoint, /old = existing_documents\.get\(key\)\s*if old is None or old\.strokes != target\["strokes"\]:/)
+  assert.match(checkpoint, /existing_documents\[key\] = upsert_annotation_document\(\s*session=session,\s*expected_revision=old\.revision if old else 0,\s*\*\*target,/)
+  assert.ok(checkpoint.indexOf('existing_documents[key] = upsert_annotation_document(') < checkpoint.indexOf('existing_moments ='))
+})
