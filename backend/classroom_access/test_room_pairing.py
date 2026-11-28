@@ -326,3 +326,13 @@ class RoomBoardPairingTests(TestCase):
         self.assertEqual(
             self.board.get("/api/classroom-access/rooms/lobby/").status_code, 403,
         )
+
+
+    def test_legacy_pair_code_cannot_be_claimed_after_issuer_removed(self):
+        entry = self.create_room()
+        InstitutionMembership.objects.filter(institution=self.org, user=self.coordinator).update(active=False)
+        result = self.board.post("/api/classroom-access/rooms/pair/",
+                                 {"pairing_code": entry["pairing_code"]}, format="json")
+        self.assertIn(result.status_code, (401, 403))
+        self.assertFalse(RoomDeviceSession.objects.exists())
+        self.assertNotIn("kakshya_room_board", result.cookies)

@@ -103,10 +103,10 @@ def create_room(*, coordinator, institution, name, class_ids):
     require_coordinator(coordinator, institution)
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValidationError("Provide a room name (up to 80 characters).")
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     classes = _check_class_ids(institution, class_ids)
     name = name.strip()
-    from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
     _assert_available_room_name(institution=institution, name=name)
     try:
         with transaction.atomic():

@@ -145,3 +145,24 @@ class RoomManagementTests(TestCase):
         self.assertEqual(teacher.delete(url).status_code, 403)
         self.assertEqual(teacher.post(url + "restore/", {}, format="json").status_code, 403)
         self.assertEqual(RoomDevice.objects.get(pk=entry["room"]["id"]).name, "Room 101")
+
+
+    def test_expired_unfinished_turn_still_protects_room_class_binding(self):
+        from datetime import timedelta
+        entry = self.create_room()
+        self.pair(entry["pairing_code"])
+        room = RoomDevice.objects.get(pk=entry["room"]["id"])
+        session = RoomDeviceSession.objects.get(room=room, revoked_at__isnull=True)
+        self.shift.status = ClassShift.Status.ACTIVE
+        self.shift.save(update_fields=["status"])
+        ShiftTeachingState.objects.create(shift=self.shift, room_session=session,
+                                          current_teacher=self.teacher, started_at=self.now)
+        with patch("classroom_access.room_services.timezone.now",
+                   return_value=self.shift.closes_at + timedelta(seconds=1)):
+            response = self.manager.patch(self.detail(room.pk), {
+                "name": "New name", "class_ids": [str(self.science.pk)],
+            }, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        room.refresh_from_db()
+        self.assertEqual(room.name, "Room 101")
+        self.assertEqual(list(room.classrooms.values_list("pk", flat=True)), [self.management.pk])
