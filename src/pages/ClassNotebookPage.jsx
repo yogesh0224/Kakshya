@@ -25,7 +25,9 @@ import {
   getMemoryTraceItems,
   subscribeToClassMemories,
 } from '../lib/localSessions'
-import { fetchTeacherMemorySummaryPage, hydrateClassMemories } from '../lib/teachingApi'
+import { fetchTeacherMemorySummaryPage, fetchStudentMemoryIndex } from '../lib/teachingApi'
+import { memoryMomentCount } from '../lib/studentMemoryIndex'
+import { getAuthSession } from '../lib/localAuth'
 import { memoryFlowPreview, lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
@@ -130,6 +132,8 @@ function ClassNotebookPage({ audience = 'student' }) {
     loadingMore: false, pageError: '',
   })
   const [, setMemoryRevision] = useState(0)
+  const [studentIndex, setStudentIndex] = useState({ classId: '', accountId: '', items: [] })
+  const accountId = getAuthSession()?.userId || ''
 
   useEffect(() => {
     if (!calendarOpen) return undefined
@@ -171,9 +175,10 @@ function ClassNotebookPage({ audience = 'student' }) {
       }
       const load = teacherServerHistory
         ? fetchTeacherMemorySummaryPage(classId)
-        : hydrateClassMemories(classId)
+        : fetchStudentMemoryIndex(classId)
       load.then((result) => {
-        if (!active || historyRequestRef.current !== requestId) return
+        if (!active || historyRequestRef.current !== requestId || getAuthSession()?.userId !== accountId) return
+        if (!teacherServerHistory) setStudentIndex({ classId, accountId, items: result.ok ? result.memories : [] })
         if (teacherServerHistory) {
           setTeacherPages({
             classId, items: result.ok ? result.memories : [],
@@ -193,7 +198,7 @@ function ClassNotebookPage({ audience = 'student' }) {
       ++historyRequestRef.current
       unsubscribe()
     }
-  }, [classId, classItem?.serverBacked, teacherServerHistory])
+  }, [classId, classItem?.serverBacked, teacherServerHistory, accountId])
 
   async function retryLoading() {
     const requestId = ++historyRequestRef.current
@@ -202,8 +207,9 @@ function ClassNotebookPage({ audience = 'student' }) {
     setVerifiedClassId('')
     const result = teacherServerHistory
       ? await fetchTeacherMemorySummaryPage(classId)
-      : await hydrateClassMemories(classId)
-    if (historyRequestRef.current !== requestId) return
+      : await fetchStudentMemoryIndex(classId)
+    if (historyRequestRef.current !== requestId || getAuthSession()?.userId !== accountId) return
+    if (!teacherServerHistory) setStudentIndex({ classId, accountId, items: result.ok ? result.memories : [] })
     if (teacherServerHistory) {
       setTeacherPages({
         classId, items: result.ok ? result.memories : [],
@@ -247,11 +253,13 @@ function ClassNotebookPage({ audience = 'student' }) {
   const allMemories = memoriesVerified
     ? teacherServerHistory
       ? (teacherPages.classId === classId ? teacherPages.items : [])
-      : getClassMemories(classId)
+      : classItem?.serverBacked
+        ? (studentIndex.classId === classId && studentIndex.accountId === accountId ? studentIndex.items : [])
+        : getClassMemories(classId)
     : []
   // Older zero-moment records are part of lesson history, not invisible data.
   const memories = allMemories
-  const playableMemories = memories.filter((memory) => getMemoryTraceItems(memory).length > 0)
+  const playableMemories = memories.filter((memory) => memoryMomentCount(memory) > 0)
   const incompleteMemoryCount = memories.length - playableMemories.length
   const normalizedQuery = lessonQuery.trim().toLocaleLowerCase()
   const textMatchedMemories = normalizedQuery
@@ -320,7 +328,7 @@ function ClassNotebookPage({ audience = 'student' }) {
     ? resumeMemoryPath(classId, featuredMemory, savedPosition)
     : featuredMemory ? memoryPath(featuredMemory.id) : ''
   const totalMoments = memories.reduce(
-    (sum, memory) => sum + getMemoryTraceItems(memory).length,
+    (sum, memory) => sum + memoryMomentCount(memory),
     0,
   )
 
@@ -404,7 +412,7 @@ function ClassNotebookPage({ audience = 'student' }) {
               {!selectedDay && inProgressMemory ? (
                 <Link to={featuredLink}
                   className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-brand/20 bg-brand-soft px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft/70">
-                  Continue where you left off · Moment {resumeMomentIndex(savedPosition, featuredMemory.id, getMemoryTraceItems(featuredMemory).length) + 1}
+                  Continue where you left off · Moment {resumeMomentIndex(savedPosition, featuredMemory.id, memoryMomentCount(featuredMemory)) + 1}
                   <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               ) : null}
@@ -506,7 +514,7 @@ function ClassNotebookPage({ audience = 'student' }) {
             {visibleMemories.length ? (
               <div role="region" aria-label="Saved lesson results" className="mt-4 grid gap-2 md:grid-cols-2">
                 {visibleMemories.map((memory) => {
-                  const trace = getMemoryTraceItems(memory)
+                  const count = memoryMomentCount(memory)
                   return (
                     <Link key={memory.id} to={resumeMemoryPath(classId, memory, savedPosition)}
                       className="app-row-interactive focus-ring group flex min-w-0 items-center justify-between gap-3 rounded-[9px] border border-line bg-white px-3.5 py-3 hover:border-brand/30 hover:bg-brand-soft/25">
@@ -519,7 +527,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                           {dateLabel(memory.endedAt)} · {timeLabel(memory.endedAt)}
                         </span>
                         <span className="mt-0.5 block text-[11px] text-muted">
-                          {trace.length ? trace.length + ' teaching moments' : 'Lesson record · no replayable moments'}
+                          {count ? count + ' teaching moments' : 'Lesson record · no replayable moments'}
                           {' · '}{durationLabel(memory.durationSeconds)}
                         </span>
                       </span>
@@ -566,8 +574,8 @@ function ClassNotebookPage({ audience = 'student' }) {
                       {durationLabel(featuredMemory.durationSeconds)}
                     </span>
                     <span>
-                      {getMemoryTraceItems(featuredMemory).length} teaching{' '}
-                      {getMemoryTraceItems(featuredMemory).length === 1 ? 'moment' : 'moments'}
+                      {memoryMomentCount(featuredMemory)} teaching{' '}
+                      {memoryMomentCount(featuredMemory) === 1 ? 'moment' : 'moments'}
                     </span>
                     {featuredMemory.teachingMode ? (
                       <span>{getTeachingMode(featuredMemory.teachingMode).shortLabel}</span>
@@ -577,7 +585,7 @@ function ClassNotebookPage({ audience = 'student' }) {
 
                 {!teacherView && inProgressMemory ? (
                   <p className="mt-2 text-[12px] font-medium text-brand">
-                    Ready at moment {resumeMomentIndex(savedPosition, featuredMemory.id, getMemoryTraceItems(featuredMemory).length) + 1} of {getMemoryTraceItems(featuredMemory).length} · saved on this device
+                    Ready at moment {resumeMomentIndex(savedPosition, featuredMemory.id, memoryMomentCount(featuredMemory)) + 1} of {memoryMomentCount(featuredMemory)} · saved on this device
                   </p>
                 ) : null}
 

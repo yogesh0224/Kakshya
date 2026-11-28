@@ -20,14 +20,14 @@ import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { getStudentClass, getStudentVisibleResources } from '../data/studentExperience'
 import {
   getClassMemories,
-  getMemoryTraceItems,
   getReadableMemoryTitle,
-  subscribeToClassMemories,
 } from '../lib/localSessions'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
 import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
-import { hydrateActiveLiveRoom, hydrateClassMemories } from '../lib/teachingApi'
+import { hydrateActiveLiveRoom, fetchStudentMemoryIndex } from '../lib/teachingApi'
+import { memoryMomentCount } from '../lib/studentMemoryIndex'
+import { getAuthSession } from '../lib/localAuth'
 import { hasUpcomingStudentClass, readableStudentMaterialName } from '../lib/studentClassOverview'
 import { fetchLatestClassAnnouncement } from '../lib/classAnnouncementsApi'
 import { hydrateClassResources } from '../lib/classResourcesApi'
@@ -46,7 +46,6 @@ export default function StudentClassPage() {
   const item = getStudentClass(classId)
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
   const [liveStatus, setLiveStatus] = useState({ classId: '', verified: false, error: '' })
-  const [, setMemoryRevision] = useState(0)
   const [memoryState, setMemoryState] = useState({
     classId: '', loading: Boolean(item?.serverBacked), verified: false, error: '',
   })
@@ -105,22 +104,22 @@ export default function StudentClassPage() {
     let active = true
     let checking = false
     setMemoryState({ classId, loading: true, verified: false, error: '' })
-    const unsubscribe = subscribeToClassMemories(() => {
-      if (active) setMemoryRevision((value) => value + 1)
-    })
+    const accountId = getAuthSession()?.userId
     async function refreshMemories() {
       if (document.hidden || checking) return
       checking = true
       try {
-        const result = await hydrateClassMemories(classId)
-        if (!active) return
+        const result = await fetchStudentMemoryIndex(classId, {
+          scope: 'latest', resumeId: readStudyProgress(classId)?.sessionId || '',
+        })
+        if (!active || getAuthSession()?.userId !== accountId) return
         if (firstReady.current.classId === classId && !firstReady.current.recorded) {
           firstReady.current.recorded = true
           recordClassroomTiming('student-class-ready',
             performance.now() - firstReady.current.at, Boolean(result.ok))
         }
         setMemoryState({
-          classId, loading: false, verified: Boolean(result.ok),
+          classId, accountId, items: result.ok ? result.memories : [], loading: false, verified: Boolean(result.ok),
           error: result.ok ? '' : result.error || 'Could not verify saved lessons.',
         })
       } finally { checking = false }
@@ -130,7 +129,6 @@ export default function StudentClassPage() {
     document.addEventListener('visibilitychange', refreshMemories)
     return () => {
       active = false
-      unsubscribe()
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshMemories)
     }
@@ -217,14 +215,14 @@ export default function StudentClassPage() {
     (resourceState.classId === item.id && resourceState.verified && !resourceState.error)
   const resources = resourcesVerified ? getStudentVisibleResources(item.id) : []
   const memoriesVerified = !item.serverBacked ||
-    (memoryState.classId === item.id && memoryState.verified && !memoryState.error)
-  const memories = (memoriesVerified ? getClassMemories(item.id) : []).filter(
-    (memory) => getMemoryTraceItems(memory).length > 0,
+    (memoryState.classId === item.id && memoryState.accountId === getAuthSession()?.userId && memoryState.verified && !memoryState.error)
+  const memories = (memoriesVerified ? (item.serverBacked ? memoryState.items : getClassMemories(item.id)) : []).filter(
+    (memory) => memoryMomentCount(memory) > 0,
   )
   const savedPosition = readStudyProgress(item.id)
   const inProgressMemory = memories.find((memory) => memory.id === savedPosition?.sessionId)
   const featuredMemory = inProgressMemory || memories[0] || null
-  const momentCount = featuredMemory ? getMemoryTraceItems(featuredMemory).length : 0
+  const momentCount = featuredMemory ? memoryMomentCount(featuredMemory) : 0
   const resumeIndex = featuredMemory
     ? resumeMomentIndex(savedPosition, featuredMemory.id, momentCount) : 0
   const classPath = '/student/classes/' + item.id

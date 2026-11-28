@@ -1,3 +1,4 @@
+from itertools import islice
 from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -658,6 +659,43 @@ class ClassMemoryReuseView(APIView):
         return Response(result, status=status.HTTP_200_OK)
 
 
+def student_memory_index(memories, membership, *, latest=False, resume_id=None):
+    """Current-visibility metadata only; do not serialize saved ink."""
+    rows = memories.order_by("-created_at", "-id").only(
+        "id", "classroom_id", "title", "created_at", "snapshot",
+    )
+
+    def collect(queryset, first_only=False):
+        results = []
+        iterator = queryset.iterator(chunk_size=20)
+        try:
+            while batch := list(islice(iterator, 20)):
+                allowed = batched_saved_memory_resource_ids(batch, membership)
+                for memory in batch:
+                    safe = projected_memory_snapshot_for_member(memory, membership, allowed)
+                    if not safe["trace"]:
+                        continue
+                    results.append({
+                        "id": str(memory.pk),
+                        "classroom_id": str(memory.classroom_id),
+                        "title": memory.title,
+                        "created_at": memory.created_at,
+                        "started_at": safe.get("started_at") if isinstance(safe.get("started_at"), str) else "",
+                        "ended_at": safe.get("ended_at") if isinstance(safe.get("ended_at"), str) else "",
+                        "moment_count": len(safe["trace"]),
+                    })
+                    if first_only:
+                        return results
+        finally:
+            iterator.close()
+        return results
+
+    results = collect(rows, first_only=latest)
+    if latest and resume_id and not any(row["id"] == str(resume_id) for row in results):
+        results.extend(collect(rows.filter(pk=resume_id), first_only=True))
+    return results
+
+
 class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
@@ -706,6 +744,27 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
                 "page": page,
                 "has_more": has_more,
                 "next_page": page + 1 if has_more else None,
+            })
+
+        if request.query_params.get("view") == "student-index":
+            if membership.role != ClassMembership.Role.STUDENT:
+                return Response(status=status.HTTP_403_FORBIDDEN)
+            scope = request.query_params.get("scope", "all")
+            resume_id = request.query_params.get("resume")
+            if scope not in ("all", "latest") or (resume_id and scope != "latest"):
+                return Response({"detail": "Invalid student history scope."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if resume_id:
+                try:
+                    resume_id = UUID(resume_id)
+                except (TypeError, ValueError, AttributeError):
+                    return Response({"detail": "Invalid resume lesson."},
+                                    status=status.HTTP_400_BAD_REQUEST)
+            return Response({
+                "scope": scope,
+                "results": student_memory_index(
+                    memories, membership, latest=scope == "latest", resume_id=resume_id,
+                ),
             })
 
         # Preserve the teacher-only snapshot-free summary above. For older

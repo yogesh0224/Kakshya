@@ -1,6 +1,7 @@
 import { requestKakshya } from './authenticateApi'
 import { getAuthSession } from './localAuth'
 import { normalizeTeacherMemoryPage } from './teacherMemoryPage'
+import { normalizeStudentMemoryIndex } from './studentMemoryIndex'
 import { buildTeachingContextSnapshot } from './classMemoryContext'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import { getLiveRoomState, publishLiveRoomState } from './localLiveRoom'
@@ -601,6 +602,24 @@ export async function fetchTeacherMemorySummaryPage(classId, page = 1, limit = 2
       return { ok: false, error: 'The lesson history response did not match this class.' }
     }
     return { ok: true, ...pageData }
+  } catch {
+    return { ok: false, error: 'Could not reach the Class Memory service.' }
+  }
+}
+
+export async function fetchStudentMemoryIndex(classId, { scope = 'all', resumeId = '' } = {}) {
+  const accountId = getAuthSession()?.userId
+  if (!accountId || !classId || !['all', 'latest'].includes(scope)) {
+    return { ok: false, error: 'Sign in to verify saved lessons.' }
+  }
+  const params = new URLSearchParams({ view: 'student-index', scope })
+  if (scope === 'latest' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resumeId)) params.set('resume', resumeId)
+  try {
+    const { response, payload } = await requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/memories/?' + params)
+    if (getAuthSession()?.userId !== accountId) return { ok: false, error: 'Your account changed while checking past lessons.' }
+    if (!response.ok) return { ok: false, error: apiError(payload, 'Could not verify saved lessons.') }
+    const memories = normalizeStudentMemoryIndex(payload, String(classId), scope)
+    return memories ? { ok: true, memories } : { ok: false, error: 'The saved lesson index did not match this class.' }
   } catch {
     return { ok: false, error: 'Could not reach the Class Memory service.' }
   }

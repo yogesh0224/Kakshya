@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { normalizeTeacherMemoryPage } from '../src/lib/teacherMemoryPage.js'
 
+import { normalizeStudentMemoryIndex, memoryMomentCount } from '../src/lib/studentMemoryIndex.js'
+
 function sample(id = 'memory-1') {
   return {
     id, classroom_id: 'class-1', session_id: 'session-1',
@@ -51,10 +53,27 @@ test('teacher notebook uses verified paged records but student histories retain 
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
   const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
   assert.match(notebook, /teacherServerHistory[\s\S]*fetchTeacherMemorySummaryPage\(classId\)/)
-  assert.match(notebook, /: hydrateClassMemories\(classId\)/)
+  assert.match(notebook, /: fetchStudentMemoryIndex\(classId\)/)
   assert.match(notebook, /teacherPages\.classId === classId \? teacherPages\.items : \[\]/)
   assert.match(notebook, /Load older lessons/)
   assert.match(notebook, /Full replay and writing load only after opening this lesson/)
   assert.match(api, /getAuthSession\(\)\?\.userId !== accountId/)
   assert.match(api, /normalizeTeacherMemoryPage\(payload, classId, page, limit\)/)
+})
+
+test('student index retains metadata only and supports resume counts', () => {
+  const row = { id: 'm', classroom_id: 'c', title: 'Lesson', created_at: '2026-11-18T05:00:00Z',
+    started_at: '2026-11-18T04:00:00Z', ended_at: '2026-11-18T05:00:00Z', moment_count: 3,
+    snapshot: { strokes: ['private ink'] } }
+  const payload = { scope: 'all', results: [row] }
+  const data = normalizeStudentMemoryIndex(payload, 'c')
+  assert.equal(memoryMomentCount(data[0]), 3)
+  assert.equal(data[0].durationSeconds, 3600)
+  assert.equal(JSON.stringify(data).includes('private ink'), false)
+  assert.equal(data[0].teachingTrace, undefined)
+  assert.equal(normalizeStudentMemoryIndex(payload, 'other'), null)
+  assert.equal(normalizeStudentMemoryIndex({ ...payload, results: [row, row] }, 'c'), null)
+  assert.equal(normalizeStudentMemoryIndex({ ...payload, results: [{ ...row, moment_count: 0 }] }, 'c'), null)
+  assert.equal(normalizeStudentMemoryIndex({ ...payload, scope: 'latest', results: [row, { ...row, id: 'x' }, { ...row, id: 'y' }] }, 'c', 'latest'), null)
+  assert.equal(memoryMomentCount({ teachingTrace: [{ kind: 'screen' }, { kind: 'whiteboard' }] }), 1)
 })

@@ -114,3 +114,36 @@ class ClassMemorySummaryPaginationTests(APITestCase):
                     self.client.get(self.url, params).status_code,
                     status.HTTP_400_BAD_REQUEST,
                 )
+
+
+    def test_student_index_redacts_ink_and_hidden_memories(self):
+        from uuid import uuid4
+        hidden = self.make_memory(1)
+        earlier = self.make_memory(2)
+        latest = self.make_memory(3)
+        for memory in (earlier, latest):
+            memory.snapshot = {
+                "trace": [{"kind": "whiteboard", "whiteboard": {"id": str(uuid4())},
+                           "strokes_snapshot": ["secret-strokes"]},
+                          {"kind": "resource", "resource": {"id": str(uuid4()), "name": "hidden-resource"}}],
+                "annotations": [{"strokes": ["secret-annotations"]}],
+            }
+            memory.save(update_fields=["snapshot"])
+        self.assertEqual(self.client.get(self.url, {"view": "student-index"}).status_code, 403)
+        self.client.force_login(self.student)
+        result = self.client.get(self.url, {"view": "student-index"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([row["id"] for row in result.data["results"]], [str(latest.pk), str(earlier.pk)])
+        self.assertEqual([row["moment_count"] for row in result.data["results"]], [1, 1])
+        self.assertEqual(set(result.data["results"][0]), {
+            "id", "classroom_id", "title", "created_at", "started_at", "ended_at", "moment_count",
+        })
+        for secret in ("secret-strokes", "secret-annotations", "hidden-resource", str(hidden.pk)):
+            self.assertNotIn(secret, str(result.data))
+        recent = self.client.get(self.url, {"view": "student-index", "scope": "latest", "resume": earlier.pk})
+        self.assertEqual([row["id"] for row in recent.data["results"]], [str(latest.pk), str(earlier.pk)])
+        denied = self.client.get(self.url, {"view": "student-index", "scope": "latest", "resume": hidden.pk})
+        self.assertEqual([row["id"] for row in denied.data["results"]], [str(latest.pk)])
+        self.assertEqual(self.client.get(self.url, {"view": "student-index", "scope": "latest", "resume": "bad"}).status_code, 400)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(self.url, {"view": "student-index"}).status_code, 403)
