@@ -279,7 +279,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
         })
 
 
-class InstitutionInviteExistingView(APIView):
+class InstitutionInviteExistingView(PrivateClassroomResponseMixin, APIView):
     """Invite only an existing identity; access starts after self-acceptance."""
 
     @transaction.atomic
@@ -337,7 +337,7 @@ class InstitutionInviteExistingView(APIView):
                         status=status.HTTP_201_CREATED)
 
 
-class InstitutionInvitationAnswerView(APIView):
+class InstitutionInvitationAnswerView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, invitation_id, action):
         invitation = get_object_or_404(
@@ -612,7 +612,7 @@ class InstitutionMemberCreateView(PrivateClassroomResponseMixin, APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class InstitutionMemberDetailView(APIView):
+class InstitutionMemberDetailView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def delete(self, request, org_id, member_id):
         # Match the lock order used by daily PIN issuance and staff removal.
@@ -645,7 +645,7 @@ class InstitutionMemberDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class InstitutionClassListCreateView(APIView):
+class InstitutionClassListCreateView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, org_id):
         org = get_object_or_404(Institution, id=org_id, active=True)
@@ -666,7 +666,7 @@ class InstitutionClassListCreateView(APIView):
         return Response(read_classroom(classroom), status=status.HTTP_201_CREATED)
 
 
-class InstitutionClassAssignmentView(APIView):
+class InstitutionClassAssignmentView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, org_id, class_id):
         org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
@@ -700,7 +700,7 @@ class InstitutionClassAssignmentView(APIView):
         }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
-class InstitutionClassUnassignmentView(APIView):
+class InstitutionClassUnassignmentView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def delete(self, request, org_id, class_id, member_id):
         org = get_object_or_404(

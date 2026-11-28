@@ -4,6 +4,7 @@ import TimetableWorkspace from './TimetableWorkspace'
 import { verifyTeacherReadiness, teacherReadinessDirectory } from '../lib/teacherReadiness'
 import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import { firstClassRoomStep } from '../lib/institutionFirstClass'
+import { resolveLaunchRoom } from '../lib/classroomLaunchRoom'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
@@ -551,10 +552,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
 
   async function launchClass(shiftItem) {
     if (!selected || busy || !teacherLaunchAllowed) return
-    const roomId = launchRooms[shiftItem.id] || pairedClassRooms[0]?.id
-    const room = pairedClassRooms.find((item) => item.id === roomId)
+    const room = resolveLaunchRoom(pairedClassRooms, launchRooms[shiftItem.id])
     if (!room) {
-      setError('Assign this class to a paired room board before launching.')
+      setError(pairedClassRooms.length > 1 ? 'Choose the room board explicitly before launching.' : 'Assign this class to a paired room board before launching.')
       return
     }
     const launched = await act('shift-launch',
@@ -1001,21 +1001,22 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
             {item.status === 'planned' && <div className="flex flex-wrap items-center gap-2">
               {pairedClassRooms.length > 1 && <select className={input}
                 aria-label={'Daily launch room for ' + item.label}
-                value={launchRooms[item.id] || pairedClassRooms[0].id}
+                value={resolveLaunchRoom(pairedClassRooms, launchRooms[item.id])?.id || ''}
                 onChange={(event) => setLaunchRooms((previous) => ({
                   ...previous, [item.id]: event.target.value,
                 }))}>
+                <option value="">Choose room</option>
                 {pairedClassRooms.map((room) => <option key={room.id} value={room.id}>
                   {roomLabel(room.name)}
                 </option>)}
               </select>}
               <button type="button" className={button}
-                disabled={Boolean(busy) || !pairedClassRooms.length || !teacherLaunchAllowed}
+                disabled={Boolean(busy) || !resolveLaunchRoom(pairedClassRooms, launchRooms[item.id]) || !teacherLaunchAllowed}
                 onClick={() => launchClass(item)}>
                 <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
-                  'Launch class on ' + roomLabel(pairedClassRooms.find(
-                    (room) => room.id === (launchRooms[item.id] || pairedClassRooms[0]?.id)
-                  )?.name || 'board')}
+                  resolveLaunchRoom(pairedClassRooms, launchRooms[item.id])
+                    ? 'Launch class on ' + roomLabel(resolveLaunchRoom(pairedClassRooms, launchRooms[item.id]).name)
+                    : 'Choose room to launch'}
               </button>
             </div>}
           </div>)}
