@@ -8,10 +8,16 @@ def verify_disposable_target():
     name = connection.settings_dict["TEST"]["NAME"]
     # Read-only metadata query on the configured local development connection.
     with connection.cursor() as cursor:
-        cursor.execute("SELECT current_database(), inet_server_addr()::text, current_user")
+        # inet::text includes the address mask (e.g. 127.0.0.1/32).
+        # PostgreSQL host(inet) returns only the address; retain exact checks.
+        cursor.execute("SELECT current_database(), host(inet_server_addr()), current_user")
         actual_db, server, role = cursor.fetchone()
-        if actual_db != connection.settings_dict["NAME"] or server not in {"127.0.0.1", "::1"}:
-            raise ImproperlyConfigured("Unexpected PostgreSQL connection identity.")
+        if actual_db != connection.settings_dict["NAME"]:
+            raise ImproperlyConfigured("Connected PostgreSQL database does not match configured development database.")
+        if server not in {"127.0.0.1", "::1"}:
+            raise ImproperlyConfigured("PostgreSQL server address is not an approved loopback address.")
+        if role != connection.settings_dict["USER"]:
+            raise ImproperlyConfigured("Connected PostgreSQL role does not match the configured local role.")
         cursor.execute("SELECT 1 FROM pg_database WHERE datname = %s", [name])
         if cursor.fetchone():
             raise ImproperlyConfigured("Disposable test DB already exists; refuse reuse or deletion.")
