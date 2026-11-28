@@ -2,13 +2,14 @@
 import io
 import zipfile
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
 from pypdf import PdfWriter
 
-from .file_safety import validate_uploaded_asset
-from .previews import pdf_manifest, pptx_media_bytes
+from .file_safety import ValidatedPptxReader, validate_pptx_archive, validate_uploaded_asset
+from .previews import pdf_manifest, pptx_manifest, pptx_media_bytes
 from .serializers import ResourceAssetSerializer
 
 
@@ -114,3 +115,50 @@ class ClassroomFileSafetyTests(SimpleTestCase):
         )
         with self.assertRaisesMessage(ValueError, "response limit"):
             pptx_media_bytes(resource, "ppt/media/large.png")
+
+
+class PptxValidationWorkTests(SimpleTestCase):
+    def test_dense_manifest_validates_archive_once_per_open(self):
+        from .test_dense_previews import make_presentation
+
+        data = make_presentation(48)
+        with patch("classrooms.file_safety.validate_pptx_archive",
+                   wraps=validate_pptx_archive) as validate:
+            first = pptx_manifest(io.BytesIO(data), "resource-a")
+            self.assertEqual(validate.call_count, 1)
+            second = pptx_manifest(io.BytesIO(data), "resource-a")
+            self.assertEqual(validate.call_count, 2)
+        self.assertEqual(first, second)
+        self.assertEqual(first["page_count"], 48)
+        self.assertEqual(first["slides"][-1]["elements"][-1]["text"],
+                         "Lesson slide 48 of 48")
+
+    def test_unsafe_archive_rejected_before_reading_any_xml(self):
+        data = small_pptx(extra={"../escape.txt": b"unsafe"})
+        with patch.object(zipfile.ZipFile, "read",
+                          side_effect=AssertionError("Read before validation")):
+            with self.assertRaisesMessage(ValueError, "unsafe archive path"):
+                pptx_manifest(io.BytesIO(data), "resource-a")
+
+    @override_settings(KAKSHYA_PPTX_MAX_MEDIA_BYTES=50)
+    def test_validated_reader_keeps_member_restrictions(self):
+        data = small_pptx(extra={
+            "ppt/media/large.png": b"A" * 100,
+            "ppt/media/wrong.html": b"not an image",
+        })
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            reader = ValidatedPptxReader(archive)
+            with self.assertRaisesMessage(ValueError, "response limit"):
+                reader.read("ppt/media/large.png", media_only=True)
+            with self.assertRaises(FileNotFoundError):
+                reader.read("ppt/media/wrong.html", media_only=True)
+            with self.assertRaises(FileNotFoundError):
+                reader.read("missing.xml")
+
+    def test_upload_validates_archive_once_and_restores_position(self):
+        document = SimpleUploadedFile("lesson.pptx", small_pptx())
+        with patch("classrooms.file_safety.validate_pptx_archive",
+                   wraps=validate_pptx_archive) as validate:
+            validate_uploaded_asset(document, ".pptx")
+            self.assertEqual(validate.call_count, 1)
+        self.assertEqual(document.tell(), 0)

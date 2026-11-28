@@ -62,23 +62,38 @@ def validate_pptx_archive(archive):
         raise ValueError("PowerPoint exceeds the slide limit.")
 
 
-def safe_pptx_member(archive, path, *, media_only=False):
-    """Read only bounded ZIP members, after checking the whole ZIP directory."""
-    validate_pptx_archive(archive)
-    try:
-        info = archive.getinfo(path)
-    except KeyError as exc:
-        raise FileNotFoundError from exc
-    if info.is_dir():
-        raise FileNotFoundError
-    if media_only:
-        suffix = PurePosixPath(path).suffix.lower()
-        if not path.startswith("ppt/media/") or suffix not in PPTX_MEDIA_SUFFIXES:
+class ValidatedPptxReader:
+    """Read members of one already-validated, read-only open archive.
+
+    Construct a new reader for every archive open. Never reuse it across
+    files or requests. Whole-archive validation runs before any member read;
+    individual media restrictions and decompression checks remain in force.
+    """
+
+    def __init__(self, archive):
+        validate_pptx_archive(archive)
+        self._archive = archive
+
+    def read(self, path, *, media_only=False):
+        try:
+            info = self._archive.getinfo(path)
+        except KeyError as exc:
+            raise FileNotFoundError from exc
+        if info.is_dir():
             raise FileNotFoundError
-        max_media = getattr(settings, "KAKSHYA_PPTX_MAX_MEDIA_BYTES", 12 * 1024 * 1024)
-        if info.file_size > max_media:
-            raise ValueError("PowerPoint media exceeds the response limit.")
-    return archive.read(info)
+        if media_only:
+            suffix = PurePosixPath(path).suffix.lower()
+            if not path.startswith("ppt/media/") or suffix not in PPTX_MEDIA_SUFFIXES:
+                raise FileNotFoundError
+            max_media = getattr(settings, "KAKSHYA_PPTX_MAX_MEDIA_BYTES", 12 * 1024 * 1024)
+            if info.file_size > max_media:
+                raise ValueError("PowerPoint media exceeds the response limit.")
+        return self._archive.read(info)
+
+
+def safe_pptx_member(archive, path, *, media_only=False):
+    """Standalone member reads always validate the entire archive first."""
+    return ValidatedPptxReader(archive).read(path, media_only=media_only)
 
 
 def validate_uploaded_asset(upload, suffix):
@@ -101,9 +116,9 @@ def validate_uploaded_asset(upload, suffix):
             upload.seek(0)
             if valid:
                 with zipfile.ZipFile(upload) as archive:
-                    validate_pptx_archive(archive)
+                    reader = ValidatedPptxReader(archive)
                     # Validate the bounded OOXML root before persisting.
-                    xml = safe_pptx_member(archive, "ppt/presentation.xml")
+                    xml = reader.read("ppt/presentation.xml")
                     root = ET.fromstring(xml)
                     valid = root.tag == (
                         "{http://schemas.openxmlformats.org/presentationml/2006/main}"

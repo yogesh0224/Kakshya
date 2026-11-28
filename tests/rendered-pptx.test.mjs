@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { isAllowedProtectedPdfUrl } from '../src/lib/protectedPdfUrls.js'
 
 test('converted decks use only authorized relative PDF locations', () => {
@@ -13,4 +14,20 @@ test('converted decks use only authorized relative PDF locations', () => {
   assert.equal(isAllowedProtectedPdfUrl(institutionPdf), true)
   assert.equal(isAllowedProtectedPdfUrl(classPdf + '?other=1'), false)
   assert.equal(isAllowedProtectedPdfUrl(institutionPdf + '#page=1'), false)
+})
+
+
+test('PPTX manifest validates each open archive once without bypassing standalone member safety', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const safety = read('backend/classrooms/file_safety.py')
+  const previews = read('backend/classrooms/previews.py')
+  assert.match(safety, /class ValidatedPptxReader:[\s\S]*?def __init__\(self, archive\):\s*validate_pptx_archive\(archive\)/)
+  assert.match(safety, /def safe_pptx_member[\s\S]*?return ValidatedPptxReader\(archive\)\.read\(path, media_only=media_only\)/)
+  assert.match(safety, /reader = ValidatedPptxReader\(archive\)[\s\S]*?xml = reader\.read\("ppt\/presentation\.xml"\)/)
+  const manifest = previews.slice(previews.indexOf('def pptx_manifest('), previews.indexOf('def pdf_manifest('))
+  assert.match(manifest, /with zipfile\.ZipFile\(file_handle\) as archive:\s*reader = ValidatedPptxReader\(archive\)/)
+  assert.equal((manifest.match(/ValidatedPptxReader\(archive\)/g) || []).length, 1)
+  assert.doesNotMatch(manifest, /safe_pptx_member\(|validate_pptx_archive\(/)
+  assert.match(previews, /ET\.fromstring\(reader\.read\(path\)\)/)
+  assert.match(previews, /safe_pptx_member\(archive, path, media_only=True\)/)
 })

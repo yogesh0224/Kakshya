@@ -10,7 +10,7 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from django.conf import settings
 
-from .file_safety import safe_pptx_member, validate_pptx_archive
+from .file_safety import ValidatedPptxReader, safe_pptx_member
 
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -21,16 +21,16 @@ REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 NS = {"a": A_NS, "p": P_NS, "r": R_NS, "rel": REL_NS}
 
 
-def _xml(archive, path):
+def _xml(reader, path):
     try:
-        return ET.fromstring(safe_pptx_member(archive, path))
+        return ET.fromstring(reader.read(path))
     except (KeyError, FileNotFoundError, ET.ParseError):
         # Optional slide relationship files are often absent.
         return None
 
 
-def _rels(archive, path, base_dir):
-    root = _xml(archive, path)
+def _rels(reader, path, base_dir):
+    root = _xml(reader, path)
     if root is None:
         return {}
 
@@ -249,8 +249,8 @@ def _graphic_text_element(frame, box):
 def pptx_manifest(file_handle, resource_id):
     file_handle.seek(0)
     with zipfile.ZipFile(file_handle) as archive:
-        validate_pptx_archive(archive)
-        presentation = _xml(archive, "ppt/presentation.xml")
+        reader = ValidatedPptxReader(archive)
+        presentation = _xml(reader, "ppt/presentation.xml")
         if presentation is None:
             raise ValueError("This PowerPoint file does not contain a readable presentation.")
 
@@ -259,7 +259,7 @@ def pptx_manifest(file_handle, resource_id):
         height = max(_int(size.attrib.get("cy") if size is not None else 6858000), 1)
 
         presentation_rels = _rels(
-            archive,
+            reader,
             "ppt/_rels/presentation.xml.rels",
             "ppt",
         )
@@ -284,14 +284,14 @@ def pptx_manifest(file_handle, resource_id):
 
         slides = []
         for index, slide_path in enumerate(slide_paths, start=1):
-            slide = _xml(archive, slide_path)
+            slide = _xml(reader, slide_path)
             if slide is None:
                 slides.append({"index": index, "elements": []})
                 continue
 
             slide_name = PurePosixPath(slide_path).name
             relationships = _rels(
-                archive,
+                reader,
                 f"ppt/slides/_rels/{slide_name}.rels",
                 "ppt/slides",
             )
