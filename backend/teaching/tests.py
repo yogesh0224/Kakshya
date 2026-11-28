@@ -273,6 +273,40 @@ class TeachingSessionApiTests(APITestCase):
         memory.refresh_from_db()
         self.assertEqual(len(memory.snapshot["trace"]), 3)
 
+    def test_recorded_writing_view_survives_personal_commit_and_projection(self):
+        session_id = self.start_session()
+        endpoint = f"/api/teaching-sessions/{session_id}/"
+        geometry = {"version": 1, "stageAspect": 16/9, "pageAspect": 0.75,
+                    "pageWidthFraction": 0.4219, "frameLeft": 0, "frameTop": 0,
+                    "frameWidth": 1, "frameHeight": 1, "zoom": 2.5,
+                    "panX": -0.12, "panY": 0.085}
+        ink = [{"id": "zoomed", "tool": "pen", "space": "workspace-v2",
+                "captureGeometry": geometry,
+                "points": [{"x": 420, "y": 330}, {"x": 460, "y": 340}]}]
+        moment = self.client.post(endpoint + "moments/", {
+            "kind": "resource", "resource_id": str(self.resource.pk),
+            "resource_position": 1, "client_key": "zoom-view-test",
+        }, format="json")
+        self.assertEqual(moment.status_code, 201, moment.data)
+        body = {"target_kind": "resource", "resource_id": str(self.resource.pk),
+                "resource_position": 1, "expected_revision": 0, "strokes": ink}
+        invalid = [{**ink[0], "captureGeometry": {**geometry, "zoom": 99}}]
+        rejected = self.client.put(endpoint + "annotations/", {
+            **body, "strokes": invalid,
+        }, format="json")
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        saved = self.client.put(endpoint + "annotations/", body, format="json")
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(saved.data["strokes"], ink)
+        moments = self.client.get(endpoint + "moments/")
+        self.assertEqual(moments.data[0]["strokes_snapshot"], ink)
+        ended = self.client.post(endpoint + "end/", {"title": "Zoomed view"}, format="json")
+        self.assertEqual(ended.status_code, 201, ended.data)
+        self.assertEqual(ended.data["snapshot"]["trace"][0]["strokes_snapshot"], ink)
+        memory = ClassMemory.objects.get(session_id=session_id)
+        from .access import student_memory_snapshot
+        self.assertEqual(student_memory_snapshot(memory)["trace"][0]["strokes_snapshot"], ink)
+
     def test_classroom_session_commits_exact_teaching_trace_and_annotation_style(self):
         session_id = self.start_session()
 

@@ -32,6 +32,7 @@ test('wide stage retains the canonical center and side writing',()=>{
 test('legacy or invalid metadata never invents a recorded writing view',()=>{
  assert.equal(captureWritingView(frame,null,'42.19%',matrix(),1600,900),null)
  assert.equal(captureWritingView(frame,0.75,'42.19%',{...matrix(),b:0.5},1600,900),null)
+ assert.equal(captureWritingView(frame,0.75,'42.19%',{...matrix(),c:undefined},1600,900),null)
  assert.equal(writingViewBounds({...view(),zoom:NaN}),null)
  assert.equal(writingViewBounds({...view(),extra:'unexpected'}),null)
  assert.equal(writingViewBounds({...view(),frameWidth:0.1}),null)

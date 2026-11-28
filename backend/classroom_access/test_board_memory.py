@@ -213,6 +213,40 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(result.status_code, 400)
         self.assertEqual(self.get().data["boards"][0]["strokes"], self.ink())
 
+    def test_recorded_writing_view_survives_board_checkpoint_and_commit(self):
+        import tempfile
+        from .test_board_materials import BoardTeacherMaterialTests
+        geometry = {"version": 1, "stageAspect": 16/9, "pageAspect": 0.75,
+                    "pageWidthFraction": 0.4219, "frameLeft": 0, "frameTop": 0,
+                    "frameWidth": 1, "frameHeight": 1, "zoom": 2.5,
+                    "panX": -0.12, "panY": 0.085}
+        ink = [{"id": "zoomed-board", "tool": "pen", "space": "workspace-v2",
+                "captureGeometry": geometry,
+                "points": [{"x": 420, "y": 330}, {"x": 460, "y": 340}]}]
+        with tempfile.TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media):
+            item = BoardTeacherMaterialTests.material(self, kind="pdf")
+            self.activate()
+            payload = self.snapshot([])
+            payload["pages"] = [{"resourceId": str(item.pk), "page": 1, "strokes": ink}]
+            payload["visits"] = [{"kind": "resource", "id": str(item.pk), "page": 1,
+                                  "strokes_snapshot": ink}]
+            payload["stage"] = {"mode": "resource", "id": str(item.pk), "page": 1}
+            bad_ink = [{**ink[0], "captureGeometry": {**geometry, "zoom": 99}}]
+            rejected = self.post({**payload, "visits": [
+                {**payload["visits"][0], "strokes_snapshot": bad_ink},
+            ]})
+            self.assertEqual(rejected.status_code, 400, rejected.data)
+            saved = self.post(payload)
+            self.assertEqual(saved.status_code, 200, saved.data)
+            restored = self.get()
+            self.assertEqual(restored.status_code, 200, restored.data)
+            self.assertEqual(restored.data["pages"][0]["strokes"], ink)
+            self.assertEqual(restored.data["visits"][0]["strokes_snapshot"], ink)
+            done = self.post(payload, revision=saved.data["revision"], finish=True)
+            self.assertEqual(done.status_code, 201, done.data)
+            memory = ClassMemory.objects.get(pk=done.data["memory_id"])
+            self.assertEqual(memory.snapshot["trace"][0]["strokes_snapshot"], ink)
+
     def test_document_annotation_uses_existing_resource_moments_and_student_projection(self):
         from classrooms.models import Resource
         from teaching.access import student_memory_snapshot

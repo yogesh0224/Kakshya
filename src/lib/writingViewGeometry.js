@@ -19,7 +19,8 @@ export function captureWritingView(frame, pageAspect, pageWidth, matrix, width, 
   if (!frame || !matrix || !inRange(width,1,20000) || !inRange(height,1,20000)
     || !inRange(pageAspect,0.05,20) || typeof pageWidth !== 'string' || !pageWidth.endsWith('%')
     || !inRange(matrix.a,0.74,2.51) || !inRange(matrix.d,0.74,2.51)
-    || Math.abs(matrix.a-matrix.d)>0.0001 || Math.abs(matrix.b)>0.0001 || Math.abs(matrix.c)>0.0001
+    || !inRange(matrix.b,-0.0001,0.0001) || !inRange(matrix.c,-0.0001,0.0001)
+    || !Number.isFinite(matrix.e) || !Number.isFinite(matrix.f) || Math.abs(matrix.a-matrix.d)>0.0001
     || matrix.is2D === false) return null
   const g = {version:1,stageAspect:frame.width/frame.height,pageAspect,
     pageWidthFraction:Number.parseFloat(pageWidth)/100,
