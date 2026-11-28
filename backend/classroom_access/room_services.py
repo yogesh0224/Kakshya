@@ -46,17 +46,26 @@ def _assert_available_room_name(*, institution, name, exclude_pk=None):
         raise ValidationError("A room with this name or number already exists.")
 
 
-def serialize_room(room):
-    current_session = room.device_sessions.filter(
-        device_generation=room.generation, revoked_at__isnull=True,
-        expires_at__gt=timezone.now(),
-    ).order_by("-created_at").first()
+_UNRESOLVED_ROOM_SESSION = object()
+
+
+def serialize_room(room, *, current_session=_UNRESOLVED_ROOM_SESSION):
+    from .room_presence import room_presence
+    if current_session is _UNRESOLVED_ROOM_SESSION:
+        current_session = room.device_sessions.filter(
+            device_generation=room.generation, revoked_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).order_by("-created_at").first()
+    now = timezone.now()
+    if current_session and not valid_room_session(current_session, now=now):
+        current_session = None
     return {
         "id": str(room.pk),
         "name": room.name,
         "enabled": room.enabled,
         "paired_at": room.paired_at,
         "paired": current_session is not None,
+        **room_presence(session=current_session),
         # Coordinator-only warning before the hard 180-day re-pair deadline.
         "re_pair_by": (
             current_session.created_at + ROOM_SESSION_ABSOLUTE_AGE

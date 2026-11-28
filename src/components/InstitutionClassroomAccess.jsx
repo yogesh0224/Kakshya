@@ -19,6 +19,12 @@ import {
 const input = 'focus-ring min-h-11 w-full rounded-xl border border-[#DDE5F0] bg-white px-3.5 text-[14px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
 const button = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#155EEF] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0E4DCF] disabled:cursor-not-allowed disabled:opacity-50'
 const outline = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-[#344054] transition-colors hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
+const roomPresenceLabel = (room) => {
+  if (!room.paired) return 'Needs pairing'
+  if (room.connection_status === 'online') return 'Online · board reporting'
+  if (room.connection_status === 'offline') return 'Offline · no recent heartbeat'
+  return 'Paired · connection unknown'
+}
 const roomLabel = (name) => {
   const value = String(name || '').trim()
   return /^\d/.test(value) ? 'Room ' + value : value || 'Room'
@@ -187,6 +193,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomsReady, setRoomsReady] = useState(false)
   const [roomsReadError, setRoomsReadError] = useState('')
   const roomsReadVersion = useRef(0)
+  const roomsReadPending = useRef(false)
+  const roomsOrgRef = useRef('')
   const roomActionRef = useRef(false)
   const [roomFilter, setRoomFilter] = useState('all')
   const [roomError, setRoomError] = useState('')
@@ -238,6 +246,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const pairedClassRooms = classRooms.filter((room) => room.paired)
   const activeRooms = roomDevices.filter((room) => room.enabled)
   const connectedRooms = activeRooms.filter((room) => room.paired)
+  const onlineRooms = connectedRooms.filter((room) => room.connection_status === 'online')
   const roomsToPair = activeRooms.filter((room) => !room.paired)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
@@ -282,10 +291,29 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     return () => { loadVersionRef.current += 1 }
   }, [orgId, selected?.id])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    roomsOrgRef.current = orgId
+    setRoomDevices([]); setRoomsReady(false); setRoomsReadError('')
+    setRoomsLoading(Boolean(orgId))
     if (!orgId) return undefined
     void refreshRooms()
-    return () => { roomsReadVersion.current += 1 }
+    const poll = () => {
+      if (document.visibilityState === 'hidden' || roomsReadPending.current ||
+          roomActionRef.current) return
+      // Expire old presence even if a refresh stalls; keep the directory usable.
+      setRoomDevices((rows) => rows.map((room) =>
+        room.paired ? { ...room, connection_status: 'unknown' } : room))
+      void refreshRooms({ silent: true })
+    }
+    const timer = window.setInterval(poll, 30000)
+    document.addEventListener('visibilitychange', poll)
+    return () => {
+      roomsOrgRef.current = ''
+      roomsReadVersion.current += 1
+      roomsReadPending.current = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', poll)
+    }
   }, [orgId])
 
   useEffect(() => {
@@ -377,15 +405,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     }
   }
 
-  async function refreshRooms() {
+  async function refreshRooms({ silent = false } = {}) {
+    if (!orgId || roomsOrgRef.current !== orgId) return
+    if (silent && roomsReadPending.current) return
     const version = ++roomsReadVersion.current
-    setRoomsLoading(true); setRoomsReadError('')
+    roomsReadPending.current = true
+    if (!silent) { setRoomsLoading(true); setRoomsReadError('') }
     try {
       const result = await loadRoomDevices(orgId)
       if (version !== roomsReadVersion.current) return
       if (result.ok && Array.isArray(result.data?.rooms)) {
         setRoomDevices(result.data.rooms)
-        setRoomsReady(true)
+        setRoomsReady(true); setRoomsReadError('')
       } else {
         setRoomsReady(false)
         setRoomDevices([])
@@ -396,7 +427,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       setRoomsReady(false); setRoomDevices([])
       setRoomsReadError('Could not load rooms. Check your connection and retry.')
     } finally {
-      if (version === roomsReadVersion.current) setRoomsLoading(false)
+      if (version === roomsReadVersion.current) {
+        roomsReadPending.current = false
+        setRoomsLoading(false)
+      }
     }
   }
 
@@ -626,7 +660,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
 
   const roomWritesDisabled = !roomsReady || roomsLoading || Boolean(busy)
-  const visibleRooms = activeRooms.filter((room) => (roomFilter === 'all' || (roomFilter === 'paired' ? room.paired : !room.paired)) && (room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) || room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))))
+  const visibleRooms = activeRooms.filter((room) => (roomFilter === 'all' || (roomFilter === 'online' ? room.paired && room.connection_status === 'online' : roomFilter === 'paired' ? room.paired : !room.paired)) && (room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) || room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))))
   const editingRoom = activeRooms.find((room) => room.id === editingRoomId)
   const editingRoomDirty = Boolean(editingRoom && (editingRoomName !== editingRoom.name
     || JSON.stringify([...editingClassIds].sort()) !== JSON.stringify((editingRoom.classes || []).map((klass) => klass.id).sort())))
@@ -970,7 +1004,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <div aria-label="Room setup overview" className="flex flex-wrap gap-1">
               {[{ id: 'all', title: 'All rooms', count: activeRooms.length },
                 { id: 'unpaired', title: 'Needs pairing', count: roomsToPair.length },
-                { id: 'paired', title: 'Paired', count: connectedRooms.length }].map((filter) =>
+                { id: 'paired', title: 'Paired', count: connectedRooms.length },
+                { id: 'online', title: 'Online now', count: onlineRooms.length }].map((filter) =>
                 <button key={filter.id} type="button" aria-pressed={roomFilter === filter.id} disabled={!roomsReady || roomsLoading}
                   onClick={() => setRoomFilter(filter.id)}
                   className={'focus-ring min-h-10 rounded-lg px-3 text-[13px] font-semibold ' + (roomFilter === filter.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
@@ -992,7 +1027,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><MonitorUp size={21}/></span>
               <div className="min-w-0 flex-1">
                 <h4 className="break-words text-[15px] font-bold text-ink">{roomLabel(room.name)}</h4>
-                <p className={'mt-1 text-[12px] font-medium ' + (room.paired ? 'text-muted' : 'text-attention-strong')}>{room.paired ? 'Paired · online unverified' : 'Needs pairing'}</p>
+                <p className={'mt-1 text-[12px] font-medium ' + (room.paired ? 'text-muted' : 'text-attention-strong')}>{roomPresenceLabel(room)}</p>
                 {room.paired && room.re_pair_by && Date.parse(room.re_pair_by) - Date.now() <= 14 * 24 * 60 * 60 * 1000 &&
                   <p className="mt-1 text-[12px] font-semibold text-attention-strong">Re-pair soon · schedule after classes</p>}
               </div>
@@ -1012,7 +1047,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             {!activeRooms.length && <div className="p-8 text-center"><h4 className="font-semibold text-ink">No teaching rooms yet</h4><p className="mt-2 text-[13px] text-muted">Add a physical room and choose the classes that use it.</p></div>}
             {activeRooms.length > 0 && !visibleRooms.length && <p className="p-6 text-center text-[13px] text-muted">No room matches this filter or search.</p>}
           </div>}
-          <div className="border-t border-line px-4 py-3 text-[12px] leading-5 text-muted">Paired does not mean currently online. A teacher must still approve a class opening.</div>
+          <div className="border-t border-line px-4 py-3 text-[12px] leading-5 text-muted">Paired does not mean currently online. Online reflects a recent visible-board heartbeat, not teaching approval.</div>
         </section>
         {roomsReady && roomDevices.some((room) => !room.enabled) && <details className="rounded-xl border border-line bg-white p-4">
           <summary className="cursor-pointer text-[13px] font-semibold text-muted">Removed rooms ({roomDevices.filter((room) => !room.enabled).length})</summary>
@@ -1072,7 +1107,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </RoomDialog>}
         {editingRoom && <RoomDialog title={'Manage ' + roomLabel(editingRoom.name)} onClose={closeRoomForm}>
           <form onSubmit={(event) => saveRoomClasses(event, editingRoom)}>
-            <p className="mb-4 text-[13px] text-muted">{editingRoom.paired ? 'Paired · online unverified' : 'Needs pairing'}</p>
+            <p className="mb-4 text-[13px] text-muted">{roomPresenceLabel(editingRoom)}</p>
             <Field label="Room number or name"><input className={input} required maxLength={80} value={editingRoomName} disabled={Boolean(busy)} onChange={(event) => setEditingRoomName(event.target.value)}/></Field>
             <RoomClassChoices classes={classes} ids={editingClassIds} setIds={setEditingClassIds} disabled={Boolean(busy)}/>
             {roomError && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}

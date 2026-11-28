@@ -11,7 +11,7 @@ import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
-  loadRoomBoardLobby, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
+  loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
   nepalTime, requestShiftChallenge, startBoardTeacher,
 } from '../lib/classroomAccessApi'
 
@@ -156,6 +156,27 @@ export default function ClassBoardPage() {
     const ticker = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(ticker)
   }, [])
+  // Presence is advisory; a failed heartbeat must not interrupt teaching.
+  useEffect(() => {
+    if (lobby?.board_mode !== 'room') return undefined
+    let alive = true
+    let inFlight = false
+    const pulse = async () => {
+      if (!alive || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      try { await sendRoomBoardHeartbeat() } catch { /* advisory only */ }
+      finally { inFlight = false }
+    }
+    void pulse()
+    const timer = setInterval(() => { void pulse() }, 20000)
+    const visibleAgain = () => { void pulse() }
+    document.addEventListener('visibilitychange', visibleAgain)
+    return () => {
+      alive = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visibleAgain)
+    }
+  }, [lobby?.board_mode, lobby?.room_id])
   useEffect(() => {
     if (lobby?.board_mode !== 'room') return undefined
     let mounted = true
