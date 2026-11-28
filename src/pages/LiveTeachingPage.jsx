@@ -687,6 +687,7 @@ function ResourceStage({
       overlay={workspaceOverlay}
       contentWidth={presentationContentWidth(aspectRatio, resource?.kind)}
       pageWidth={presentationFitPageWidth(aspectRatio, resource?.kind)}
+      capturePageAspect={aspectRatio}
       ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
     >
       <TeachingContextSurface
@@ -953,8 +954,10 @@ export function AnnotationLayer({
 
     const id = 'stroke-' + Date.now() + '-' + event.pointerId
     event.currentTarget.setPointerCapture?.(event.pointerId)
+    const captureGeometry = space === 'workspace-v2' ? writingFrame?.captureGeometry?.() : null
     const stroke = {
       id, tool, color, width, opacity,
+      ...(captureGeometry ? { captureGeometry } : {}),
       ...(space ? { space } : {}),
       ...(space === 'workspace-v2' && writingFrame
         ? { workspaceAspectRatio: writingFrame.width / writingFrame.height } : {}),

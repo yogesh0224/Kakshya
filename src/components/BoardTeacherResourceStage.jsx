@@ -155,6 +155,7 @@ export default function BoardTeacherResourceStage({
         onZoomChange={(nextZoom) => setViewport({ ...currentViewport, zoom: nextZoom })}
         contentWidth={contentWidth}
         pageWidth={presentationFitPageWidth(aspectRatio, resourceKind)}
+        capturePageAspect={resourceKind === 'link' ? null : aspectRatio}
         ariaLabel={resource.name + ' presentation workspace'}
         overlay={<AnnotationLayer
           key={key}

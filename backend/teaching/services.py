@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from .writing_view import validate_writing_views
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -135,6 +136,7 @@ def upsert_annotation_document(
     resource_position=None,
     whiteboard=None,
 ):
+    validate_writing_views(strokes, material=target_kind == AnnotationDocument.TargetKind.RESOURCE)
     # A session row lock serializes read/compare/write even when the target
     # document has not yet been created. No last-writer-wins fallback.
     session = TeachingSession.objects.select_for_update().get(id=session.id)

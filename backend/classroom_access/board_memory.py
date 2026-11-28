@@ -12,6 +12,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
+from teaching.writing_view import validate_writing_views
 from teaching.models import (
     AnnotationDocument, TeachingMoment, TeachingSession, WhiteboardSheet,
 )
@@ -96,6 +97,7 @@ def validate_checkpoint(payload):
         if board.get("backgroundStyle", "grid") not in VALID_BACKGROUNDS:
             raise ValidationError("Invalid whiteboard background.")
         _validate_strokes(board.get("strokes"))
+        validate_writing_views(board["strokes"], material=False)
     seen_pages = set()
     for page in pages:
         if not isinstance(page, dict):
@@ -107,6 +109,7 @@ def validate_checkpoint(payload):
         if type(page.get("page")) is not int or not 1 <= page["page"] <= 400:
             raise ValidationError("Invalid document page number.")
         _validate_strokes(page.get("strokes"))
+        validate_writing_views(page["strokes"], material=True)
     for visit in visits:
         if not isinstance(visit, dict) or visit.get("kind") not in ("whiteboard", "resource"):
             raise ValidationError("Invalid teaching visit.")
@@ -118,6 +121,7 @@ def validate_checkpoint(payload):
             raise ValidationError("Visit refers to an invalid document page.")
         if "strokes_snapshot" in visit and visit["strokes_snapshot"] is not None:
             _validate_strokes(visit["strokes_snapshot"])
+            validate_writing_views(visit["strokes_snapshot"], material=visit["kind"] == "resource")
         if ("background_style_snapshot" in visit
                 and visit["background_style_snapshot"] not in VALID_BACKGROUNDS
                 and visit["background_style_snapshot"] != ""):

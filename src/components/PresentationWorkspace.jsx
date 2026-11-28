@@ -1,4 +1,5 @@
 import { createContext, useEffect, useRef, useState } from 'react'
+import { captureWritingView } from '../lib/writingViewGeometry'
 import {
   fitPresentationViewportToWidth,
   fitPresentationStageBounds,
@@ -37,10 +38,12 @@ export function PresentationWorkspace({
   readerScale = null,
   readerBounds = null,
   readerMode = false,
+  capturePageAspect = null,
   ariaLabel = 'Presentation workspace',
 }) {
   const normalized = normalizePresentationViewport(viewport)
   const stageRef = useRef(null)
+  const transformRef = useRef(null)
   const [stageBounds, setStageBounds] = useState(null)
   const dragRef = useRef(null)
   const frameRef = useRef(null)
@@ -170,6 +173,17 @@ export function PresentationWorkspace({
   const writingFrame = savedWritingAspect
     ? presentationWritingFrame(savedWritingAspect * 1000, 1000)
     : stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height) : null
+  // Read the actual rendered matrix on pen-down, not the requested zoom.
+  // CSS transitions can still be moving toward the toolbar's target.
+  const captureGeometry = () => {
+    const node = transformRef.current
+    if (readerMode || !fillTeachingArea || !writingFrame || !node || !capturePageAspect) return null
+    try {
+      const matrix = new DOMMatrixReadOnly(window.getComputedStyle(node).transform)
+      return captureWritingView(writingFrame, capturePageAspect, pageWidth || contentWidth,
+        matrix, node.offsetWidth, node.offsetHeight)
+    } catch { return null }
+  }
   const readerWindow = readerMode && readerBounds ? readerBounds : null
   const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
   const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
@@ -209,6 +223,7 @@ export function PresentationWorkspace({
       }}
     >
       <div
+        ref={transformRef}
         className="absolute inset-0 origin-center"
         style={{
           ...(readerWindow ? {
@@ -240,7 +255,7 @@ export function PresentationWorkspace({
             </div>
           </div>
         </div>
-        <PresentationInkFrameContext.Provider value={writingFrame}>
+        <PresentationInkFrameContext.Provider value={writingFrame ? { ...writingFrame, captureGeometry } : null}>
           {overlay}
         </PresentationInkFrameContext.Provider>
       </div>
