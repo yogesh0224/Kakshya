@@ -1,4 +1,4 @@
-"""Integrated classroom lifecycle, using the real short-code enrollment API.
+"""Integrated classroom lifecycle, using the real QR/short-code enrollment API.
 
 Run only via Django's isolated test database runner. The fixture uses three
 personal accounts and a separate restricted board client, never live records.
@@ -9,7 +9,9 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from authenticate.models import User
 from classrooms.models import ClassMembership
+from operations.models import InstitutionMembership
 from teaching.models import ClassMemory, TeachingSession
 from .models import ClassShift, RoomDeviceSession, ShiftTeachingState, TeachingPeriod
 from . import test_room_pairing, test_board_memory
@@ -20,6 +22,9 @@ from .weekly_routines import ensure_weekly_day
     KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
     KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
     KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=True,
+    # The reused fixture clears its cache. Never let this test clear Redis.
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                        "LOCATION": "integrated-release-acceptance"}},
 )
 class IntegratedClassroomLifecycleTests(TestCase):
     snapshot = test_board_memory.BoardMemoryTests.snapshot
@@ -35,6 +40,14 @@ class IntegratedClassroomLifecycleTests(TestCase):
         )
         self.second_phone = APIClient()
         self.second_phone.force_login(self.outsider)
+        student = User.objects.create_user(
+            username="release-student", email="release-student@example.test",
+            password="Fixture-Student-92!",
+        )
+        InstitutionMembership.objects.create(institution=self.org, user=student, role="student")
+        ClassMembership.objects.create(classroom=self.management, user=student, role="student")
+        self.student = APIClient()
+        self.student.force_login(student)
         self.root = f"/api/institutions/{self.org.pk}/"
         self.start = datetime(2026, 11, 8, 1, 15, tzinfo=utc_timezone.utc)
         self.day = self.shift.local_date
@@ -54,8 +67,14 @@ class IntegratedClassroomLifecycleTests(TestCase):
             request = self.board.post(base + "start/", {}, format="json")
             self.assertEqual(request.status_code, 201)
             token = request.data["device_token"]
+            # QR selector alone must not pair a device: the same short code,
+            # manager authority and explicit approval are still required.
+            qr_payload = {"code": request.data["code"], "request_id": request.data["request_id"]}
+            denied = self.manager.post(self.root + f"room-devices/{room_id}/connect/",
+                qr_payload, format="json")
+            self.assertEqual(denied.status_code, 400, denied.data)
             approved = self.manager.post(self.root + f"room-devices/{room_id}/connect/",
-                {"code": request.data["code"]}, format="json")
+                {**qr_payload, "confirm": True}, format="json")
             self.assertEqual(approved.status_code, 200)
             self.assertFalse(RoomDeviceSession.objects.filter(room_id=room_id).exists())
             waiting = self.board.post(base + "status/", {"device_token": token}, format="json")
@@ -69,7 +88,13 @@ class IntegratedClassroomLifecycleTests(TestCase):
             self.assertEqual(self.board.post(base + "claim/",
                 {"device_token": token, "room_id": room_id}, format="json").status_code, 403)
             directory = self.manager.get(self.root + "room-devices/")
-            self.assertTrue(next(row for row in directory.data["rooms"] if row["id"] == room_id)["paired"])
+            room = next(row for row in directory.data["rooms"] if row["id"] == room_id)
+            self.assertTrue(room["paired"])
+            self.assertEqual(room["connection_status"], "unknown")
+            heartbeat = self.board.post("/api/classroom-access/rooms/heartbeat/", {}, format="json")
+            self.assertEqual(heartbeat.status_code, 200, heartbeat.data)
+            directory = self.manager.get(self.root + "room-devices/")
+            self.assertEqual(next(row for row in directory.data["rooms"] if row["id"] == room_id)["connection_status"], "online")
 
             readiness_url = self.root + f"classes/{self.management.pk}/teacher-pin-status/"
             before = self.manager.get(readiness_url)
@@ -161,4 +186,38 @@ class IntegratedClassroomLifecycleTests(TestCase):
             first.refresh_from_db()
             self.assertEqual(first.snapshot["annotations"][0]["strokes"], self.ink())
             self.assertEqual(shift.periods.get(position=2).status, TeachingPeriod.Status.COMPLETED)
+            self.assertEqual(ClassMemory.objects.filter(classroom=self.management).count(), 2)
+
+            # Both lesson readers and compact histories use the same saved
+            # records. No co-teacher access to another teacher's replay.
+            list_url = f"/api/classes/{self.management.pk}/memories/"
+            first_url = f"/api/memories/{first.pk}/"
+            second_url = f"/api/memories/{second.pk}/"
+            for client, own, other in ((self.phone, first, second), (self.second_phone, second, first)):
+                history = client.get(list_url, {"view": "summary"})
+                self.assertEqual(history.status_code, 200, history.data)
+                self.assertEqual([row["id"] for row in history.data["results"]], [str(own.pk)])
+                self.assertEqual(client.get(f"/api/memories/{own.pk}/").status_code, 200)
+                self.assertEqual(client.get(f"/api/memories/{other.pk}/").status_code, 404)
+            history = self.student.get(list_url, {"view": "student-index"})
+            self.assertEqual(history.status_code, 200, history.data)
+            self.assertEqual({row["id"] for row in history.data["results"]}, {str(first.pk), str(second.pk)})
+            for row in history.data["results"]:
+                self.assertNotIn("snapshot", row)
+                self.assertGreater(row["moment_count"], 0)
+                detail = self.student.get(f"/api/memories/{row['id']}/")
+                self.assertEqual(detail.status_code, 200, detail.data)
+                self.assertEqual(row["moment_count"], len(detail.data["snapshot"]["trace"]))
+            latest = self.student.get(list_url, {"view": "student-index", "scope": "latest", "resume": str(first.pk)})
+            self.assertEqual(latest.status_code, 200, latest.data)
+            self.assertEqual([row["id"] for row in latest.data["results"]], [str(second.pk), str(first.pk)])
+            replay = self.student.get(first_url)
+            self.assertEqual(replay.data["snapshot"]["annotations"][0]["strokes"], self.ink())
+            self.assertIn(self.board.get(second_url).status_code, (401, 403))
+
+            # Revocation after completion must not remove either committed lesson.
+            revoked = self.manager.post(self.root + f"room-devices/{room_id}/revoke/", {}, format="json")
+            self.assertEqual(revoked.status_code, 200, revoked.data)
+            self.assertEqual(self.board.post("/api/classroom-access/rooms/heartbeat/", {}, format="json").status_code, 403)
+            self.assertEqual(self.student.get(first_url).status_code, 200)
             self.assertEqual(ClassMemory.objects.filter(classroom=self.management).count(), 2)
