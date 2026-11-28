@@ -111,3 +111,27 @@ test('institution navigation is distinctly grouped without changing personal wor
   assert.match(page, /Your personal Library and teacher-private files stay locked\./)
   assert.match(page, /Preparation library/)
 })
+
+test('institution preparation links target assigned class resources and keep Library separate', () => {
+  const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
+  const resources = read('src/pages/ClassResourcesPage.jsx')
+  const overview = read('src/pages/ClassOverviewPage.jsx')
+  assert.match(page, /encodeURIComponent\(entry\.id\) \+ '\/resources'/)
+  assert.match(page, /<TeacherClassList classes=\{data\.classes\} preparation\/>/)
+  assert.match(overview, /Prepare materials/)
+  assert.match(resources, /aria-label="Room board material preparation"/)
+  assert.match(resources, /materialsVerified && presentOnlyCount \+ sharedCount === 0/)
+  assert.match(resources, /composerOpen && materialsVerified && item\.serverBacked/)
+})
+
+test('material composer preserves private defaults, requires explicit selection and fences two-step upload', () => {
+  const composer = read('src/components/ClassMaterialComposer.jsx')
+  assert.match(composer, /useState\('teacher-private'\)/)
+  assert.match(composer, /setAssetId\(''\)/)
+  assert.match(composer, /subscribeToAuthChanges\(/)
+  assert.match(composer, /const upload = await uploadLibraryAsset\(file\)\s+if \(!isCurrent\(ticket\)\) return/)
+  assert.match(composer, /setAssetId\(resource\.assetId\); setMode\('existing'\)/)
+  assert.match(composer, /const created = await createClassResource\(classItem\.id, resource, visibility\)\s+if \(!isCurrent\(ticket\)\) return/)
+  assert.match(composer, /Not available on the room board/)
+  assert.match(composer, /Available on the room board during your authorized teaching turn/)
+})

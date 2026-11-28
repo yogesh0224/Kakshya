@@ -74,6 +74,10 @@ function TeachingHomeHero({ item }) {
             Teaching unavailable · {item.operationalStatus}
           </span>
         )}
+        {item.serverBacked && item.organizationId && <Link to={'/classes/' + encodeURIComponent(item.id) + '/resources'}
+          className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-brand hover:bg-subtle">
+          Prepare materials
+        </Link>}
         <Link to={memoryPath}
           className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
           <NotebookTabs size={15} aria-hidden="true"/>

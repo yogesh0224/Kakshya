@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { FilePlus2, Link2, UploadCloud, X } from 'lucide-react'
 import { createClassResource } from '../lib/classResourcesApi'
 import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
@@ -12,6 +13,19 @@ const supportedFile = /\.(pdf|pptx|png|jpe?g|webp)$/i
 export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
   const headingRef = useRef(null)
   const busyRef = useRef(false)
+  const generation = useRef(0)
+  const owner = useRef(getAuthSession()?.userId || '')
+  const [scopeLost, setScopeLost] = useState(false)
+  const isCurrent = (ticket) => ticket === generation.current && Boolean(owner.current) && owner.current === getAuthSession()?.userId
+  useLayoutEffect(() => {
+    const unsubscribe = subscribeToAuthChanges(() => {
+      if (owner.current === getAuthSession()?.userId) return
+      generation.current += 1
+      owner.current = ''
+      setAssets([]); setAssetId(''); setFile(null); setTitle(''); setUrl(''); setScopeLost(true)
+    })
+    return () => { generation.current += 1; unsubscribe() }
+  }, [])
   const [mode, setMode] = useState('existing')
   const [assets, setAssets] = useState([])
   const [assetsBusy, setAssetsBusy] = useState(true)
@@ -26,13 +40,15 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
   useEffect(() => {
     headingRef.current?.focus()
     let active = true
+    const ticket = generation.current
     fetchLibraryAssets().then((result) => {
-      if (!active) return
+      if (!active || !isCurrent(ticket)) return
       setAssetsBusy(false)
       if (!result.ok) setError(result.error || 'Could not load your Library.')
       else {
         setAssets(result.assets)
-        setAssetId(result.assets[0]?.assetId || '')
+        // A teacher must explicitly select the file to attach.
+        setAssetId('')
       }
     })
     return () => { active = false }
@@ -40,7 +56,8 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
 
   async function save(event) {
     event.preventDefault()
-    if (busyRef.current || !classItem.serverBacked || classItem.operationalStatus !== 'active') return
+    const ticket = generation.current
+    if (busyRef.current || !isCurrent(ticket) || scopeLost || !classItem.serverBacked || classItem.operationalStatus !== 'active') return
     if (mode === 'existing' && !assetId) { setError('Choose a Library file first.'); return }
     if (mode === 'upload' && (!file || !supportedFile.test(file.name))) {
       setError('Choose a PDF, PPTX, PNG, JPG or WebP file. Legacy PPT is not supported.')
@@ -60,25 +77,38 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
         resource = { type: 'link', name: title.trim(), sourceUrl: url.trim() }
       } else if (mode === 'upload') {
         const upload = await uploadLibraryAsset(file)
+        if (!isCurrent(ticket)) return
         if (!upload.ok || !upload.asset) { setError(upload.error || 'File upload failed.'); return }
         resource = upload.asset
+        // Upload and class attachment are separate server writes. Keep the
+        // acknowledged original selected so a failed attach never reuploads.
+        setAssets((current) => [resource, ...current.filter((item) => item.assetId !== resource.assetId)])
+        setAssetId(resource.assetId); setMode('existing'); setFile(null)
       } else {
         resource = assets.find((item) => item.assetId === assetId)
         if (!resource) { setError('The selected Library file is unavailable. Refresh and try again.'); return }
       }
+      if (!isCurrent(ticket)) return
       const created = await createClassResource(classItem.id, resource, visibility)
+      if (!isCurrent(ticket)) return
       if (!created.ok || !created.resource) {
-        setError(created.error || 'Kakshya could not attach this material.')
+        setError((created.error || 'Kakshya could not attach this material.') +
+          (mode === 'upload' ? ' The uploaded original is in My Library. Check class materials before retrying the attachment.' : ''))
         return
       }
       onAdded(created.resource)
     } catch {
-      setError('Could not reach Kakshya. Check the connection and try again.')
+      if (isCurrent(ticket)) setError('Could not reach Kakshya. Check the connection and class materials before retrying.')
     } finally {
       busyRef.current = false
-      setBusy(false)
+      if (isCurrent(ticket)) setBusy(false)
     }
   }
+
+  if (scopeLost) return <section role="alert" className="mt-4 rounded-panel border border-line bg-white p-4">
+    <p className="ui-body-sm text-danger">Your account changed. Close this form and reopen class materials.</p>
+    <button type="button" onClick={onClose} className="mt-2 ui-button focus-ring">Close</button>
+  </section>
 
   return (
     <section aria-labelledby="attach-class-material-title"
@@ -95,7 +125,7 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
       </p>
       {error ? <p role="alert" className="mt-3 ui-field-error">{error}</p> : null}
       <form onSubmit={save} className="mt-4 grid gap-4">
-        <fieldset className="grid gap-2 sm:grid-cols-3">
+        <fieldset disabled={busy} className="grid gap-2 sm:grid-cols-3">
           <legend className="mb-2 ui-field-label">Material source</legend>
           {[['existing', 'From My Library', FilePlus2], ['upload', 'Upload file', UploadCloud], ['link', 'Web link', Link2]].map(([kind, text, Icon]) => (
             <label key={kind} className={'focus-within:ring-2 focus-within:ring-brand flex min-h-11 cursor-pointer items-center gap-2 rounded-control border px-3 py-2 ui-label ' +
@@ -111,15 +141,15 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
           <label className="block">
             <span className="ui-field-label">Your uploaded Library files</span>
             <select className="ui-control ui-control-md focus-ring w-full" value={assetId}
-              disabled={assetsBusy} onChange={(event) => setAssetId(event.target.value)}>
-              {!assets.length ? <option value="">{assetsBusy ? 'Loading Library…' : 'No uploaded files — use Upload file instead'}</option> : null}
+              disabled={assetsBusy || busy} onChange={(event) => setAssetId(event.target.value)}>
+              <option value="">{assetsBusy ? 'Loading Library…' : assets.length ? 'Choose a file' : 'No uploaded files — use Upload file instead'}</option>
               {assets.map((item) => <option key={item.id} value={item.assetId}>{item.name}</option>)}
             </select>
           </label>
         ) : mode === 'upload' ? (
           <label className="block">
             <span className="ui-field-label">PDF, PPTX, PNG, JPG or WebP</span>
-            <input type="file" accept=".pdf,.pptx,.png,.jpg,.jpeg,.webp"
+            <input type="file" disabled={busy} accept=".pdf,.pptx,.png,.jpg,.jpeg,.webp"
               onChange={(event) => { setFile(event.target.files?.[0] || null); setError('') }}
               className="ui-control ui-control-md focus-ring w-full" />
             <span className="ui-field-help">Uploaded files stay in My Library and can be reused.</span>
@@ -127,23 +157,26 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
         ) : (
           <div className="grid gap-3">
             <label className="block"><span className="ui-field-label">Reference title</span>
-              <input className="ui-control ui-control-md focus-ring w-full" value={title}
+              <input className="ui-control ui-control-md focus-ring w-full" disabled={busy} value={title}
                 onChange={(event) => setTitle(event.target.value)} placeholder="e.g. SQL documentation" />
             </label>
             <label className="block"><span className="ui-field-label">Web address</span>
-              <input type="url" className="ui-control ui-control-md focus-ring w-full" value={url}
+              <input type="url" className="ui-control ui-control-md focus-ring w-full" disabled={busy} value={url}
                 onChange={(event) => setUrl(event.target.value)} placeholder="https://…" />
             </label>
           </div>
         )}
         <label className="block">
           <span className="ui-field-label">Who can access this material?</span>
-          <select className="ui-control ui-control-md focus-ring w-full" value={visibility}
+          <select className="ui-control ui-control-md focus-ring w-full" disabled={busy} value={visibility}
             onChange={(event) => setVisibility(event.target.value)}>
             {resourceVisibilityOptions.map((option) =>
               <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
           <span role="status" className="ui-field-help">{visibilityHint(visibility)}</span>
+          {classItem.organizationId && <span className="ui-field-help">
+            {visibility === 'teacher-private' ? 'Not available on the room board.' : 'Available on the room board during your authorized teaching turn.'}
+          </span>}
         </label>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" disabled={busy} onClick={onClose}

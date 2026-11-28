@@ -103,7 +103,7 @@ function ScanQr({ onClose }) {
   </div>
 }
 
-function TeacherClassList({ classes }) {
+function TeacherClassList({ classes, preparation = false }) {
   if (!classes.length) return <p className="py-4 text-[13px] text-muted">No classes assigned yet.</p>
   return <div className="divide-y divide-line">
     {classes.map((entry) => <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -113,10 +113,16 @@ function TeacherClassList({ classes }) {
           {[entry.subject, (entry.rooms || []).map((room) => room.name).join(', ')].filter(Boolean).join(' · ') || 'Classroom'}
         </p>
       </div>
-      <Link to={'/classes/' + encodeURIComponent(entry.id)}
-        className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft">
-        Open class <ArrowRight size={16}/>
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link to={'/classes/' + encodeURIComponent(entry.id) + '/resources'}
+          className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft">
+          <FolderOpen size={16}/> Prepare materials
+        </Link>
+        {!preparation && <Link to={'/classes/' + encodeURIComponent(entry.id)}
+          className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft">
+          Open class <ArrowRight size={16}/>
+        </Link>}
+      </div>
     </div>)}
   </div>
 }
@@ -493,10 +499,19 @@ function TeacherWorkspace({ orgId }) {
       {data && activeTab === 'library' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
         <div className="flex items-center gap-3"><FolderOpen size={20} className="text-brand"/>
           <h2 className="text-[17px] font-semibold text-ink">Preparation library</h2></div>
-        <p className="mt-3 text-[13px] text-muted">Upload and organize files in your personal Library. Boards are view-only.</p>
-        <Link to="/library" className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-[13px] font-semibold text-brand">
-          Open Library <ArrowRight size={16}/>
-        </Link>
+        <p className="mt-3 text-[13px] text-muted">Prepare materials for an assigned class, or organize reusable files in your personal Library. Boards are view-only.</p>
+        <div className="mt-4 rounded-xl border border-line p-4">
+          <h3 className="font-semibold text-ink">Prepare a class</h3>
+          <p className="mt-1 text-[12px] text-muted">Attach your own files and choose Present during class or Share with students to make them available on the board during your authorized turn.</p>
+          <TeacherClassList classes={data.classes} preparation/>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4">
+          <div><h3 className="font-semibold text-ink">My Library</h3>
+            <p className="mt-1 text-[12px] text-muted">Keep reusable originals private until you attach them to a class.</p></div>
+          <Link to="/library" className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-[13px] font-semibold text-brand">
+            Open Library <ArrowRight size={16}/>
+          </Link>
+        </div>
       </section>}
 
       {data && activeTab === 'settings' && <section className="mt-5 rounded-xl border border-line bg-white p-5">

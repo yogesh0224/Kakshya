@@ -237,6 +237,8 @@ function ClassResourcesPage() {
   useEffect(() => {
     setEditingResource(null)
     setPreviewResource(null)
+    setComposerOpen(false)
+    setNotice('')
   }, [classId])
 
   useEffect(() => {
@@ -395,6 +397,8 @@ function ClassResourcesPage() {
   const sharedCount = resources.filter((resource) => resource.visibility === 'class-visible').length
   const presentOnlyCount = resources.filter((resource) => resource.visibility === 'present-only').length
   const privateCount = resources.length - sharedCount - presentOnlyCount
+  const managedClass = Boolean(item.serverBacked && item.organizationId)
+  const materialsVerified = !item.serverBacked || (!resourceLoading && !resourceError && verifiedClassId === classId)
 
   return (
     <WorkspaceShell>
@@ -413,7 +417,8 @@ function ClassResourcesPage() {
           <div className="flex flex-wrap gap-2">
             {item.serverBacked && item.operationalStatus === 'active' ? (
               <button type="button" onClick={() => setComposerOpen((value) => !value)}
-                aria-expanded={composerOpen} aria-controls="class-resource-composer"
+                disabled={!materialsVerified || Boolean(busyResourceId)}
+                aria-expanded={composerOpen && materialsVerified} aria-controls="class-resource-composer"
                 className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white">
                 <Plus size={16} /> Add class material
               </button>
@@ -425,9 +430,24 @@ function ClassResourcesPage() {
           </div>
         </div>
 
-        {composerOpen ? (
+        {managedClass && <section className="mt-4 rounded-xl border border-line bg-white p-4" aria-label="Room board material preparation">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="ui-panel-title text-ink">Prepare for the room board</h3>
+              <p className="mt-1 ui-body-sm text-muted">Only your attached presentation or student-shared materials appear during your authorized board turn. Private files stay off the board.</p>
+            </div>
+            <Link to={'/institution-workspace/' + encodeURIComponent(item.organizationId)}
+              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand">Board access &amp; PIN</Link>
+          </div>
+          {materialsVerified && <p className="mt-3 ui-body-sm font-semibold text-ink" role="status">
+            {presentOnlyCount + sharedCount} {presentOnlyCount + sharedCount === 1 ? 'material' : 'materials'} with board-eligible visibility
+          </p>}
+          {materialsVerified && presentOnlyCount + sharedCount === 0 && <p className="mt-1 ui-body-sm text-muted">Add a material and choose Present during class, or share it with students if they should also have access.</p>}
+          <p className="mt-2 ui-body-sm text-muted">Actual board access still depends on your current class assignment, PIN and room session.</p>
+        </section>}
+        {composerOpen && materialsVerified && item.serverBacked && item.operationalStatus === 'active' ? (
           <div id="class-resource-composer">
-            <ClassMaterialComposer classItem={item} onClose={() => setComposerOpen(false)}
+            <ClassMaterialComposer key={classId} classItem={item} onClose={() => setComposerOpen(false)}
               onAdded={(resource) => {
                 setComposerOpen(false)
                 setNotice(resource.name + ' added to this class.')
@@ -448,7 +468,7 @@ function ClassResourcesPage() {
             This class is {item.operationalStatus}. Materials cannot be changed right now.
           </p> : null}
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        {materialsVerified && <div className="mt-4 flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-full bg-success-soft px-3 py-1.5 ui-meta font-semibold text-success-strong">
             <UsersRound size={13.5} strokeWidth={1.8} />
             {sharedCount} shared
@@ -461,7 +481,7 @@ function ClassResourcesPage() {
             <Lock size={13.5} strokeWidth={1.8} />
             {privateCount} private
           </span>
-        </div>
+        </div>}
 
         <section className="app-panel-interactive mt-4 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
           <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_auto] lg:items-center">
@@ -515,7 +535,7 @@ function ClassResourcesPage() {
             <div>
               {filtered.map((resource) => (
                 <ResourceRow key={resource.id} item={resource} classId={item.id}
-                  canEdit={item.serverBacked && item.operationalStatus === 'active'}
+                  canEdit={materialsVerified && item.serverBacked && item.operationalStatus === 'active'}
                   canTeach={(!item.operationalStatus || item.operationalStatus === 'active') && !(item.serverBacked && item.organizationId)}
                   busy={busyResourceId === resource.id || Boolean(busyResourceId)}
                   onVisibility={updateVisibility} onRemove={removeResource}
