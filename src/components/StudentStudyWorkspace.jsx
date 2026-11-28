@@ -178,10 +178,9 @@ export default function StudentStudyWorkspace({
     ? Number(selectedMoment.entry.page || 1)
     : Number(resourceArtifact?.page || selectedPage || 1)
   const displayKind = selectedMoment?.entry.resourceKind || resource.type
-  const viewerName = displayedBoard?.name || selectedMoment?.entry.resourceName || resource.name
-  const positionLabel = displayedBoard ? 'Whiteboard'
+  const positionLabel = selectedMoment?.label || (displayedBoard ? displayedBoard.name || 'Whiteboard'
     : displayKind === 'slides' ? 'Slide ' + displayPage
-      : displayKind === 'image' ? 'Image' : 'Page ' + displayPage
+      : displayKind === 'image' ? 'Image' : 'Page ' + displayPage)
 
   const sequence = studyNavigationSequence(studyTarget, navigation)
   const activeIndex = sequence.findIndex((item) => item.key === studyTarget)
@@ -444,9 +443,7 @@ export default function StudentStudyWorkspace({
                       {navigation.moments.map((item, index) => {
                         const isBoard = item.entry.kind === 'whiteboard'
                         const hasWriting = writtenMomentIndices.includes(index)
-                        const context = !isBoard && !item.currentResource
-                          ? item.context
-                          : hasWriting ? 'Teacher writing' : isBoard ? 'Whiteboard' : 'Presented'
+                        const context = [!isBoard && !item.currentResource ? item.context : '', hasWriting ? 'Teacher writing' : isBoard ? 'Whiteboard' : 'Presented'].filter(Boolean).join(' · ')
                         return (
                           <NavItem key={item.key} active={studyTarget === item.key}
                             activeRef={activeNavRef}

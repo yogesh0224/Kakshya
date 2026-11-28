@@ -45,7 +45,8 @@ export function studyNavigationSequence(key, { pages = [], boards = [], moments 
 
 export function findStudyMomentArtifact(memory, entry) {
   if (!entry || entry.kind !== 'resource') return null
-  return (entry.id ? (memory?.resourceArtifacts || []).find((artifact) => artifact.momentId === entry.id) : null)
+  return (entry.id ? (memory?.resourceArtifacts || []).find((artifact) => artifact.momentId === entry.id
+      && artifact.resourceId === entry.resourceId && Number(artifact.page || 1) === Number(entry.page || 1)) : null)
     || (memory?.resourceArtifacts || []).find(
       (artifact) => !artifact.momentId && artifact.resourceId === entry.resourceId
         && Number(artifact.page || 1) === Number(entry.page || 1),

@@ -323,7 +323,7 @@ function ClassMemoryPage({ audience = 'student' }) {
     </div>
   ) : null
 
-  const teacherTools = teacherView ? <>
+  const teacherTools = teacherView && (optionalLessonActions || adjacent.older || adjacent.newer) ? <>
     {optionalLessonActions}
     {(adjacent.older || adjacent.newer) && <nav aria-label="Class days" className="mt-4 flex flex-wrap justify-between gap-3 border-t border-line pt-3">
       {adjacent.older && <Link className="focus-ring text-[13px] font-medium text-brand" to={memoryPath(adjacent.older.id)}><ArrowLeft size={14} className="inline"/> Previous memory<span className="block text-[12px] text-muted">{getReadableMemoryTitle(adjacent.older, classSubject)} · {formatSessionDate(adjacent.older.endedAt)}</span></Link>}
