@@ -44,10 +44,11 @@ export default function TimetableDatePage({
     setLocalError('')
   }
   const updateLesson = (index, key, value) => {
+    if (saving) return
     setLessonDraft((old) => old.map((item, i) => i === index ? { ...item, [key]: value } : item))
     setLocalError('')
   }
-  const addLesson = () => setLessonDraft((old) => {
+  const addLesson = () => !saving && setLessonDraft((old) => {
     const end = old.at(-1)?.end_time || '08:00'
     return [...old, { start_time: end, end_time: nextTime(end),
       subject: '', teacher_id: '' }]
@@ -94,6 +95,7 @@ export default function TimetableDatePage({
             {shortDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </h2>
           <p className="mt-1 text-[12px] text-muted">{classroom.name} · Changes to this date only</p>
+          <p className="mt-2 text-[13px] text-muted">Substitutions, cancellations and extra classes here do not change the regular weekly timetable.</p>
         </div>
         {!isPast && <button type="button" className={outline} onClick={editWeekly} disabled={!shiftsReady}>
           <CalendarClock size={15}/> Weekly timetable
@@ -102,7 +104,7 @@ export default function TimetableDatePage({
     </header>
 
     {loading && <p role="status" className="py-8 text-[13px] text-muted">Loading classes…</p>}
-    {!loading && !rows.length && <div className="rounded-xl border border-[#E4EBF4] bg-white px-5 py-8 text-center">
+    {!loading && shiftsReady && !rows.length && <div className="rounded-xl border border-[#E4EBF4] bg-white px-5 py-8 text-center">
       <p className="text-[14px] font-semibold text-ink">No regular lessons for this date</p>
     </div>}
     {recurring.map((row) => <section key={row.id} aria-label={row.label}
@@ -125,19 +127,19 @@ export default function TimetableDatePage({
             {lessonDraft.map((item, index) => <div key={index}
               className="grid grid-cols-2 gap-2 rounded-lg border border-[#E5EAF3] p-3 sm:grid-cols-[90px_90px_minmax(110px,1fr)_minmax(130px,1fr)_28px] sm:items-end">
               <label className="min-w-0 text-[11px] font-medium text-muted">From
-                <input type="time" className={field + ' mt-1 !px-1.5'} value={item.start_time}
+                <input disabled={saving} type="time" className={field + ' mt-1 !px-1.5'} value={item.start_time}
                   onChange={(e) => updateLesson(index, 'start_time', e.target.value)}/>
               </label>
               <label className="min-w-0 text-[11px] font-medium text-muted">To
-                <input type="time" className={field + ' mt-1 !px-1.5'} value={item.end_time}
+                <input disabled={saving} type="time" className={field + ' mt-1 !px-1.5'} value={item.end_time}
                   onChange={(e) => updateLesson(index, 'end_time', e.target.value)}/>
               </label>
               <label className="min-w-0 text-[11px] font-medium text-muted">Subject
-                <input className={field + ' mt-1'} maxLength={180} value={item.subject}
+                <input disabled={saving} className={field + ' mt-1'} maxLength={180} value={item.subject}
                   onChange={(e) => updateLesson(index, 'subject', e.target.value)}/>
               </label>
               <label className="min-w-0 text-[11px] font-medium text-muted">Teacher
-                <select className={field + ' mt-1'} value={item.teacher_id}
+                <select disabled={saving} className={field + ' mt-1'} value={item.teacher_id}
                   onChange={(e) => updateLesson(index, 'teacher_id', e.target.value)}>
                   <option value="">Choose teacher</option>
                   {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
@@ -147,10 +149,10 @@ export default function TimetableDatePage({
               </label>
               <button type="button" aria-label={'Remove lesson ' + (index + 1)}
                 className="focus-ring col-span-2 justify-self-end rounded-md p-2 text-muted hover:text-[#AE4751] sm:col-span-1 sm:self-end"
-                onClick={() => setLessonDraft((old) => old.filter((_, i) => i !== index))}><X size={15}/></button>
+                disabled={saving} onClick={() => setLessonDraft((old) => old.filter((_, i) => i !== index))}><X size={15}/></button>
             </div>)}
           </div>
-          <button type="button" className={outline} onClick={addLesson}><Plus size={14}/> Add lesson</button>
+          <button type="button" className={outline} disabled={saving} onClick={addLesson}><Plus size={14}/> Add lesson</button>
           {localError && <p role="alert" className="text-[12px] text-danger-strong">{localError}</p>}
           <div className="flex flex-wrap justify-end gap-2 border-t border-[#E8EEF5] pt-3">
             <button type="button" className={outline} disabled={saving} onClick={closeDateEditor}>Cancel</button>

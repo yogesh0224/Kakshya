@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import {
   WEEK_DAYS, SCHOOL_DAYS, addLessonToDay, clockMinutes, clockString,
-  copyLessonsBetweenDays, validateTimetable,
+  copyLessonsBetweenDays, validateTimetable, copyWouldReplaceLessons, lessonEntryDefaults,
 } from '../lib/timetableModel'
 
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#155EEF] px-4 text-[13px] font-semibold text-white hover:bg-[#0E4CC4] disabled:opacity-50'
@@ -24,6 +24,8 @@ export default function TimetableEditor({
   const [copyNotice, setCopyNotice] = useState('')
   const [localError, setLocalError] = useState('')
   const [rowMenu, setRowMenu] = useState(-1)
+  const [lessonLength, setLessonLength] = useState('auto')
+  const [breakLength, setBreakLength] = useState('0')
   if (!draft) return null
 
   const day = WEEK_DAYS.find((d) => d.index === draft.selectedDay) || WEEK_DAYS[0]
@@ -73,7 +75,9 @@ export default function TimetableEditor({
     setRowMenu(-1); setLocalError(''); setCopyNotice('')
   }
   const append = (template) => {
-    const map = addLessonToDay(draft.byDay, day.index)
+    if (saving) return
+    const map = addLessonToDay(draft.byDay, day.index,
+      lessonLength === 'auto' ? lessonEntryDefaults(rows) : Number(lessonLength), Number(breakLength))
     if (!map) { setLocalError('There is no time left for another lesson.'); return }
     setDraft((previous) => ({
       ...previous,
@@ -105,12 +109,12 @@ export default function TimetableEditor({
   const openCopy = () => {
     const problem = validateTimetable({ ...draft, activeDays: [day.index] })
     if (problem) { setLocalError(problem.error); return }
-    setCopyDays(SCHOOL_DAYS.filter((d) => d !== day.index))
+    setCopyDays([])
     setCopyOpen(true); setCopyNotice(''); setLocalError('')
   }
   const applyCopy = () => {
     if (!copyDays.length) { setLocalError('Choose a destination day.'); return }
-    const hasLessons = copyDays.some((d) => draft.activeDays.includes(d) && draft.byDay[d]?.length)
+    const hasLessons = copyWouldReplaceLessons(draft, day.index, copyDays)
     if (hasLessons && !window.confirm('Replace existing lessons on the selected days?')) return
     setDraft((previous) => copyLessonsBetweenDays(previous, day.index, copyDays))
     setCopyOpen(false); setLocalError('')
@@ -119,25 +123,28 @@ export default function TimetableEditor({
   return <section aria-label="Weekly timetable editor" className="w-full space-y-4 pb-5">
     <header className="relative z-20 flex flex-wrap items-start justify-between gap-3 border-b border-[#E5EBF3] bg-[#F8FAFD] pb-3 lg:sticky lg:top-[60px] lg:rounded-xl lg:border lg:px-4 lg:py-2 lg:shadow-[0_4px_16px_rgba(16,24,40,0.07)]">
       <div className="space-y-1">
-        <button type="button" onClick={onClose} className="focus-ring mb-1 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#527093] hover:text-brand">
+        <button type="button" onClick={onClose} disabled={saving} className="focus-ring mb-1 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#527093] hover:text-brand">
           <ArrowLeft size={15}/> Timetable
         </button>
         <h2 className="text-[21px] font-bold tracking-tight text-ink lg:text-[19px]">
           {draft.id ? 'Edit weekly timetable' : 'Set up weekly timetable'}
         </h2>
         <p className="text-[12px] text-muted">{classroom.name} · {day.name} · Repeats every week</p>
+        <p className="text-[12px] text-muted">Changes apply to the recurring timetable, not just one date.</p>
       </div>
       <label className="block w-full text-[12px] font-semibold text-[#52637D] sm:w-[230px]">
         Teaching room
-        <select required aria-label="Teaching room" className={field + ' mt-1.5'} value={draft.room_id}
+        <select required disabled={saving} aria-label="Teaching room" className={field + ' mt-1.5'} value={draft.room_id}
           onChange={(event) => setDraft((prev) => ({ ...prev, room_id: event.target.value }))}>
           <option value="">Choose room</option>
+          {draft.room_id && !options.some((room) => String(room.id) === String(draft.room_id)) && <option value={draft.room_id} disabled>Previously selected room (unavailable)</option>}
           {options.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
         </select>
         {!options.length && <button type="button" onClick={onOpenRooms} className="mt-1 text-[11px] font-semibold text-brand underline">Set up room</button>}
       </label>
     </header>
 
+    <fieldset disabled={saving} className="min-w-0 border-0 p-0">
     <div className="grid min-w-0 gap-5 lg:grid-cols-[184px_minmax(0,1fr)] lg:gap-7">
       <nav aria-label="Edit timetable weekday" className="min-w-0">
         <p className="mb-2 text-[12px] font-bold text-ink">Weekdays</p>
@@ -214,6 +221,7 @@ export default function TimetableEditor({
                     <select aria-label={'Lesson ' + (i + 1) + ' teacher'} required value={row.teacher_id}
                       className={field + ' mt-1'} onChange={(e) => edit(i, 'teacher_id', e.target.value)}>
                       <option value="">Choose teacher</option>
+                      {row.teacher_id && !teachers.some((teacher) => String(teacher.id) === String(row.teacher_id)) && <option value={row.teacher_id} disabled>Previously assigned teacher (unavailable)</option>}
                       {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
                         {teacher.name || teacher.display_name || teacher.username}
                       </option>)}
@@ -229,6 +237,14 @@ export default function TimetableEditor({
               </div>)}
             </div>
             {!rows.length && <p className="rounded-lg bg-[#FAFBFD] px-3 py-5 text-[12px] text-muted">No lessons yet.</p>}
+            <div className="rounded-lg border border-line bg-white p-3">
+              <p className="text-[12px] font-semibold text-ink">Next lesson defaults</p>
+              <p className="mt-1 text-[11px] text-muted">Applies only to new lessons. Existing times stay unchanged.</p>
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                <label className="text-[12px] text-muted">Duration<select className={field + ' mt-1'} value={lessonLength} onChange={(event) => setLessonLength(event.target.value)}><option value="auto">Same as last lesson</option>{[30,35,40,45,50,60,90].map((minutes) => <option key={minutes} value={minutes}>{minutes} min</option>)}</select></label>
+                <label className="text-[12px] text-muted">Break before next lesson<select className={field + ' mt-1'} value={breakLength} onChange={(event) => setBreakLength(event.target.value)}>{[0,5,10,15,20,30,45,60].map((minutes) => <option key={minutes} value={minutes}>{minutes ? minutes + ' min' : 'No break'}</option>)}</select></label>
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <button type="button" className={outline} onClick={() => append(null)} disabled={saving}><Plus size={15}/> Add lesson</button>
               <button type="button" className={outline} onClick={openCopy} disabled={saving || !rows.length}><Copy size={14}/> Copy to other days</button>
@@ -242,13 +258,18 @@ export default function TimetableEditor({
             <p className="text-[13px] font-bold text-ink">Copy {day.name} to</p>
             <button type="button" aria-label="Close copy options" className="focus-ring rounded-md p-1.5" onClick={() => setCopyOpen(false)}><X size={16}/></button>
           </div>
+          <p className="mt-2 text-[12px] text-muted">Choose destination days. Existing lessons on selected days will be replaced only after confirmation.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className={outline} onClick={() => setCopyDays(SCHOOL_DAYS.filter((d) => d !== day.index))}>Select Sun–Fri</button>
+            <button type="button" className={outline} onClick={() => setCopyDays([])}>Clear selection</button>
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {WEEK_DAYS.filter((item) => item.index !== day.index).map((item) =>
               <label key={item.index} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#D9E4F4] bg-white px-3 text-[12px] font-semibold text-[#4D617A]">
                 <input type="checkbox" className="accent-[#155EEF]" checked={copyDays.includes(item.index)}
                   onChange={(e) => setCopyDays((old) => e.target.checked
                     ? [...old, item.index] : old.filter((n) => n !== item.index))}/>
-                {item.short}
+                {item.short}{draft.byDay[item.index]?.length ? ' · ' + draft.byDay[item.index].length + ' lessons' : ''}
               </label>)}
           </div>
           <div className="mt-3 flex justify-end">
@@ -291,5 +312,6 @@ export default function TimetableEditor({
         </footer>
       </div>
     </div>
+    </fieldset>
   </section>
 }

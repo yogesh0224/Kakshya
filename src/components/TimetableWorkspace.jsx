@@ -59,6 +59,7 @@ export default function TimetableWorkspace({
   const [loading, setLoading] = useState(true)
   const [routinesReady, setRoutinesReady] = useState(false)
   const [saving, setSaving] = useState(false)
+  const saveLock = useRef(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [draft, setDraft] = useState(null)
@@ -81,7 +82,7 @@ export default function TimetableWorkspace({
     try {
       const response = await loadWeeklyRoutines(orgId)
       if (v !== versionRef.current) return false
-      if (!response.ok) {
+      if (!response.ok || !Array.isArray(response.data?.routines)) {
         setRoutinesReady(false)
         setError(response.error || 'Could not load the timetable.')
         return false
@@ -107,7 +108,7 @@ export default function TimetableWorkspace({
     setRoutines([]); setRoutinesReady(false); setLoading(true); setError('')
     loadWeeklyRoutines(orgId).then((result) => {
       if (!active || version !== versionRef.current) return
-      if (result.ok) {
+      if (result.ok && Array.isArray(result.data?.routines)) {
         setRoutines(safe(result.data?.routines))
         setRoutinesReady(true)
       } else {
@@ -164,7 +165,7 @@ export default function TimetableWorkspace({
   const hasUnsaved = () => Boolean(draft && payloadDirty(draft) !== baselineRef.current)
   useLayoutEffect(() => {
     const guard = () => {
-      if (saving) return false
+      if (saving || saveLock.current) return false
       if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
       if ((dateDirtyRef.current || extraDraft) && !window.confirm('Discard unsaved changes for this date?')) return false
       // Do not mutate any draft until every required confirmation succeeds.
@@ -174,7 +175,7 @@ export default function TimetableWorkspace({
       setExtraDraft(null)
       return true
     }
-    guard.needsConfirmation = () => Boolean(saving || hasUnsaved() || dateDirtyRef.current || extraDraft)
+    guard.needsConfirmation = () => Boolean(saving || saveLock.current || hasUnsaved() || dateDirtyRef.current || extraDraft)
     onRegisterNavigationGuard?.(guard)
     return () => onRegisterNavigationGuard?.(null)
   }, [draft, extraDraft, saving, onRegisterNavigationGuard])
@@ -232,18 +233,29 @@ export default function TimetableWorkspace({
     await Promise.all([refreshRoutines(), onRefreshShifts?.()])
   }
   const saveTimetable = async () => {
-    if (!draft || saving) return
+    if (!draft || saving || saveLock.current) return
     if (!shiftsReady) {
       setError('Classroom records are still loading. Save is temporarily unavailable.')
       return
+    }
+    if (!routinesReady || loading) { setError('Refresh the existing timetable before saving.'); return }
+    if (!rooms.some((room) => room.enabled && String(room.id) === String(draft.room_id) && room.classes?.some((item) => String(item.id) === String(classroom.id)))) {
+      setError('Choose an available room assigned to this class.'); return
     }
     const invalid = validateTimetable(draft)
     if (invalid) {
       if (invalid.day !== undefined) setDraft((old) => ({ ...old, selectedDay: invalid.day }))
       setError(invalid.error); return
     }
+    const missingTeacherDay = draft.activeDays.find((day) => draft.byDay[day]?.some((lesson) => !teachers.some((teacher) => String(teacher.id) === String(lesson.teacher_id))))
+    if (missingTeacherDay !== undefined) {
+      setDraft((old) => ({ ...old, selectedDay: missingTeacherDay }))
+      setError('Replace any unavailable teacher before saving.'); return
+    }
     const payload = timetablePayload(draft)
     if (payload.error) { setError(payload.error); return }
+    if (saveLock.current) return
+    saveLock.current = true
     setSaving(true); setError('')
     try {
       const result = draft.id
@@ -257,7 +269,7 @@ export default function TimetableWorkspace({
       await reloadAll()
     } catch {
       setError('Could not save timetable. Check your connection and retry.')
-    } finally { setSaving(false) }
+    } finally { saveLock.current = false; setSaving(false) }
   }
 
   const openDate = (localDate = date) => {
@@ -276,6 +288,8 @@ export default function TimetableWorkspace({
     const rule = classRoutines.find((r) => r.id === row.ruleId)
     if (!rule) { setError('Timetable no longer exists.'); return false }
     const previous = (rule.date_overrides || []).find((v) => v.local_date === targetDate)
+    if (saveLock.current) return false
+    saveLock.current = true
     setSaving(true); setError('')
     try {
       const result = await saveWeeklyDateChange(orgId, rule.id, {
@@ -290,11 +304,13 @@ export default function TimetableWorkspace({
     } catch {
       setError('Could not save this date. Check your connection.')
       return false
-    } finally { setSaving(false) }
+    } finally { saveLock.current = false; setSaving(false) }
   }
   const skipDay = async (row) => {
     if (saving || !dateEditable(row) || row.kind !== 'recurring') return
     if (!window.confirm('Skip ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
+    if (saveLock.current) return
+    saveLock.current = true
     setSaving(true); setError('')
     try {
       const r = await skipWeeklyRoutineDate(orgId, row.ruleId, targetDate)
@@ -302,11 +318,13 @@ export default function TimetableWorkspace({
       setNotice('Classes skipped on ' + shortDate(targetDate) + '.')
       await reloadAll()
     } catch { setError('Could not skip classes. Try again.') }
-    finally { setSaving(false) }
+    finally { saveLock.current = false; setSaving(false) }
   }
   const restoreDay = async (row) => {
     if (saving || !dateRestorable(row)) return
     if (!window.confirm('Restore ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
+    if (saveLock.current) return
+    saveLock.current = true
     setSaving(true); setError('')
     try {
       const r = await restoreWeeklyRoutineDate(orgId, row.ruleId, targetDate)
@@ -314,13 +332,15 @@ export default function TimetableWorkspace({
       setNotice('Regular classes restored.')
       await reloadAll()
     } catch { setError('Could not restore classes. Try again.') }
-    finally { setSaving(false) }
+    finally { saveLock.current = false; setSaving(false) }
   }
   const restoreRegular = async (row) => {
     if (saving || !dateEditable(row) || !row.dateChangesAvailable || !row.changed) return
     const rule = classRoutines.find((r) => r.id === row.ruleId)
     const previous = (rule?.date_overrides || []).find((v) => v.local_date === targetDate)
     if (!previous || !window.confirm('Use the usual lessons for ' + shortDate(targetDate) + '?')) return
+    if (saveLock.current) return
+    saveLock.current = true
     setSaving(true); setError('')
     try {
       const r = await removeWeeklyDateChange(orgId, row.ruleId, targetDate, previous.revision)
@@ -328,7 +348,7 @@ export default function TimetableWorkspace({
       setNotice('Normal lessons restored for this date.')
       await reloadAll()
     } catch { setError('Could not restore normal lessons. Try again.') }
-    finally { setSaving(false) }
+    finally { saveLock.current = false; setSaving(false) }
   }
   const openExtra = (row = null) => {
     if (saving || !shiftsReady) return
@@ -355,6 +375,8 @@ export default function TimetableWorkspace({
         || start <= Date.now() || start >= end) {
       setError('Choose a future time and a class name.'); return
     }
+    if (saveLock.current) return
+    saveLock.current = true
     setSaving(true); setError('')
     const values = {
       label: extraDraft.label.trim(), local_date: targetDate,
@@ -371,11 +393,13 @@ export default function TimetableWorkspace({
       setNotice('Extra class saved for ' + shortDate(targetDate) + '.')
       await onRefreshShifts?.()
     } catch { setError('Could not save extra class. Check your connection.') }
-    finally { setSaving(false) }
+    finally { saveLock.current = false; setSaving(false) }
   }
   const cancelExtra = async (row) => {
     if (saving || !dateEditable(row) || !row.shift) return
     if (!window.confirm('Cancel ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
+    if (saveLock.current) return
+    saveLock.current = true
     setSaving(true); setError('')
     try {
       const r = await cancelClassShift(orgId, classroom.id, row.shift.id, row.shift.revision)
@@ -383,7 +407,7 @@ export default function TimetableWorkspace({
       setNotice('Extra class cancelled.')
       await onRefreshShifts?.()
     } catch { setError('Could not cancel class. Try again.') }
-    finally { setSaving(false) }
+    finally { saveLock.current = false; setSaving(false) }
   }
 
   const dailyDataStatus = !shiftsReady ? <div role="status"
@@ -451,7 +475,8 @@ export default function TimetableWorkspace({
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-[23px] font-bold tracking-tight text-ink">Timetable</h2>
-        <p className="mt-1 text-[12px] text-muted">{classroom.name}</p>
+        <p className="mt-1 text-[12px] text-muted">{classroom.name} · Nepal time</p>
+        <p className="mt-1 text-[13px] text-muted">View daily lessons or edit the repeating weekly schedule.</p>
       </div>
       <button type="button" className={primary} disabled={loading || saving || !shiftsReady} onClick={() => beginEdit(false)}>
         <Pencil size={15}/> {selectedRule ? 'Edit weekly timetable' : 'Set up timetable'}
@@ -474,7 +499,7 @@ export default function TimetableWorkspace({
         </select>}
         {selectedRule?.room_name && <span className="text-[12px] text-muted">{selectedRule.room_name}</span>}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button type="button" aria-label="Previous week" className={outline + ' !px-2'}
           onClick={() => onDateChange(addDays(date, -7))}><ChevronLeft size={17}/></button>
         <span className="min-w-[145px] text-center text-[12px] font-semibold text-ink">{weekLabel}</span>
@@ -495,7 +520,9 @@ export default function TimetableWorkspace({
       {days.map((item, i) => {
         const count = item.rows.reduce((n, r) => n + (r.status === 'cancelled' ? 0 : r.periodCount), 0)
         const active = item.date === date
-        return <button key={item.date} type="button" aria-pressed={active}
+        const isToday = item.date === nepalDate()
+        return <button key={item.date} type="button" aria-pressed={active} aria-current={isToday ? 'date' : undefined}
+          aria-label={shortDate(item.date, { weekday: 'long', day: 'numeric', month: 'long' }) + (shiftsReady ? ', ' + count + (count === 1 ? ' lesson' : ' lessons') : ', daily status unavailable')}
           onClick={() => { onDateChange(item.date); setError(''); setNotice('') }}
           className={'focus-ring flex min-w-0 flex-col items-center gap-0.5 border-r border-[#E8EDF5] px-1 py-3 text-center last:border-0 ' +
             (active ? 'bg-[#155EEF] text-white' : 'text-[#526781] hover:bg-[#F7FAFE]')}>
@@ -504,7 +531,7 @@ export default function TimetableWorkspace({
             {new Date(item.date + 'T00:00:00Z').getUTCDate()}
           </span>
           <span className={'hidden text-[10px] sm:block ' + (active ? 'text-white/85' : 'text-[#91A0B4]')}>
-            {item.rows.some((row) => row.skipped) ? 'Skipped' : count || '–'}
+            {!shiftsReady ? 'Partial' : count ? count + (count === 1 ? ' lesson' : ' lessons') : item.rows.some((row) => row.skipped) ? 'Skipped' : 'No lessons'}
           </span>
         </button>
       })}
@@ -515,7 +542,7 @@ export default function TimetableWorkspace({
         <h3 className="text-[16px] font-bold text-ink">
           {shortDate(date, { weekday: 'long', day: 'numeric', month: 'short' })}
         </h3>
-        <button type="button" className={outline} onClick={() => openDate(date)}>
+        <button type="button" className={outline} disabled={!shiftsReady || saving} onClick={() => openDate(date)}>
           <Pencil size={14}/> Change this date
         </button>
       </header>
@@ -534,7 +561,7 @@ export default function TimetableWorkspace({
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-ink">{lesson.subject}</p>
                   <p className="truncate text-[11px] text-muted sm:hidden">{lesson.teacher || 'Teacher unassigned'}</p>
-                  {classRoutines.length > 1 && <p className="truncate text-[11px] text-muted">{lesson.owner.room || lesson.owner.label}</p>}
+                  {(lesson.owner.room || lesson.owner.label) && <p className="break-words text-[11px] text-muted">{lesson.owner.room || lesson.owner.label}</p>}
                 </div>
                 <span className="hidden truncate text-[12px] text-[#536985] sm:block">{lesson.teacher || 'Teacher unassigned'}</span>
               </div>
@@ -542,9 +569,9 @@ export default function TimetableWorkspace({
           })}
         </div> : <div className="px-5 py-12 text-center">
           <p className="text-[13px] font-semibold text-ink">
-            {current.rows.some((r) => r.skipped) ? 'Classes skipped for this date' : 'No lessons scheduled'}
+            {!shiftsReady ? 'Daily schedule is not fully verified' : current.rows.some((r) => r.skipped) ? 'Classes skipped for this date' : 'No lessons scheduled'}
           </p>
-          {!selectedRule && <button type="button" className={outline + ' mt-3'} onClick={() => beginEdit(false)}>Set up timetable</button>}
+          {shiftsReady && <p className="mt-2 text-[12px] text-muted">{selectedRule ? 'Use Change this date for a one-off change, or edit the weekly timetable for recurring lessons.' : 'Use Set up timetable above to add repeating lessons.'}</p>}
         </div>}
       {extraRows.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F6] bg-[#FCFDFF] px-4 py-3 text-[12px]">
         <span className="font-semibold text-ink">{row.label}</span>
@@ -552,7 +579,7 @@ export default function TimetableWorkspace({
       </div>)}
       <footer className="border-t border-[#EDF1F6] px-4 py-3 sm:px-5">
         <span className="text-[11px] text-muted">
-          {current.rows.some((r) => r.changed) ? 'Changed for this date' : 'Regular weekly timetable'}
+          {!shiftsReady ? 'Daily status unavailable' : current.rows.some((r) => r.changed) ? 'Changed for this date' : 'Weekly timetable and one-time classes'}
         </span>
       </footer>
     </section>

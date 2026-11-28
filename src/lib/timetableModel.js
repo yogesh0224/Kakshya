@@ -98,16 +98,18 @@ export function timetableDraft(rule, { classroom, rooms = [], selectedDate = nep
   }
 }
 
-export function addLessonToDay(byDay, day) {
+export function addLessonToDay(byDay, day, durationMinutes = 45, breakMinutes = 0) {
+  if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 180 || !Number.isInteger(breakMinutes) || breakMinutes < 0 || breakMinutes > 120) return null
   const current = byDay[day] || []
   const end = current.length
     ? current.reduce((latest, item) => Math.max(latest, clockMinutes(item.end_time) || 0), 0)
     : 8 * 60
-  if (end + 1 > 23 * 60 + 59) return null
+  const start = end + (current.length ? breakMinutes : 0)
+  if (start + durationMinutes > 23 * 60 + 59) return null
   return {
     ...byDay, [day]: [...current, {
-      start_time: clockString(end),
-      end_time: clockString(Math.min(end + 45, 23 * 60 + 59)),
+      start_time: clockString(start),
+      end_time: clockString(start + durationMinutes),
       subject: '', teacher_id: '',
     }],
   }
@@ -184,4 +186,15 @@ export function timetablePayload(draft) {
     effective_until: draft.effective_until || null,
     auto_prepare: draft.auto_prepare, enabled: draft.enabled, periods,
   }
+}
+
+// Include retained off-day drafts in replacement warnings.
+export function copyWouldReplaceLessons(draft, origin, targets) {
+  return targets.some((day) => day !== origin && (draft.byDay[day]?.length || 0) > 0)
+}
+
+export function lessonEntryDefaults(rows) {
+  const last = rows.at(-1)
+  const length = last ? clockMinutes(last.end_time) - clockMinutes(last.start_time) : NaN
+  return Number.isInteger(length) && length >= 1 && length <= 180 ? length : 45
 }

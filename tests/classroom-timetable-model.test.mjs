@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   WEEK_DAYS, SCHOOL_DAYS, weekDates, weekdayOf,
   timetableDraft, timetablePayload, validateTimetable,
-  copyLessonsBetweenDays, addLessonToDay,
+  copyLessonsBetweenDays, addLessonToDay, copyWouldReplaceLessons, lessonEntryDefaults,
 } from '../src/lib/timetableModel.js'
 
 const classroom = { id: 'c1', name: 'Grade 11A', subject: '' }
@@ -118,4 +118,22 @@ test('a full eight-lesson morning accepts the same teacher returning several tim
   assert.equal(payload.periods.filter((p) => p.teacher_id === 'teacher-a').length, 4)
   draft.byDay[1][2].start_time = '07:05'
   assert.match(validateTimetable(draft).error, /overlap/)
+})
+
+test('new lesson duration and gap never change prior lessons or cross midnight', () => {
+  const original = { 0: [lesson('Maths', 't1', '08:00', '08:40')] }
+  assert.equal(lessonEntryDefaults(original[0]), 40)
+  const next = addLessonToDay(original, 0, 40, 10)
+  assert.deepEqual(next[0][1], lesson('', '', '08:50', '09:30'))
+  assert.equal(original[0].length, 1)
+  assert.equal(addLessonToDay({0: [lesson('Late', 't1', '23:00', '23:50')]}, 0, 40, 0), null)
+  assert.equal(addLessonToDay(original, 0, -1, 0), null)
+  assert.equal(addLessonToDay(original, 0, 40, -5), null)
+  assert.equal(lessonEntryDefaults([]), 45)
+})
+test('copy warns about retained lessons on inactive weekdays', () => {
+  const draft = { activeDays: [0], byDay: {0: [lesson()], 1: [lesson('English')], 2: []} }
+  assert.equal(copyWouldReplaceLessons(draft, 0, [1]), true)
+  assert.equal(copyWouldReplaceLessons(draft, 0, [2]), false)
+  assert.equal(copyWouldReplaceLessons(draft, 0, [0]), false)
 })

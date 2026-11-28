@@ -149,7 +149,7 @@ test('advanced settings and non-overlapping Save stay beside the active day', ()
   assert.match(editor, /More settings <ChevronDown/)
   assert.match(editor, /<\/details>\s*<footer className="flex flex-wrap/)
   assert.doesNotMatch(editor, /<footer className="sticky bottom-0/)
-  assert.match(editor, /<\/footer>\s*<\/div>\s*<\/div>\s*<\/section>/)
+  assert.match(editor, /<\/footer>\s*<\/div>\s*<\/div>\s*<\/fieldset>\s*<\/section>/)
 })
 
 test('desktop timetable context remains visible below the app header while scrolling', () => {
@@ -166,4 +166,18 @@ test('timetable footer uses singular and plural labels for accurate lesson count
   assert.match(editor, /\{draft\.activeDays\.length === 1 \? 'day' : 'days'\}/)
   assert.match(editor, /\{total === 1 \? 'lesson' : 'lessons'\}/)
   assert.doesNotMatch(editor, /\{draft\.activeDays\.length\} days · \{total\} lessons/)
+})
+
+test('weekly entry is explicit and saved drafts cannot change during submission', () => {
+  const editor = read('src/components/TimetableEditor.jsx')
+  const workspace = read('src/components/TimetableWorkspace.jsx')
+  assert.match(editor, /Next lesson defaults/)
+  assert.match(editor, /Same as last lesson/)
+  assert.match(editor, /setCopyDays\(\[\]\)/)
+  assert.match(editor, /copyWouldReplaceLessons/)
+  assert.match(editor, /<fieldset disabled=\{saving\}/)
+  assert.match(workspace, /saveLock\.current = true/)
+  assert.match(workspace, /saveLock\.current = false/)
+  assert.match(workspace, /Daily schedule is not fully verified/)
+  assert.match(workspace, /Array\.isArray\(response\.data\?\.routines\)/)
 })
