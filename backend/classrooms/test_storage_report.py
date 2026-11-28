@@ -95,7 +95,7 @@ class StorageReportScalarTests(SimpleTestCase):
         ), (3, 40))
         model.objects.order_by.assert_called_once_with("-created_at", "-pk")
         expression = model.objects.order_by.return_value.annotate.call_args.kwargs["keop_bytes"]
-        self.assertEqual(expression.function, "pg_column_size")
+        self.assertEqual(expression.extra["function"], "pg_column_size")
         self.assertEqual(expression.source_expressions[0].name, "snapshot")
         query.values_list.assert_called_once_with("keop_bytes", flat=True)
         values.__getitem__.assert_called_once_with(slice(None, 3))
