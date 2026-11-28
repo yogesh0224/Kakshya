@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from classrooms.access import classroom_accepts_changes
@@ -795,6 +795,22 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
     return {"local_date": day.isoformat(), "skipped": False, "restored": True}
 
 
+def _unmaterialized_weekly_rules(query, local_day):
+    """Exclude today's recorded shifts (including cancelled) and explicit skips.
+
+    The correlated existence predicates use the existing routine/date keys.
+    This is only a candidate filter, not an authorization or creation lock.
+    """
+    return query.filter(
+        ~Exists(WeeklyRoutineSkip.objects.filter(
+            routine_id=OuterRef("pk"), local_date=local_day,
+        )),
+        ~Exists(ClassShift.objects.filter(
+            weekly_routine_id=OuterRef("pk"), local_date=local_day,
+        )),
+    )
+
+
 def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
     """Idempotently materialize today's occurrences, never retroactive history.
 
@@ -813,7 +829,10 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
     if classroom is not None:
         query = query.filter(classroom=classroom)
     created = 0
-    for rule in query.select_related(
+    # Routine polls normally find already-materialized days. Avoid fetching
+    # their templates and acquiring classroom locks on that read-only path.
+    candidates = _unmaterialized_weekly_rules(query, local_day)
+    for rule in candidates.select_related(
         "classroom__organization", "room", "teacher",
     ).prefetch_related("period_templates__teacher"):
         if not _on_date(rule, local_day):
@@ -823,6 +842,8 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
         try:
             with transaction.atomic():
                 klass = Classroom.objects.select_for_update().get(pk=rule.classroom_id)
+                # The initial filter is a read snapshot; a concurrent poll
+                # may have created the occurrence while we waited for the lock.
                 if ClassShift.objects.filter(weekly_routine=rule, local_date=local_day).exists():
                     continue
                 if not classroom_accepts_changes(klass):
@@ -908,14 +929,13 @@ def missing_weekly_occurrences(*, institution, now=None):
         effective_from__lte=local_day,
     ).filter(
         Q(effective_until__isnull=True) | Q(effective_until__gte=local_day),
-    ).select_related("classroom", "room", "teacher")
+    )
+    rules = _unmaterialized_weekly_rules(rules, local_day).select_related(
+        "classroom", "room", "teacher",
+    )
     missing = []
     for rule in rules:
         if not _on_date(rule, local_day):
-            continue
-        if WeeklyRoutineSkip.objects.filter(routine=rule, local_date=local_day).exists():
-            continue
-        if ClassShift.objects.filter(weekly_routine=rule, local_date=local_day).exists():
             continue
         if not classroom_accepts_changes(rule.classroom):
             reason = "This class is inactive or unavailable."

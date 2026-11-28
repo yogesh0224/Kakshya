@@ -19,7 +19,7 @@ from .models import (
 from .room_launch import paired_room_launch_ready, room_day_approved
 from .room_services import room_from_cookie
 from .test_room_pairing import RoomBoardPairingTests
-from .weekly_routines import ensure_weekly_day
+from .weekly_routines import ensure_weekly_day, missing_weekly_occurrences
 
 
 @override_settings(
@@ -83,6 +83,49 @@ class WeeklyRoutineTests(TestCase):
         period = TeachingPeriod.objects.get(shift=scheduled)
         self.assertEqual(period.teacher_id, self.teacher.pk)
         self.assertEqual(period.subject, "Mathematics")
+
+    def test_materialized_day_poll_uses_single_candidate_query(self):
+        first = self.make()
+        second = self.make(
+            label="Second period", subject="English",
+            start_time="08:00", end_time="09:00",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 2)
+        # Cancellation is still a recorded occurrence, never a missing one.
+        ClassShift.objects.filter(weekly_routine_id=first.data["id"]).update(
+            status=ClassShift.Status.CANCELLED,
+        )
+        with self.assertNumQueries(1):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 0)
+        with self.assertNumQueries(1):
+            self.assertEqual(missing_weekly_occurrences(institution=self.org, now=self.early), [])
+        self.assertEqual(ClassShift.objects.filter(
+            weekly_routine_id__in=[first.data["id"], second.data["id"]],
+            local_date=self.local_day,
+        ).count(), 2)
+        # The same rules can still materialize on the next Sunday.
+        self.assertEqual(ensure_weekly_day(
+            institution=self.org, now=self.early + timedelta(days=7),
+        ), 2)
+
+    def test_skipped_day_poll_uses_single_candidate_query(self):
+        created = self.make()
+        self.assertEqual(created.status_code, 201, created.data)
+        holiday = self.local_day + timedelta(days=7)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            response = self.manager.post(
+                self.url + created.data["id"] + "/skip/",
+                {"local_date": holiday.isoformat(), "reason": "School holiday"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.data)
+        now = self.early + timedelta(days=7)
+        with self.assertNumQueries(1):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=now), 0)
+        with self.assertNumQueries(1):
+            self.assertEqual(missing_weekly_occurrences(institution=self.org, now=now), [])
 
     def test_weekly_rule_repeats_next_week_but_not_other_weekdays(self):
         created = self.make()
