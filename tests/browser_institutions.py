@@ -161,6 +161,59 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         expect(dialog).to_have_count(0)
         expect(directory.get_by_role("heading", name="Science Lab")).to_be_visible()
 
+    @unittest.skipUnless(os.environ.get("KAKSHYA_DISPOSABLE_BROWSER_DB") == "1",
+                         "Requires explicitly confirmed disposable local fixture database")
+    def test_short_code_room_pairing_across_two_browser_profiles(self):
+        from urllib.parse import urlsplit
+        address = urlsplit(BASE)
+        self.assertIn(address.hostname, ("localhost", "127.0.0.1", "::1"),
+                      "Do not run write-bearing acceptance against deployment")
+        owner = self.page()
+        board = self.page()
+        self.login(owner, "ci-teacher@example.test", PASSWORD)
+        owner.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+        org = self.require(owner, "POST", "/api/institutions/", 201,
+                           {"name": "Pairing Acceptance " + uuid.uuid4().hex[:8]})
+        org_id = org["id"]
+        classroom = self.require(owner, "POST", f"/api/institutions/{org_id}/classes/", 201,
+                                 {"name": "Pairing Acceptance Class", "subject": "Mathematics"})
+        owner.goto(BASE + f"/institutions?org={org_id}")
+        owner.get_by_role("navigation", name="Institution sections").get_by_role(
+            "button", name="Classrooms", exact=True).click()
+        owner.get_by_role("button", name="Rooms & boards", exact=True).click()
+        owner.get_by_role("button", name="Add room", exact=True).click()
+        add = owner.get_by_role("dialog", name="Add teaching room")
+        add.get_by_role("textbox", name="Room number or name").fill("Room 903")
+        choice = add.get_by_role("checkbox", name="Pairing Acceptance Class")
+        expect(choice).not_to_be_checked()
+        choice.check()
+        add.get_by_role("button", name="Create room", exact=True).click()
+        connect = owner.get_by_role("dialog", name="Connect board to Room 903")
+        expect(connect).to_be_visible(timeout=20000)
+
+        board.goto(BASE + "/classroom")
+        board.get_by_role("button", name="Get connection code", exact=True).click()
+        short_code = board.get_by_role("region", name="Connect using a short code")
+        code = short_code.get_by_text(re.compile(r"^[0-9]{3} [0-9]{3}$"))
+        expect(code).to_be_visible(timeout=20000)
+        connect.get_by_role("textbox", name="Board connection code").fill(
+            code.inner_text().replace(" ", ""))
+        owner.once("dialog", lambda dialog: dialog.accept())
+        connect.get_by_role("button", name="Approve connection", exact=True).click()
+        expect(connect.get_by_text("Approval is not pairing yet.", exact=False)).to_be_visible()
+        expect(short_code.get_by_role("heading", name="Room 903", exact=True)).to_be_visible(timeout=20000)
+        before = self.require(owner, "GET", f"/api/institutions/{org_id}/room-devices/", 200)
+        self.assertFalse(next(row for row in before["rooms"] if row["name"] == "Room 903")["paired"])
+        short_code.get_by_role("button", name="Confirm and connect", exact=True).click()
+        expect(board.get_by_role("heading", name="Room 903", exact=True)).to_be_visible(timeout=20000)
+        expect(board.get_by_role("button", name="Unpair board", exact=True)).to_be_visible()
+        connect.get_by_role("button", name="Done & refresh rooms", exact=True).click()
+        expect(owner.get_by_text("Paired · online unverified", exact=True)).to_be_visible()
+        after = self.require(owner, "GET", f"/api/institutions/{org_id}/room-devices/", 200)
+        self.assertTrue(next(row for row in after["rooms"] if row["name"] == "Room 903")["paired"])
+        self.assertEqual(len([c for c in board.context.cookies()
+                              if c["name"] == "kakshya_room_board" and c["httpOnly"]]), 1)
+
     def test_institution_teaching_and_owner_oversight_share_the_existing_workspace(self):
         owner = self.page()
         teacher = self.page()
