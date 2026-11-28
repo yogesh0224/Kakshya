@@ -354,7 +354,7 @@ export function TeachingContextSurface({
     <PresentationWorkspace
       overlay={
         <>
-          {showWriting ? <TeachingTraceOverlay strokes={workspaceStrokes} viewBox="0 0 1000 1000" className="z-20" /> : null}
+          {showWriting ? <TeachingTraceOverlay strokes={workspaceStrokes} viewBox="0 0 1000 1000" className="z-20 overflow-visible" /> : null}
           {overlay}
         </>
       }

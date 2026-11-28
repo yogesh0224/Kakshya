@@ -1440,7 +1440,7 @@ test('in-person image reading view remains separate from saved annotation canvas
   assert.match(presenter, /Back to annotation canvas/)
   assert.match(presenter, /Reading view · Scroll to read the full image/)
   assert.match(presenter, /<ResourceDocumentSurface[\s\S]*?reading[\s\S]*?\/>/)
-  assert.match(surface, /function ImageSurface\(\{ preview, reading = false \}\)/)
+  assert.match(surface, /function ImageSurface\(\{ preview, reading = false, onImageInfo \}\)/)
   assert.match(surface, /reading \? "block h-auto w-full object-contain"/)
 })
 
@@ -2680,7 +2680,7 @@ test('student reader supports page-fit and width-fit without altering ink coordi
   const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
   assert.match(workspace, /aria-label="Fit entire material to viewer"/)
   assert.match(workspace, /aria-label="Fit material to viewer width"/)
-  assert.match(workspace, /studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
+  assert.match(workspace, /studyFitWidthZoom\(viewerSize\.width, fitWidth, 800\)/)
 })
 
 
@@ -4521,7 +4521,7 @@ test('saved teaching memory shows the real lesson before optional teacher tools'
   assert.match(page, /<summary[^>]*>[\s\S]*?Reuse lesson materials/)
   assert.match(page, /<summary[^>]*>[\s\S]*?Teaching bookmarks/)
   assert.match(page, /aria-label="Teacher moment bookmarks"/)
-  assert.match(reader, /<TeachingContextSurface\s+artifact=\{displayedArtifact\}/)
+  assert.match(reader, /<TeachingContextSurface\s+key=\{String\(activeResourceId\) \+ ':' \+ displayPage\}\s+artifact=\{displayedArtifact\}/)
   assert.match(reader, /<MemoryWhiteboard board=\{displayedBoard\}/)
   assert.match(page, /saveTeacherMemoryBookmark\(memory\.id, activeMoment, topicLabel\.trim\(\)\)/)
 })
@@ -4982,4 +4982,15 @@ test('annotated PDF and PPTX fit the same canonical material and ink crop', () =
   assert.equal(JSON.stringify(memory),before)
   const pageTwo={...memory,teachingTrace:[{resourceId:'pdf',page:2,strokes:[wide]}]}
   assert.deepEqual(bounds(pageTwo,'pdf',1,0.75,'pdf'),portrait)
+})
+
+test('saved stage ink outside the original slide is visible inside the shared crop', () => {
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /viewBox="0 0 1000 1000" className="z-20 overflow-visible"/)
+  assert.match(surface, /pageWidth=\{pageWidth\}/)
+  assert.match(reader, /stableReaderBounds=\{materialBounds\}/)
+  assert.match(reader, /documentAspects\[String\(activeResourceId\) \+ ':' \+ displayPage\]/)
+  assert.match(stage, /\) : !readerMode \? \(/)
 })
