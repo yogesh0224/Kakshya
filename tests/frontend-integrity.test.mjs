@@ -1,6 +1,6 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 
 class MemoryStorage {
   constructor() {
@@ -3411,7 +3411,6 @@ test('student deep links recover server-confirmed enrollment and fail closed on 
 // Keep old bookmarked URLs safe and honest, without reviving submission screens.
 test('retired assignment routes show a truthful landing state with working alternatives', () => {
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
-  const search = readFileSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url), 'utf8')
   const workspaceShell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
   const retired = readFileSync(new URL('../src/pages/RetiredAssignmentsPage.jsx', import.meta.url), 'utf8')
   const language = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
@@ -3421,11 +3420,6 @@ test('retired assignment routes show a truthful landing state with working alter
   assert.match(app, /path="\/student\/assignments\/:assignmentId"[\s\S]*?<RetiredAssignmentsPage audience="student"/)
   assert.match(app, /path="\/student\/downloads"[\s\S]*?<Navigate to="\/materials"/)
   assert.doesNotMatch(app, /<ClassAssignmentsPage|<StudentAssignmentsPage|<StudentAssignmentSubmissionPage/)
-
-  assert.doesNotMatch(search, /getAssignments|assignmentItems|\/student\/assignments|\/assignments['"]/)
-  assert.match(search, /getStudentVisibleResources\(classItem\.id\)/)
-  assert.match(search, /Search classes and materials/)
-  assert.doesNotMatch(search, /Search classes, resources and tasks|Try a class name, resource title or assignment/)
 
   assert.doesNotMatch(workspaceShell, /label: WORKSPACE_TERMS\.tasks/)
   assert.match(workspaceShell, /label: WORKSPACE_TERMS\.sharedMaterials.*to: '\/materials'/)
@@ -3439,6 +3433,28 @@ test('retired assignment routes show a truthful landing state with working alter
   assert.match(retired, /to="\/app"/)
   assert.match(retired, /focus-ring/)
 });
+
+test('disconnected global search stays retired while scoped search remains available', () => {
+  const root = new URL('../src/', import.meta.url)
+  assert.equal(existsSync(new URL('components/GlobalSearchDialog.jsx', root)), false)
+  function checkSources(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const url = new URL(encodeURIComponent(entry.name) + (entry.isDirectory() ? '/' : ''), directory)
+      if (entry.isDirectory()) checkSources(url)
+      else if (entry.isFile() && /\.(?:js|jsx|ts|tsx|css|html|mjs)$/.test(entry.name)) {
+        const source = readFileSync(url, 'utf8')
+        assert.doesNotMatch(source, /GlobalSearchDialog|global-search-title|Search Kakshya/, url.pathname)
+      }
+    }
+  }
+  checkSources(root)
+  const classes = readFileSync(new URL('pages/UnifiedClassesPage.jsx', root), 'utf8')
+  const materials = readFileSync(new URL('pages/SharedMaterialsPage.jsx', root), 'utf8')
+  const library = readFileSync(new URL('pages/LibraryPage.jsx', root), 'utf8')
+  assert.match(classes, /placeholder="Search classes"/)
+  assert.match(materials, /placeholder="Search materials or classes"/)
+  assert.match(library, /placeholder="Search resources"/)
+})
 
 test('class membership batch keeps join statuses, roster actions and mixed-role class lists truthful', () => {
   const join = readFileSync(new URL('../src/pages/JoinClassPage.jsx', import.meta.url), 'utf8')

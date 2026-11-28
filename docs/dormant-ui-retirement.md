@@ -27,3 +27,11 @@ The active `src/App.jsx` route map uses `WorkspaceHome`, `UnifiedClassesPage`, `
 Run `npm run check` and `python backend/manage.py test`. Then verify actual teacher/student home, classes, notebook, student materials, and old bookmarked assignment/download URLs. Test signed-in/signed-out, mobile keyboard, responsive 390/768/1440, 200% zoom and server 403/500. Do not declare #150 done solely on a successful build.
 
 **Issue #150 was already marked closed before this removal.** Validate this retirement PR before treating its definition of done as satisfied.
+
+## KEOP follow-up — disconnected global search (#237, #252)
+
+Remove `src/components/GlobalSearchDialog.jsx` rather than reconnect its demo/local search to the authenticated workspace. At the inspected baseline, App.jsx and WorkspaceShell.jsx do not import or mount it. Its own code builds results from fixture and local adapters rather than an authoritative account-scoped server search. The older assignment regression directly read the retired source; its obsolete dialog-only assertions are replaced by a separate absence/reference regression scanning frontend sources. The old assignment and download route assertions remain.
+
+Keep existing scoped search in UnifiedClassesPage, SharedMaterialsPage and LibraryPage. Keep RetiredAssignmentsPage, local recovery and offline adapters, historical data, and database migrations. No new search feature, database operation or API change is included. Code search was incomplete for this private repository; the new source scan and Vite build must pass locally before declaring removal verified. A previously unmounted component is primarily a maintenance cleanup, not a demonstrated bundle or cloud-cost saving.
+
+Owner acceptance (existing checkout only): run `python scripts\\keop_references.py`, `python scripts\\no_db_verify.py` and `npm run check`; manually verify scoped searches and authenticated old assignment links. No new worktree, database, migrations or Django test execution under the current owner constraint.

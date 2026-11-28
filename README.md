@@ -15,7 +15,7 @@ The current `main` branch contains the post-MVP-PRD product build, including:
 - class-scoped announcements
 - live preflight, resource-first teaching stage, annotation, resource switching, session memory and end-class flow
 - learner Classes, Materials, Resources, Live Stage and class notebook / Class Memory
-- additional broader-PRD work already integrated: assignments, offline downloads, notifications/search and settings/localization
+- additional integrated workflows: offline material downloads, notifications, scoped Classes/Materials/Library search and settings. Older assignment URLs retain an explanation page; the disconnected demo global-search dialog is retired.
 
 See [the implementation audit](./docs/mvp/MVP_IMPLEMENTATION_AUDIT_2026-10-04.md) for the October 4 lean-MVP baseline and production gaps. The neutral-account and class-scoped-role foundation landed afterward, so current routing and authorization behavior should be read from the application code and newer PR history.
 
