@@ -81,9 +81,9 @@ export const loadRoomDevices = (orgId) => personal(roomRoot(orgId))
 export const createRoomDevice = (orgId, name, classIds, pairingMode = 'legacy') => personal(roomRoot(orgId), {
   method: 'POST', csrf: true, body: { name, class_ids: classIds, pairing_mode: pairingMode },
 })
-export const approveBoardConnection = (orgId, roomId, code) => personal(
+export const approveBoardConnection = (orgId, roomId, code, requestId) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/connect/',
-  { method: 'POST', csrf: true, body: { code } },
+  { method: 'POST', csrf: true, body: requestId ? { code, request_id: requestId, confirm: true } : { code } },
 )
 export const issueRoomPairCode = (orgId, roomId) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/pair-code/',

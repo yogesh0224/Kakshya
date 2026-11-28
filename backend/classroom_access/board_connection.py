@@ -4,6 +4,7 @@ import hmac
 import re
 import secrets
 from datetime import timedelta
+from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -38,7 +39,7 @@ def create_connection(*, now=None):
                 row = BoardConnectionRequest.objects.create(
                     code_digest=_code_digest(code), device_digest=_digest(token),
                     expires_at=now + REQUEST_AGE)
-            return {"code": code, "device_token": token, "expires_at": row.expires_at}
+            return {"code": code, "request_id": str(row.pk), "device_token": token, "expires_at": row.expires_at}
         except IntegrityError:
             continue
     raise ValidationError("Could not allocate a connection code. Try again.")
@@ -61,13 +62,14 @@ def _assert_room_available(room, now):
     if RoomDeviceSession.objects.filter(room=room, revoked_at__isnull=True,
             expires_at__gt=now, device_generation=room.generation).exists():
         raise ValidationError("This room already has a paired board. Disconnect it explicitly first.")
-    if ShiftTeachingState.objects.filter(room_session__room=room,
-            shift__status=ClassShift.Status.ACTIVE, shift__closes_at__gt=now).exists():
+    turns = ShiftTeachingState.objects.filter(room_session__room=room)
+    if (turns.filter(shift__status=ClassShift.Status.ACTIVE, shift__closes_at__gt=now).exists()
+            or turns.filter(current_teacher__isnull=False, started_at__isnull=False).exists()):
         raise ValidationError("A teaching session is still open. Pair after it ends.")
 
 
 @transaction.atomic
-def approve_connection(*, coordinator, institution, room_id, code, now=None):
+def approve_connection(*, coordinator, institution, room_id, code, request_id=None, now=None):
     now = now or timezone.now()
     institution = Institution.objects.select_for_update().get(pk=institution.pk)
     require_coordinator(coordinator, institution)
@@ -78,7 +80,18 @@ def approve_connection(*, coordinator, institution, room_id, code, now=None):
     if room is None:
         raise PermissionDenied("Room is unavailable.")
     _assert_room_available(room, now)
-    row = BoardConnectionRequest.objects.select_for_update().filter(code_digest=_code_digest(code)).first()
+    requests = BoardConnectionRequest.objects.select_for_update().filter(code_digest=_code_digest(code))
+    # QR is an opaque request selector, not approval or claim authority.
+    # Manual entry uses the same code, locks, expiry and approval transaction.
+    if request_id is not None:
+        try:
+            identifier = UUID(request_id) if isinstance(request_id, str) else None
+        except ValueError:
+            identifier = None
+        if identifier is None:
+            raise PermissionDenied("Connection request is invalid or expired.")
+        requests = requests.filter(pk=identifier)
+    row = requests.first()
     _valid(row, now)
     if row.room_id is not None:
         raise ValidationError("This code was already approved. Generate a new code on the board.")

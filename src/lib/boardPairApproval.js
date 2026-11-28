@@ -1,0 +1,14 @@
+const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+export const validBoardPairRequestId = (value) => typeof value === 'string' && requestIdPattern.test(value)
+
+// Only the public request selector goes in the URL. The board's code and
+// private device token remain in memory on the board, not in the QR.
+export function boardPairApprovalUrl(requestId, origin) {
+  if (!validBoardPairRequestId(requestId)) return ''
+  try {
+    const url = new URL('/classroom/pair', origin)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return ''
+    url.searchParams.set('request', requestId)
+    return url.toString()
+  } catch { return '' }
+}

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { boardPairApprovalUrl, validBoardPairRequestId } from '../src/lib/boardPairApproval.js'
 import assert from 'node:assert/strict'
 import { roomSetupCodeError } from '../src/lib/classroomPairingCode.js'
 
@@ -35,4 +36,25 @@ test('short code identifies a request, not the device credential', () => {
   assert.match(views, /class BoardConnectionApproveView\(CoordinatorAccessView\)/)
   assert.match(views, /class BoardConnectionClaimView\(ClassOnlyAPIView\)/)
   assert.match(views, /_set_room_cookie\(response, token\)/)
+})
+
+test('QR includes only a public request selector, with no device token or six-digit code', () => {
+  const id = 'ab012345-6789-4abc-8def-123456789abc'
+  assert.equal(validBoardPairRequestId(id), true)
+  assert.equal(boardPairApprovalUrl(id, 'https://example.test'), 'https://example.test/classroom/pair?request=' + id)
+  assert.equal(boardPairApprovalUrl('123456', 'https://example.test'), '')
+  assert.equal(boardPairApprovalUrl(id, 'javascript:alert(1)'), '')
+})
+
+test('QR approval shares the manual request and requires board confirmation', () => {
+  const page = read('src/pages/BoardPairApprovalPage.jsx')
+  const board = read('src/components/BoardConnection.jsx')
+  const backend = read('backend/classroom_access/board_connection.py')
+  assert.match(read('src/App.jsx'), /path="\/classroom\/pair" element=\{<RequireAuth>/)
+  assert.match(page, /approveBoardConnection\(orgId, roomId, code, requestId\)/)
+  assert.match(page, /room\.enabled && !room\.paired/)
+  assert.match(board, /<QRCodeSVG value=\{qrUrl\}/)
+  assert.match(board, /boardPairApprovalUrl\(request\?\.request_id,/)
+  assert.match(backend, /requests\.filter\(pk=identifier\)/)
+  assert.match(backend, /current_teacher__isnull=False, started_at__isnull=False/)
 })

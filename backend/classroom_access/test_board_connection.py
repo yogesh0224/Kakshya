@@ -10,6 +10,7 @@ from authenticate.models import User
 from classrooms.models import Classroom
 from operations.models import Institution, InstitutionMembership
 from .models import BoardConnectionRequest, RoomDeviceSession, RoomPairingCode
+from .board_connection import _code_digest
 from .room_services import create_room
 
 @override_settings(KAKSHYA_CLASSROOM_ACCESS_ENABLED=True, KAKSHYA_CLASSROOM_LOBBY_ENABLED=True)
@@ -117,6 +118,52 @@ class BoardConnectionTests(TestCase):
         legacy = self.manager.post(root, {"name": "104", "class_ids": [str(self.klass.pk)]}, format="json")
         self.assertEqual(legacy.status_code, 201, legacy.data)
         self.assertEqual(len(legacy.data["pairing_code"]), 32)
+
+    def test_qr_selector_must_match_displayed_code_and_explicit_confirmation(self):
+        first, second = self.start(), self.start()
+        self.assertEqual(first["request_id"], str(BoardConnectionRequest.objects.get(
+            code_digest=_code_digest(first["code"])
+        ).pk))
+        payload = {"request_id": first["request_id"], "code": second["code"], "confirm": True}
+        self.assertEqual(self.manager.post(self.approve_url, payload, format="json").status_code, 403)
+        payload["code"] = first["code"]
+        payload["confirm"] = False
+        self.assertEqual(self.manager.post(self.approve_url, payload, format="json").status_code, 400)
+        payload["confirm"] = True
+        self.assertEqual(self.manager.post(self.approve_url, payload, format="json").status_code, 200)
+        self.assertFalse(RoomDeviceSession.objects.exists())
+        self.assertEqual(self.claim(dict(first, device_token=first["request_id"])).status_code, 403)
+        self.assertEqual(self.claim(first).status_code, 200)
+
+    def test_qr_approval_requires_coordinator_and_cannot_replace_board(self):
+        request = self.start()
+        payload = {"request_id": request["request_id"], "code": request["code"], "confirm": True}
+        teacher = APIClient()
+        teacher.force_login(self.teacher)
+        self.assertEqual(teacher.post(self.approve_url, payload, format="json").status_code, 403)
+        self.assertIn(APIClient().post(self.approve_url, payload, format="json").status_code, (401, 403))
+        self.assertEqual(self.manager.post(self.approve_url, payload, format="json").status_code, 200)
+        self.assertEqual(self.claim(request).status_code, 200)
+        later = self.start()
+        self.assertEqual(self.manager.post(self.approve_url, {
+            "request_id": later["request_id"], "code": later["code"], "confirm": True,
+        }, format="json").status_code, 400)
+        self.assertEqual(RoomDeviceSession.objects.count(), 1)
+
+    def test_qr_selector_is_invalid_after_cancel_or_expiry(self):
+        for expire in (False, True):
+            request = self.start()
+            if expire:
+                BoardConnectionRequest.objects.filter(pk=request["request_id"]).update(
+                    expires_at=timezone.now() - timedelta(seconds=1))
+            else:
+                self.assertEqual(self.board.post(self.root + "cancel/", {
+                    "device_token": request["device_token"],
+                }, format="json").status_code, 200)
+            self.assertEqual(self.manager.post(self.approve_url, {
+                "request_id": request["request_id"], "code": request["code"], "confirm": True,
+            }, format="json").status_code, 403)
+        self.assertFalse(RoomDeviceSession.objects.exists())
 
     def test_board_csrf_and_rate_limit(self):
         self.assertEqual(APIClient(enforce_csrf_checks=True).post(self.root + "start/", {}, format="json").status_code, 403)

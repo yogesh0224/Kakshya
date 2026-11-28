@@ -46,9 +46,13 @@ class BoardConnectionApproveView(CoordinatorAccessView):
         _count_attempt("board-connect-approve-user:" + str(request.user.pk), 10, seconds=300)
         _count_attempt("board-connect-approve-org:" + str(org.pk), 50, seconds=300)
         _count_attempt("board-connect-approve-global", 600, seconds=300)
+        if "request_id" in request.data and (not isinstance(request.data["request_id"], str)
+                or request.data.get("confirm") is not True):
+            return no_store_response({"detail": "Confirm the physical room and enter its board code."},
+                                     status.HTTP_400_BAD_REQUEST)
         try:
             return no_store_response(approve_connection(coordinator=request.user, institution=org,
-                room_id=room_id, code=request.data.get("code")))
+                room_id=room_id, code=request.data.get("code"), request_id=request.data.get("request_id")))
         except (PermissionDenied, ValidationError) as exc:
             return _rejected(exc)
 
