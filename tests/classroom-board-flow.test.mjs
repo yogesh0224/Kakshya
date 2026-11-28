@@ -188,6 +188,8 @@ test('board requires verified response shape and restricted start receipt', () =
   assert.equal(verifiedBoardLobby({room_id:'room',shifts:[]},'room'),true)
   assert.equal(verifiedBoardLobby({room_id:'room'},'room'),false)
   assert.equal(verifiedBoardLobby({room_id:'room',shifts:[null]},'room'),false)
+  assert.equal(verifiedBoardLobby({room_id:'room',shifts:[{id:'a',status:'active',current_teacher_id:'teacher',teaching_ready:true}]},'room'),false)
+  assert.equal(verifiedBoardLobby({room_id:'room',shifts:[{id:'a',status:'active',current_teacher_id:'teacher',teaching_ready:true,teaching_started_at:new Date(now).toISOString()}]},'room'),true)
   const challenge={challenge:'x'.repeat(43),board_transfer:false,expires_at:new Date(now+1000).toISOString()}
   assert.equal(verifiedOpeningChallenge(challenge,now),true)
   assert.equal(verifiedOpeningChallenge(challenge,now+1000),false)

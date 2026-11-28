@@ -100,7 +100,12 @@ export function verifiedBoardStartReceipt(payload, teacherId) {
 export function verifiedBoardLobby(payload, mode) {
   const id = mode === 'room' ? payload?.room_id : payload?.class_id
   return typeof id === 'string' && Boolean(id) && Array.isArray(payload.shifts)
-    && payload.shifts.every(shift => shift && typeof shift.id === 'string' && typeof shift.status === 'string')
+    && new Set(payload.shifts.map(shift => shift?.id)).size === payload.shifts.length
+    && payload.shifts.every(shift => shift && typeof shift.id === 'string' && Boolean(shift.id)
+      && ['planned','active','closed','cancelled','expired'].includes(shift.status)
+      && (!shift.current_teacher_id || !shift.teaching_ready || (shift.status === 'active'
+        && typeof shift.current_teacher_id === 'string' && Number.isFinite(Date.parse(shift.teaching_started_at))))
+      && (!shift.teachers || (Array.isArray(shift.teachers) && shift.teachers.every(teacher => teacher && typeof teacher.id === 'string'))))
 }
 
 export function verifiedOpeningChallenge(payload, now = Date.now()) {

@@ -54,7 +54,7 @@ test('paired board auto-shows QR but never before the coordinator launch', () =>
   assert.match(board, /next\.shift\.coordinator_launch_ready !== true/)
   assert.match(board, /void getChallenge\(next\.shift\)/)
   assert.match(stage, /Waiting for today's launch/)
-  assert.match(stage, /Institutions → Classrooms → Today → Launch all today/)
+  assert.match(stage, /Ask the coordinator to prepare this opening from Classrooms → Today/)
   assert.match(stage, /board updates automatically/)
   assert.match(stage, /Class opening QR and manual code/)
   assert.match(stage, /<QRCodeSVG value=\{openingQrLink\}/)

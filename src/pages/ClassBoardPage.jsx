@@ -112,6 +112,7 @@ export default function ClassBoardPage() {
     if (result.ok) {
       setLobby({ ...result.data, board_mode: mode })
       setHandoffNotice(previous => previous.startsWith('PIN accepted.') ? '' : previous)
+      if (result.data.shifts.some(shift => shift.status === 'active' && shift.teaching_ready === true && shift.current_teacher_id)) setError('')
       setOffline(false)
       setUpdatedAt(localClock())
       setChallenge((old) => {
@@ -134,7 +135,6 @@ export default function ClassBoardPage() {
       setOffline(true)
       setChallenge(null)
       setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
-      if (!silent) setError(result.error)
     }
     setChecking(false)
     return result
@@ -193,7 +193,8 @@ export default function ClassBoardPage() {
 
   async function logIn(event) {
     event.preventDefault()
-    if (busy || connectionBusy) return
+    if (busy || connectionBusy || actionLock.current) return
+    actionLock.current = true
     setBusy('login'); setError(''); setOffline(false)
     refreshFenceRef.current.beginSessionChange()
     let result
@@ -204,6 +205,7 @@ export default function ClassBoardPage() {
     } finally {
       refreshFenceRef.current.endSessionChange()
     }
+    actionLock.current = false
     setBusy('')
     if (!result.ok) {
       setError(result.error)
@@ -215,9 +217,10 @@ export default function ClassBoardPage() {
   }
   async function pairBoard(event) {
     event.preventDefault()
-    if (busy || connectionBusy) return
+    if (busy || connectionBusy || actionLock.current) return
     const issue = roomSetupCodeError(pairingCode)
     if (issue) { setError(issue); return }
+    actionLock.current = true
     setBusy('pair'); setError(''); setOffline(false)
     refreshFenceRef.current.beginSessionChange()
     let result
@@ -228,6 +231,7 @@ export default function ClassBoardPage() {
     } finally {
       refreshFenceRef.current.endSessionChange()
     }
+    actionLock.current = false
     setBusy('')
     if (!result.ok) {
       setError(result.status === 401
@@ -286,8 +290,11 @@ export default function ClassBoardPage() {
       setError('Could not check the opening code. Refresh the board before retrying.')
     } finally {
       refreshFenceRef.current.endSessionChange()
-      actionLock.current = false; setBusy('')
-      await refresh({ silent: true })
+      try {
+        await refresh()
+      } finally {
+        actionLock.current = false; setBusy('')
+      }
     }
   }
 
@@ -331,7 +338,7 @@ export default function ClassBoardPage() {
       return
     }
     setError('')
-    setHandoffNotice('Lesson saved to Class Memory. Checking the next teaching turn…')
+    setHandoffNotice('Lesson saved to Class Memory.')
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
     // An overlapping next class may now be ready on this room. After a
     // confirmed save, let the board show an explicit class chooser instead
@@ -493,7 +500,7 @@ export default function ClassBoardPage() {
       </details>}
     </header>
 
-    {handoffNotice && !error && !offline && <p role="status" className="mb-5 rounded-xl border border-line bg-white p-4 text-[14px] font-medium text-ink">{handoffNotice.replace(' Checking the next teaching turn…', '')}</p>}
+    {handoffNotice && !error && !offline && <p role="status" className="mb-5 rounded-xl border border-line bg-white p-4 text-[14px] font-medium text-ink">{handoffNotice}</p>}
     {(error || offline) && <p role="alert" className="mb-5 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">
       <WifiOff size={17}/>{offline ? 'Classroom status unavailable. Reconnecting automatically. New PIN and opening actions are paused.' : error}
     </p>}

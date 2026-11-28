@@ -30,6 +30,12 @@ export default function ClassBoardDayView({
     error={error} offline={offline}
   />
 
+  if (busy === 'teacher-start') return <section role="status" className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
+    <LockKeyhole size={36} className="mx-auto text-brand"/>
+    <h2 className="mt-4 text-[26px] font-bold text-ink">Checking your teaching session</h2>
+    <p className="mt-2 text-[15px] text-muted">The board is verifying your PIN and current classroom status.</p>
+  </section>
+
   if (offline) return <section role="status" className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-8 text-center">
     <Monitor size={40} className="mx-auto text-muted"/>
     <h2 className="mt-4 text-[28px] font-bold text-ink">Waiting for connection</h2>
@@ -68,17 +74,17 @@ export default function ClassBoardDayView({
     return <section className="mx-auto max-w-[820px] rounded-2xl border border-line bg-surface p-5 sm:p-8" aria-label="Next teacher">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <ShiftHeading shift={shift} timeLabel={timeLabel} compact/>
-        {canChange && <button type="button" className={secondary} onClick={clearChoice}>Change class</button>}
+        {canChange && <button type="button" disabled={Boolean(busy)} className={secondary} onClick={clearChoice}>Change class</button>}
       </div>
       <div className="mt-7 flex items-center gap-3">
         <Users size={21} className="text-brand"/>
-        <h3 className="text-[22px] font-bold text-ink">Choose your name</h3>
+        <h3 className="text-[26px] font-bold text-ink">{selected ? 'Enter your daily PIN' : 'Choose your name'}</h3>
       </div>
       {remaining.length ? <>
         <p className="mt-1 text-[13px] text-muted">{shift.status === 'planned' && shift.pin_open_ready
           ? 'This room was verified earlier today. Choose your name and enter your daily PIN—no new QR is needed.'
           : 'Opening approved. Select your name and enter your daily PIN to start your teaching session.'}</p>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        {!selected && <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {remaining.map((teacher) => {
             const available = teacher.pin_issued === true
             const active = selected?.id === teacher.id
@@ -94,7 +100,7 @@ export default function ClassBoardDayView({
               {!available && <span className="mt-2 block text-[12px] font-medium text-muted">PIN needed · Open institution Home on your phone</span>}
             </button>
           })}
-        </div>
+        </div>}
         {selected && <form onSubmit={(event) => beginTeacher(event, shift)}
           className="mt-6 rounded-xl border border-line bg-[#F8FAFE] p-4 sm:p-6">
           <label htmlFor="board-teacher-pin" className="block text-[15px] font-semibold text-ink">
@@ -156,7 +162,7 @@ export default function ClassBoardDayView({
     <h3 className="mt-6 text-[20px] font-semibold text-ink">Waiting for today's launch</h3>
     <p className="mt-2 text-[14px] text-muted">Ask the coordinator to prepare this opening from Classrooms → Today.</p>
     <p className="mt-2 text-[13px] text-muted">The board updates automatically. No teacher setup is needed here.</p>
-    {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
+    {canChange && <button type="button" disabled={Boolean(busy)} onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
   </section>
 
   if (view.mode === 'opening') return <section className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-6 text-center sm:p-10">
@@ -190,7 +196,7 @@ export default function ClassBoardDayView({
         onClick={() => getChallenge(shift)}>{busy === 'qr' ? 'Preparing…' : 'Retry opening code'}</button>
     </div>}
     <p className="mt-4 text-[13px] text-muted">2. After a teacher approves the opening from their own account, this board shows all assigned teachers. The teacher taking the lesson selects their name and enters today's four-digit PIN.</p>
-    {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Change class</button>}
+    {canChange && <button type="button" disabled={Boolean(busy)} onClick={clearChoice} className={secondary + ' mt-5'}>Change class</button>}
   </section>
 
   if (view.mode === 'transfer') return <section className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-6 text-center sm:p-10" aria-label="Move opened shift to this board">
@@ -208,7 +214,7 @@ export default function ClassBoardDayView({
     <p className="mt-3 text-[12px] text-muted">
       The teacher must approve the new QR or manual code in their personal account. Their four-digit daily PIN is entered only after the move is approved.
     </p>
-    {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
+    {canChange && <button type="button" disabled={Boolean(busy)} onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
   </section>
 
   if (view.mode === 'blocked') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
