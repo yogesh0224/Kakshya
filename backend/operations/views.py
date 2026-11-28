@@ -297,9 +297,35 @@ class AdminUserDetailView(APIView):
 
     @transaction.atomic
     def patch(self, request, user_id):
-        user = admin_user_queryset().filter(id=user_id).first()
+        # Acquire institution locks before user/entitlement writes, matching
+        # board PIN claims and issuance. Include historical unrevoked PINs.
+        from classroom_access.models import TeacherDailyPin
+        from .models import InstitutionMembership
+        access_change = any(key in request.data for key in ("is_active", "teaching_enabled"))
+        for key in ("is_active", "teaching_enabled"):
+            if key in request.data and not isinstance(request.data[key], bool):
+                return Response({"detail": f"{key} must be true or false."},
+                                status=status.HTTP_400_BAD_REQUEST)
+        affected_institutions = []
+        if access_change:
+            affected_institutions = list(Institution.objects.select_for_update().filter(
+                Q(pk__in=InstitutionMembership.objects.filter(user_id=user_id).values("institution_id"))
+                | Q(pk__in=TeacherDailyPin.objects.filter(
+                    teacher_id=user_id, revoked_at__isnull=True,
+                ).values("institution_id"))
+            ).order_by("pk"))
+        # Do not lock the aggregate/nullable joins in admin_user_queryset.
+        user = User.objects.select_for_update().filter(id=user_id).first()
         if not user:
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        # Reject forbidden account changes before any identity or entitlement write.
+        if request.data.get("is_active") is False and user.id == request.user.id:
+            return Response({"detail": "You cannot deactivate your own admin account."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if user.is_staff and "is_active" in request.data and user.is_active != request.data["is_active"]:
+            return Response({"detail": "Staff account activation must be changed through Django administration."},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         changes = {}
 
@@ -419,6 +445,16 @@ class AdminUserDetailView(APIView):
                 user.is_active = is_active
                 user.save(update_fields=["is_active"])
                 changes["is_active"] = {"from": before_active, "to": is_active}
+
+        # Do not automatically finish or erase an active board lesson. Revoke
+        # all issued PIN generations; explicit staff recovery is separate.
+        if (request.data.get("is_active") is False
+                or request.data.get("teaching_enabled") is False):
+            from classroom_access.services import revoke_teacher_pins_for_membership_change
+            for institution in affected_institutions:
+                revoke_teacher_pins_for_membership_change(
+                    institution=institution, teacher=user, actor=request.user,
+                )
 
         if changes:
             changed_keys = set(changes)

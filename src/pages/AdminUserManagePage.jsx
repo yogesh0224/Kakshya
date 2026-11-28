@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, KeyRound, Save, ShieldCheck } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import AdminShell from '../components/AdminShell'
+import EmergencyBoardRecoveryPanel from '../components/EmergencyBoardRecoveryPanel'
 import { fetchAdminUser, resetManagedPassword, updateAdminUser } from '../lib/adminApi'
 
 function AdminUserManagePage() {
@@ -53,8 +54,8 @@ function AdminUserManagePage() {
 
   async function patchAccess(patch) {
     if (busy) return
-    if (patch.teaching_enabled === false && !window.confirm('Disable teaching privileges for ' + (user?.name || user?.username) + '?')) return
-    if (patch.is_active === false && !window.confirm('Deactivate account for ' + (user?.name || user?.username) + '? This user will no longer be able to sign in.')) return
+    if (patch.teaching_enabled === false && !window.confirm('Disable teaching privileges for ' + (user?.name || user?.username) + '? Issued institution teaching PINs will be revoked.')) return
+    if (patch.is_active === false && !window.confirm('Deactivate account for ' + (user?.name || user?.username) + '? This user will no longer be able to sign in. Issued institution teaching PINs will be revoked. Unfinished lessons will not be deleted.')) return
     setBusy(true)
     setError('')
     try {
@@ -178,6 +179,8 @@ function AdminUserManagePage() {
               </div>
             </section>
 
+            {user.id === userId && user.is_active === false &&
+              <EmergencyBoardRecoveryPanel key={userId} userId={userId} disabled={busy}/>}
             <section className="rounded-[14px] border border-line bg-white p-5 shadow-panel">
               <div className="flex items-center gap-2">
                 <KeyRound size={16} className="text-brand" />

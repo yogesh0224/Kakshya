@@ -49,6 +49,17 @@ export function updateAdminUser(userId, patch) {
   )
 }
 
+export function fetchEmergencyBoardLessons(userId) {
+  return adminRequest('/api/admin/users/' + encodeURIComponent(userId) + '/emergency-board-lessons/',
+    { cache: 'no-store' }, 'Could not verify interrupted board lessons.')
+}
+
+export function recoverEmergencyBoardLesson(sessionId, reason) {
+  return adminRequest('/api/admin/emergency-board-lessons/' + encodeURIComponent(sessionId) + '/recover/',
+    { method: 'POST', csrf: true, body: { reason, acknowledge_last_checkpoint: true } },
+    'Could not recover the acknowledged board checkpoint.')
+}
+
 export function fetchAdminClasses({ query = '' } = {}) {
   const params = new URLSearchParams()
   if (query.trim()) params.set('q', query.trim())
