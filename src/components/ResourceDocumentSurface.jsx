@@ -237,12 +237,13 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
   )
 }
 
-function ImageSurface({ preview, reading = false }) {
+function ImageSurface({ preview, reading = false, onImageInfo }) {
   return (
     <div className="flex w-full justify-center overflow-hidden rounded-[10px] border border-[#DCE3EA] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.10)]">
       <img
         src={preview.fileUrl}
         alt={preview.name}
+        onLoad={event => { const image = event.currentTarget; if (image.naturalWidth > 0 && image.naturalHeight > 0) onImageInfo?.(image.naturalWidth / image.naturalHeight) }}
         className={reading ? "block h-auto w-full object-contain" : "max-h-[78vh] w-auto max-w-full object-contain"}
       />
     </div>
@@ -376,7 +377,7 @@ export function ResourceDocumentSurface({
   const resolvedPage = Math.max(Math.min(Number(page || 1), preview.pageCount || 1), 1)
 
   if (preview.kind === 'pptx') return <PptxSlide preview={preview} page={resolvedPage} />
-  if (preview.kind === 'image') return <ImageSurface preview={preview} reading={reading} />
+  if (preview.kind === 'image') return <ImageSurface preview={preview} reading={reading} onImageInfo={aspectRatio => onDocumentInfo?.({resourceId,page:resolvedPage,kind:'image',pageCount:1,aspectRatio})} />
   if (preview.kind === 'link') return <LinkSurface preview={preview} name={resourceName} />
   return <PdfSurface preview={preview} page={resolvedPage} zoom={pdfZoom} pdfOwnerKey={pdfOwnerKey} />
 }

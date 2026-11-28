@@ -153,8 +153,11 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
             expect(student.get_by_role("button", name="Slide focus")).to_have_count(0)
             stage_rect = stage_view.bounding_box()
             slide_rect = slide.bounding_box()
-            self.assertLess(slide_rect["width"] / stage_rect["width"], 0.75)
+            # Preserve actual slide proportions, rather than requiring empty gutters.
+            self.assertAlmostEqual(slide_rect["width"] / slide_rect["height"], 16/9, delta=0.04)
             self.assertGreater(slide_rect["width"] / stage_rect["width"], 0.50)
+            self.assertGreaterEqual(slide_rect["x"], stage_rect["x"] - 2)
+            self.assertLessEqual(slide_rect["x"] + slide_rect["width"], stage_rect["x"] + stage_rect["width"] + 2)
             # Expanding navigation changes viewport, not teacher ink or lesson.
             student.get_by_role("button", name="Enter focused study view").click()
             expect(stage_view.locator("svg path").first).to_be_visible()

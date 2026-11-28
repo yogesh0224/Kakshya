@@ -3,6 +3,8 @@ import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import { PresentationWorkspace, presentationContentWidth, presentationFitPageWidth } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
+import { presentationWritingFrame } from '../lib/presentationViewport'
+import { canCropSavedPresentationInk } from '../lib/studyViewerSizing'
 import { materialStageBounds, replayMaterialBounds } from '../lib/materialStageBounds'
 
 function isServerResourceId(value) {
@@ -293,6 +295,52 @@ export function TeachingContextSurface({
   // jumps between full-size and tiny-wide presentations across moments.
   const hasStableWideWorkspace = reading && Number(stableWorkspaceAspect) > 16 / 9 + 0.001
   if (!workspaceStrokes.length && !(reading && stableReaderBounds) && !hasStableWideWorkspace) return surface
+
+  if (!reading) {
+    const workspaceContentWidth = presentationContentWidth(
+      workspaceAspectRatio,
+      snapshot.resourceKind,
+    )
+    const wideWritingAspect = Math.max(16 / 9, Number(stableWorkspaceAspect) || 16 / 9, ...workspaceStrokes
+      .filter((stroke) => stroke?.space === 'workspace-v2')
+      .map((stroke) => {
+        const ratio = Number(stroke.workspaceAspectRatio)
+        return Number.isFinite(ratio) && ratio >= 16 / 9 && ratio <= 8 ? ratio : 16 / 9
+      }))
+    const hasWideWriting = wideWritingAspect > 16 / 9 + 0.001
+    const savedInkViewBox = hasWideWriting
+      ? presentationWritingFrame(wideWritingAspect * 1000, 1000).viewBox
+      : '0 0 1000 1000'
+  
+    // Student-only reader bounds use the original material geometry and all
+    // stage ink. The same bounds determine the outer reader's Page fit.
+    const readerBounds = reading && !hasWideWriting
+      ? stableReaderBounds || materialStageBounds(
+        workspaceAspectRatio,
+        snapshot.resourceKind,
+        workspaceStrokes,
+      ) : null
+  
+    return (
+      <PresentationWorkspace
+        overlay={
+          <>
+            {showWriting ? <TeachingTraceOverlay strokes={workspaceStrokes} viewBox={savedInkViewBox} className="z-20" /> : null}
+            {overlay}
+          </>
+        }
+        contentWidth={workspaceContentWidth}
+        pageWidth={hasWideWriting ? presentationFitPageWidth(workspaceAspectRatio, snapshot.resourceKind) : null}
+        savedWritingAspect={hasWideWriting ? wideWritingAspect : null}
+        readerCrop={reading && !hasWideWriting && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
+        readerBounds={readerBounds}
+        readerMode={reading}
+        ariaLabel="Saved presentation workspace"
+      >
+        {surface}
+      </PresentationWorkspace>
+    )
+  }
 
   const readerBounds = reading ? stableReaderBounds || replayMaterialBounds(
     {resourceArtifacts:[{resourceId:snapshot.resourceId,page:snapshot.page,strokes:workspaceStrokes}]},

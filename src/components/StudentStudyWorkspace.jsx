@@ -624,7 +624,7 @@ export default function StudentStudyWorkspace({
                   (fullBoard ? '' : 'p-0.5 sm:p-1') +
                   (fitMode === 'page' && !fullBoard ? ' flex flex-col justify-center' : '')}
                 style={fullBoard ? whiteboardBackgroundStyle(displayedBoard.backgroundStyle) : undefined}>
-                <div className="mx-auto transition-[width] duration-150"
+                <div className="mx-auto shrink-0"
                   style={{ width: fullBoard ? '100%' : contentWidth, height: fullBoard ? '100%' : undefined }}>
                   {showingMemory && displayedBoard ? (
                     fullBoard ? (
