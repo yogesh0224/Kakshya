@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../src/lib/institutionLeadership.js'
 import { peopleDirectory, memberRoleLabel } from '../src/lib/institutionPeople.js'
+import { firstClassSetup } from '../src/lib/institutionFirstClass.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -121,4 +122,30 @@ test('owner leadership is optional and people access changes are deliberately co
   assert.match(page, /Their personal Kakshya account remains/)
   assert.match(page, /peopleWritesDisabled = working \|\| refreshing \|\| Boolean\(refreshError\)/)
   assert.match(page, /setPersonQuery\(''\); setPersonRole\('all'\); setPersonStatus\('all'\); setPersonPage\(1\); setMemberAction\(''\)/)
+})
+
+test('first classroom setup follows verified records without claiming live readiness', () => {
+  const teacher = { id: 't', active: true, is_active: true, assignment_eligibility: { allowed: true, role: 'teacher' } }
+  const klass = { id: 'c', status: 'active', teachers: [] }
+  const overview = { role: 'owner', members: [], classes: [] }
+  assert.equal(firstClassSetup(overview).next, 'create-class')
+  assert.equal(firstClassSetup({ ...overview, classes: [klass] }).next, 'people')
+  assert.equal(firstClassSetup({ ...overview, classes: [klass], members: [teacher] }).next, 'assign-teacher')
+  const assigned = { ...klass, teachers: [{ id: 't' }] }
+  assert.equal(firstClassSetup({ ...overview, classes: [assigned], members: [teacher] }).next, 'classrooms')
+  assert.equal(firstClassSetup({ ...overview, classes: [assigned], members: [{ ...teacher, is_active: false }] }).hasAssignedTeacher, false)
+  assert.equal(firstClassSetup({ ...overview, classes: [{ ...assigned, status: 'archived' }], members: [teacher] }).hasClass, false)
+  assert.equal(firstClassSetup({ ...overview, role: 'teacher' }), null)
+  assert.equal(firstClassSetup({ ...overview, members: [{}] }), null)
+  assert.equal(firstClassSetup({ ...overview, classes: [{ id: 'c' }] }), null)
+})
+
+test('owner and coordinator use existing guarded setup actions', () => {
+  const page = read('src/pages/InstitutionPage.jsx')
+  const guide = read('src/components/InstitutionFirstClassGuide.jsx')
+  assert.match(page, /<InstitutionFirstClassGuide overview=\{overview\} disabled=\{peopleWritesDisabled\}/)
+  assert.match(page, /onCreateClass=\{\(\) => openModal\('create-class'\)\}/)
+  assert.match(guide, /disabled \? null : firstClassSetup\(overview\)/)
+  assert.match(guide, /Room connection, schedule, PIN and saved lesson are not verified/)
+  assert.doesNotMatch(guide, /createInstitutionClass\(|assignInstitutionMember\(/)
 })

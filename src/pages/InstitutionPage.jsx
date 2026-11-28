@@ -5,6 +5,7 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
 import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
 import InstitutionLeadershipPanel from '../components/InstitutionLeadershipPanel'
+import InstitutionFirstClassGuide from '../components/InstitutionFirstClassGuide'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
@@ -607,6 +608,9 @@ function InstitutionWorkspace({ accountId }) {
           <>
             {activeTab === 'overview' ? (
               <section aria-label="Institution overview">
+                <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
+                  onOpenPeople={() => showTab('people')} onOpenClasses={() => showTab('classes')}
+                  onCreateClass={() => openModal('create-class')} onOpenClassrooms={() => showTab('classroom')}/>
                 <InstitutionLeadershipPanel
                   role={overview.role}
                   members={members}
@@ -753,11 +757,16 @@ function InstitutionWorkspace({ accountId }) {
 
             {activeTab === 'classroom' ? (
               ['owner', 'coordinator'].includes(overview.role) ?
-                <InstitutionClassroomAccess orgId={selectedId} classes={classes}
-                  initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
-                  onRegisterExitGuard={registerClassroomExitGuard}
-                  onOpenClasses={() => showTab('classes')}
-                  onOpenPeople={() => showTab('people')}/> :
+                <>
+                  {overview.role === 'coordinator' && <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
+                    onOpenPeople={() => showTab('people')} onOpenClasses={() => showTab('classes')}
+                    onCreateClass={() => openModal('create-class')}/>}
+                  <InstitutionClassroomAccess orgId={selectedId} classes={classes}
+                    initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
+                    onRegisterExitGuard={registerClassroomExitGuard}
+                    onOpenClasses={() => showTab('classes')}
+                    onOpenPeople={() => showTab('people')}/>
+                </> :
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
 

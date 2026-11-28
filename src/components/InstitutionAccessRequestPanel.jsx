@@ -61,11 +61,11 @@ function RequestStatus({ record, onRefresh, onApproved, working }) {
         {approved ? 'Approved' : 'Awaiting review'}
       </p>
       <h2 className="mt-1 text-[22px] font-semibold tracking-tight text-ink">
-        {approved ? 'Your school is ready' : 'Your application is with our team'}
+        {approved ? 'Your school application is approved' : 'Your application is with our team'}
       </h2>
       <p className="mt-2 text-[15px] leading-6 text-[#475569]">
         {approved
-          ? 'Your institution has been approved. Open your workspace to get started.'
+          ? 'Your institution has been approved. Open your workspace to set up classes, assign teachers and connect your first classroom board.'
           : 'We received your request. Access will only be enabled after the review is complete.'}
       </p>
       <div className="mt-6 rounded-xl border border-line bg-subtle px-4 py-3.5">

@@ -98,7 +98,8 @@ test('status failures, account switching and submission races fail closed', () =
   assert.match(ui, /Verify your account email in Settings/)
   assert.match(ui, /Your application is with our team/)
   assert.match(ui, /Awaiting review/)
-  assert.match(ui, /Your school is ready/)
+  assert.match(ui, /Your school application is approved/)
+  assert.match(ui, /set up classes, assign teachers and connect your first classroom board/)
 })
 
 test('validation rejects malformed requests and normalizes legitimate drafts', () => {
