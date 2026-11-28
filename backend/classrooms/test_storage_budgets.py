@@ -391,6 +391,7 @@ class LibraryStorageBudgetTests(APITestCase):
         link = Resource.objects.create(
             classroom=classroom, uploaded_by=self.teacher, asset=asset,
             name="Linked file", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
         )
         listing = self.client.get(self.upload_url)
         self.assertEqual(listing.status_code, 200)
@@ -398,6 +399,7 @@ class LibraryStorageBudgetTests(APITestCase):
             "class_id": str(classroom.pk),
             "resource_id": str(link.pk),
             "class_name": classroom.name,
+            "visibility": link.visibility,
         }])
         # Two extra assets must not add one association lookup apiece.
         with CaptureQueriesContext(connection) as single:

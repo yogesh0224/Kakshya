@@ -233,6 +233,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
                     "class_id": str(item.classroom_id),
                     "resource_id": str(item.id),
                     "class_name": item.classroom.name,
+                    "visibility": item.visibility,
                 }
                 for item in getattr(obj, "_authorized_class_links", ())
                 if item.uploaded_by_id == obj.uploaded_by_id

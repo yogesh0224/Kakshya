@@ -698,7 +698,7 @@ test('server library asset normalization preserves reuse information', () => {
   assert.deepEqual(asset.classes, ['DBMS'])
   assert.deepEqual(asset.classIds, ['class-1'])
   assert.deepEqual(asset.classLinks, [{
-    classId: 'class-1', resourceId: 'resource-1', className: 'DBMS',
+    classId: 'class-1', resourceId: 'resource-1', className: 'DBMS', visibility: '',
   }])
 })
 

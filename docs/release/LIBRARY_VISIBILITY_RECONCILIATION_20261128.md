@@ -1,0 +1,7 @@
+# Library association visibility reconciliation
+
+Reconciles #322 on the current release candidate, preserving the newer authorized prefetch and uploader filter rather than transplanting an older serializer. Each authorized association adds the existing Resource.visibility enum. The UI displays centralized wording; missing or unrecognized values are unavailable, never inferred to be shared. No file paths or extra classroom identifiers are exposed, no changes to attachment permissions, deletion, storage, or migrations. Existing backend bounded-query and role-revocation tests are retained; one assertion updated, four frontend tests added.
+
+Existing local DB audit at 7f116d98: two institutions, zero findings across eight counters, eight classes, no active teaching session, 11 original assets (6,026,106 bytes metadata), 69 memories (3,559,369 approximate snapshot JSON bytes), two candidate orphan files (768,295 bytes). Preserve both candidate files. These are user-reported command outputs, not physical storage measurements or backend test results.
+
+Run scripts\release_acceptance.cmd and python backend/manage.py check. Verify in the running local app: private/present-only/shared attachments show their exact labels in Manage resource, revoked assignment hides the association, legacy response displays unavailable. Do not use real teacher accounts for revocation tests. Isolated Django runtime tests deferred because owner declined another database. No main merge or branch deletion.
