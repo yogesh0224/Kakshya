@@ -58,14 +58,16 @@ function TeachingHomeHero({ item }) {
     <section className="rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-6">
       <h2 className="text-[21px] font-semibold tracking-tight text-ink">Ready to teach?</h2>
       <p className="mt-1 text-[13px] text-muted">
-        Prepare your class or revisit a saved lesson.
+        {item.serverBacked && item.organizationId ? 'Teaching starts on the paired room board. Review or prepare materials here.' : 'Prepare your class or revisit a saved lesson.'}
       </p>
       <div className="mt-4 flex flex-wrap gap-2.5">
         {!item.operationalStatus || item.operationalStatus === 'active' ? (
-          <Link to={'/classes/' + item.id + '/start'}
+          <Link to={item.serverBacked && item.organizationId
+            ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
+            : '/classes/' + item.id + '/start'}
             className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong">
             <Play size={15} fill="currentColor" aria-hidden="true"/>
-            Prepare to teach
+            {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Prepare to teach'}
           </Link>
         ) : (
           <span role="status" className="inline-flex items-center rounded-[9px] bg-attention-soft px-4 py-2 text-[12px] font-semibold text-attention-strong">
@@ -133,7 +135,7 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
                       className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-[12px] font-semibold text-[#475467] hover:bg-subtle">
                       <Repeat2 size={14} aria-hidden="true" /> Review to reuse
                     </Link>
-                  ) : reuse ? (
+                  ) : reuse && !(item.serverBacked && item.organizationId) ? (
                     <Link to={basePath + '/start'} state={{ lessonReuse: reuse }}
                       className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-[12px] font-semibold text-[#475467] hover:bg-subtle">
                       <Repeat2 size={14} aria-hidden="true" /> Teach again

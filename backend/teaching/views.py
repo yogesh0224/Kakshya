@@ -99,6 +99,13 @@ def teacher_session_or_403(request, session_id):
     if (not active_teacher_membership(request.user, session.classroom)
             or session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
+    # A managed class always uses the board-authorized mutation path, even
+    # when a historical session has no board_turn marker.
+    if session.classroom.organization_id:
+        return session, Response(
+            {"detail": "Institution teaching must be saved on the paired room board or through authorized board recovery."},
+            status=status.HTTP_409_CONFLICT,
+        )
     if not classroom_accepts_changes(session.classroom):
         return session, Response(
             {"detail": f"This class is {session.classroom.operational_status}; live teaching changes are locked."},
@@ -136,6 +143,12 @@ class StartTeachingSessionView(APIView):
             )
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        # A personal account is not a substitute for scheduled board approval.
+        if classroom.organization_id:
+            return Response(
+                {"detail": "This is an institution class. Open it on the paired room board."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not classroom_accepts_changes(classroom):
             return Response(
                 {"detail": f"This class is {classroom.operational_status}; live teaching cannot start."},
@@ -258,6 +271,12 @@ class TeachingSessionStateView(APIView):
         if not isinstance(current_stage, dict):
             return Response(
                 {"detail": "current_stage must be an object."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # The board turn marker is server-owned, including null/false values.
+        if "board_turn" in current_stage:
+            return Response(
+                {"detail": "board_turn is reserved for the paired classroom board."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if current_stage.get("mode") == "resource":

@@ -516,7 +516,7 @@ function ClassResourcesPage() {
               {filtered.map((resource) => (
                 <ResourceRow key={resource.id} item={resource} classId={item.id}
                   canEdit={item.serverBacked && item.operationalStatus === 'active'}
-                  canTeach={!item.operationalStatus || item.operationalStatus === 'active'}
+                  canTeach={(!item.operationalStatus || item.operationalStatus === 'active') && !(item.serverBacked && item.organizationId)}
                   busy={busyResourceId === resource.id || Boolean(busyResourceId)}
                   onVisibility={updateVisibility} onRemove={removeResource}
                   onRename={openRename} onPreview={openPreview} />

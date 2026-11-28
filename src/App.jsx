@@ -139,6 +139,15 @@ function RequireLiveTeachingStartAccess({ children }) {
   return children
 }
 
+// UX routing only: Django independently enforces the managed teaching boundary.
+function RequirePersonalLessonStart({ children }) {
+  const { classId } = useParams()
+  const item = resolveClassWorkspace(classId)
+  return item?.serverBacked && item.organizationId
+    ? <Navigate to={'/institution-workspace/' + encodeURIComponent(item.organizationId)} replace />
+    : children
+}
+
 function RequireActiveTeachingSession({ children }) {
   const { classId } = useParams()
   const session = getAuthSession()
@@ -402,8 +411,8 @@ function AppRouteContent() {
         <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><RetiredAssignmentsPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/library" element={<RequireAuth><RequireTeachingEntitlement><LibraryPage /></RequireTeachingEntitlement></RequireAuth>} />
-        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
-        <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
+        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><RequirePersonalLessonStart><LivePreflightPage /></RequirePersonalLessonStart></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
+        <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><RequirePersonalLessonStart><LiveTeachingPage /></RequirePersonalLessonStart></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
         <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassMemoryPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
