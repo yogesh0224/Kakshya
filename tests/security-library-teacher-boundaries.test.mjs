@@ -25,9 +25,17 @@ test('teaching workspace invalidates PIN and stale QR responses on account chang
   for (const reset of ["setPrivatePin('')", "setPinIssued(false)", "setData(null)", "setScanner(false)"]) {
     assert.ok(page.includes(reset), reset)
   }
-  assert.match(page, /getInstitutionTeacherWorkspace\(orgId\)\.then\(\(result\) => \{[\s\S]*?startedEpoch !== authEpoch\.current/)
-  assert.match(page, /resolveManualShiftCode\(manualCode\)[\s\S]*?startedEpoch !== authEpoch\.current/)
-  assert.match(page, /issueMyInstitutionPin\(orgId, replace\)/)
+  assert.match(page, /const currentScope = \(\) => getAuthSession\(\)\?\.userId/)
+  assert.match(page, /const isCurrent = \(epoch, account\) => epoch === authEpoch\.current && account === currentScope\(\)/)
+  assert.match(page, /const startedEpoch = authEpoch\.current, account = currentScope\(\)\s+setLoading/)
+  assert.match(page, /getInstitutionTeacherWorkspace\(orgId\)\.then\(\(result\) => \{\s*if \(!alive \|\| !isCurrent\(startedEpoch, account\)\) return/)
+  assert.match(page, /const result = await resolveManualShiftCode\(manualCode\)\s*if \(!isCurrent\(startedEpoch, account\) \|\| ticket !== manualVersion\.current\) return/)
+  assert.match(page, /const result = await issueMyInstitutionPin\(orgId, replace\)\s*if \(ticket !== pinRequestVersion\.current \|\| !isCurrent\(epoch, account\)\) return/)
+  assert.match(page, /const result = await revealMyInstitutionPin\(orgId\)\s*if \(ticket !== pinRequestVersion\.current \|\| !isCurrent\(epoch, account\)\) return/)
+  assert.match(page, /disclosure === pinDisclosureVersion\.current && document\.visibilityState !== 'hidden'/)
+  const approval = read('src/pages/ClassShiftApprovalPage.jsx')
+  assert.match(approval, /subscribeToAuthChanges\(\(\) => \{/)
+  assert.match(approval, /const result = await approveShiftChallenge\(challenge\)\s*if \(ticket !== version\.current \|\| getAuthSession\(\)\?\.userId !== account\.current\) return/)
 })
 
 test('backend PIN revocation shares institution lock and is independently audited', () => {
