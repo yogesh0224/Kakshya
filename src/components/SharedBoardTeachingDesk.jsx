@@ -47,7 +47,7 @@ export default function SharedBoardTeachingDesk({
   const [finishing, setFinishing] = useState(false)
   const revisionRef = useRef(0)
   const acknowledgedRef = useRef('')
-  const latestSnapshotRef = useRef(null)
+  const latestCheckpointRef = useRef(null)
   const flushPromiseRef = useRef(null)
   const finishingRef = useRef(false)
   const [tool, setTool] = useState('pen')
@@ -215,8 +215,11 @@ export default function SharedBoardTeachingDesk({
   const snapshot = useMemo(() => assembleBoardMemory({
     sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId,
   }), [sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId])
-  const snapshotJson = useMemo(() => JSON.stringify(snapshot), [snapshot])
-  latestSnapshotRef.current = snapshot
+  // Keep the immutable snapshot and its comparison encoding together. The
+  // save loop can reuse this encoding instead of traversing all ink again.
+  const checkpoint = useMemo(() => ({ snapshot, encoded: JSON.stringify(snapshot) }), [snapshot])
+  const snapshotJson = checkpoint.encoded
+  latestCheckpointRef.current = checkpoint
   // Render the Save indicator from the actual acknowledged snapshot, not
   // only a delayed effect. A newly drawn stroke must NEVER look saved.
   const visibleSaveState = memoryReady &&
@@ -227,8 +230,7 @@ export default function SharedBoardTeachingDesk({
     if (flushPromiseRef.current) return flushPromiseRef.current
     const attempt = (async () => {
       while (true) {
-        const pending = latestSnapshotRef.current
-        const encoded = JSON.stringify(pending)
+        const { snapshot: pending, encoded } = latestCheckpointRef.current
         if (encoded === acknowledgedRef.current) {
           setSaveState('saved')
           setSaveError('')
@@ -267,7 +269,7 @@ export default function SharedBoardTeachingDesk({
     setFinishing(true)
     try {
       if (!await flushCheckpoint()) return
-      const latest = latestSnapshotRef.current
+      const latest = latestCheckpointRef.current.snapshot
       const result = await finishBoardTeachingMemory(
         shift.id, latest, revisionRef.current,
       )
