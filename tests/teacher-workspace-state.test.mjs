@@ -30,6 +30,7 @@ test('private PIN and approval reject late responses and ambiguous outcomes',()=
  assert.match(teacher, /key=\{orgId\}/)
  assert.match(teacher, /ticket !== manualVersion\.current/)
  assert.match(teacher, /document\.visibilityState === 'hidden'/)
+ assert.match(teacher, /disclosure === pinDisclosureVersion\.current/)
  assert.match(teacher, /verifiedDailyPin\(result\.data, nepalDate\(\)\)/)
  assert.match(approval, /ticket !== version\.current/)
  assert.match(approval, /!approvalPreviewValid\(preview\)/)
