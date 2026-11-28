@@ -81,11 +81,12 @@ test('teacher directory distinguishes missing PIN from access review and detects
 })
 test('coordinator readiness has independent scoped loading and no PIN disclosure actions', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /\[requestedKey, pinDate, rosterKey\]/)
+  assert.match(ui, /\[requestedKey, pinDate, rosterKey, teacherWorkspace\]/)
   assert.match(ui, /version !== teacherReadVersion\.current/)
   assert.match(ui, /\(teacherWorkspace && selected\)/)
   assert.match(ui, /verifyTeacherReadiness\(result\.data, expectedDate\)/)
   assert.match(ui, /A generated PIN does not mean the teacher is present or teaching/)
   assert.match(ui, /No teachers assigned/)
+  assert.match(ui, /if \(!selected \|\| busy \|\| !teacherLaunchAllowed\) return/)
   assert.doesNotMatch(ui, /revealMyInstitutionPin|issueDailyTeacherPin/)
 })

@@ -302,7 +302,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!requestedKey) return undefined
     void refreshTeacherPins()
     return () => { teacherReadVersion.current += 1 }
-  }, [requestedKey, pinDate, rosterKey])
+  }, [requestedKey, pinDate, rosterKey, teacherWorkspace])
 
   async function refreshDayPlan() {
     if (!orgId) return
@@ -358,6 +358,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!selected?.id || !orgId) return
     const key = orgId + '/' + selected.id
     const expectedDate = nepalDate()
+    if (expectedDate !== pinDate) setPinDate(expectedDate)
     const version = ++teacherReadVersion.current
     const empty = { key, localDate: expectedDate, assignedCount: 0, rows: [], ineligible: [] }
     setTeacherPinReadiness({ ...empty, loading: true, error: '' })
@@ -504,7 +505,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }, [])
 
   async function launchClass(shiftItem) {
-    if (!selected || busy) return
+    if (!selected || busy || !teacherLaunchAllowed) return
     const roomId = launchRooms[shiftItem.id] || pairedClassRooms[0]?.id
     const room = pairedClassRooms.find((item) => item.id === roomId)
     if (!room) {
@@ -729,7 +730,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             setNotice(''); setSecret(null)
           }}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
           : <h2 className="mt-1 text-[18px] font-bold tracking-tight text-ink">{selected?.name || 'Classroom setup'}</h2>}
-        {selected && <p className="mt-1 text-[12px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
+        {selected && !teacherWorkspace && <p className="mt-1 text-[12px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
       </div>
       <button type="button" onClick={onOpenClasses} className={outline + ' !min-h-10 !px-3 !text-[12px]'}><UsersRound size={15}/> Manage teachers <ArrowRight size={14}/></button>
     </div>}
