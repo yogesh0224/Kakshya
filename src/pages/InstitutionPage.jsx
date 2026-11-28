@@ -17,6 +17,7 @@ import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/institutionLeadership'
 import { createInstitutionRequestScope } from '../lib/institutionRequestScope'
 import { shouldBlockInstitutionHistory } from '../lib/institutionHistoryGuard'
+import { peopleDirectory, memberRoleLabel } from '../lib/institutionPeople'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -63,6 +64,10 @@ function InstitutionWorkspace({ accountId }) {
   const headingRef = useRef(null)
   const [copyStatus, setCopyStatus] = useState('')
   const [personQuery, setPersonQuery] = useState('')
+  const [personRole, setPersonRole] = useState('all')
+  const [personStatus, setPersonStatus] = useState('all')
+  const [personPage, setPersonPage] = useState(1)
+  const [memberAction, setMemberAction] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
   const [openClassroomSetup, setOpenClassroomSetup] = useState(false)
   const classroomExitGuardRef = useRef(null)
@@ -115,7 +120,7 @@ function InstitutionWorkspace({ accountId }) {
     setNotice('')
     setError('')
     setSelectedClassId('')
-    setPersonQuery('')
+    setPersonQuery(''); setPersonRole('all'); setPersonStatus('all'); setPersonPage(1); setMemberAction('')
     setOpenClassroomSetup(false)
     setAccount({ name: '', email: '', role: 'teacher' })
     setInvite({ email: '', role: 'teacher' })
@@ -283,7 +288,9 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   async function removeMember(member) {
-    if (!window.confirm('Remove ' + member.name + ' from this institution and pause their access to its classes?')) return
+    if (working || refreshing || refreshError || member.active !== true) return
+    if (!window.confirm('Remove ' + member.name + ' from this institution? Their access to its classes will be paused. This does not delete their Kakshya account.')) return
+    setMemberAction('')
     await run(() => deactivateInstitutionAccount(selectedId, member.membership_id),
       'Institution access removed.', () => setIssued(null))
   }
@@ -300,10 +307,11 @@ function InstitutionWorkspace({ accountId }) {
   ] : []
   const assignedIds = new Set(assignedPeople.map((person) => person.id))
   const peopleToAssign = assignable.filter((person) => !assignedIds.has(person.id))
-  const visiblePeople = members.filter((person) =>
-    [person.name, person.email, person.role].some((value) =>
-      String(value || '').toLowerCase().includes(personQuery.trim().toLowerCase())))
-  const memberCount = (role) => members.filter((person) => person.role === role).length
+  const directory = peopleDirectory(members, { query: personQuery, role: personRole, status: personStatus, page: personPage })
+  const peopleWritesDisabled = working || refreshing || Boolean(refreshError)
+  function resetPeopleFilters() {
+    setPersonQuery(''); setPersonRole('all'); setPersonStatus('all'); setPersonPage(1); setMemberAction('')
+  }
   const canCreate = Boolean(list?.can_create)
   const isPlatformStaff = Boolean(getAuthSession()?.isStaff)
 
@@ -369,7 +377,7 @@ function InstitutionWorkspace({ accountId }) {
     const scope = scopeRef.current
     const dialog = dialogRef.current
     try {
-      await navigator.clipboard.writeText(issued.login + '\\n' + issued.password)
+      await navigator.clipboard.writeText(issued.login + '\n' + issued.password)
       if (isCurrent(scope) && dialogRef.current === dialog && dialog?.open) setCopyStatus('Credentials copied. Share them securely.')
     } catch {
       if (isCurrent(scope) && dialogRef.current === dialog && dialog?.open) setCopyStatus('Could not copy. Select and copy the credentials manually.')
@@ -587,6 +595,7 @@ function InstitutionWorkspace({ accountId }) {
                   pendingInvitations={overview.pending_coordinator_invitations || []}
                   planRecord={overview.owner_plan_record}
                   classCount={classes.length}
+                  actionsDisabled={peopleWritesDisabled}
                   onInviteCoordinator={inviteAcademicCoordinator}
                   onOpenPeople={() => showTab('people')}
                   onOpenClasses={() => showTab('classes')}
@@ -638,49 +647,89 @@ function InstitutionWorkspace({ accountId }) {
             ) : null}
 
             {activeTab === 'people' ? (
-              <section className="mt-5 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="org-members-heading">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
-                  <div>
-                    <h2 id="org-members-heading" className="text-[17px] font-semibold text-ink">People</h2>
-                    <p className="mt-1 text-[12px] text-muted">{memberCount('teacher')} teachers · {memberCount('student')} students · {members.length} members total</p>
+              <section className="mt-5 space-y-4" aria-labelledby="org-members-heading">
+                <header className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 id="org-members-heading" className="text-[22px] font-bold tracking-tight text-ink">People</h2>
+                    <p className="mt-1 text-[13px] text-muted">Manage institution membership. Assign people to individual classes in Classes.</p>
                   </div>
-                  <button className={primary} type="button" onClick={() => openModal('create-person')}><UserPlus size={15}/> Add person</button>
-                </div>
-                {members.length > 8 ? <div className="border-b border-line px-4 py-3 sm:px-5">
-                  <label className="relative block max-w-[340px]">
-                    <Search size={16} className="absolute left-3 top-3 text-muted"/>
-                    <span className="sr-only">Search members</span>
-                    <input className={field + ' pl-9'} type="search" placeholder="Search people…" value={personQuery}
-                      onChange={(e) => setPersonQuery(e.target.value)}/>
-                  </label>
-                </div> : null}
-                {visiblePeople.length ? <div className="divide-y divide-line">
-                  {visiblePeople.map((person) => (
-                    <div key={person.membership_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
-                          {String(person.name || '?').trim().slice(0,1).toUpperCase()}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-ink">{person.name}</p>
-                          <p className="truncate text-[12px] text-muted">{person.email || person.username || 'No email'}</p>
-                        </div>
-                      </div>
-                      <div className="ml-12 flex items-center gap-3 sm:ml-0">
-                        <span className="rounded-full bg-subtle px-2.5 py-1 text-[11px] font-medium capitalize text-[#475467]">{person.role}</span>
-                        {person.is_active === false && <span className="rounded-full border border-line px-2.5 py-1 text-[11px] font-medium text-muted">
-                          Inactive
-                        </span>}
-                        {person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') ? (
-                          <button type="button" disabled={working} onClick={() => removeMember(person)}
-                            className="focus-ring rounded-md px-2 py-1.5 text-[11px] font-medium text-muted hover:bg-danger-soft hover:text-danger">
-                            Remove access
-                          </button>
-                        ) : null}
-                      </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button className={primary} type="button" disabled={peopleWritesDisabled} onClick={() => openModal('create-person')}><UserPlus size={15}/> Create account</button>
+                    <button className={secondary} type="button" disabled={peopleWritesDisabled} onClick={() => openModal('invite-person')}><Mail size={15}/> Invite existing account</button>
+                  </div>
+                </header>
+                <section className="rounded-xl border border-line bg-white p-4" aria-label="Account options">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div><p className="text-[13px] font-semibold text-ink">Create account</p><p className="mt-1 text-[12px] text-muted">For a new teacher or student who needs a managed login and temporary password.</p></div>
+                    <div><p className="text-[13px] font-semibold text-ink">Invite existing account</p><p className="mt-1 text-[12px] text-muted">They keep their existing login and accept the invitation in Kakshya. Coordinators must be invited.</p></div>
+                  </div>
+                </section>
+                <section className="overflow-hidden rounded-xl border border-line bg-white" aria-label="Institution member directory">
+                  <div className="space-y-3 border-b border-line p-4">
+                    <div className="flex flex-wrap gap-1" aria-label="Filter by institution role">
+                      {[['all','All people'],['teacher','Teachers'],['student','Students'],['leadership','Leadership']].map(([id,label]) =>
+                        <button key={id} type="button" aria-pressed={personRole === id}
+                          onClick={() => { setPersonRole(id); setPersonPage(1); setMemberAction('') }}
+                          className={'focus-ring min-h-10 rounded-lg px-3 text-[12px] font-semibold ' + (personRole === id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
+                          {label} ({directory.counts[id]})
+                        </button>)}
                     </div>
-                  ))}
-                </div> : <p className="p-5 text-[13px] text-muted">No people match your search.</p>}
+                    <div className="flex flex-wrap items-end gap-3">
+                      <label className="relative min-w-[180px] flex-1">
+                        <span className="sr-only">Search members</span>
+                        <Search size={16} className="absolute left-3 top-3 text-muted"/>
+                        <input className={field + ' pl-9'} type="search" placeholder="Find by name, email or role" value={personQuery}
+                          onChange={(event) => { setPersonQuery(event.target.value); setPersonPage(1); setMemberAction('') }}/>
+                      </label>
+                      <label className="min-w-[150px] text-[12px] font-semibold text-muted">Account status
+                        <select className={field + ' mt-1'} value={personStatus} onChange={(event) => { setPersonStatus(event.target.value); setPersonPage(1); setMemberAction('') }}>
+                          <option value="all">All account statuses</option><option value="active">Active account</option><option value="inactive">Inactive account ({directory.counts.inactive})</option>
+                        </select>
+                      </label>
+                    </div>
+                    {directory.counts.inactive > 0 && <p className="text-[12px] text-muted">An inactive account needs review by an account administrator. Institution membership and teaching eligibility are separate.</p>}
+                  </div>
+                  {directory.rows.length ? <div className="divide-y divide-line">
+                    {directory.rows.map((person) => (
+                      <article key={person.membership_id} className="px-4 py-3.5 sm:px-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
+                              {String(person.name || '?').trim().slice(0,1).toUpperCase()}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="break-words text-[14px] font-semibold text-ink">{person.name}</p>
+                              <p className="break-all text-[12px] text-muted">{person.email || person.username || 'No email'}</p>
+                              <p className="mt-1 text-[12px] text-muted">{memberRoleLabel(person.role)} · {person.is_active === false ? 'Inactive account' : person.is_active === true ? 'Active account' : 'Account status unknown'}</p>
+                            </div>
+                          </div>
+                          {person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') ? (
+                            <button type="button" disabled={peopleWritesDisabled} aria-expanded={memberAction === person.membership_id}
+                              aria-label={'Manage access for ' + person.name} onClick={() => setMemberAction(memberAction === person.membership_id ? '' : person.membership_id)}
+                              className={secondary}>Manage access</button>
+                          ) : null}
+                        </div>
+                        {memberAction === person.membership_id && person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-subtle p-3">
+                          <p className="min-w-0 flex-1 text-[12px] text-muted">Remove membership and pause access to this institution’s classes. Their personal Kakshya account remains.</p>
+                          <button type="button" disabled={peopleWritesDisabled} onClick={() => removeMember(person)}
+                            className="focus-ring min-h-10 rounded-md px-3 text-[12px] font-semibold text-danger hover:bg-danger-soft">Remove access</button>
+                        </div>}
+                      </article>
+                    ))}
+                  </div> : <div className="p-6 text-center">
+                    <h3 className="font-semibold text-ink">{directory.counts.all ? 'No people match your filters' : 'No active institution members'}</h3>
+                    <p className="mt-1 text-[12px] text-muted">{directory.counts.all ? 'Try a different name, role or account status.' : 'Create a managed account or invite someone with an existing account.'}</p>
+                    {directory.counts.all > 0 && <button type="button" className={secondary + ' mt-3'} onClick={resetPeopleFilters}>Clear filters</button>}
+                  </div>}
+                  {directory.total > 0 && <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
+                    <p role="status" className="text-[12px] text-muted">Showing {directory.first}–{directory.last} of {directory.total} matching people</p>
+                    {directory.pageCount > 1 && <div className="flex items-center gap-2">
+                      <button type="button" className={secondary} disabled={directory.page <= 1} onClick={() => { setPersonPage(directory.page-1); setMemberAction('') }}>Previous</button>
+                      <span className="text-[12px] text-muted">Page {directory.page} of {directory.pageCount}</span>
+                      <button type="button" className={secondary} disabled={directory.page >= directory.pageCount} onClick={() => { setPersonPage(directory.page+1); setMemberAction('') }}>Next</button>
+                    </div>}
+                  </footer>}
+                </section>
               </section>
             ) : null}
 

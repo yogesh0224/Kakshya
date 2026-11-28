@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../src/lib/institutionLeadership.js'
+import { peopleDirectory, memberRoleLabel } from '../src/lib/institutionPeople.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -77,7 +78,7 @@ test('owner landing exposes tasks and consistent section navigation without empt
   assert.doesNotMatch(page, /activeTab !== 'overview' \|\| !\['owner', 'coordinator'\]/)
   assert.match(page, /\{lessons\.length \? \(/)
   assert.doesNotMatch(page, /No saved lessons yet/)
-  assert.match(panel, /Who manages your classes\?/)
+  assert.match(panel, /Academic leadership/)
   assert.match(panel, /Manage school/)
   for (const title of ['People', 'Classes', 'Classrooms']) {
     assert.ok(panel.includes('title="' + title + '"'), title)
@@ -86,4 +87,38 @@ test('owner landing exposes tasks and consistent section navigation without empt
   assert.match(panel, /Subscription details/)
   assert.match(sidebar, /Teaching at/)
   assert.doesNotMatch(sidebar, /Your institutions/)
+})
+
+test('people directory distinguishes institution role, account status and local pagination', () => {
+  const members = Array.from({length: 53}, (_,i) => ({
+    membership_id: String(i), name: 'Person ' + String(i).padStart(2,'0'),
+    email: 'person' + i + '@example.test', role: i === 0 ? 'owner' : i < 30 ? 'teacher' : 'student',
+    active: true, is_active: i !== 1
+  }))
+  members.push({membership_id:'removed', name:'Removed', role:'teacher', active:false, is_active:true})
+  const all = peopleDirectory(members)
+  assert.equal(all.total, 53)
+  assert.equal(all.rows.length,25)
+  assert.equal(all.pageCount,3)
+  assert.equal(peopleDirectory(members,{page:99}).last,53)
+  assert.equal(peopleDirectory(members,{role:'teacher',status:'inactive'}).rows[0].membership_id,'1')
+  assert.equal(peopleDirectory(members,{role:'leadership'}).total,1)
+  assert.equal(peopleDirectory(members,{query:'PERSON3@EXAMPLE.TEST'}).total,1)
+  assert.equal(peopleDirectory(members,{query:'not present'}).first,0)
+  assert.equal(memberRoleLabel('coordinator'),'Academic coordinator')
+  assert.equal(members.length,54)
+})
+test('owner leadership is optional and people access changes are deliberately contextual', () => {
+  const panel = read('src/components/InstitutionLeadershipPanel.jsx')
+  const page = read('src/pages/InstitutionPage.jsx')
+  assert.ok(panel.indexOf('aria-label="Manage school"') < panel.indexOf('aria-labelledby="academic-team-heading"'))
+  assert.match(panel, /You can manage the school yourself/)
+  assert.match(panel, /person\.is_active === true/)
+  assert.match(page, /Create account/)
+  assert.match(page, /Invite existing account/)
+  assert.match(page, /aria-label="Filter by institution role"/)
+  assert.match(page, /memberAction === person\.membership_id/)
+  assert.match(page, /Their personal Kakshya account remains/)
+  assert.match(page, /peopleWritesDisabled = working \|\| refreshing \|\| Boolean\(refreshError\)/)
+  assert.match(page, /setPersonQuery\(''\); setPersonRole\('all'\); setPersonStatus\('all'\); setPersonPage\(1\); setMemberAction\(''\)/)
 })

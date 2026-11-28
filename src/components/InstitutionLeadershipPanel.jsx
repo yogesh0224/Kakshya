@@ -1,6 +1,5 @@
 import { BookOpen, MonitorUp, UserPlus, UsersRound } from 'lucide-react'
 
-const primary = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong'
 const action = 'focus-ring flex min-h-[78px] w-full items-center gap-3 rounded-xl border border-line bg-white p-4 text-left transition-colors hover:border-brand/40 hover:bg-subtle'
 
 function shortDate(value) {
@@ -26,53 +25,17 @@ function SchoolAction({ title, detail, icon: Icon, onClick }) {
 
 export default function InstitutionLeadershipPanel({
   role, members = [], pendingInvitations = [], planRecord = null,
-  classCount = 0, onInviteCoordinator, onOpenPeople, onOpenClasses,
+  classCount = 0, actionsDisabled = false, onInviteCoordinator, onOpenPeople, onOpenClasses,
   onOpenClassrooms, onCreateClass,
 }) {
-  const coordinators = members.filter((person) => person.role === 'coordinator' && person.active)
+  const coordinators = members.filter((person) => person.role === 'coordinator' && person.active && person.is_active === true)
+  const unavailableCoordinators = members.filter((person) => person.role === 'coordinator' && person.active && person.is_active !== true)
   const pending = pendingInvitations.filter((item) => item?.id && item?.email)
   const teacherCount = members.filter((person) => person.role === 'teacher' && person.active).length
 
   if (role === 'owner') {
     return (
       <div className="mt-5 space-y-5" aria-label="School home">
-        <section className="rounded-xl border border-line bg-white p-5" aria-labelledby="academic-team-heading">
-          <h2 id="academic-team-heading" className="text-[17px] font-semibold text-ink">
-            Who manages your classes?
-          </h2>
-          {coordinators.length ? (
-            <p className="mt-2 text-[14px] text-ink">
-              <span className="text-muted">Academic coordinator: </span>
-              <strong>{coordinators.map((person) => person.name).join(', ')}</strong>
-            </p>
-          ) : pending.length ? (
-            <p className="mt-2 text-[14px] text-ink">
-              <strong>Invitation pending</strong>
-              <span className="text-muted"> · Waiting for {pending.map((person) => person.name || person.email).join(', ')} to accept</span>
-            </p>
-          ) : (
-            <p className="mt-2 text-[14px] text-muted">No academic coordinator yet.</p>
-          )}
-          <button type="button" onClick={onInviteCoordinator} className={primary + ' mt-4'}>
-            <UserPlus size={17} aria-hidden="true"/>
-            {coordinators.length || pending.length ? 'Invite another coordinator' : 'Invite coordinator'}
-          </button>
-          {pending.length ? (
-            <details className="mt-3 text-[12px] text-muted">
-              <summary className="focus-ring cursor-pointer font-medium text-brand">
-                View pending invitations ({pending.length})
-              </summary>
-              <div className="mt-2 space-y-1">
-                {pending.map((item) => (
-                  <p key={item.id} className="break-words">
-                    {item.email} · Expires {shortDate(item.expires_at)}
-                  </p>
-                ))}
-              </div>
-            </details>
-          ) : null}
-        </section>
-
         <section aria-label="Manage school">
           <h2 className="mb-3 text-[16px] font-semibold text-ink">Manage school</h2>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -83,6 +46,29 @@ export default function InstitutionLeadershipPanel({
             <SchoolAction title="Classrooms" detail="Teaching & schedules"
               icon={MonitorUp} onClick={onOpenClassrooms}/>
           </div>
+        </section>
+
+        <section className="rounded-xl border border-line bg-white p-4" aria-labelledby="academic-team-heading">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 id="academic-team-heading" className="text-[15px] font-semibold text-ink">Academic leadership</h2>
+              {coordinators.length ? <p className="mt-1 break-words text-[13px] text-ink">Academic coordinator: <strong>{coordinators.map((person) => person.name).join(', ')}</strong></p>
+                : <p className="mt-1 text-[13px] text-muted">No academic coordinator yet. You can manage the school yourself or delegate classroom operations.</p>}
+              {pending.length > 0 && <p className="mt-1 text-[12px] text-muted">Invitation pending · Access starts only after acceptance in Kakshya.</p>}
+              {unavailableCoordinators.length > 0 && <p className="mt-1 text-[12px] text-muted">{unavailableCoordinators.length} coordinator account{unavailableCoordinators.length === 1 ? ' needs' : 's need'} review. <button type="button" onClick={onOpenPeople} className="font-semibold text-brand underline">View People</button></p>}
+            </div>
+            <button type="button" onClick={onInviteCoordinator} disabled={actionsDisabled} className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-50">
+              <UserPlus size={15} aria-hidden="true"/>
+              {coordinators.length || pending.length ? 'Invite another coordinator' : 'Invite coordinator'}
+            </button>
+          </div>
+          {pending.length > 0 && <details className="mt-3 border-t border-line pt-3 text-[12px] text-muted">
+            <summary className="focus-ring cursor-pointer font-medium text-brand">View pending invitations ({pending.length}{pending.length === 25 ? '+' : ''})</summary>
+            <div className="mt-2 space-y-2">
+              {pending.map((item) => <p key={item.id} className="break-words">{item.email} · Expires {shortDate(item.expires_at)}</p>)}
+              {pending.length === 25 && <p>Showing up to 25 recent pending invitations.</p>}
+            </div>
+          </details>}
         </section>
 
         <details className="rounded-xl border border-line bg-white px-4 py-3">
