@@ -645,8 +645,11 @@ export function hydrateClassMemories(classId) {
 }
 
 export async function fetchServerMemory(memoryId) {
+  const accountId = getAuthSession()?.userId
+  if (!accountId || !memoryId) return { ok: false, error: 'Sign in to verify this lesson.' }
   try {
-    const { response, payload } = await requestKakshya('/api/memories/' + memoryId + '/')
+    const { response, payload } = await requestKakshya('/api/memories/' + encodeURIComponent(memoryId) + '/')
+    if (getAuthSession()?.userId !== accountId) return { ok: false, error: 'Your account changed while opening the lesson.' }
     if (!response.ok) {
       return {
         ok: false,
@@ -656,8 +659,9 @@ export async function fetchServerMemory(memoryId) {
       }
     }
     const memory = normalizeServerMemory(payload)
-    if (memory?.classId) upsertServerClassMemory(memory.classId, memory)
-    return { ok: Boolean(memory), memory }
+    if (!memory?.classId || memory.id !== String(memoryId)) return { ok: false, error: 'The lesson response did not match the requested memory.' }
+    upsertServerClassMemory(memory.classId, memory)
+    return { ok: true, memory }
   } catch {
     return { ok: false, error: 'Could not reach the teaching service.' }
   }

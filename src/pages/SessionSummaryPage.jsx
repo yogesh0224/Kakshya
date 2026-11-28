@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getLatestClassMemory, getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
-import { hydrateClassMemories } from '../lib/teachingApi'
+import { fetchServerMemory, fetchTeacherMemorySummaryPage } from '../lib/teachingApi'
 
 function formatDuration(seconds) {
   const total = Math.max(0, Number(seconds || 0))
@@ -32,7 +32,15 @@ export default function SessionSummaryPage() {
     if (!item.serverBacked) return undefined
     let active = true
     setVerification({ classId, status: 'loading', memory: null, error: '' })
-    hydrateClassMemories(classId).then((result) => {
+    async function verify() {
+      let memoryId = routeMemory?.id
+      if (!memoryId) {
+        const index = await fetchTeacherMemorySummaryPage(classId, 1, 1)
+        if (!active) return
+        if (!index.ok) { setVerification({ classId, status: 'error', memory: null, error: index.error }); return }
+        memoryId = index.memories[0]?.id
+      }
+      const result = memoryId ? await fetchServerMemory(memoryId) : { ok: true, memory: null }
       if (!active) return
       if (!result.ok) {
         setVerification({
@@ -41,16 +49,16 @@ export default function SessionSummaryPage() {
         })
         return
       }
-      const candidate = routeMemory
-        ? result.memories.find((memory) => memory.id === routeMemory.id)
-        : result.memories[0]
+      const candidate = result.memory?.id === memoryId && result.memory?.classId === classId
+        ? result.memory : null
       setVerification({
         classId, status: candidate ? 'ready' : 'missing', memory: candidate || null,
         error: candidate ? '' : routeMemory
           ? 'This lesson was not found in the class history. Retry or return to class.'
           : 'There is no server-confirmed saved lesson for this class yet.',
       })
-    })
+    }
+    void verify()
     return () => { active = false }
   }, [classId, item.serverBacked, routeMemory?.id, retryCount])
 

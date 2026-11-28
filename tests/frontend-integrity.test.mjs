@@ -3655,8 +3655,8 @@ test('live teaching end dialog and saving indicator do not modify ink persistenc
 
 test('summary only celebrates a verified Django Class Memory and supports retry', () => {
   const p = readFileSync(new URL('../src/pages/SessionSummaryPage.jsx', import.meta.url), 'utf8')
-  assert.match(p, /hydrateClassMemories\(classId\)/)
-  assert.match(p, /result\.memories\.find\(\(memory\) => memory\.id === routeMemory\.id\)/)
+  assert.match(p, /fetchServerMemory\(memoryId\)/)
+  assert.match(p, /result\.memory\?\.id === memoryId && result\.memory\?\.classId === classId/)
   assert.match(p, /verifiedServer/)
   assert.match(p, /saved = Boolean\(source\?\.memoryVersion/)
   assert.match(p, /Retry checking the save/)

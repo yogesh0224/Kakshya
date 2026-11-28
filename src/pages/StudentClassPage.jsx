@@ -44,6 +44,7 @@ export default function StudentClassPage() {
   const { classId } = useParams()
   const directory = useClassroomDirectory()
   const item = getStudentClass(classId)
+  const accountId = getAuthSession()?.userId
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
   const [liveStatus, setLiveStatus] = useState({ classId: '', verified: false, error: '' })
   const [memoryState, setMemoryState] = useState({
@@ -104,7 +105,6 @@ export default function StudentClassPage() {
     let active = true
     let checking = false
     setMemoryState({ classId, loading: true, verified: false, error: '' })
-    const accountId = getAuthSession()?.userId
     async function refreshMemories() {
       if (document.hidden || checking) return
       checking = true
@@ -132,7 +132,7 @@ export default function StudentClassPage() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshMemories)
     }
-  }, [classId, item?.serverBacked, memoryRetry])
+  }, [classId, item?.serverBacked, memoryRetry, accountId])
 
   useEffect(() => {
     if (!item?.serverBacked) return undefined
