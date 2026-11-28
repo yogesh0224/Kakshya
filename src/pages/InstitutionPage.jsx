@@ -1,3 +1,4 @@
+import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
@@ -264,6 +265,7 @@ function InstitutionWorkspace({ accountId }) {
       }
       if (updated.ok) setList(updated.data)
       else setError('Invitation updated. Could not refresh institutions; retry to see the current list.')
+      announceInstitutionRequestChange()
       setNotice(action === 'accept' ? 'Invitation accepted. Your existing Kakshya account is now linked.' : 'Invitation declined.')
     } finally {
       scope.endWrite()

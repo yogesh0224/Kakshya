@@ -1,0 +1,288 @@
+/* A quiet, responsive public entry: no extra app chrome or sales-heavy copy. */
+.institution-public {
+  background: #fff;
+}
+.institution-public-container {
+  width: min(1120px, calc(100% - 48px));
+  margin-inline: auto;
+}
+.institution-public-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, .94);
+  border-bottom: 1px solid #e9eef5;
+  backdrop-filter: blur(16px);
+}
+.institution-public-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 76px;
+  gap: 20px;
+}
+.institution-public-header-nav {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.institution-public-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #52647e;
+  transition: color 140ms ease;
+}
+.institution-public-home:hover { color: #155eef; }
+.institution-public-signin {
+  border: 1px solid #dce5f1;
+  border-radius: 10px;
+  color: #263b5d;
+  padding: 10px 17px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.institution-public-signin:hover { background: #f5f8fd; border-color: #b9cbea; }
+
+.institution-public-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr);
+  align-items: center;
+  gap: clamp(35px, 6vw, 95px);
+  padding-top: clamp(74px, 9vw, 122px);
+  padding-bottom: clamp(72px, 8vw, 110px);
+}
+.institution-public-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 24px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .085em;
+  text-transform: uppercase;
+  color: #155eef;
+}
+.institution-public-hero h1 {
+  margin: 0;
+  max-width: 650px;
+  font-size: clamp(42px, 4.5vw, 66px);
+  line-height: 1.09;
+  letter-spacing: -.055em;
+  font-weight: 800;
+  color: #10254a;
+}
+.institution-public-lede {
+  max-width: 530px;
+  margin-top: 25px;
+  color: #576980;
+  font-size: clamp(15px, 1.5vw, 17px);
+  line-height: 1.8;
+}
+.institution-public-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 31px;
+}
+.institution-public-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  min-height: 48px;
+  border-radius: 11px;
+  padding: 12px 20px;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+.institution-public-primary {
+  background: #155eef;
+  color: white;
+  box-shadow: 0 7px 18px rgba(21, 94, 239, .16);
+}
+.institution-public-primary:hover { background: #104fd5; transform: translateY(-1px); }
+.institution-public-micro {
+  margin-top: 18px;
+  color: #748398;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.institution-public-process {
+  border: 1px solid #e2eaf5;
+  border-radius: 22px;
+  background: #fff;
+  padding: clamp(24px, 3vw, 34px);
+  box-shadow: 0 20px 55px rgba(34, 66, 121, .075);
+}
+.institution-public-process-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #edf0f6;
+}
+.institution-public-process-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: #155eef;
+  background: #edf4ff;
+  border-radius: 12px;
+}
+.institution-public-process-eyebrow {
+  color: #667890;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+.institution-public-process h2 {
+  margin-top: 3px;
+  color: #1c3153;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+.institution-public-process-steps {
+  list-style: none;
+  margin: 0;
+  padding: 12px 0 0;
+}
+.institution-public-process-steps li {
+  display: flex;
+  gap: 17px;
+  align-items: flex-start;
+  padding: 17px 0;
+}
+.institution-public-process-steps li + li { border-top: 1px solid #eef1f6; }
+.institution-public-step-number {
+  flex: none;
+  color: #155eef;
+  background: #edf4ff;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.institution-public-process-steps strong {
+  display: block;
+  color: #20365a;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.institution-public-process-steps small {
+  display: block;
+  margin-top: 4px;
+  color: #63748a;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.institution-public-process-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-top: 1px solid #edf0f6;
+  padding-top: 18px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.institution-public-process-foot svg {
+  flex: none;
+  margin-top: 1px;
+  color: #147c62;
+}
+.institution-public-benefits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid #e8edf4;
+  padding-top: 39px;
+  padding-bottom: 74px;
+}
+.institution-public-benefit { padding: 12px 35px 12px 0; }
+.institution-public-benefit + .institution-public-benefit {
+  border-left: 1px solid #e8edf4;
+  padding-left: 35px;
+}
+.institution-public-benefit-icon {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  margin-bottom: 16px;
+  color: #155eef;
+  background: #f0f5ff;
+  border-radius: 12px;
+}
+.institution-public-benefit h2 {
+  color: #1c3153;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+.institution-public-benefit p {
+  max-width: 270px;
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.institution-public-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-block: 25px;
+  color: #8290a3;
+  font-size: 12px;
+}
+@media (max-width: 850px) {
+  .institution-public-hero { grid-template-columns: 1fr; gap: 55px; padding-top: 70px; }
+  .institution-public-hero-copy { max-width: 660px; }
+  .institution-public-process { max-width: 620px; width: 100%; }
+  .institution-public-benefit { padding-right: 20px; }
+  .institution-public-benefit + .institution-public-benefit { padding-left: 20px; }
+}
+@media (max-width: 580px) {
+  .institution-public-container { width: calc(100% - 36px); }
+  .institution-public-header-inner { min-height: 66px; }
+  .institution-public-header-nav { gap: 9px; }
+  .institution-public-home { font-size: 0; }
+  .institution-public-home svg { width: 18px; height: 18px; }
+  .institution-public-signin { padding: 9px 13px; }
+  .institution-public-hero { padding-top: 55px; padding-bottom: 58px; gap: 45px; }
+  .institution-public-hero h1 { font-size: clamp(36px, 10vw, 47px); }
+  .institution-public-lede { margin-top: 18px; line-height: 1.65; }
+  .institution-public-actions { margin-top: 26px; }
+  .institution-public-primary { flex-grow: 1; }
+  .institution-public-process { padding: 20px; border-radius: 18px; }
+  .institution-public-benefits { grid-template-columns: 1fr; padding-top: 19px; padding-bottom: 43px; }
+  .institution-public-benefit,
+  .institution-public-benefit + .institution-public-benefit {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    column-gap: 14px;
+    padding: 18px 0;
+    border-left: 0;
+  }
+  .institution-public-benefit + .institution-public-benefit { border-top: 1px solid #edf0f5; }
+  .institution-public-benefit-icon { grid-row: span 2; margin: 0; }
+  .institution-public-benefit h2 { align-self: end; }
+  .institution-public-benefit p { margin-top: 4px; }
+  .institution-public-footer-inner { flex-direction: column; align-items: flex-start; gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .institution-public-primary,
+  .institution-public-signin,
+  .institution-public-home { transition: none; }
+  .institution-public-primary:hover { transform: none; }
+}

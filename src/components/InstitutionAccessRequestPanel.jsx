@@ -5,6 +5,7 @@ import {
   Clock3, Loader2, RefreshCw, ShieldCheck,
 } from 'lucide-react'
 import { listMyInstitutionAccessRequests, requestInstitutionAccess } from '../lib/institutionApi'
+import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { InstitutionIntentChooser, JoinInstitutionGuide } from './InstitutionEntryChoice'
 import { getInstitutionApplicantState, normalizeContactPhone, validateInstitutionDraft } from '../lib/institutionOnboardingFlow'
@@ -165,6 +166,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     }
     setHistory(result.data.results)
     setStatusError('')
+    announceInstitutionRequestChange()
   }
 
   async function refresh() {
@@ -265,6 +267,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       return
     }
     setHistory((current) => [result.data, ...current.filter((item) => item.id !== result.data.id)])
+    announceInstitutionRequestChange()
   }
 
   const pending = history.find((item) => item.status === 'pending')

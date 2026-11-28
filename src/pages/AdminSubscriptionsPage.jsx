@@ -188,7 +188,7 @@ export default function AdminSubscriptionsPage() {
   }
 
   async function copyInstitutionRequestLink() {
-    const url = window.location.origin + '/institutions'
+    const url = window.location.origin + '/for-institutions'
     try {
       await navigator.clipboard.writeText(url)
       setLinkCopied(true)
@@ -243,7 +243,7 @@ export default function AdminSubscriptionsPage() {
           </p>
           <ol className="mt-3 grid gap-2 text-[12px] text-ink sm:grid-cols-3">
             <li><b>1.</b> Representative signs in to Kakshya.</li>
-            <li><b>2.</b> They open Institutions and request access.</li>
+            <li><b>2.</b> They open For Institutions and request access.</li>
             <li><b>3.</b> You approve it in Review requests.</li>
           </ol>
           <div className="mt-4 flex flex-wrap gap-2">
