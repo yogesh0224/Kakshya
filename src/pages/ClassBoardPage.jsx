@@ -6,7 +6,7 @@ import {
 import BrandMark from '../components/BrandMark'
 import ClassBoardDayView from '../components/ClassBoardDayView'
 import BoardConnection from '../components/BoardConnection'
-import { selectBoardView } from '../lib/classroomBoardFlow'
+import { selectBoardView, boardTeacherEntryAllowed, verifiedBoardStartReceipt, verifiedBoardLobby, verifiedOpeningChallenge } from '../lib/classroomBoardFlow'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
@@ -51,6 +51,9 @@ export default function ClassBoardPage() {
   const [teacherEntry, setTeacherEntry] = useState({ shiftId: '', teacherId: '', pin: '' })
   const [selectedShiftId, setSelectedShiftId] = useState('')
   const autoQrShiftRef = useRef('')
+  const actionLock = useRef(false)
+  const pollTicket = useRef(null)
+  const [handoffNotice, setHandoffNotice] = useState('')
   const nextRenewalAtRef = useRef(0)
   const renewingRef = useRef(false)
   const [checking, setChecking] = useState(true)
@@ -92,8 +95,10 @@ export default function ClassBoardPage() {
   }, [Boolean(challenge), lobby?.board_mode, challenge?.board_transfer])
 
   const refresh = useCallback(async ({ silent = false } = {}) => {
+    if (silent && (pollTicket.current || actionLock.current)) return { ok: false, skipped: true }
     const ticket = refreshFenceRef.current.beginRefresh()
     if (!ticket) return { ok: false, skipped: true }
+    pollTicket.current = ticket
     // Prefer room pairing. Legacy class login remains available as a fallback.
     let result = await loadRoomBoardLobby()
     let mode = 'room'
@@ -101,12 +106,14 @@ export default function ClassBoardPage() {
       result = await loadBoardLobby()
       mode = 'class'
     }
+    if (pollTicket.current === ticket) pollTicket.current = null
     if (!refreshFenceRef.current.shouldApply(ticket)) return result
+    if (result.ok && !verifiedBoardLobby(result.data, mode)) result = { ok: false, error: 'Classroom status could not be verified.' }
     if (result.ok) {
       setLobby({ ...result.data, board_mode: mode })
+      setHandoffNotice(previous => previous.startsWith('PIN accepted.') ? '' : previous)
       setOffline(false)
       setUpdatedAt(localClock())
-      setError('')
       setChallenge((old) => {
         if (!old) return null
         const shift = result.data.shifts?.find((item) => item.id === old.shiftId)
@@ -118,10 +125,15 @@ export default function ClassBoardPage() {
     } else if (result.status === 403 || result.status === 401) {
       setLobby(null)
       setChallenge(null)
+      setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
+      setSelectedShiftId(''); setHandoffNotice('')
+      autoQrShiftRef.current = ''
       setOffline(false)
       if (!silent) setError('')
     } else {
       setOffline(true)
+      setChallenge(null)
+      setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
       if (!silent) setError(result.error)
     }
     setChecking(false)
@@ -229,9 +241,10 @@ export default function ClassBoardPage() {
   }
 
   async function logOut() {
-    if (busy) return
+    if (busy || offline || actionLock.current) return
     if (lobby?.board_mode === 'room' &&
         !window.confirm('Unpair this board? A coordinator must issue a new code before this room can reconnect.')) return
+    actionLock.current = true
     setBusy('logout'); setError('')
     refreshFenceRef.current.beginSessionChange()
     let result
@@ -242,59 +255,72 @@ export default function ClassBoardPage() {
     } finally {
       refreshFenceRef.current.endSessionChange()
     }
+    actionLock.current = false
     setBusy('')
     if (!result.ok) { setError(result.error); return }
+    autoQrShiftRef.current = ''; setHandoffNotice('')
     setLobby(null); setChallenge(null); setSelectedShiftId('')
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
     setForm({ login_name: '', password: '' })
   }
   async function getChallenge(shift) {
-    if (busy) return
-    setBusy('qr'); setError('')
-    const result = await (lobby?.board_mode === 'room'
-      ? requestRoomShiftChallenge(shift.id) : requestShiftChallenge(shift.id))
-    setBusy('')
-    if (!result.ok) {
-      // Expired launch or an interrupted connection must not keep a stale
-      // QR visible or trigger endless automatic renewal requests.
-      setChallenge(null)
-      setError(result.error)
-      return
+    if (busy || offline || actionLock.current) return
+    const current = selectBoardView(lobby?.shifts, Date.now(), selectedShiftId)
+    if (!['opening', 'transfer'].includes(current.mode) || current.shift?.id !== shift.id) return
+    actionLock.current = true
+    refreshFenceRef.current.beginSessionChange()
+    setBusy('qr'); setError(''); setHandoffNotice(''); setChallenge(null)
+    try {
+      const result = await (lobby?.board_mode === 'room'
+        ? requestRoomShiftChallenge(shift.id) : requestShiftChallenge(shift.id))
+      if (!result.ok || !verifiedOpeningChallenge(result.data) ||
+          result.data.board_transfer !== (current.mode === 'transfer')) {
+        setError(result.error || 'Opening code could not be verified. Refresh the board and try again.')
+        return
+      }
+      setChallenge({
+        ...result.data, shiftId: shift.id, shiftLabel: current.shift.label,
+        shiftRevision: current.shift.revision, className: current.shift.class_name || '',
+      })
+    } catch {
+      setError('Could not check the opening code. Refresh the board before retrying.')
+    } finally {
+      refreshFenceRef.current.endSessionChange()
+      actionLock.current = false; setBusy('')
+      await refresh({ silent: true })
     }
-    setChallenge({
-      ...result.data, shiftId: shift.id, shiftLabel: shift.label,
-      shiftRevision: shift.revision,
-      className: shift.class_name || '',
-    })
   }
+
   async function beginTeacher(event, shift) {
     event.preventDefault()
-    if (busy || !teacherEntry.teacherId || teacherEntry.shiftId !== shift.id) return
-    setBusy('teacher-start'); setError('')
-    const result = await startBoardTeacher(shift.id, teacherEntry.teacherId, teacherEntry.pin)
-    setTeacherEntry((previous) => ({ ...previous, pin: '' }))
-    setBusy('')
-    if (!result.ok) { setError(result.error); return }
-    // Keep this class selected if another class becomes ready during a handoff.
-    setSelectedShiftId(shift.id)
-    // Only after confirmed server success: enter the teaching stage without
-    // waiting for a possibly offline lobby refresh. Discard stale GETs.
-    refreshFenceRef.current.invalidate()
-    setLobby((old) => old ? ({
-      ...old, shifts: (old.shifts || []).map((item) => item.id === shift.id ? {
-        ...item,
-        status: 'active',
-        teaching_ready: true,
-        pin_open_ready: false,
-        current_teacher_id: result.data.teacher_id,
-        current_teacher_name: result.data.teacher_name,
-        teachers: (item.teachers || []).map((teacher) =>
-          teacher.id === result.data.teacher_id
-            ? { ...teacher, used_today: true, available_now: false, can_start_now: false } : teacher),
-      } : item),
-    }) : old)
+    const current = selectBoardView(lobby?.shifts, Date.now(), selectedShiftId)
+    if (busy || offline || actionLock.current || current.shift?.id !== shift.id ||
+        !boardTeacherEntryAllowed(current, teacherEntry) || !/^[0-9]{4}$/.test(teacherEntry.pin)) return
+    actionLock.current = true
+    const entry = teacherEntry
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
-    await refresh()
+    setBusy('teacher-start'); setError(''); setHandoffNotice(''); setChallenge(null)
+    refreshFenceRef.current.beginSessionChange()
+    try {
+      const result = await startBoardTeacher(shift.id, entry.teacherId, entry.pin)
+      if (!result.ok || !verifiedBoardStartReceipt(result.data, entry.teacherId)) {
+        setError(result.error || 'Teaching start could not be confirmed. Checking classroom status before another attempt.')
+      } else {
+        setSelectedShiftId(shift.id)
+        setHandoffNotice('PIN accepted. Checking the active teaching session…')
+      }
+    } catch {
+      setError('Connection interrupted. Checking classroom status before another attempt.')
+    } finally {
+      refreshFenceRef.current.endSessionChange()
+      // A successful PIN response is not the complete turn identity.
+      // Mount the teaching desk only from an authoritative lobby response.
+      try {
+        await refresh()
+      } finally {
+        actionLock.current = false; setBusy('')
+      }
+    }
   }
   async function finishTeacher(shift, receipt) {
     // The teaching desk has ALREADY saved the final checkpoint, committed
@@ -305,6 +331,8 @@ export default function ClassBoardPage() {
       return
     }
     setError('')
+    setHandoffNotice('Lesson saved to Class Memory. Checking the next teaching turn…')
+    setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
     // An overlapping next class may now be ready on this room. After a
     // confirmed save, let the board show an explicit class chooser instead
     // of forcing it to stay on the finished lesson's old shift. If there is
@@ -319,11 +347,13 @@ export default function ClassBoardPage() {
         teaching_started_at: null,
       } : item),
     }) : old)
+    // Do not offer another PIN from the locally updated roster until the read succeeds.
+    setOffline(true)
     await refresh()
   }
 
   useEffect(() => {
-    if (!lobby || challenge || busy) return
+    if (!lobby || challenge || busy || offline || actionLock.current) return
     // Coordinator launched this shift on the exact paired room session:
     // display its QR/code automatically. For overlapping classes, require
     // an explicit class selection before issuing any challenge.
@@ -336,14 +366,14 @@ export default function ClassBoardPage() {
     if (autoQrShiftRef.current === key) return
     autoQrShiftRef.current = key
     void getChallenge(next.shift)
-  }, [lobby, Boolean(challenge), busy, clock, selectedShiftId])
+  }, [lobby, Boolean(challenge), busy, clock, selectedShiftId, offline])
 
   useEffect(() => {
     // Refresh an expired opening code without asking the coordinator
     // to relaunch. The underlying launch intent is short-lived; the server
     // refuses regeneration once it expires or the shift has opened.
     if (!lobby || lobby.board_mode !== 'room' ||
-        !challenge || busy || !challenge.shiftId || !challenge.expires_at ||
+        !challenge || busy || offline || actionLock.current || !challenge.shiftId || !challenge.expires_at ||
         new Date(challenge.expires_at).getTime() > clock) return
     const shift = lobby.shifts?.find((item) => item.id === challenge.shiftId)
     if (!shift || shift.status !== 'planned' || !shift.coordinator_launch_ready) {
@@ -351,15 +381,24 @@ export default function ClassBoardPage() {
       return
     }
     void getChallenge(shift)
-  }, [lobby, challenge, busy, clock])
+  }, [lobby, challenge, busy, clock, offline])
 
   const boardView = selectBoardView(lobby?.shifts, clock, selectedShiftId)
+  const entryAllowed = boardTeacherEntryAllowed(boardView, teacherEntry)
+  useEffect(() => {
+    if (teacherEntry.teacherId && (!entryAllowed || offline)) setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
+  }, [entryAllowed, offline, teacherEntry.teacherId])
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === 'hidden') setTeacherEntry({ shiftId: '', teacherId: '', pin: '' }) }
+    document.addEventListener('visibilitychange', hide)
+    return () => document.removeEventListener('visibilitychange', hide)
+  }, [])
 
   const remaining = Math.max(0, Math.ceil(
     ((challenge?.expires_at ? new Date(challenge.expires_at).getTime() : 0) - clock) / 1000,
   ))
   const approvalOrigin = (import.meta.env?.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/+$/, '')
-  const qrLink = challenge?.challenge ? `${approvalOrigin}/classroom/activate?challenge=${encodeURIComponent(challenge.challenge)}` : ''
+  const qrLink = !offline && challenge?.challenge ? `${approvalOrigin}/classroom/activate?challenge=${encodeURIComponent(challenge.challenge)}` : ''
   const localOnlyQr = /^(localhost|127\.0\.0\.1)$/i.test(new URL(approvalOrigin).hostname)
 
   // The teaching screen must occupy the same full viewport as the existing
@@ -445,21 +484,22 @@ export default function ClassBoardPage() {
       {boardView.mode !== 'teaching' && <details className="group">
         <summary className={outline + ' cursor-pointer list-none'}>Board options</summary>
         <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={() => void refresh()} className={outline}
+          <button type="button" onClick={() => { setError(''); void refresh() }} className={outline}
             disabled={Boolean(busy)}><RefreshCw size={17}/> Refresh</button>
-          <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy)}>
+          <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy) || offline}>
             <LogOut size={17}/>{lobby.board_mode === 'room' ? 'Unpair board' : 'Sign out'}
           </button>
         </div>
       </details>}
     </header>
 
+    {handoffNotice && !error && !offline && <p role="status" className="mb-5 rounded-xl border border-line bg-white p-4 text-[14px] font-medium text-ink">{handoffNotice.replace(' Checking the next teaching turn…', '')}</p>}
     {(error || offline) && <p role="alert" className="mb-5 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">
-      <WifiOff size={17}/>{error || 'Connection lost. Reconnect to update classroom status.'}
+      <WifiOff size={17}/>{offline ? 'Classroom status unavailable. Reconnecting automatically. New PIN and opening actions are paused.' : error}
     </p>}
 
     <ClassBoardDayView
-      view={boardView} busy={busy} teacherEntry={teacherEntry}
+      view={boardView} busy={busy} offline={offline} teacherEntry={teacherEntry}
       setTeacherEntry={setTeacherEntry} beginTeacher={beginTeacher} finishTeacher={finishTeacher}
       getChallenge={getChallenge} timeLabel={nepalTime}
       openingChallenge={lobby.board_mode === 'room' && !challenge?.board_transfer ? challenge : null}
@@ -468,10 +508,15 @@ export default function ClassBoardPage() {
       openingLocalOnlyQr={localOnlyQr}
       assignedClasses={lobby.assigned_classes || []}
       chooseShift={(shiftId) => {
+        if (busy || offline || actionLock.current) return
+        setChallenge(null); setError(''); setHandoffNotice('')
         setSelectedShiftId(shiftId)
         setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
       }}
       clearChoice={() => {
+        if (busy || offline || actionLock.current) return
+        setChallenge(null); setError(''); setHandoffNotice('')
+        autoQrShiftRef.current = ''
         setSelectedShiftId('')
         setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
       }}
@@ -479,7 +524,7 @@ export default function ClassBoardPage() {
     {updatedAt && boardView.mode !== 'teaching' &&
       <p className="mt-5 text-right text-[11px] text-muted">Updated: {updatedAt}</p>}
 
-    {challenge && (lobby.board_mode !== 'room' || challenge.board_transfer) && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
+    {challenge && (lobby.board_mode !== 'room' || challenge.board_transfer) && !offline && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
       <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[440px] rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-7">
         <div className="flex items-center justify-between">
           <p className="text-[12px] font-semibold text-muted">{challenge.board_transfer ? 'Move class shift to this board' : 'Open class shift'}</p>

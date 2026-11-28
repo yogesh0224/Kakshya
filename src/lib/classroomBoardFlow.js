@@ -77,6 +77,34 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
     (shift.status === 'planned' && Number.isFinite(Date.parse(shift.closes_at)) &&
       Date.parse(shift.closes_at) <= nowMs))
   if (finished.length) return { mode: 'finished', shift: finished[finished.length - 1] }
+  if (entries.some(shift => shift.status === 'closed')) return { mode: 'finished', shift: entries.filter(shift => shift.status === 'closed').at(-1) }
+  if (entries.some(shift => shift.status === 'cancelled')) return { mode: 'cancelled' }
 
   return { mode: 'empty' }
+}
+
+// A PIN entry is scoped to one currently eligible teacher on the visible shift.
+export function boardTeacherEntryAllowed(view, entry) {
+  if (view?.mode !== 'handoff' || !view.shift || view.shift.pin_locked || entry?.shiftId !== view.shift.id) return false
+  return Array.isArray(view.shift.teachers) && view.shift.teachers.some(teacher =>
+    teacher.id === entry.teacherId && teacher.pin_issued === true &&
+    (teacher.can_start_now === true || (teacher.can_start_now === undefined && !teacher.used_today && teacher.available_now !== false)))
+}
+
+export function verifiedBoardStartReceipt(payload, teacherId) {
+  return Boolean(payload?.started === true && payload.teacher_id === teacherId &&
+    payload.personal_identity_verified === false && payload.class_materials_unlocked === true &&
+    payload.private_resources_unlocked === false)
+}
+
+export function verifiedBoardLobby(payload, mode) {
+  const id = mode === 'room' ? payload?.room_id : payload?.class_id
+  return typeof id === 'string' && Boolean(id) && Array.isArray(payload.shifts)
+    && payload.shifts.every(shift => shift && typeof shift.id === 'string' && typeof shift.status === 'string')
+}
+
+export function verifiedOpeningChallenge(payload, now = Date.now()) {
+  return Boolean(typeof payload?.challenge === 'string' && payload.challenge.length >= 32
+    && payload.challenge.length <= 256 && typeof payload.board_transfer === 'boolean'
+    && Date.parse(payload.expires_at) > now)
 }

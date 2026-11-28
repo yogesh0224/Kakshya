@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { selectBoardView } from '../src/lib/classroomBoardFlow.js'
+import { selectBoardView, boardTeacherEntryAllowed, verifiedBoardStartReceipt, verifiedBoardLobby, verifiedOpeningChallenge } from '../src/lib/classroomBoardFlow.js'
 
 const now = Date.parse('2026-11-09T08:00:00+05:45')
 const shift = (id, extra = {}) => ({
@@ -166,4 +166,46 @@ test('expired shift cannot open QR and is not misreported as unscheduled', () =>
   const view = selectBoardView([expired], afternoon)
   assert.equal(view.mode, 'finished')
   assert.equal(view.shift.id, 'morning')
+})
+
+
+test('board PIN targets the visible eligible roster and never a locked or stale shift', () => {
+  const entry = {shiftId:'a',teacherId:'teacher',pin:'0042'}
+  const view = {mode:'handoff',shift:{id:'a',teachers:[{id:'teacher',pin_issued:true,can_start_now:true}]}}
+  assert.equal(boardTeacherEntryAllowed(view,entry),true)
+  assert.equal(boardTeacherEntryAllowed({...view,mode:'opening'},entry),false)
+  assert.equal(boardTeacherEntryAllowed(view,{...entry,shiftId:'b'}),false)
+  assert.equal(boardTeacherEntryAllowed({...view,shift:{...view.shift,pin_locked:true}},entry),false)
+  assert.equal(boardTeacherEntryAllowed({...view,shift:{...view.shift,teachers:[{id:'teacher',pin_issued:false,can_start_now:true}]}},entry),false)
+  assert.equal(boardTeacherEntryAllowed({...view,shift:{...view.shift,teachers:[{id:'teacher',pin_issued:true,can_start_now:false}]}},entry),false)
+})
+test('board requires verified response shape and restricted start receipt', () => {
+  const receipt = {started:true,teacher_id:'teacher',personal_identity_verified:false,class_materials_unlocked:true,private_resources_unlocked:false}
+  assert.equal(verifiedBoardStartReceipt(receipt,'teacher'),true)
+  assert.equal(verifiedBoardStartReceipt(receipt,'other'),false)
+  assert.equal(verifiedBoardStartReceipt({...receipt,private_resources_unlocked:true},'teacher'),false)
+  assert.equal(verifiedBoardStartReceipt({...receipt,started:false},'teacher'),false)
+  assert.equal(verifiedBoardLobby({room_id:'room',shifts:[]},'room'),true)
+  assert.equal(verifiedBoardLobby({room_id:'room'},'room'),false)
+  assert.equal(verifiedBoardLobby({room_id:'room',shifts:[null]},'room'),false)
+  const challenge={challenge:'x'.repeat(43),board_transfer:false,expires_at:new Date(now+1000).toISOString()}
+  assert.equal(verifiedOpeningChallenge(challenge,now),true)
+  assert.equal(verifiedOpeningChallenge(challenge,now+1000),false)
+  assert.equal(verifiedOpeningChallenge({...challenge,challenge:''},now),false)
+  assert.equal(selectBoardView([shift('a',{status:'closed'})],now).mode,'finished')
+  assert.equal(selectBoardView([shift('a',{status:'cancelled'})],now).mode,'cancelled')
+})
+test('board pauses new actions offline and waits for authoritative lobby after PIN', () => {
+  const page=readFileSync(new URL('../src/pages/ClassBoardPage.jsx',import.meta.url),'utf8')
+  const view=readFileSync(new URL('../src/components/ClassBoardDayView.jsx',import.meta.url),'utf8')
+  const start=page.slice(page.indexOf('async function beginTeacher'),page.indexOf('async function finishTeacher'))
+  assert.match(start,/actionLock\.current/)
+  assert.match(start,/!boardTeacherEntryAllowed\(current, teacherEntry\)/)
+  assert.match(start,/verifiedBoardStartReceipt/)
+  assert.match(start,/await refresh\(\)/)
+  assert.doesNotMatch(start,/setLobby\(/)
+  assert.match(view,/if \(offline\) return/)
+  assert.match(view,/aria-label="PIN keypad"/)
+  assert.match(view,/type="password"/)
+  assert.match(page,/document\.visibilityState === 'hidden'/)
 })
