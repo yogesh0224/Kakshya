@@ -14,7 +14,7 @@ from operations.models import Institution
 
 from .models import (BoardConnectionRequest, RoomDevice, RoomDeviceSession,
                      RoomPairingCode, ClassShift, ShiftTeachingState)
-from .room_services import ROOM_SESSION_AGE, _digest, require_finished_room_turn
+from .room_services import ROOM_SESSION_AGE, _digest, require_finished_room_turn, lock_room_and_institution
 from .services import audit, require_coordinator
 
 REQUEST_AGE = timedelta(minutes=5)
@@ -71,14 +71,11 @@ def _assert_room_available(room, now):
 @transaction.atomic
 def approve_connection(*, coordinator, institution, room_id, code, request_id=None, now=None):
     now = now or timezone.now()
-    institution = Institution.objects.select_for_update().get(pk=institution.pk)
-    require_coordinator(coordinator, institution)
     if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
         raise ValidationError("Enter the six-digit board connection code.")
-    # Same lock order for approval and claim: institution, room, request.
-    room = RoomDevice.objects.select_for_update().filter(pk=room_id, institution=institution).first()
-    if room is None:
-        raise PermissionDenied("Room is unavailable.")
+    # Same lock order as checkpoint and revocation: room, institution, request.
+    room, institution = lock_room_and_institution(room_id, institution.pk)
+    require_coordinator(coordinator, institution)
     _assert_room_available(room, now)
     requests = BoardConnectionRequest.objects.select_for_update().filter(code_digest=_code_digest(code))
     # QR is an opaque request selector, not approval or claim authority.
@@ -123,8 +120,7 @@ def claim_connection(*, token, room_id, now=None):
         "room_id", "room__institution_id").first()
     if not candidate or not candidate["room_id"] or str(candidate["room_id"]) != room_id:
         raise PermissionDenied("Connection request is invalid or expired.")
-    institution = Institution.objects.select_for_update().get(pk=candidate["room__institution_id"])
-    room = RoomDevice.objects.select_for_update().get(pk=candidate["room_id"], institution=institution)
+    room, institution = lock_room_and_institution(candidate["room_id"], candidate["room__institution_id"])
     row = BoardConnectionRequest.objects.select_for_update().filter(device_digest=digest).first()
     _valid(row, now)
     if row.room_id != room.pk or row.room_generation != room.generation or row.room_name != room.name:

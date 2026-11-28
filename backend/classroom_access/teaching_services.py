@@ -449,6 +449,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         RoomDevice.objects.select_for_update().get(pk=room.pk)
         # Rotation/unpair also locks RoomDevice. Verify again after that lock.
         room_session.refresh_from_db()
+        room = room_session.room
         if followup_open:
             from .room_launch import room_day_approved, paired_room_launch_ready
             from .room_services import valid_room_session
@@ -507,6 +508,12 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         raise ValidationError("This teacher has already used their PIN for this shift on this board.")
     if state is not None and state.locked_until and now < state.locked_until:
         return {"ok": False, "locked": True}
+    if lobby_session is not None:
+        from .models import ClassLobbySession
+        ClassLobbySession.objects.select_for_update().get(pk=lobby_session.pk)
+        lobby_session.refresh_from_db()
+        _require_board_binding(state, lobby_session=lobby_session, now=now)
+
     # The first teacher check is only a fast rejection. It happened before
     # acquiring the institution lock, so an owner/staff revocation could have
     # committed while this request waited for that lock. Never start a board

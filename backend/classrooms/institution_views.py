@@ -25,6 +25,7 @@ from authenticate.models import EmailVerificationState, TeachingEntitlement, Use
 from authenticate.views import create_username
 from django.utils import timezone
 from teaching.models import ClassMemory, TeachingSession
+from classroom_access.revocation import unfinished_board_turn_exists, UNFINISHED_BOARD_LESSON
 from teaching.access import institution_memory_snapshot
 from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
@@ -41,7 +42,7 @@ def staff_membership(user, organization):
     if not user or not user.is_authenticated:
         return None
     return InstitutionMembership.objects.filter(
-        institution=organization, user=user, active=True, role__in=STAFF,
+        institution=organization, user=user, user__is_active=True, active=True, role__in=STAFF,
     ).first()
 
 
@@ -629,6 +630,8 @@ class InstitutionMemberDetailView(APIView):
             staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
         ):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        if unfinished_board_turn_exists(organization=org, teacher=member.user):
+            return Response(UNFINISHED_BOARD_LESSON, status=status.HTTP_409_CONFLICT)
         member.active = False
         member.save(update_fields=["active"])
         # Immediately revoke access to this institution's classrooms.
@@ -722,6 +725,10 @@ class InstitutionClassUnassignmentView(APIView):
             classroom=classroom, user=member.user,
             role=ClassMembership.Role.TEACHER,
         ).exists()
+        if removed_teacher and unfinished_board_turn_exists(
+            organization=org, teacher=member.user, classroom=classroom,
+        ):
+            return Response(UNFINISHED_BOARD_LESSON, status=status.HTTP_409_CONFLICT)
         ClassMembership.objects.filter(classroom=classroom, user=member.user).delete()
         # A code should not reappear after the last class assignment is
         # removed, even if this account is assigned again later the same day.

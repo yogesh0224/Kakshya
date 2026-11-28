@@ -123,6 +123,8 @@ class PersonalInterruptedBoardLessonFinishView(APIView):
         turn = verified_turn(candidate)
         if turn is None:
             raise PermissionDenied("This is not a shared-board lesson.")
+        from classrooms.models import Classroom
+        Classroom.objects.select_for_update().get(pk=candidate.classroom_id)
         shift = get_object_or_404(
             ClassShift.objects.select_for_update(), pk=turn["shift_id"],
             classroom=candidate.classroom,

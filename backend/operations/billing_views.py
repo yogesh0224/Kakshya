@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from authenticate.models import User
 from classrooms.models import ClassMembership
+from classroom_access.revocation import unfinished_board_turn_exists, UNFINISHED_BOARD_LESSON
 
 from .models import Institution, InstitutionMembership, Subscription
 from .services import record_admin_action
@@ -337,6 +338,8 @@ class AdminInstitutionTeacherDetailView(APIView):
                 "detail": "This action only removes teacher memberships. Other institution roles must be managed separately.",
             }, status=status.HTTP_409_CONFLICT)
 
+        if unfinished_board_turn_exists(organization=institution, teacher=membership.user):
+            return Response(UNFINISHED_BOARD_LESSON, status=status.HTTP_409_CONFLICT)
         membership.active = False
         membership.save(update_fields=["active"])
         # Keep staff removal consistent with institution-owner removal: an

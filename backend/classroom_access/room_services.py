@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from classrooms.access import classroom_accepts_changes
 from classrooms.models import Classroom
+from operations.models import Institution
 from .models import (
     BoardConnectionRequest, ClassShift, RoomDevice, RoomDeviceSession, RoomPairingCode,
     ShiftActivationChallenge, ShiftTeachingState,
@@ -117,21 +118,31 @@ def create_room(*, coordinator, institution, name, class_ids):
     return room
 
 
+def lock_room_and_institution(room_id, institution_id=None):
+    # All existing-room mutations use room -> institution, as do PIN claims
+    # and checkpoint writes. Never take an institution lock then wait for a room.
+    rooms = RoomDevice.objects.select_for_update()
+    if institution_id is not None:
+        rooms = rooms.filter(institution_id=institution_id)
+    room = rooms.filter(pk=room_id).first()
+    if room is None:
+        raise PermissionDenied("Room is unavailable.")
+    institution = Institution.objects.select_for_update().get(pk=room.institution_id)
+    room.institution = institution
+    return room, institution
+
+
 @transaction.atomic
 def update_room_classes(*, coordinator, room, class_ids, now=None):
     """Coordinator changes the permitted class list, preserving board pairing."""
     now = now or timezone.now()
-    require_coordinator(coordinator, room.institution)
-    classes = _check_class_ids(room.institution, class_ids)
-    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    room, institution = lock_room_and_institution(room.pk, room.institution_id)
+    require_coordinator(coordinator, institution)
+    classes = _check_class_ids(institution, class_ids)
     if not room.enabled:
         raise ValidationError("This room is disabled.")
     from .models import ShiftTeachingState
-    active_class_ids = set(ShiftTeachingState.objects.filter(
-        room_session__room=room,
-        shift__status=ClassShift.Status.ACTIVE,
-        shift__opens_at__lte=now, shift__closes_at__gt=now,
-    ).values_list("shift__classroom_id", flat=True))
+    active_class_ids = protected_room_class_ids(room, now)
     if not active_class_ids.issubset({klass.pk for klass in classes}):
         raise ValidationError(
             "This class has an open shift on the room board. Change assignments after that shift ends."
@@ -151,14 +162,12 @@ def rename_room(*, coordinator, room, name, class_ids=None, now=None):
     """Edit room label and allowed classes atomically, preserving board pairing."""
     from .models import ShiftTeachingState
     now = now or timezone.now()
-    require_coordinator(coordinator, room.institution)
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValidationError("Provide a room name (1–80 characters).")
-    classes = (_check_class_ids(room.institution, class_ids)
+    room, institution = lock_room_and_institution(room.pk, room.institution_id)
+    require_coordinator(coordinator, institution)
+    classes = (_check_class_ids(institution, class_ids)
                if class_ids is not None else None)
-    from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=room.institution_id)
-    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled:
         raise ValidationError("Restore the room before editing it.")
     name = name.strip()
@@ -172,11 +181,7 @@ def rename_room(*, coordinator, room, name, class_ids=None, now=None):
     if not changing_name and not changing_classes:
         return room
     if changing_classes:
-        active_class_ids = set(ShiftTeachingState.objects.filter(
-            room_session__room=room,
-            shift__status=ClassShift.Status.ACTIVE,
-            shift__opens_at__lte=now, shift__closes_at__gt=now,
-        ).values_list("shift__classroom_id", flat=True))
+        active_class_ids = protected_room_class_ids(room, now)
         if not active_class_ids.issubset(new_ids):
             raise ValidationError(
                 "This class has an open shift on the room board. Change assignments after that shift ends."
@@ -203,8 +208,8 @@ def archive_room(*, coordinator, room, now=None):
     """Retire a room reversibly; never delete teaching/PIN/audit history."""
     from .models import ShiftTeachingState
     now = now or timezone.now()
-    require_coordinator(coordinator, room.institution)
-    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    room, institution = lock_room_and_institution(room.pk, room.institution_id)
+    require_coordinator(coordinator, institution)
     if not room.enabled:
         raise ValidationError("This room has already been removed.")
     require_finished_room_turn(room)
@@ -235,8 +240,8 @@ def archive_room(*, coordinator, room, now=None):
 @transaction.atomic
 def restore_room(*, coordinator, room):
     """Restore saved room/class associations but require new pairing."""
-    require_coordinator(coordinator, room.institution)
-    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    room, institution = lock_room_and_institution(room.pk, room.institution_id)
+    require_coordinator(coordinator, institution)
     if room.enabled:
         raise ValidationError("This room is already active.")
     room.enabled = True
@@ -244,6 +249,15 @@ def restore_room(*, coordinator, room):
     audit(institution=room.institution, actor=coordinator,
           action="room_restored", target_id=room.pk)
     return room
+
+
+def protected_room_class_ids(room, now):
+    from django.db.models import Q
+    return set(ShiftTeachingState.objects.filter(room_session__room=room).filter(
+        Q(current_teacher__isnull=False) |
+        Q(shift__status=ClassShift.Status.ACTIVE,
+          shift__opens_at__lte=now, shift__closes_at__gt=now)
+    ).values_list("shift__classroom_id", flat=True))
 
 
 def require_finished_room_turn(room):
@@ -261,8 +275,8 @@ def require_finished_room_turn(room):
 @transaction.atomic
 def issue_pair_code(*, coordinator, room, now=None):
     now = now or timezone.now()
-    require_coordinator(coordinator, room.institution)
-    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    room, institution = lock_room_and_institution(room.pk, room.institution_id)
+    require_coordinator(coordinator, institution)
     if not room.enabled or not room.classrooms.exists():
         raise ValidationError("This room must be enabled and assigned to a class.")
     require_finished_room_turn(room)
@@ -303,7 +317,7 @@ def pair_room(*, code, now=None):
     ).values_list("room_id", flat=True).first()
     if candidate is None:
         raise PermissionDenied("Pairing code is invalid or expired.")
-    room = RoomDevice.objects.select_for_update().get(pk=candidate)
+    room, institution = lock_room_and_institution(candidate)
     entry = RoomPairingCode.objects.select_for_update().filter(
         code_digest=digest, room=room,
     ).first()
@@ -312,6 +326,7 @@ def pair_room(*, code, now=None):
     if (not room.enabled or not room.institution.active or
             room.generation != entry.generation or not room.classrooms.exists()):
         raise PermissionDenied("Pairing code is invalid or expired.")
+    require_coordinator(entry.issued_by, institution)
     require_finished_room_turn(room)
     token = secrets.token_urlsafe(48)
     session = RoomDeviceSession.objects.create(
@@ -399,8 +414,8 @@ def unpair_room_session(*, session, now=None):
 @transaction.atomic
 def revoke_room(*, coordinator, room, now=None):
     now = now or timezone.now()
-    require_coordinator(coordinator, room.institution)
-    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    room, institution = lock_room_and_institution(room.pk, room.institution_id)
+    require_coordinator(coordinator, institution)
     # Unpair, but retain the room configuration and class assignments so
     # coordinators can issue a new code without recreating this room.
     room.generation += 1

@@ -221,8 +221,12 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError("Expected lesson revision must be a non-negative integer.")
     boards, pages, visits = validate_checkpoint(payload)
-    # Lock shift first: same order as PIN claims and handoff.
-    shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id)
+    # Match native starts and finalization, which also lock the classroom.
+    from classrooms.models import Classroom
+    candidate = get_object_or_404(ClassShift.objects.only("classroom_id"), pk=shift_id)
+    Classroom.objects.select_for_update().get(pk=candidate.classroom_id)
+    shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id,
+                              classroom_id=candidate.classroom_id)
     state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
     # Match the PIN-claim lock ordering: shift -> state -> room -> institution.
     # A coordinator unpair/PIN rotation must not slip between authorization
@@ -236,6 +240,10 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         # The cookie was resolved before the transaction acquired the room
         # lock. Reload generation/revocation and related room state now.
         board["room_session"].refresh_from_db()
+    elif board.get("lobby_session") is not None:
+        from .models import ClassLobbySession
+        ClassLobbySession.objects.select_for_update().get(pk=board["lobby_session"].pk)
+        board["lobby_session"].refresh_from_db()
     Institution.objects.select_for_update().get(
         pk=shift.classroom.organization_id,
     )
