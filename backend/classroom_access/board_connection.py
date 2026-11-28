@@ -14,7 +14,7 @@ from operations.models import Institution
 
 from .models import (BoardConnectionRequest, RoomDevice, RoomDeviceSession,
                      RoomPairingCode, ClassShift, ShiftTeachingState)
-from .room_services import ROOM_SESSION_AGE, _digest
+from .room_services import ROOM_SESSION_AGE, _digest, require_finished_room_turn
 from .services import audit, require_coordinator
 
 REQUEST_AGE = timedelta(minutes=5)
@@ -62,9 +62,9 @@ def _assert_room_available(room, now):
     if RoomDeviceSession.objects.filter(room=room, revoked_at__isnull=True,
             expires_at__gt=now, device_generation=room.generation).exists():
         raise ValidationError("This room already has a paired board. Disconnect it explicitly first.")
-    turns = ShiftTeachingState.objects.filter(room_session__room=room)
-    if (turns.filter(shift__status=ClassShift.Status.ACTIVE, shift__closes_at__gt=now).exists()
-            or turns.filter(current_teacher__isnull=False, started_at__isnull=False).exists()):
+    require_finished_room_turn(room)
+    if ShiftTeachingState.objects.filter(room_session__room=room,
+            shift__status=ClassShift.Status.ACTIVE, shift__closes_at__gt=now).exists():
         raise ValidationError("A teaching session is still open. Pair after it ends.")
 
 

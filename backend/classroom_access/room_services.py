@@ -12,7 +12,7 @@ from django.utils import timezone
 from classrooms.access import classroom_accepts_changes
 from classrooms.models import Classroom
 from .models import (
-    ClassShift, RoomDevice, RoomDeviceSession, RoomPairingCode,
+    BoardConnectionRequest, ClassShift, RoomDevice, RoomDeviceSession, RoomPairingCode,
     ShiftActivationChallenge, ShiftTeachingState,
 )
 from .services import audit, require_coordinator
@@ -207,6 +207,7 @@ def archive_room(*, coordinator, room, now=None):
     room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled:
         raise ValidationError("This room has already been removed.")
+    require_finished_room_turn(room)
     if ShiftTeachingState.objects.filter(
         room_session__room=room, shift__status=ClassShift.Status.ACTIVE,
         shift__opens_at__lte=now, shift__closes_at__gt=now,
@@ -245,6 +246,18 @@ def restore_room(*, coordinator, room):
     return room
 
 
+def require_finished_room_turn(room):
+    # Preserve the old turn binding even if the shift expired or the device
+    # was revoked. A different board must not take over an unfinished lesson.
+    if ShiftTeachingState.objects.filter(
+        room_session__room=room, current_teacher__isnull=False,
+    ).exists():
+        raise ValidationError(
+            "This room has an unfinished lesson. The original teacher must save "
+            "or recover its last checkpoint before pairing another board."
+        )
+
+
 @transaction.atomic
 def issue_pair_code(*, coordinator, room, now=None):
     now = now or timezone.now()
@@ -252,6 +265,7 @@ def issue_pair_code(*, coordinator, room, now=None):
     room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled or not room.classrooms.exists():
         raise ValidationError("This room must be enabled and assigned to a class.")
+    require_finished_room_turn(room)
     # One new code replaces any older pairing or room session.
     room.generation += 1
     room.save(update_fields=["generation"])
@@ -298,6 +312,7 @@ def pair_room(*, code, now=None):
     if (not room.enabled or not room.institution.active or
             room.generation != entry.generation or not room.classrooms.exists()):
         raise PermissionDenied("Pairing code is invalid or expired.")
+    require_finished_room_turn(room)
     token = secrets.token_urlsafe(48)
     session = RoomDeviceSession.objects.create(
         room=room, token_digest=_digest(token),
@@ -370,6 +385,8 @@ def renew_room_session(*, token, now=None):
 @transaction.atomic
 def unpair_room_session(*, session, now=None):
     now = now or timezone.now()
+    # Match checkpoint and coordinator revocation locking: room before session.
+    RoomDevice.objects.select_for_update().get(pk=session.room_id)
     session = RoomDeviceSession.objects.select_for_update().get(pk=session.pk)
     if session.revoked_at is None:
         session.revoked_at = now
@@ -397,6 +414,12 @@ def revoke_room(*, coordinator, room, now=None):
     ShiftActivationChallenge.objects.filter(
         room_session__room=room, consumed_at__isnull=True,
     ).update(consumed_at=now)
+    # An already-approved six-digit/QR request must not be resurrected.
+    BoardConnectionRequest.objects.filter(
+        room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    # Do not clear ShiftTeachingState, TeachingSession or checkpoint records.
+    # The original teacher can recover from a separate authenticated device.
     audit(institution=room.institution, actor=coordinator, action="room_unpaired", target_id=room.pk)
 
 

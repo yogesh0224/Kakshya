@@ -18,16 +18,39 @@ from teaching.services import end_teaching_session
 
 from .lobby_views import no_store_response
 from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
-from .teaching_services import _is_own_board
+from uuid import UUID
+
+
+def verified_turn(session):
+    turn = session.current_stage.get("board_turn") if isinstance(session.current_stage, dict) else None
+    if not isinstance(turn, dict) or not session.classroom.organization_id:
+        return None
+    if turn.get("teacher_id") != str(session.started_by_id) or not isinstance(turn.get("started_at"), str):
+        return None
+    try:
+        UUID(turn.get("shift_id", ""))
+    except (ValueError, TypeError, AttributeError):
+        return None
+    if bool(turn.get("room_session_id")) == bool(turn.get("lobby_session_id")):
+        return None
+    return turn
 
 
 def can_recover_board_lesson(session, shift, state, now=None):
     now = now or timezone.now()
-    turn = session.current_stage.get("board_turn") or {}
-    if (state is None or not state.current_teacher_id
-            or turn.get("teacher_id") != str(state.current_teacher_id)
-            or turn.get("started_at") != (state.started_at.isoformat() if state.started_at else "")):
-        return True
+    turn = verified_turn(session)
+    if (turn is None or state is None or turn["shift_id"] != str(shift.pk)
+            or session.classroom_id != shift.classroom_id
+            or turn.get("room_session_id") != (str(state.room_session_id) if state.room_session_id else None)
+            or turn.get("lobby_session_id") != (str(state.lobby_session_id) if state.lobby_session_id else None)):
+        return False
+    if state.current_teacher_id is not None and (
+        turn.get("teacher_id") != str(state.current_teacher_id)
+        or turn.get("started_at") != (state.started_at.isoformat() if state.started_at else "")
+    ):
+        return False
+    if state.current_teacher_id is None:
+        return state.started_at is None
     if shift.status != ClassShift.Status.ACTIVE or not (shift.opens_at <= now < shift.closes_at):
         return True
     room_session = state.room_session
@@ -65,10 +88,10 @@ class PersonalInterruptedBoardLessonsView(APIView):
         ).order_by("-started_at")[:30]
         items = []
         for session in sessions:
-            turn = session.current_stage.get("board_turn") if isinstance(session.current_stage, dict) else None
-            if not isinstance(turn, dict) or not active_teacher_membership(request.user, session.classroom):
+            turn = verified_turn(session)
+            if turn is None or not active_teacher_membership(request.user, session.classroom):
                 continue
-            shift = ClassShift.objects.filter(pk=turn.get("shift_id")).first()
+            shift = ClassShift.objects.filter(pk=turn["shift_id"], classroom_id=session.classroom_id).first()
             if shift is None:
                 continue
             state = ShiftTeachingState.objects.select_related(
@@ -96,29 +119,31 @@ class PersonalInterruptedBoardLessonFinishView(APIView):
         if (candidate.started_by_id != request.user.pk
                 or not active_teacher_membership(request.user, candidate.classroom)):
             raise PermissionDenied("Only the original assigned teacher can recover this lesson.")
-        turn = candidate.current_stage.get("board_turn") if isinstance(candidate.current_stage, dict) else None
-        if not isinstance(turn, dict) or not turn.get("shift_id"):
+        turn = verified_turn(candidate)
+        if turn is None:
             raise PermissionDenied("This is not a shared-board lesson.")
         shift = get_object_or_404(
             ClassShift.objects.select_for_update(), pk=turn["shift_id"],
             classroom=candidate.classroom,
         )
-        state = ShiftTeachingState.objects.select_for_update().select_related(
-            "room_session__room", "lobby_session",
-        ).filter(shift=shift).first()
+        # Do not lock the nullable outer joins on PostgreSQL.
+        state = ShiftTeachingState.objects.select_for_update().filter(shift=shift).first()
         session = TeachingSession.objects.select_for_update().get(pk=candidate.pk)
-        if session.status != TeachingSession.Status.ACTIVE:
+        turn = verified_turn(session)
+        if session.status != TeachingSession.Status.ACTIVE or turn is None:
             return no_store_response({
                 "detail": "This lesson has already been finalized.",
             }, status.HTTP_409_CONFLICT)
         if not can_recover_board_lesson(session, shift, state):
             return no_store_response({
-                "detail": "This room is still teaching. Save and hand over on the smartboard first.",
+                "detail": "The board lesson is still active or its original binding cannot be verified. Save on the board or contact support.",
             }, status.HTTP_409_CONFLICT)
         from .models import TeachingPeriod
-        period = TeachingPeriod.objects.filter(
+        period = TeachingPeriod.objects.select_for_update().filter(
             shift=shift, teaching_session=session,
         ).first()
+        if period is not None and period.teacher_id != request.user.pk:
+            raise PermissionDenied("The scheduled period belongs to another teacher.")
         memory = end_teaching_session(
             session=session, user=request.user,
             title=f"{shift.classroom.name} · {period.subject if period else shift.label}",

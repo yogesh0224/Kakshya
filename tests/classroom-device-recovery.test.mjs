@@ -86,3 +86,14 @@ test('coordinator receives advance re-pair notice without exposing board secrets
   assert.match(ui, /Re-pair soon/)
   assert.match(ui, /schedule after classes/)
 })
+
+test('emergency unpair revokes pending enrollment and fences stale board checkpoint writes', () => {
+  const service = readFileSync(new URL('../backend/classroom_access/room_services.py', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../backend/classroom_access/board_memory.py', import.meta.url), 'utf8')
+  const recovery = readFileSync(new URL('../backend/classroom_access/board_memory_recovery.py', import.meta.url), 'utf8')
+  assert.match(service, /BoardConnectionRequest\.objects\.filter\(/)
+  assert.match(service, /require_finished_room_turn\(room\)/)
+  assert.match(memory, /board\["room_session"\]\.refresh_from_db\(\)/)
+  assert.match(recovery, /verified_turn\(session\)/)
+  assert.match(recovery, /turn\.get\("room_session_id"\) !=/)
+})

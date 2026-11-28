@@ -233,6 +233,9 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         RoomDevice.objects.select_for_update().get(
             pk=board["room_session"].room_id,
         )
+        # The cookie was resolved before the transaction acquired the room
+        # lock. Reload generation/revocation and related room state now.
+        board["room_session"].refresh_from_db()
     Institution.objects.select_for_update().get(
         pk=shift.classroom.organization_id,
     )

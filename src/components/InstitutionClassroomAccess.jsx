@@ -663,8 +663,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
   async function revokeBoard(room) {
     if (!roomsReady || roomsLoading || busy || roomActionRef.current) return
-    if (!window.confirm('Unpair ' + roomLabel(room.name) + '? The board will need a new setup code to reconnect.')) return
-    const result = await act('room-revoke', () => revokeRoomDevice(orgId, room.id))
+    if (!window.confirm('Unpair ' + roomLabel(room.name) + '? Board access stops immediately. Any unfinished lesson stays on the server for its original teacher to recover. Unsaved board-only ink may be lost. The board will need a new setup code to reconnect.')) return
+    const result = await act('room-revoke', () => revokeRoomDevice(orgId, room.id),
+      'Board access revoked. If a lesson was interrupted, its original teacher can recover the last server checkpoint from their personal workspace.')
     if (result) await refreshRooms()
   }
 

@@ -434,6 +434,59 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(memory.snapshot["annotations"][0]["strokes"], self.ink())
         self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
 
+    def test_coordinator_revocation_keeps_checkpoint_and_blocks_replacement_until_recovery(self):
+        self.activate()
+        saved = self.post(self.snapshot(self.ink()))
+        self.assertEqual(saved.status_code, 200, saved.data)
+        state = ShiftTeachingState.objects.get(shift=self.shift)
+        room_id = state.room_session.room_id
+        room_root = f"/api/institutions/{self.org.pk}/room-devices/{room_id}/"
+        token = self.board.cookies["kakshya_room_board"].value
+        self.assertEqual(self.manager.post(room_root + "revoke/", {}, format="json").status_code, 200)
+        self.assertEqual(self.post(self.snapshot([]), revision=1).status_code, 403)
+        self.assertEqual(self.manager.post(room_root + "pair-code/", {}, format="json").status_code, 400)
+        state.refresh_from_db()
+        self.assertEqual(state.current_teacher_id, self.teacher.pk)
+        lesson = TeachingSession.objects.get(pk=saved.data["session_id"])
+        self.assertEqual(lesson.revision, 1)
+        self.assertFalse(ClassMemory.objects.filter(session=lesson).exists())
+        target = f"/api/classroom-access/teaching/recovery/{lesson.pk}/finish/"
+        with patch("classroom_access.board_memory_recovery.timezone.now", return_value=self.now):
+            response = self.phone.post(target, {}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(ClassMemory.objects.get(pk=response.data["memory_id"]).snapshot["annotations"][0]["strokes"], self.ink())
+        self.assertEqual(self.phone.post(target, {}, format="json").status_code, 409)
+        self.assertEqual(self.manager.post(room_root + "pair-code/", {}, format="json").status_code, 201)
+        self.board.cookies["kakshya_room_board"] = token
+        self.assertEqual(self.board.get("/api/classroom-access/rooms/lobby/").status_code, 403)
+
+    def test_pre_resolved_cookie_cannot_write_after_room_revocation(self):
+        from django.core.exceptions import PermissionDenied
+        from .board_memory import checkpoint_board_memory
+        from .room_services import room_from_cookie
+        self.activate()
+        saved = self.post(self.snapshot(self.ink()))
+        self.assertEqual(saved.status_code, 200, saved.data)
+        board = {"room_session": room_from_cookie(token=self.board.cookies["kakshya_room_board"].value)}
+        room_root = f"/api/institutions/{self.org.pk}/room-devices/{board['room_session'].room_id}/"
+        self.assertEqual(self.manager.post(room_root + "revoke/", {}, format="json").status_code, 200)
+        with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+            with self.assertRaises(PermissionDenied):
+                checkpoint_board_memory(shift_id=self.shift.pk, board=board, payload=self.snapshot([]), expected_revision=1)
+        self.assertEqual(TeachingSession.objects.get(pk=saved.data["session_id"]).revision, 1)
+
+    def test_recovery_rejects_changed_turn_binding(self):
+        self.activate()
+        saved = self.post(self.snapshot(self.ink()))
+        self.assertEqual(saved.status_code, 200, saved.data)
+        lesson = TeachingSession.objects.get(pk=saved.data["session_id"])
+        lesson.current_stage["board_turn"]["room_session_id"] = str(self.shift.pk)
+        lesson.save(update_fields=["current_stage"])
+        self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
+        target = f"/api/classroom-access/teaching/recovery/{lesson.pk}/finish/"
+        self.assertEqual(self.phone.post(target, {}, format="json").status_code, 409)
+        self.assertFalse(ClassMemory.objects.filter(session=lesson).exists())
+
     def test_unrelated_user_cannot_finalize_teacher_board_memory(self):
         from rest_framework.test import APIClient
         self.activate()
