@@ -197,7 +197,8 @@ export function PresentationWorkspace({
     const timer = window.setTimeout(() => {
       const current = settledCaptureRef.current
       const rect = stageRef.current?.getBoundingClientRect()
-      if (current.captureTargetKey !== captureTargetKey || !rect?.width || !rect?.height) return
+      if (current.captureTargetKey !== captureTargetKey || current.captureStrokes !== captureStrokes ||
+          !rect?.width || !rect?.height) return
       const geometry = current.captureGeometry()
       if (geometry) current.onSettledCapture?.(captureTargetKey, geometry, current.captureStrokes)
     }, 650)

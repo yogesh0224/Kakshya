@@ -13,7 +13,8 @@ test('settled views preserve blank, zoomed and erased ink in order',()=>{
  assert.deepEqual(entries[0].viewportSnapshots.map(e=>e.atSeconds),[1,4,8])
  assert.equal(appendViewportSnapshot(entries,'moment-1',{...geometry,zoom:2.5,panY:-0.2},[],9),entries)
  assert.equal(appendViewportSnapshot(entries,'wrong',geometry,ink,10),entries)
- assert.equal(appendViewportSnapshot([...entries,{kind:'whiteboard',id:'board'}],'moment-1',geometry,ink,10).length,2)
+ const departed=[...entries,{kind:'whiteboard',id:'board'}]
+ assert.equal(appendViewportSnapshot(departed,'moment-1',geometry,ink,10),departed)
  assert.deepEqual(buildViewportUpdates(entries)[0].snapshots,entries[0].viewportSnapshots)
  assert.equal(validViewportSnapshots(entries[0].viewportSnapshots).length,3)
  assert.equal(currentMaterialVisit(entries,'pdf',1),'moment-1')
@@ -30,7 +31,7 @@ test('capture cap does not delete earlier views or ordinary ink',()=>{
  assert.equal(appendViewportSnapshot(entries,'moment-1',geometry,ink,100),entries)
 })
 test('oversized optional ink history stops without appending',()=>{
- const huge=[{id:'huge',points:Array.from({length:5000},()=>({x:123.456789,y:987.654321}))}]
+ const huge=Array.from({length:2},(_,i)=>({id:'huge-'+i,points:Array.from({length:5000},()=>({x:123.456789,y:987.654321}))}))
  const result=appendViewportSnapshot([visit],'moment-1',geometry,huge,1)
  assert.equal(result[0].viewportCaptureLimited,true)
  assert.equal(result[0].viewportSnapshots,undefined)

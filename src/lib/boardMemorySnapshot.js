@@ -15,7 +15,7 @@ export function assembleBoardMemory({
     }
   }).sort((a, b) => a.resourceId.localeCompare(b.resourceId) || a.page - b.page)
   return {
-    boards, pages, visits: visits || [],
+    boards, pages, visits: (visits || []).map(({viewportCaptureLimited, ...visit}) => visit),
     stage: mode === 'resource'
       ? { mode: 'resource', id: resourceId, page: resourcePages?.[resourceId] || 1 }
       : { mode: 'whiteboard', id: activeId, page: 1 },

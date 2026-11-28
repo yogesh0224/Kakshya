@@ -213,6 +213,40 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(result.status_code, 400)
         self.assertEqual(self.get().data["boards"][0]["strokes"], self.ink())
 
+    def test_viewport_history_survives_board_reload_and_preserves_frozen_ink(self):
+        import tempfile
+        from .test_board_materials import BoardTeacherMaterialTests
+        geometry = {"version": 1, "stageAspect": 16/9, "pageAspect": 0.75,
+                    "pageWidthFraction": 0.4219, "frameLeft": 0, "frameTop": 0,
+                    "frameWidth": 1, "frameHeight": 1, "zoom": 2.5,
+                    "panX": -0.12, "panY": 0.085}
+        ink = [{"id": "a", "space": "workspace-v2", "points": [{"x": 420, "y": 330}]}]
+        first = {"geometry": geometry, "strokes": ink, "atSeconds": 3}
+        second = {"geometry": {**geometry, "panX": 0.15}, "strokes": [], "atSeconds": 8}
+        with tempfile.TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media):
+            item = BoardTeacherMaterialTests.material(self, kind="pdf")
+            self.activate()
+            payload = self.snapshot([])
+            payload["pages"] = [{"resourceId": str(item.pk), "page": 1, "strokes": []}]
+            visit = {"kind": "resource", "id": str(item.pk), "page": 1,
+                     "client_key": "board-visit:stable-test", "strokes_snapshot": [],
+                     "viewportSnapshots": [first]}
+            payload["visits"] = [visit]
+            payload["stage"] = {"mode": "resource", "id": str(item.pk), "page": 1}
+            saved = self.post(payload)
+            self.assertEqual(saved.status_code, 200, saved.data)
+            restored = self.get()
+            self.assertEqual(restored.data["visits"][0]["client_key"], visit["client_key"])
+            self.assertEqual(restored.data["visits"][0]["viewportSnapshots"], [first])
+            visit["viewportSnapshots"] = [{**first, "strokes": []}]
+            self.assertEqual(self.post(payload, revision=1).status_code, 400)
+            visit["viewportSnapshots"] = [first, second]
+            done = self.post(payload, revision=1, finish=True)
+            self.assertEqual(done.status_code, 201, done.data)
+            memory = ClassMemory.objects.get(pk=done.data["memory_id"])
+            self.assertEqual(memory.snapshot["trace"][0]["viewport_snapshots"], [first, second])
+            self.assertEqual(memory.snapshot["trace"][0]["strokes_snapshot"], [])
+
     def test_recorded_writing_view_survives_board_checkpoint_and_commit(self):
         import tempfile
         from .test_board_materials import BoardTeacherMaterialTests

@@ -4,7 +4,14 @@ import { validWritingView } from './writingViewGeometry.js'
 // history reaches its capacity. The server independently enforces limits.
 export const MAX_VIEWPORT_EVENTS = 80
 export const CLIENT_VIEWPORT_BYTES = 180000
-const size = value => new TextEncoder().encode(JSON.stringify(value)).length
+const size = value => {
+  let bytes=0
+  for (const char of JSON.stringify(value)) {
+    const code=char.codePointAt(0)
+    bytes+=code<0x80?1:code<0x800?2:code<0x10000?3:4
+  }
+  return bytes
+}
 
 export function newBoardVisitKey() {
   const token = globalThis.crypto?.randomUUID?.() ||
@@ -29,9 +36,9 @@ export function appendViewportSnapshot(entries, key, geometry, strokes, seconds)
       !validWritingView(geometry) || !Array.isArray(strokes)) return entries
   const previous = last.viewportSnapshots || []
   const latest = previous[previous.length - 1]
-  if (latest && Object.keys(geometry).every(k => Math.abs(latest.geometry[k] - geometry[k]) < 0.001)
+  if (latest && validWritingView(latest.geometry) && Object.keys(geometry).every(k => Math.abs(latest.geometry[k] - geometry[k]) < 0.001)
       && JSON.stringify(latest.strokes) === JSON.stringify(strokes)) return entries
-  if (last.viewportCaptureLimited) return entries
+  if (entries.some(entry => entry.viewportCaptureLimited)) return entries
   const limit = () => [...entries.slice(0,-1), {...last, viewportCaptureLimited:true}]
   if (strokes.length > 1600 || strokes.some(stroke => !Array.isArray(stroke?.points) || stroke.points.length > 5000)) return limit()
   const atSeconds = Math.max(latest?.atSeconds || 0, Math.min(604800, Math.max(0, Math.floor(Number(seconds) || 0))))

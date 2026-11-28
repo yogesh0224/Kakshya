@@ -3035,7 +3035,7 @@ function LiveTeachingPage() {
               : null,
           annotations: currentStrokes,
         viewport: mode === 'resource' ? currentViewport : null,
-          viewportUpdates: buildViewportUpdates(teachingTrace),
+          viewportUpdates: buildViewportUpdates(teachingTrace.filter(entry => isServerUuid(entry.resourceId))),
         }),
       )
       window.clearTimeout(statusTimer)
@@ -3350,7 +3350,7 @@ function LiveTeachingPage() {
         ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' } : null,
       annotations: currentStrokes,
       viewport: mode === 'resource' ? currentViewport : null,
-      viewportUpdates: buildViewportUpdates(teachingTrace),
+      viewportUpdates: buildViewportUpdates(teachingTrace.filter(entry => isServerUuid(entry.resourceId))),
     }
 
     try {
@@ -3588,7 +3588,7 @@ function LiveTeachingPage() {
               : null,
           annotations: currentStrokes,
         viewport: mode === 'resource' ? currentViewport : null,
-          viewportUpdates: buildViewportUpdates(teachingTrace),
+          viewportUpdates: buildViewportUpdates(teachingTrace.filter(entry => isServerUuid(entry.resourceId))),
         }),
       )
       if (!finalStage.ok && !finalStage.ended) {

@@ -273,6 +273,44 @@ class TeachingSessionApiTests(APITestCase):
         memory.refresh_from_db()
         self.assertEqual(len(memory.snapshot["trace"]), 3)
 
+    def test_viewport_history_is_revision_guarded_append_only_and_committed(self):
+        session_id = self.start_session()
+        endpoint = f"/api/teaching-sessions/{session_id}/"
+        resource_id = str(self.resource.pk)
+        moment = self.client.post(endpoint + "moments/", {
+            "kind": "resource", "resource_id": resource_id,
+            "resource_position": 1, "client_key": "history-view-test",
+        }, format="json")
+        self.assertEqual(moment.status_code, 201, moment.data)
+        geometry = {"version": 1, "stageAspect": 16/9, "pageAspect": 0.75,
+                    "pageWidthFraction": 0.4219, "frameLeft": 0, "frameTop": 0,
+                    "frameWidth": 1, "frameHeight": 1, "zoom": 2.5,
+                    "panX": -0.12, "panY": 0.085}
+        ink = [{"id": "a", "space": "workspace-v2", "points": [{"x": 420, "y": 330}]}]
+        first = {"geometry": geometry, "strokes": ink, "atSeconds": 3}
+        second = {"geometry": {**geometry, "panX": 0.15}, "strokes": [], "atSeconds": 8}
+        stage = {"mode": "resource", "resource_id": resource_id, "page": 1}
+        def save(events, revision, page=1):
+            return self.client.patch(endpoint + "state/", {
+                "current_stage": stage, "expected_revision": revision,
+                "viewport_updates": [{"client_key": "history-view-test",
+                                      "resource_id": resource_id, "page": page, "snapshots": events}],
+            }, format="json")
+        self.assertEqual(save([first], 0).status_code, 200)
+        self.assertEqual(save([first, second], 0).status_code, 409)
+        self.assertEqual(save([first, second], 1, page=2).status_code, 400)
+        self.assertEqual(save([{**first, "strokes": []}], 1).status_code, 400)
+        self.assertEqual(save([first, second], 1).status_code, 200)
+        self.assertEqual(save([first], 2).status_code, 200)
+        live = self.client.get(endpoint + "moments/")
+        self.assertEqual(live.data[0]["viewport_snapshots"], [first, second])
+        ended = self.client.post(endpoint + "end/", {"title": "Viewport history"}, format="json")
+        self.assertEqual(ended.status_code, 201, ended.data)
+        self.assertEqual(ended.data["snapshot"]["trace"][0]["viewport_snapshots"], [first, second])
+        from .access import student_memory_snapshot
+        memory = ClassMemory.objects.get(session_id=session_id)
+        self.assertEqual(student_memory_snapshot(memory)["trace"][0]["viewport_snapshots"], [first, second])
+
     def test_recorded_writing_view_survives_personal_commit_and_projection(self):
         session_id = self.start_session()
         endpoint = f"/api/teaching-sessions/{session_id}/"
