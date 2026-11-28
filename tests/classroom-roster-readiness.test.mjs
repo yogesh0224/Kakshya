@@ -25,7 +25,7 @@ test('only the coordinator can inspect account-level reasons', () => {
   assert.doesNotMatch(roster, /"ineligible": unavailable/)
   assert.match(coordinator, /teacherPinReadiness\.ineligible/)
   assert.match(coordinator, /View people/)
-  assert.match(coordinator, /eligiblePinTeachers\.length \+ ' of ' \+ teachers\.length \+ ' can teach'/)
+  assert.match(coordinator, /teacherDirectory\.eligible/)
 })
 
 test('inactive teachers are identified in staff People without allowing classroom-side activation', () => {
@@ -52,4 +52,40 @@ test('paired smartboards remain neutral and assignment changes require a saved e
   assert.doesNotMatch(ui, /Assign \{selected\.name\}/)
   assert.match(ui, /Classes allowed in this room/)
   assert.match(ui, /saveRoomClasses\(event, editingRoom\)/)
+})
+
+import { verifyTeacherReadiness, teacherReadinessDirectory } from '../src/lib/teacherReadiness.js'
+const localDate = '2026-11-28'
+const payload = { local_date: localDate, assigned_count: 3,
+  teachers: [{teacher_id:'a', issued:true, pin:'should-not-pass'}, {teacher_id:'b', issued:false}],
+  ineligible: [{teacher_id:'c', name:'Casey', reason:'Account is inactive.'}] }
+test('readiness verifies Nepal day, complete counts, distinct identities and boolean status', () => {
+  assert.equal(verifyTeacherReadiness(payload, '2026-11-27'), null)
+  assert.equal(verifyTeacherReadiness({...payload, assigned_count: 4}, localDate), null)
+  assert.equal(verifyTeacherReadiness({...payload, teachers: [{teacher_id:'c', issued:true}, payload.teachers[1]]}, localDate), null)
+  assert.equal(verifyTeacherReadiness({...payload, teachers: [{teacher_id:'a', issued:'yes'}, payload.teachers[1]]}, localDate), null)
+  const verified = verifyTeacherReadiness(payload, localDate)
+  assert.deepEqual(verified.rows[0], {teacher_id:'a', issued:true})
+  assert.equal(verified.assignedCount, 3)
+  assert.equal(verifyTeacherReadiness({local_date:localDate, assigned_count:0, teachers:[], ineligible:[]}, localDate).assignedCount, 0)
+})
+test('teacher directory distinguishes missing PIN from access review and detects stale names', () => {
+  const status = verifyTeacherReadiness(payload, localDate)
+  const directory = teacherReadinessDirectory(status, [{id:'a',name:'Alex'}, {id:'b',name:'Blair'}, {id:'c',name:'Casey'}])
+  assert.deepEqual(directory.rows.map(row => row.status), ['review','not-issued','issued'])
+  assert.equal(directory.eligible, 2)
+  assert.equal(directory.issued, 1)
+  assert.equal(directory.review, 1)
+  assert.equal(directory.rosterMismatch, false)
+  assert.equal(teacherReadinessDirectory(status, [{id:'a',name:'Alex'}]).rosterMismatch, true)
+})
+test('coordinator readiness has independent scoped loading and no PIN disclosure actions', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /\[requestedKey, pinDate, rosterKey\]/)
+  assert.match(ui, /version !== teacherReadVersion\.current/)
+  assert.match(ui, /\(teacherWorkspace && selected\)/)
+  assert.match(ui, /verifyTeacherReadiness\(result\.data, expectedDate\)/)
+  assert.match(ui, /A generated PIN does not mean the teacher is present or teaching/)
+  assert.match(ui, /No teachers assigned/)
+  assert.doesNotMatch(ui, /revealMyInstitutionPin|issueDailyTeacherPin/)
 })

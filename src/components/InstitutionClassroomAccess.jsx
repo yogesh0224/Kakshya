@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
+import { verifyTeacherReadiness, teacherReadinessDirectory } from '../lib/teacherReadiness'
 import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
@@ -200,10 +201,15 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
-  const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], ineligible: [], loading: true, error: '' })
+  const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', localDate: '', assignedCount: 0, rows: [], ineligible: [], loading: true, error: '' })
+  const teacherReadVersion = useRef(0)
+  const [pinDate, setPinDate] = useState(nepalDate)
+  const [teacherSearch, setTeacherSearch] = useState('')
+  const [teacherFilter, setTeacherFilter] = useState('all')
   const [coordinatorMode, setCoordinatorMode] = useState('today')
   const [setupSection, setSetupSection] = useState('rooms')
   const roomsWorkspace = coordinatorMode === 'manage' && setupSection === 'rooms'
+  const teacherWorkspace = coordinatorMode === 'manage' && setupSection === 'teachers'
   const [classToolsOpen, setClassToolsOpen] = useState(Boolean(initialOpenSetup))
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
   const dayReadVersion = useRef(0)
@@ -235,13 +241,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const roomsToPair = activeRooms.filter((room) => !room.paired)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
-  const eligiblePinIds = new Set(teacherPinReadiness.rows.map((row) => row.teacher_id))
-  const eligiblePinTeachers = teachers.filter((teacher) => eligiblePinIds.has(teacher.id))
-  const teacherReadinessKnown = teacherPinReadiness.key === (selected && orgId ? orgId + '/' + selected.id : '')
-    && !teacherPinReadiness.loading && !teacherPinReadiness.error
-  const teacherLaunchAllowed = teacherReadinessKnown && eligiblePinTeachers.length > 0
-  const otherAssignedCount = teachers.length - eligiblePinTeachers.length
   const requestedKey = selected && orgId ? orgId + '/' + selected.id : ''
+  const teacherReadinessKnown = Boolean(requestedKey) && teacherPinReadiness.key === requestedKey
+    && teacherPinReadiness.localDate === pinDate && pinDate === nepalDate()
+    && !teacherPinReadiness.loading && !teacherPinReadiness.error
+  const teacherDirectory = teacherReadinessKnown
+    ? teacherReadinessDirectory(teacherPinReadiness, teachers) : null
+  const teacherLaunchAllowed = teacherReadinessKnown && teacherPinReadiness.rows.length > 0
+  const rosterKey = teachers.map((teacher) => String(teacher.id)).sort().join(',')
+  const visibleTeachers = (teacherDirectory?.rows || []).filter((teacher) =>
+    (teacherFilter === 'all' || teacher.status === teacherFilter)
+      && teacher.name.toLowerCase().includes(teacherSearch.trim().toLowerCase()))
   const ready = availability === 'ready' && loadedKey === requestedKey
   const scheduleReadAllowed = Boolean(selected) && coordinatorMode === 'manage'
     && setupSection === 'schedule'
@@ -279,18 +289,20 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }, [orgId])
 
   useEffect(() => {
-    if (!ready || !orgId || !selected?.id) return undefined
-    let active = true
-    const key = orgId + '/' + selected.id
-    setTeacherPinReadiness({ key, rows: [], ineligible: [], loading: true, error: '' })
-    loadTeacherPinReadiness(orgId, selected.id).then((result) => {
-      if (!active) return
-      setTeacherPinReadiness(result.ok
-        ? { key, rows: result.data?.teachers || [], ineligible: result.data?.ineligible || [], loading: false, error: '' }
-        : { key, rows: [], ineligible: [], loading: false, error: result.error || 'Unable to check PIN status.' })
-    })
-    return () => { active = false }
-  }, [orgId, selected?.id, ready])
+    const updateDate = () => setPinDate(nepalDate())
+    const timer = window.setInterval(updateDate, 30000)
+    window.addEventListener('focus', updateDate)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', updateDate) }
+  }, [])
+
+  // Readiness belongs to the selected class, not to its shift-fetch lifecycle.
+  // Layout cleanup invalidates the old class before the new screen can act.
+  useLayoutEffect(() => {
+    setTeacherSearch(''); setTeacherFilter('all')
+    if (!requestedKey) return undefined
+    void refreshTeacherPins()
+    return () => { teacherReadVersion.current += 1 }
+  }, [requestedKey, pinDate, rosterKey])
 
   async function refreshDayPlan() {
     if (!orgId) return
@@ -345,11 +357,23 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   async function refreshTeacherPins() {
     if (!selected?.id || !orgId) return
     const key = orgId + '/' + selected.id
-    setTeacherPinReadiness((old) => ({ ...old, loading: true, error: '' }))
-    const result = await loadTeacherPinReadiness(orgId, selected.id)
-    setTeacherPinReadiness(result.ok
-      ? { key, rows: result.data?.teachers || [], ineligible: result.data?.ineligible || [], loading: false, error: '' }
-      : { key, rows: [], ineligible: [], loading: false, error: result.error || 'Unable to check PIN status.' })
+    const expectedDate = nepalDate()
+    const version = ++teacherReadVersion.current
+    const empty = { key, localDate: expectedDate, assignedCount: 0, rows: [], ineligible: [] }
+    setTeacherPinReadiness({ ...empty, loading: true, error: '' })
+    try {
+      const result = await loadTeacherPinReadiness(orgId, selected.id)
+      if (version !== teacherReadVersion.current) return
+      const verified = result.ok && verifyTeacherReadiness(result.data, expectedDate)
+      if (expectedDate !== nepalDate()) { setPinDate(nepalDate()); return }
+      setTeacherPinReadiness(verified
+        ? { key, ...verified, loading: false, error: '' }
+        : { ...empty, loading: false, error: result.error || 'Could not verify teacher access. Refresh to try again.' })
+    } catch {
+      if (version === teacherReadVersion.current) setTeacherPinReadiness({
+        ...empty, loading: false, error: 'Could not check teacher access. Check your connection and retry.',
+      })
+    }
   }
 
   async function refreshRooms() {
@@ -619,8 +643,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
   const setupSteps = [
     {
-      name: 'Assign eligible teachers', ready: teacherReadinessKnown && eligiblePinTeachers.length > 0,
-      checking: teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading,
+      name: 'Assign eligible teachers', ready: teacherLaunchAllowed,
+      checking: teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading || teacherPinReadiness.localDate !== pinDate,
       error: Boolean(teacherPinReadiness.error), retry: refreshTeacherPins,
       action: onOpenClasses, actionText: 'Manage teachers',
     },
@@ -711,14 +735,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     </div>}
 
     {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
-    {coordinatorMode !== 'today' && !roomsWorkspace && !scheduleReadAllowed && (loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
+    {coordinatorMode !== 'today' && !roomsWorkspace && !teacherWorkspace && !scheduleReadAllowed && (loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
       <Loader2 size={18} className="animate-spin"/> Loading classroom…
     </p>}
     {coordinatorMode !== 'today' && !roomsWorkspace && !loading && !selected && <div className="rounded-panel border border-line bg-white p-6">
       <p className="font-semibold text-ink">No class selected</p>
       <button type="button" className={button + ' mt-4'} onClick={onOpenClasses}>Create a class <ArrowRight size={15}/></button>
     </div>}
-    {coordinatorMode !== 'today' && !roomsWorkspace && !loading && selected && availability !== 'ready' && availability !== 'loading' && <section role="alert" className="rounded-panel border border-line bg-white p-4 sm:p-5">
+    {coordinatorMode !== 'today' && !roomsWorkspace && !teacherWorkspace && !loading && selected && availability !== 'ready' && availability !== 'loading' && <section role="alert" className="rounded-panel border border-line bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-3">
         <AlertCircle size={19} className="shrink-0 text-attention-strong"/>
         <div className="min-w-0 flex-1">
@@ -730,7 +754,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       {availability === 'disabled' && <p className="mt-3 text-[13px] text-muted">Classroom access is unavailable. Contact your Kakshya administrator for help.</p>}
     </section>}
 
-    {((selected && ((!loading && ready) || scheduleReadAllowed)) || roomsWorkspace || coordinatorMode === 'today') && <>
+    {((selected && ((!loading && ready) || scheduleReadAllowed)) || (teacherWorkspace && selected) || roomsWorkspace || coordinatorMode === 'today') && <>
       {coordinatorMode === 'today' && <section aria-label="Coordinator daily classroom dashboard" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -875,10 +899,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>
           </details>
         </section>}
-        {teacherReadinessKnown && eligiblePinTeachers.length > 0 && pairedClassRooms.length > 0 &&
+        {teacherLaunchAllowed && pairedClassRooms.length > 0 &&
           <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">
             <Check size={16}/>
-            Teacher and board setup complete. View Schedule for teaching hours.
+            At least one teacher is eligible and a room board is paired. View Schedule for lesson assignments and times.
           </p>}
         {!runnableDayShifts.length && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3">
@@ -928,11 +952,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </>}
         </section>}
       </section>}
-      {!roomsWorkspace && coordinatorMode !== 'today' && error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
+      {!roomsWorkspace && !teacherWorkspace && coordinatorMode !== 'today' && error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
       {coordinatorMode === 'manage' && <>
-      {setupSection === 'teachers' && <p className="text-[12px] font-medium text-muted">
-        Teacher access · Check PIN readiness and assignments below.
-      </p>}
       {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="space-y-4">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -1094,66 +1115,76 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         onRegisterNavigationGuard={registerScheduleExitGuard}
       />}
 
-      {setupSection === 'teachers' && <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
-            <div>
-              <h3 className="text-[16px] font-bold text-ink">Teachers · {selected.name}</h3>
-              <p className="mt-1 text-[13px] text-muted">
-                {teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading
-                  ? 'Checking teacher readiness…'
-                  : teacherPinReadiness.error ? 'Status unavailable'
-                  : eligiblePinTeachers.length + ' of ' + teachers.length + ' can teach'}
-              </p>
-            </div>
+      {setupSection === 'teachers' && <section id="teacher-pins-section" className="scroll-mt-6 space-y-4" aria-label="Teacher PIN setup">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-[22px] font-bold tracking-tight text-ink">Teachers · {selected.name}</h3>
+            <p className="mt-1 text-[13px] text-muted">Check teaching eligibility and daily PIN issuance for this class.</p>
+            <p className="mt-1 text-[12px] text-muted">Nepal date: {pinDate}</p>
           </div>
-          <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.loading}
-            className={outline}><RefreshCw size={15}/> Refresh</button>
-        </div>
-        {teacherPinReadiness.key === requestedKey && !teacherPinReadiness.loading && <>
-          {teacherPinReadiness.error
-            ? <p role="alert" className="mt-3 text-[13px] text-danger-strong">{teacherPinReadiness.error}</p>
-            : <details className="mt-4 rounded-xl border border-line p-3">
-              <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">
-                Daily PINs · {teacherPinReadiness.rows.filter((entry) => entry.issued).length} of {eligiblePinTeachers.length} generated
-              </summary>
-              <div className="mt-3 divide-y divide-line border-t border-line">
-              {eligiblePinTeachers.map((teacher) => {
-                const status = teacherPinReadiness.rows.find((row) => row.teacher_id === teacher.id)
-                return <div key={teacher.id} className="flex items-center justify-between gap-3 py-3 text-[14px]">
-                  <span className="font-medium text-ink">{teacher.name}</span>
-                  <span className={'text-[12px] font-semibold ' + (status?.issued ? 'text-success-strong' : 'text-muted')}>
-                    {status?.issued ? 'PIN generated' : 'Not generated'}
-                  </span>
-                </div>
-              })}
+          <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.key === requestedKey && teacherPinReadiness.loading}
+            className={outline}><RefreshCw size={15}/> Refresh status</button>
+        </header>
+        {!teacherReadinessKnown && (teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading || teacherPinReadiness.localDate !== pinDate || pinDate !== nepalDate())
+          ? <p role="status" className="rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Checking teacher readiness…</p>
+          : !teacherReadinessKnown ? <div role="alert" className="rounded-xl border border-line bg-white p-4">
+              <p className="font-semibold text-ink">Teacher status unavailable</p>
+              <p className="mt-1 text-[13px] text-muted">{teacherPinReadiness.error || 'Refresh to verify today’s status.'}</p>
+              <button type="button" className={outline + ' mt-3'} onClick={() => void refreshTeacherPins()}>Retry status</button>
+            </div> : <>
+          <section aria-label="Teaching eligibility overview" className="grid gap-2 sm:grid-cols-3">
+            <div className="rounded-xl border border-line bg-white p-4"><p className="text-[12px] text-muted">Assigned teachers</p><p className="mt-1 text-2xl font-bold text-ink">{teacherPinReadiness.assignedCount}</p></div>
+            <div className="rounded-xl border border-line bg-white p-4"><p className="text-[12px] text-muted">Eligible to teach</p><p className="mt-1 text-2xl font-bold text-ink">{teacherDirectory.eligible}</p></div>
+            <div className="rounded-xl border border-line bg-white p-4"><p className="text-[12px] text-muted">Need account review</p><p className="mt-1 text-2xl font-bold text-ink">{teacherDirectory.review}</p></div>
+          </section>
+          {teacherDirectory.rosterMismatch && <p role="status" className="rounded-lg border border-line bg-white p-3 text-[13px] text-muted">Assignments have changed since this workspace loaded. Status is from the latest verified response; some names may be unavailable. Refresh the institution to update the class roster.</p>}
+          {!teacherPinReadiness.assignedCount ? <div className="rounded-xl border border-line bg-white p-6 text-center">
+            <h4 className="font-semibold text-ink">No teachers assigned</h4>
+            <p className="mt-2 text-[13px] text-muted">Assign teachers to this academic class before preparing classroom lessons.</p>
+            <button type="button" className={button + ' mt-4'} onClick={onOpenClasses}>Manage teachers <ArrowRight size={15}/></button>
+          </div> : <section aria-label="Teacher readiness directory" className="overflow-hidden rounded-xl border border-line bg-white">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line p-4">
+              <div>
+                <h4 className="font-semibold text-ink">Daily PINs · {teacherDirectory.issued} of {teacherDirectory.eligible} generated</h4>
+                <p className="mt-1 text-[12px] text-muted">A generated PIN does not mean the teacher is present or teaching.</p>
               </div>
-            </details>}
-          {!teacherPinReadiness.error && otherAssignedCount > 0 &&
-            <div role="status" className="mt-3 rounded-xl border border-line bg-subtle p-4">
-              <p className="text-[13px] font-semibold text-ink">
-                {otherAssignedCount} teacher{otherAssignedCount === 1 ? ' needs' : 's need'} attention
-              </p>
-              <p className="mt-1 text-[12px] text-muted">These accounts cannot access classroom boards yet.</p>
-              <ul className="mt-3 space-y-2">
-                {(teacherPinReadiness.ineligible || []).map((teacher) =>
-                  <li key={teacher.teacher_id} className="flex flex-wrap items-baseline justify-between gap-2 text-[12px]">
-                    <span className="font-semibold text-ink">{teacher.name}</span>
-                    <span className="text-muted">{teacher.reason}</span>
-                  </li>)}
-              </ul>
-              {(teacherPinReadiness.ineligible || []).some((teacher) =>
-                teacher.reason === 'Account is inactive.') &&
-                <p className="mt-3 text-[12px] text-muted">
-                  Inactive accounts require an account administrator to reactivate them.
-                </p>}
-              <button type="button" className={outline + ' mt-3'} onClick={onOpenPeople}>
-                View people
-              </button>
+              <label className="w-full sm:w-[220px]"><span className="sr-only">Find teacher</span><input type="search" className={input} value={teacherSearch} onChange={(event) => setTeacherSearch(event.target.value)} placeholder="Find teacher"/></label>
+              <div className="flex w-full flex-wrap gap-1" aria-label="Filter teachers">
+                {[{id:'all', title:'All teachers', count:teacherPinReadiness.assignedCount},
+                  {id:'review', title:'Needs review', count:teacherDirectory.review},
+                  {id:'not-issued', title:'PIN not generated', count:teacherDirectory.eligible-teacherDirectory.issued},
+                  {id:'issued', title:'PIN generated', count:teacherDirectory.issued}].map((filter) =>
+                    <button key={filter.id} type="button" aria-pressed={teacherFilter === filter.id} onClick={() => setTeacherFilter(filter.id)}
+                      className={'focus-ring min-h-10 rounded-lg px-3 text-[12px] font-semibold ' + (teacherFilter === filter.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
+                      {filter.title} ({filter.count})
+                    </button>)}
+              </div>
+            </div>
+            <div className="divide-y divide-line">
+              {visibleTeachers.map((teacher) => <article key={teacher.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[14px] font-semibold text-ink">{teacher.name}</p>
+                  <p className="mt-1 text-[12px] text-muted">{teacher.status === 'review' ? teacher.reason : 'Eligible to teach'}</p>
+                </div>
+                <span className={'text-[12px] font-semibold ' + (teacher.status === 'review' ? 'text-attention-strong' : 'text-muted')}>
+                  {teacher.status === 'review' ? 'Needs account review' : teacher.status === 'issued' ? 'PIN generated' : 'PIN not generated'}
+                </span>
+              </article>)}
+              {!visibleTeachers.length && <p className="p-6 text-center text-[13px] text-muted">No teachers match this filter or search.</p>}
+            </div>
+            {teacherDirectory.review > 0 && <div className="border-t border-line p-4 text-[13px] text-muted">
+              <p>Review account access in People. Changing classroom settings cannot grant teaching entitlement.</p>
+              {teacherPinReadiness.ineligible.some((teacher) => teacher.reason === 'Account is inactive.') &&
+                <p className="mt-1">Inactive accounts require an account administrator to reactivate them.</p>}
+              <button type="button" className={outline + ' mt-3'} onClick={onOpenPeople}>View people</button>
             </div>}
+          </section>}
         </>}
-        <p className="mt-3 text-[12px] text-muted">Teachers manage their PIN from their own account.</p>
+        <section className="rounded-xl border border-line bg-white p-4" aria-label="How teachers access boards">
+          <h4 className="font-semibold text-ink">How teachers use classroom boards</h4>
+          <p className="mt-2 text-[13px] text-muted">Teachers manage their PIN from their own account. The coordinator can see issuance status, never the PIN itself.</p>
+          <p className="mt-1 text-[13px] text-muted">For the first opening, a teacher approves the board from their personal account. PIN issuance alone does not approve a classroom or start a lesson.</p>
+        </section>
       </section>}
 
       </>}
