@@ -35,7 +35,7 @@ test('dirty date editor cannot be silently replaced by another editor', () => {
   assert.match(date, /if \(editingRule \|\| extraDraft\) return/)
   assert.match(date, /disabled=\{saving \|\| hasOpenEditor/)
   assert.match(date, /Discard unsaved changes for this date/)
-  assert.match(workspace, /if \(saving\) return false/)
+  assert.match(workspace, /if \(saving \|\| saveLock\.current\) return false/)
   assert.match(workspace, /dateDirtyRef\.current \|\| extraDraft/)
 })
 

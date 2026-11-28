@@ -180,7 +180,7 @@ export default function TimetableWorkspace({
     return () => onRegisterNavigationGuard?.(null)
   }, [draft, extraDraft, saving, onRegisterNavigationGuard])
   const closeEditor = () => {
-    if (saving) return
+    if (saving || saveLock.current) return
     if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return
     setDraft(null); baselineRef.current = ''; setError('')
     setView('overview')
@@ -200,7 +200,7 @@ export default function TimetableWorkspace({
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [draft, extraDraft, dateDirty, view, saving])
   const beginEdit = (newBlock = false, skipExtraGuard = false) => {
-    if (!classroom || saving) return
+    if (!classroom || saving || saveLock.current) return
     if (!routinesReady) { setError('Load the existing timetable before editing.'); return }
     if (!shiftsReady) { setError('Wait for classroom records to load before editing.'); return }
     if (!skipExtraGuard && extraDraft && !window.confirm('Discard the extra class form?')) return
@@ -351,7 +351,7 @@ export default function TimetableWorkspace({
     finally { saveLock.current = false; setSaving(false) }
   }
   const openExtra = (row = null) => {
-    if (saving || !shiftsReady) return
+    if (saving || saveLock.current || !shiftsReady) return
     setError('')
     const time = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Kathmandu', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',

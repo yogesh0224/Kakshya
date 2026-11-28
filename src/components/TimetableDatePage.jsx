@@ -210,15 +210,15 @@ export default function TimetableDatePage({
       </div>
       <form onSubmit={onSaveExtra} className="mt-4 grid gap-3 sm:grid-cols-[minmax(180px,1.4fr)_minmax(125px,1fr)_minmax(125px,1fr)]">
         <label className="min-w-0 text-[12px] font-semibold text-muted">Class name
-          <input required maxLength={80} className={field + ' mt-1'} value={extraDraft.label}
+          <input disabled={saving} required maxLength={80} className={field + ' mt-1'} value={extraDraft.label}
             onChange={(e) => onSetExtraDraft((old) => ({ ...old, label: e.target.value }))}/>
         </label>
         <label className="min-w-0 text-[12px] font-semibold text-muted">From
-          <input required type="time" className={field + ' mt-1'} value={extraDraft.start}
+          <input disabled={saving} required type="time" className={field + ' mt-1'} value={extraDraft.start}
             onChange={(e) => onSetExtraDraft((old) => ({ ...old, start: e.target.value }))}/>
         </label>
         <label className="min-w-0 text-[12px] font-semibold text-muted">To
-          <input required type="time" className={field + ' mt-1'} value={extraDraft.end}
+          <input disabled={saving} required type="time" className={field + ' mt-1'} value={extraDraft.end}
             onChange={(e) => onSetExtraDraft((old) => ({ ...old, end: e.target.value }))}/>
         </label>
         <p className="text-[11px] text-muted sm:col-span-3">Extra classes are opened manually from Today.</p>
