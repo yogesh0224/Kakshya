@@ -227,6 +227,8 @@ class RoomPairView(ClassOnlyAPIView):
                 {"detail": "Invalid or expired room pairing code."},
                 status.HTTP_401_UNAUTHORIZED,
             )
+        except ValidationError as exc:
+            return no_store_response({"detail": " ".join(exc.messages)}, status.HTTP_409_CONFLICT)
         # A shared board must never retain a prior personal teacher session.
         underlying = request._request
         if SESSION_KEY in underlying.session:

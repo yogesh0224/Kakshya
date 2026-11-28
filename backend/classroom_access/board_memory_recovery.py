@@ -4,6 +4,8 @@ Only the original authenticated teacher can finalize an abandoned board turn.
 This commits its LAST ACKNOWLEDGED checkpoint; it cannot access fresh unsaved
 pixels from an offline/unpaired device, and it never impersonates a board.
 """
+from uuid import UUID
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -18,7 +20,6 @@ from teaching.services import end_teaching_session
 
 from .lobby_views import no_store_response
 from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
-from uuid import UUID
 
 
 def verified_turn(session):
@@ -128,7 +129,17 @@ class PersonalInterruptedBoardLessonFinishView(APIView):
         )
         # Do not lock the nullable outer joins on PostgreSQL.
         state = ShiftTeachingState.objects.select_for_update().filter(shift=shift).first()
+        # Coordinate with checkpoint writes, revocation and fresh board claims.
+        # Lock only the room row (not nullable relations) before the lesson.
+        if state is not None and state.room_session_id:
+            from .models import RoomDevice
+            RoomDevice.objects.select_for_update().get(pk=state.room_session.room_id)
+            state.room_session.refresh_from_db()
+        from operations.models import Institution
+        Institution.objects.select_for_update().get(pk=candidate.classroom.organization_id)
         session = TeachingSession.objects.select_for_update().get(pk=candidate.pk)
+        if session.started_by_id != request.user.pk or not active_teacher_membership(request.user, session.classroom):
+            raise PermissionDenied("Only the original assigned teacher can recover this lesson.")
         turn = verified_turn(session)
         if session.status != TeachingSession.Status.ACTIVE or turn is None:
             return no_store_response({
