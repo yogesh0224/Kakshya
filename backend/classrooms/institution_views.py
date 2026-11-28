@@ -64,6 +64,21 @@ def readable_member(member):
     }
 
 
+def assignment_eligibility(member, *, teaching_enabled):
+    """Shared policy for the staff-visible projection and the assignment write."""
+    role = (ClassMembership.Role.STUDENT if member.role == InstitutionMembership.Role.STUDENT
+            else ClassMembership.Role.TEACHER)
+    if not member.active:
+        return {"allowed": False, "role": role, "reason": "Institution membership is inactive."}
+    if not member.user.is_active:
+        return {"allowed": False, "role": role, "reason": "Account is inactive."}
+    if not institution_role_allows_class_role(member.role, role):
+        return {"allowed": False, "role": role, "reason": "Institution role cannot be assigned."}
+    if role == ClassMembership.Role.TEACHER and not teaching_enabled:
+        return {"allowed": False, "role": role, "reason": "This teacher requires teaching access."}
+    return {"allowed": True, "role": role, "reason": ""}
+
+
 def read_classroom(classroom, *, active_roles=None, entitled_teacher_ids=None):
     assigned = getattr(classroom, "_org_assigned", None)
     if assigned is None:
@@ -81,7 +96,8 @@ def read_classroom(classroom, *, active_roles=None, entitled_teacher_ids=None):
         ).values_list("user_id", flat=True))
     active = [
         item for item in assigned
-        if institution_role_allows_class_role(active_roles.get(item.user_id), item.role)
+        if item.user.is_active
+        and institution_role_allows_class_role(active_roles.get(item.user_id), item.role)
         and (item.role != ClassMembership.Role.TEACHER or item.user_id in entitled_teacher_ids)
     ]
     return {
@@ -421,10 +437,9 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
                 to_attr="_org_assigned",
             ),
         ))
-        teacher_ids = {
-            item.user_id for room in classes for item in room._org_assigned
-            if item.role == ClassMembership.Role.TEACHER
-        }
+        # One bulk entitlement query covers assigned AND unassigned members.
+        teacher_ids = {member.user_id for member in members
+                       if member.role != InstitutionMembership.Role.STUDENT}
         entitled_teacher_ids = set(TeachingEntitlement.objects.filter(
             user_id__in=teacher_ids, enabled=True,
         ).values_list("user_id", flat=True))
@@ -470,10 +485,32 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
                 "starts_at": owner_plan.starts_at,
                 "ends_at": owner_plan.ends_at,
             } if owner_plan else None) if owner_only else None,
-            "members": [readable_member(m) for m in members],
+            "members": [
+                {**readable_member(m), "assignment_eligibility": assignment_eligibility(
+                    m, teaching_enabled=m.user_id in entitled_teacher_ids)}
+                for m in members
+            ],
             "classes": [
-                read_classroom(c, active_roles=active_roles,
-                               entitled_teacher_ids=entitled_teacher_ids)
+                {
+                    **read_classroom(c, active_roles=active_roles,
+                                     entitled_teacher_ids=entitled_teacher_ids),
+                    "created_by_id": str(c.created_by_id),
+                    # Staff can review existing links that are no longer eligible,
+                    # without treating them as available teaching assignments.
+                    "assignment_review": [
+                        {**readable_user(link.user), "class_role": link.role,
+                         "reason": ("Account is inactive." if not link.user.is_active else
+                                    "Institution role no longer permits this assignment."
+                                    if not institution_role_allows_class_role(active_roles.get(link.user_id), link.role)
+                                    else "This teacher requires teaching access.")}
+                        for link in c._org_assigned
+                        if link.user_id in active_roles and (
+                            not link.user.is_active
+                            or not institution_role_allows_class_role(active_roles.get(link.user_id), link.role)
+                            or (link.role == ClassMembership.Role.TEACHER and link.user_id not in entitled_teacher_ids)
+                        )
+                    ],
+                }
                 for c in classes
             ],
             "active_sessions": [{
@@ -629,7 +666,7 @@ class InstitutionClassListCreateView(APIView):
 class InstitutionClassAssignmentView(APIView):
     @transaction.atomic
     def post(self, request, org_id, class_id):
-        org = get_object_or_404(Institution, id=org_id, active=True)
+        org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
@@ -641,20 +678,16 @@ class InstitutionClassAssignmentView(APIView):
         member = get_object_or_404(
             InstitutionMembership, id=membership_id, institution=org, active=True,
         )
-        if member.role not in (
-            InstitutionMembership.Role.TEACHER,
-            InstitutionMembership.Role.STUDENT,
-            InstitutionMembership.Role.OWNER,
-            InstitutionMembership.Role.COORDINATOR,
-            InstitutionMembership.Role.MANAGER,
-        ):
-            return Response({"detail": "Assign an active teacher or student."},
-                            status=status.HTTP_400_BAD_REQUEST)
-        role = (ClassMembership.Role.STUDENT if member.role == InstitutionMembership.Role.STUDENT
-                else ClassMembership.Role.TEACHER)
-        if role == ClassMembership.Role.TEACHER and not has_teaching_entitlement(member.user):
-            return Response({"detail": "This teacher requires teaching access."},
+        eligibility = assignment_eligibility(
+            member, teaching_enabled=(
+                member.role != InstitutionMembership.Role.STUDENT
+                and has_teaching_entitlement(member.user)
+            ),
+        )
+        if not eligibility["allowed"]:
+            return Response({"detail": eligibility["reason"]},
                             status=status.HTTP_409_CONFLICT)
+        role = eligibility["role"]
         link, created = ClassMembership.objects.update_or_create(
             classroom=classroom, user=member.user,
             defaults={"role": role, "status": ClassMembership.Status.ACTIVE},

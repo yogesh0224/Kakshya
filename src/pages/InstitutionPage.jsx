@@ -18,6 +18,7 @@ import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/insti
 import { createInstitutionRequestScope } from '../lib/institutionRequestScope'
 import { shouldBlockInstitutionHistory } from '../lib/institutionHistoryGuard'
 import { peopleDirectory, memberRoleLabel } from '../lib/institutionPeople'
+import { classDirectory, paginate, assignmentCandidates, canUnassignPerson } from '../lib/institutionClasses'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -69,6 +70,13 @@ function InstitutionWorkspace({ accountId }) {
   const [personPage, setPersonPage] = useState(1)
   const [memberAction, setMemberAction] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
+  const [classQuery, setClassQuery] = useState('')
+  const [classPage, setClassPage] = useState(1)
+  const [rosterQuery, setRosterQuery] = useState('')
+  const [rosterRole, setRosterRole] = useState('teacher')
+  const [rosterPage, setRosterPage] = useState(1)
+  const [assignQuery, setAssignQuery] = useState('')
+  const [assignRole, setAssignRole] = useState('teacher')
   const [openClassroomSetup, setOpenClassroomSetup] = useState(false)
   const classroomExitGuardRef = useRef(null)
   const registerClassroomExitGuard = useCallback((guard) => {
@@ -119,7 +127,7 @@ function InstitutionWorkspace({ accountId }) {
     setDialogError('')
     setNotice('')
     setError('')
-    setSelectedClassId('')
+    setSelectedClassId(''); setClassQuery(''); setClassPage(1); setRosterQuery(''); setRosterRole('teacher'); setRosterPage(1); setAssignQuery(''); setAssignRole('teacher')
     setPersonQuery(''); setPersonRole('all'); setPersonStatus('all'); setPersonPage(1); setMemberAction('')
     setOpenClassroomSetup(false)
     setAccount({ name: '', email: '', role: 'teacher' })
@@ -265,13 +273,16 @@ function InstitutionWorkspace({ accountId }) {
     event.preventDefault()
     await run(() => createInstitutionClass(selectedId, classDraft), 'Class created. Assign a teacher to begin.', (created) => {
       setClassDraft({ name: '', subject: '' })
-      setSelectedClassId(created.id)
+      setSelectedClassId(created.id); setClassQuery(''); setClassPage(1); setRosterQuery(''); setRosterRole('teacher'); setRosterPage(1)
       setModal(null)
     })
   }
 
   async function addAssignment(event) {
     event.preventDefault()
+    if (peopleWritesDisabled || !selectedClass || assignment.classId !== selectedClass.id || selectedClass.status !== 'active' || !candidates.verified || !peopleToAssign.some(person => person.membership_id === assignment.membershipId && person.assignment_eligibility.role === assignRole)) {
+      setDialogError('Choose a currently eligible member for this class. Refresh records if needed.'); return
+    }
     await run(() => assignInstitutionMember(
       selectedId, assignment.classId, assignment.membershipId,
     ), 'Class assignment saved.', () => {
@@ -281,7 +292,7 @@ function InstitutionWorkspace({ accountId }) {
 
   async function unassignMember(classId, user) {
     const person = members.find((item) => item.id === user.id)
-    if (!person) return
+    if (peopleWritesDisabled || selectedClass?.id !== classId || !canUnassignPerson(user, person, selectedClass, overview?.role)) return
     if (!window.confirm('Remove ' + person.name + ' from this class? Their institution account will remain active.')) return
     await run(() => unassignInstitutionMember(selectedId, classId, person.membership_id),
       'Class assignment removed.')
@@ -299,14 +310,16 @@ function InstitutionWorkspace({ accountId }) {
   const classes = overview?.classes || []
   const lessons = overview?.lessons || []
   const activeSessions = overview?.active_sessions || []
-  const assignable = members.filter((person) => ['teacher', 'student', 'owner', 'coordinator', 'manager'].includes(person.role))
-  const selectedClass = classes.find((item) => item.id === selectedClassId) || classes[0] || null
-  const assignedPeople = selectedClass ? [
-    ...selectedClass.teachers.map((person) => ({ ...person, classRole: 'Teacher' })),
-    ...(selectedClass.students || []).map((person) => ({ ...person, classRole: 'Student' })),
-  ] : []
-  const assignedIds = new Set(assignedPeople.map((person) => person.id))
-  const peopleToAssign = assignable.filter((person) => !assignedIds.has(person.id))
+  const classList = classDirectory(classes, classQuery, classPage)
+  const selectedClass = classes.find((item) => item.id === selectedClassId) || (!selectedClassId ? classes[0] : null) || null
+  const candidates = assignmentCandidates(members, selectedClass)
+  const peopleToAssign = candidates.eligible
+  const matchingCandidates = peopleToAssign.filter(person => person.assignment_eligibility.role === assignRole
+    && [person.name,person.email,person.username].some(value => String(value || '').toLowerCase().includes(assignQuery.trim().toLowerCase())))
+  const rosterRows = selectedClass ? (rosterRole === 'review' ? selectedClass.assignment_review || []
+    : rosterRole === 'teacher' ? selectedClass.teachers : selectedClass.students || []) : []
+  const roster = paginate(rosterRows.filter(person => [person.name,person.email,person.username].some(value => String(value || '').toLowerCase().includes(rosterQuery.trim().toLowerCase())))
+    .sort((a,b) => String(a.name).localeCompare(String(b.name))), rosterPage)
   const directory = peopleDirectory(members, { query: personQuery, role: personRole, status: personStatus, page: personPage })
   const peopleWritesDisabled = working || refreshing || Boolean(refreshError)
   function resetPeopleFilters() {
@@ -435,12 +448,17 @@ function InstitutionWorkspace({ accountId }) {
     setDelegatingCoordinator(false)
   }
 
-  function openAssign(classId) {
+  function chooseClass(id) {
+    setSelectedClassId(id); setRosterQuery(''); setRosterRole('teacher'); setRosterPage(1)
+  }
+
+  function openAssign(classId, role = 'teacher') {
     if (working || refreshing || scopeRef.current?.writePending() || refreshError) return
     if (!modal) dialogOpenerRef.current = document.activeElement
     setDialogError('')
     setError('')
     setSelectedClassId(classId)
+    setAssignRole(role); setAssignQuery('')
     setAssignment({ classId, membershipId: '' })
     setModal('assign-person')
   }
@@ -744,70 +762,83 @@ function InstitutionWorkspace({ accountId }) {
             ) : null}
 
             {activeTab === 'classes' ? (
-              <section className="mt-5 grid gap-4 lg:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.5fr)]" aria-label="Institution classes">
-                <div className="overflow-hidden rounded-xl border border-line bg-white">
-                  <div className="flex items-center justify-between gap-2 border-b border-line p-4">
-                    <h2 className="text-[16px] font-semibold">Classes</h2>
-                    <button type="button" className={secondary} onClick={() => openModal('create-class')}><Plus size={14}/> Add</button>
-                  </div>
-                  {classes.length ? <div className="divide-y divide-line">
-                    {classes.map((item) => (
-                      <button key={item.id} type="button" onClick={() => setSelectedClassId(item.id)}
+              <section className="mt-5 space-y-4" aria-label="Institution classes">
+                <header className="flex flex-wrap items-start justify-between gap-3">
+                  <div><h2 className="text-[22px] font-bold text-ink">Classes</h2><p className="mt-1 text-[13px] text-muted">{classes.length} academic classes · Manage teacher and student assignments.</p></div>
+                  <button type="button" className={primary} disabled={peopleWritesDisabled} onClick={() => openModal('create-class')}><Plus size={15}/> Add class</button>
+                </header>
+                <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.5fr)]">
+                  <section aria-label="Class directory" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
+                    <div className="border-b border-line p-3">
+                      <label className="block text-[12px] font-semibold text-muted">Find a class<input type="search" className={field + ' mt-1'} value={classQuery} placeholder="Class name or subject" onChange={event => { setClassQuery(event.target.value); setClassPage(1) }}/></label>
+                    </div>
+                    {classList.rows.length ? <div className="divide-y divide-line">
+                      {classList.rows.map(item => <button key={item.id} type="button" disabled={working} onClick={() => chooseClass(item.id)}
                         aria-current={selectedClass?.id === item.id ? 'true' : undefined}
-                        className={'focus-ring flex w-full items-center justify-between gap-2 px-4 py-3 text-left ' +
-                          (selectedClass?.id === item.id ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-subtle')}>
+                        className={'focus-ring flex w-full items-center justify-between gap-2 px-4 py-3 text-left ' + (selectedClass?.id === item.id ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-subtle')}>
                         <span className="min-w-0">
-                          <span className="block truncate text-[13px] font-semibold">{item.name}</span>
-                          <span className="mt-0.5 block truncate text-[11px] opacity-75">{item.subject || 'No subject'}</span>
-                        </span>
-                        <ChevronRight size={16} className="shrink-0"/>
-                      </button>
-                    ))}
-                  </div> : <p className="p-5 text-[12px] text-muted">No classes yet. Add your first class.</p>}
-                </div>
-
-                <div className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
-                  {selectedClass ? <>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-[18px] font-semibold text-ink">{selectedClass.name}</h3>
-                        <p className="mt-1 text-[12px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {['owner', 'coordinator'].includes(overview.role) &&
-                          <button type="button" className={secondary} onClick={() => { showTab('classroom'); setOpenClassroomSetup(true) }}>
+                          <span className="block break-words text-[14px] font-semibold">{item.name}</span>
+                          <span className="mt-1 block break-words text-[12px] text-muted">{item.teachers.length} teachers · {item.student_count} students{item.status !== 'active' ? ' · Archived' : ''}</span>
+                          {item.subject && <span className="mt-0.5 block break-words text-[12px] text-muted">{item.subject}</span>}
+                        </span><ChevronRight size={16} className="shrink-0"/>
+                      </button>)}
+                    </div> : <p className="p-4 text-[13px] text-muted">{classes.length ? 'No classes match your search.' : 'No classes yet. Add your first class.'}</p>}
+                    {classList.pageCount > 1 && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-3">
+                      <button type="button" className={secondary} disabled={classList.page === 1} onClick={() => setClassPage(classList.page - 1)}>Previous</button>
+                      <span className="text-[12px] text-muted">{classList.page} of {classList.pageCount}</span>
+                      <button type="button" className={secondary} disabled={classList.page === classList.pageCount} onClick={() => setClassPage(classList.page + 1)}>Next</button>
+                    </div>}
+                  </section>
+                  <section aria-label="Selected class assignments" className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
+                    {selectedClass ? <>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0"><h3 className="break-words text-[20px] font-bold text-ink">{selectedClass.name}</h3>
+                          <p className="mt-1 text-[12px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status === 'active' ? 'Active class' : 'Archived class'}</p>
+                        </div>
+                        {['owner', 'coordinator'].includes(overview.role) && selectedClass.status === 'active' &&
+                          <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => { setSelectedClassId(selectedClass.id); showTab('classroom'); setOpenClassroomSetup(true) }}>
                             <MonitorUp size={15}/> Prepare classroom
                           </button>}
-                        <button type="button" className={primary} onClick={() => openAssign(selectedClass.id)}
-                          disabled={working || !peopleToAssign.length || selectedClass.status !== 'active'}>
-                          <UserPlus size={15}/> Assign person
-                        </button>
                       </div>
-                    </div>
-                    {!peopleToAssign.length ? <p className="mt-2 text-[12px] text-muted">
-                      {members.length < 2 ? 'Add a teacher or student in People before assigning them.' :
-                        'All eligible institution members are already assigned.'}
-                    </p> : null}
-                    <div className="mt-5 grid grid-cols-2 gap-3 border-b border-line pb-4">
-                      <div><p className="text-[22px] font-semibold text-ink">{selectedClass.teachers.length}</p><p className="text-[12px] text-muted">Teachers</p></div>
-                      <div><p className="text-[22px] font-semibold text-ink">{selectedClass.student_count}</p><p className="text-[12px] text-muted">Students</p></div>
-                    </div>
-                    <h4 className="mt-4 text-[13px] font-semibold text-ink">Assigned people</h4>
-                    {assignedPeople.length ? <div className="mt-2 divide-y divide-line">
-                      {assignedPeople.map((person) => (
-                        <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                          <span className="text-[12px] text-ink"><b>{person.name}</b><span className="ml-2 text-muted">{person.classRole}</span></span>
-                          <button type="button" disabled={working} className="focus-ring rounded-md px-2 py-1 text-[11px] font-medium text-muted hover:bg-danger-soft hover:text-danger"
-                            onClick={() => unassignMember(selectedClass.id, person)}>Unassign</button>
-                        </div>
-                      ))}
-                    </div> : <p className="mt-2 text-[12px] text-muted">Nobody assigned yet. Select Assign person to add a teacher or student.</p>}
-                  </> : <div className="py-8 text-center">
-                    <BookOpen size={22} className="mx-auto text-muted"/>
-                    <h3 className="mt-3 text-[14px] font-semibold">Create your first class</h3>
-                    <p className="mt-1 text-[12px] text-muted">Then assign teachers and students to it.</p>
-                    <button type="button" className={primary + ' mt-4'} onClick={() => openModal('create-class')}><Plus size={14}/> Add class</button>
-                  </div>}
+                      {!candidates.verified && <p role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">Assignment eligibility is unavailable. Refresh institution records after starting the matching backend.</p>}
+                      <div className="mt-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Class roster type">
+                        {[['teacher','Teachers',selectedClass.teachers.length],['student','Students',selectedClass.student_count],['review','Needs review',(selectedClass.assignment_review || []).length]].map(([id,label,count]) =>
+                          <button type="button" key={id} aria-pressed={rosterRole === id} className={'focus-ring min-h-10 rounded-lg px-3 text-[12px] font-semibold ' + (rosterRole === id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}
+                            onClick={() => { setRosterRole(id); setRosterPage(1); setRosterQuery('') }}>{label} ({count})</button>)}
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                        <label className="min-w-[140px] flex-1 text-[12px] font-semibold text-muted">Find assigned person<input type="search" className={field + ' mt-1'} value={rosterQuery} onChange={event => { setRosterQuery(event.target.value); setRosterPage(1) }} placeholder="Name or email"/></label>
+                        {rosterRole !== 'review' && <button type="button" className={primary} disabled={peopleWritesDisabled || !candidates.verified || selectedClass.status !== 'active' || !peopleToAssign.some(person => person.assignment_eligibility.role === rosterRole)}
+                          onClick={() => openAssign(selectedClass.id, rosterRole)}><UserPlus size={15}/> {rosterRole === 'teacher' ? 'Assign teacher' : 'Assign student'}</button>}
+                      </div>
+                      {rosterRole === 'review' && <p className="mt-3 text-[12px] text-muted">These existing assignments have an account, role or teaching-access problem. Review the account in People or remove the class assignment if appropriate.</p>}
+                      {rosterRole !== 'review' && candidates.verified && !peopleToAssign.some(person => person.assignment_eligibility.role === rosterRole) && selectedClass.status === 'active' && <div className="mt-3 text-[12px] text-muted">
+                        <p>No additional eligible {rosterRole === 'teacher' ? 'teachers' : 'students'} are available for this class.</p>
+                        <button type="button" className="focus-ring mt-1 font-semibold text-brand underline" onClick={() => showTab('people')}>Manage people</button>
+                      </div>}
+                      <div className="mt-3 divide-y divide-line">
+                        {roster.rows.map(person => {
+                          const member = members.find(item => item.id === person.id)
+                          const removable = canUnassignPerson(person, member, selectedClass, overview.role)
+                          return <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                            <div className="min-w-0 flex-1"><p className="break-words text-[13px] font-semibold text-ink">{person.name}</p>
+                              <p className="break-all text-[12px] text-muted">{person.email || person.username}</p>
+                              {person.reason && <p className="mt-1 text-[12px] text-muted">{person.reason}</p>}
+                              {person.id === selectedClass.created_by_id && <p className="mt-1 text-[12px] text-muted">Class creator · Protected assignment</p>}
+                            </div>
+                            {removable && <button type="button" disabled={peopleWritesDisabled} className="focus-ring min-h-10 rounded-md px-3 text-[12px] text-muted hover:bg-danger-soft hover:text-danger"
+                              onClick={() => unassignMember(selectedClass.id, person)}>Unassign</button>}
+                          </div>
+                        })}
+                        {!roster.rows.length && <p className="py-6 text-center text-[13px] text-muted">{rosterQuery.trim() ? 'No assigned people match your search.' : rosterRole === 'review' ? 'No assignments need account review.' : 'No ' + (rosterRole === 'teacher' ? 'teachers' : 'students') + ' assigned yet.'}</p>}
+                      </div>
+                      {roster.pageCount > 1 && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                        <button type="button" className={secondary} disabled={roster.page === 1} onClick={() => setRosterPage(roster.page-1)}>Previous</button>
+                        <span className="text-[12px] text-muted">Page {roster.page} of {roster.pageCount}</span>
+                        <button type="button" className={secondary} disabled={roster.page === roster.pageCount} onClick={() => setRosterPage(roster.page+1)}>Next</button>
+                      </div>}
+                    </> : <div className="py-8 text-center"><BookOpen size={22} className="mx-auto text-muted"/><h3 className="mt-3 text-[14px] font-semibold">{classes.length ? 'Select a class' : 'Create your first class'}</h3><p className="mt-1 text-[12px] text-muted">Choose an academic class to manage its roster.</p></div>}
+                  </section>
                 </div>
               </section>
             ) : null}
@@ -914,18 +945,25 @@ function InstitutionWorkspace({ accountId }) {
             </form> : null}
 
             {modal === 'assign-person' ? <form className="mt-4 space-y-3" onSubmit={addAssignment}>
+              <p className="text-[13px] font-semibold text-ink">Assign {assignRole === 'teacher' ? 'a teacher' : 'a student'} to {selectedClass?.name}</p>
+              <FormField label="Find eligible member"><input type="search" className={field} disabled={working} value={assignQuery}
+                onChange={event => { setAssignQuery(event.target.value); setAssignment(v => ({...v,membershipId:''})) }} placeholder="Name, email or username"/></FormField>
               <FormField label="Institution member">
-                <select required className={field} value={assignment.membershipId}
+                <select required className={field} disabled={working} value={assignment.membershipId}
                   onChange={(e) => setAssignment((v) => ({ ...v, membershipId: e.target.value }))}>
-                  <option value="">Select teacher or student</option>
-                  {peopleToAssign.map((person) =>
-                    <option key={person.membership_id} value={person.membership_id}>{person.name} · {person.role}</option>)}
+                  <option value="">Select {assignRole === 'teacher' ? 'teacher' : 'student'}</option>
+                  {matchingCandidates.map(person => <option key={person.membership_id} value={person.membership_id}>{person.name} · {memberRoleLabel(person.role)} · {person.email || person.username}</option>)}
                 </select>
               </FormField>
-              <p className="text-[12px] text-muted">This person will see the assigned class in their existing Kakshya workspace.</p>
+              {!matchingCandidates.length && <p className="text-[12px] text-muted">No eligible members match this search.</p>}
+              {candidates.unavailable.length > 0 && <details className="rounded-lg border border-line p-3 text-[12px] text-muted">
+                <summary className="cursor-pointer font-semibold text-ink">Unavailable members ({candidates.unavailable.length})</summary>
+                <div className="mt-2 max-h-36 overflow-auto space-y-2">{candidates.unavailable.map(person => <p key={person.membership_id} className="break-words">{person.name} · {person.assignment_eligibility?.reason || 'Eligibility not verified'}</p>)}</div>
+              </details>}
+              <p className="text-[12px] text-muted">This person will see the assigned class in their existing Kakshya workspace. Assignment does not grant platform teaching access.</p>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" className={secondary} onClick={closeModal}>Cancel</button>
-                <button type="submit" disabled={working || !assignment.membershipId} className={primary}>Assign to class</button>
+                <button type="button" className={secondary} disabled={working} onClick={closeModal}>Cancel</button>
+                <button type="submit" disabled={peopleWritesDisabled || !candidates.verified || !matchingCandidates.some(person => person.membership_id === assignment.membershipId)} className={primary}>Assign to class</button>
               </div>
             </form> : null}
 

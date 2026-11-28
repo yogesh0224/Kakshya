@@ -791,3 +791,40 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
             "role": "student",
         }, format="json")
         self.assertEqual(student.status_code, status.HTTP_201_CREATED)
+
+    def test_assignment_projection_and_write_share_current_eligibility(self):
+        org_id = self.create_org()
+        teacher_data, teacher = self.create_managed(org_id, "teacher", "eligible-teacher")
+        student_data, student = self.create_managed(org_id, "student", "inactive-student")
+        Student = type(student)
+        Student.objects.filter(pk=student.pk).update(is_active=False)
+        classroom = self.client.post(f"/api/institutions/{org_id}/classes/",
+                                     {"name": "Assignment policy"}, format="json")
+        self.assertEqual(classroom.status_code, 201)
+        class_id = classroom.data["id"]
+        url = f"/api/institutions/{org_id}/classes/{class_id}/assignments/"
+        def overview():
+            result = self.client.get(f"/api/institutions/{org_id}/")
+            self.assertEqual(result.status_code, 200)
+            return result.data
+        people = {p["id"]: p for p in overview()["members"]}
+        self.assertTrue(people[str(teacher.pk)]["assignment_eligibility"]["allowed"])
+        self.assertEqual(people[str(student.pk)]["assignment_eligibility"]["reason"], "Account is inactive.")
+        self.assertEqual(self.client.post(url, {"membership_id": student_data["membership_id"]},
+                                         format="json").status_code, 409)
+        self.assertFalse(ClassMembership.objects.filter(classroom_id=class_id, user=student).exists())
+        self.assertEqual(self.client.post(url, {"membership_id": teacher_data["membership_id"]},
+                                         format="json").status_code, 201)
+        TeachingEntitlement.objects.filter(user=teacher).update(enabled=False)
+        current = overview()
+        person = next(p for p in current["members"] if p["id"] == str(teacher.pk))
+        self.assertFalse(person["assignment_eligibility"]["allowed"])
+        row = next(c for c in current["classes"] if c["id"] == class_id)
+        self.assertEqual(row["teachers"], [])
+        self.assertEqual(row["assignment_review"][0]["id"], str(teacher.pk))
+        self.assertEqual(self.client.post(url, {"membership_id": teacher_data["membership_id"]},
+                                         format="json").status_code, 409)
+        other_org = self.create_org()
+        foreign = InstitutionMembership.objects.get(institution_id=other_org, user=self.owner)
+        self.assertEqual(self.client.post(url, {"membership_id": str(foreign.pk)},
+                                         format="json").status_code, 404)
