@@ -1,4 +1,4 @@
-import { presentationContentWidth } from './presentationViewport.js'
+import { presentationContentWidth, presentationFitPageWidth } from './presentationViewport.js'
 
 const STAGE_RATIO = 16 / 9
 const MARGIN = 18
@@ -79,4 +79,46 @@ export function lessonMaterialBounds(memory, resourceId, aspectRatio, resourceKi
   // aspect ratio; the extra classroom stage isn't needed.
   if (!ink.length) return null
   return materialStageBounds(aspectRatio, resourceKind, ink)
+}
+
+// Canonical 16:9 stage used by live workspace-v2 marks. Fit the union of
+// material and stage ink, not a second landscape stage inside a portrait box.
+export function replayMaterialBounds(memory, resourceId, page, aspectRatio, resourceKind = 'pdf') {
+  if (!memory || !resourceId || resourceKind === 'link') return null
+  const entries = [...(memory.resourceArtifacts || []), ...(memory.teachingTrace || [])]
+    .filter(item => String(item?.resourceId || '') === String(resourceId))
+  const stageStrokes = item => (item.strokes || []).filter(stroke =>
+    stroke?.space === 'workspace-v1' || stroke?.space === 'workspace-v2')
+  const stageInk = entries.flatMap(stageStrokes)
+  if (!stageInk.length) return null
+  const currentInk = entries.filter(item => Number(item.page || 1) === Number(page || 1)).flatMap(stageStrokes)
+  const modern = stageInk.some(stroke => stroke.space === 'workspace-v2')
+  const fallback = ['slides','pptx'].includes(resourceKind) ? STAGE_RATIO : resourceKind === 'image' ? 4/3 : 0.7727
+  const ratio = Number.isFinite(Number(aspectRatio)) && Number(aspectRatio) > 0 ? Number(aspectRatio) : fallback
+  const pageWidth = modern ? presentationFitPageWidth(ratio, resourceKind) : presentationContentWidth(ratio, resourceKind)
+  const width = Number.parseFloat(pageWidth) * 10
+  const height = width * STAGE_RATIO / ratio
+  let xMin = 500 - width/2, xMax = 500 + width/2
+  let yMin = 500 - height/2, yMax = 500 + height/2
+  for (const stroke of currentInk) {
+    if (!Array.isArray(stroke.points) || !stroke.points.length) {
+      xMin=Math.min(xMin,0); xMax=Math.max(xMax,1000)
+      yMin=Math.min(yMin,0); yMax=Math.max(yMax,1000)
+      continue
+    }
+    for (const point of stroke.points) {
+      const x=Number(point?.x), y=Number(point?.y)
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < -3000 || x > 4000 || y < -1000 || y > 2000) {
+        xMin=Math.min(xMin,0); xMax=Math.max(xMax,1000)
+        yMin=Math.min(yMin,0); yMax=Math.max(yMax,1000)
+        continue
+      }
+      xMin=Math.min(xMin,x); xMax=Math.max(xMax,x)
+      yMin=Math.min(yMin,y); yMax=Math.max(yMax,y)
+    }
+  }
+  // Leave room for round stroke caps, including notes beyond 0..1000.
+  const margin=28
+  xMin-=margin; xMax+=margin; yMin-=margin; yMax+=margin
+  return {xMin,xMax,yMin,yMax,aspectRatio:STAGE_RATIO*(xMax-xMin)/(yMax-yMin),pageWidth,modern}
 }

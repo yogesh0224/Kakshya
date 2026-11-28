@@ -29,8 +29,8 @@ import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 import { memoryWrittenMomentIndices, memoryMomentCaptureLabel } from '../lib/classMemoryPresentation'
-import { studyFitPageWidth, studyFitWidthZoom, savedWritingWorkspaceAspect, studyLessonStageAspect } from '../lib/studyViewerSizing'
-import { lessonMaterialBounds } from '../lib/materialStageBounds'
+import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
+import { replayMaterialBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
 function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef, momentIndex, momentCount }) {
@@ -133,9 +133,9 @@ export default function StudentStudyWorkspace({
   function handleDocumentInfo(info) {
     const ratio = Number(info?.aspectRatio)
     if (ratio > 0 && info?.resourceId) {
+      const key = String(info.resourceId) + ':' + Number(info.page || 1)
       setDocumentAspects((previous) =>
-        previous[String(info.resourceId)] === ratio ? previous
-          : { ...previous, [String(info.resourceId)]: ratio },
+        previous[key] === ratio ? previous : { ...previous, [key]: ratio },
       )
     }
     if (info?.resourceId && String(info.resourceId) === String(resource.id)) {
@@ -208,36 +208,23 @@ export default function StudentStudyWorkspace({
     ? 16 / 9 : displayKind === 'pdf' ? 0.7727 : 4 / 3
   const activeResourceId = selectedMoment?.entry.kind === 'resource'
     ? selectedMoment.entry.resourceId : resourceArtifact?.resourceId || resource.id
-  const contentAspect = documentAspects[String(activeResourceId)] || fallbackAspect
+  const contentAspect = documentAspects[String(activeResourceId) + ':' + displayPage] || fallbackAspect
 
-  // One stable crop per material for this saved class day, regardless of
-  // which slide or moment is selected or whether writing is displayed.
+  // Fit the very same crop that the inner presentation renders.
+  // Per-page bounds stay stable across repeated visits.
   const materialBounds = useMemo(() =>
     showingMemory && !displayedBoard
-      ? lessonMaterialBounds(selectedVersion?.session, activeResourceId, contentAspect, displayKind)
+      ? replayMaterialBounds(selectedVersion?.session, activeResourceId, displayPage, contentAspect, displayKind)
       : null,
-  [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId, contentAspect, displayKind])
-  const writingWorkspaceAspect = useMemo(() =>
-    showingMemory && !displayedBoard
-      ? savedWritingWorkspaceAspect(selectedVersion?.session, activeResourceId)
-      : 16 / 9,
-  [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId])
-  // The real lesson is its annotated stage, not a clean copy of the PPTX.
-  // Fit every saved workspace-v2 stroke, including ink outside the slide.
-  const isWideSlide = showingMemory && !displayedBoard
-    && (displayKind === 'slides' || displayKind === 'pptx')
-    && writingWorkspaceAspect > 16 / 9 + 0.001
-  const fitAspect = displayedBoard ? 16 / 9
-    : isWideSlide
-      ? studyLessonStageAspect(contentAspect, writingWorkspaceAspect)
-      : materialBounds?.aspectRatio || contentAspect
+  [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId, displayPage, contentAspect, displayKind])
+  const fitAspect = displayedBoard ? 16 / 9 : materialBounds?.aspectRatio || contentAspect
   const fitWidth = studyFitPageWidth(
     viewerSize.width,
     viewerSize.height - (displayedBoard ? 52 : 0),
     fitAspect,
   )
   const effectiveZoom = fitMode === 'width'
-    ? studyFitWidthZoom(viewerSize.width, fitWidth)
+    ? studyFitWidthZoom(viewerSize.width, fitWidth, 800)
     : zoom
   const contentWidth = Math.round(fitWidth * effectiveZoom / 100) + 'px'
   // The teacher's live board spans the entire teaching surface. In the default
@@ -246,7 +233,7 @@ export default function StudentStudyWorkspace({
   const fullBoard = Boolean(showingMemory && displayedBoard && fitMode === 'page')
 
   function adjustZoom(amount) {
-    setZoom(Math.min(300, Math.max(75, effectiveZoom + amount)))
+    setZoom(Math.min(800, Math.max(75, effectiveZoom + amount)))
     setFitMode('custom')
   }
 
@@ -568,7 +555,13 @@ export default function StudentStudyWorkspace({
                       Expand lesson
                     </button>
                   ) : null}
-                  <details className="group min-w-0">
+                  {fullMemoryMode ? <div role="group" aria-label="Fit and zoom options" className="flex flex-wrap items-center gap-1">
+                    <button type="button" onClick={() => adjustZoom(-25)} disabled={effectiveZoom <= 75} aria-label="Zoom out" className="focus-ring grid h-9 w-9 place-items-center rounded-lg border border-line bg-white disabled:opacity-30"><Minus size={15}/></button>
+                    <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'} className={'focus-ring min-h-9 rounded-lg border px-3 text-[12px] font-semibold ' + (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-ink')}>Fit lesson</button>
+                    <button type="button" onClick={() => setFitMode('width')} aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'} className={'focus-ring min-h-9 rounded-lg border px-3 text-[12px] font-semibold ' + (fitMode === 'width' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-ink')}>Fit width</button>
+                    <button type="button" onClick={() => adjustZoom(25)} disabled={effectiveZoom >= 800} aria-label="Zoom in" className="focus-ring grid h-9 w-9 place-items-center rounded-lg border border-line bg-white disabled:opacity-30"><Plus size={15}/></button>
+                    {fitMode === 'custom' && <span className="text-[11px] text-muted tabular-nums">{effectiveZoom}% of fit</span>}
+                  </div> : <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
                       {fullMemoryMode ? (fitMode === 'page' ? 'Fit lesson' : fitMode === 'width' ? 'Fit width' : effectiveZoom + '% of fitted size') : 'Reading options · ' + effectiveZoom + '%'} <span className="ml-1 text-muted">▾</span>
                     </summary>
@@ -594,12 +587,12 @@ export default function StudentStudyWorkspace({
                         Width
                       </button>
                       <button type="button" onClick={() => adjustZoom(25)}
-                        disabled={effectiveZoom >= 300} aria-label="Zoom in"
+                        disabled={effectiveZoom >= 800} aria-label="Zoom in"
                         className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] disabled:opacity-30">
                         <Plus size={14} aria-hidden="true" />
                       </button>
                     </div>
-                  </details>
+                  </details>}
                   {focused ? (
                     <button type="button" onClick={() => setFocused(false)}
                       aria-label="Exit focused study view"
@@ -643,12 +636,11 @@ export default function StudentStudyWorkspace({
                     ) : <MemoryWhiteboard board={displayedBoard} />
                   ) : showingMemory && displayedArtifact ? (
                     <TeachingContextSurface
+                      key={String(activeResourceId) + ':' + displayPage}
                       artifact={displayedArtifact}
                       previewLoader={previewLoader}
                       reading
-                      readingCrop={fitMode === 'width'}
                       stableReaderBounds={materialBounds}
-                      stableWorkspaceAspect={writingWorkspaceAspect}
                       onDocumentInfo={handleDocumentInfo}
                     />
                   ) : showingMemory ? (

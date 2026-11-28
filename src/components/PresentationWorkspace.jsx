@@ -280,11 +280,11 @@ export function PresentationWorkspace({
             Fit width
           </button>
         </div>
-      ) : (
+      ) : !readerMode ? (
         <div className="pointer-events-none absolute bottom-2 right-2 z-30 rounded-full bg-[#101828]/72 px-2 py-1 text-[10px] font-semibold text-white">
           {Math.round(visibleViewport.zoom * 100)}%
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

@@ -334,6 +334,7 @@ export function ResourceDocumentSurface({
 
     return {
       resourceId,
+      page: resolvedPage,
       kind: state.preview.kind || resourceKind,
       pageCount: state.preview.pageCount || 1,
       aspectRatio: width > 0 && height > 0 ? width / height : null,
