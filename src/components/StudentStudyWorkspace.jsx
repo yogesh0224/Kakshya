@@ -21,24 +21,27 @@ import {
   Presentation,
   Trash2,
   WifiOff,
+  X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from './WorkspaceShell'
 import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
-import { memoryWrittenMomentIndices } from '../lib/classMemoryPresentation'
+import { memoryWrittenMomentIndices, memoryMomentCaptureLabel } from '../lib/classMemoryPresentation'
 import { studyFitPageWidth, studyFitWidthZoom, savedWritingWorkspaceAspect, studyLessonStageAspect } from '../lib/studyViewerSizing'
 import { lessonMaterialBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
-function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
+function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef, momentIndex, momentCount }) {
   return (
     <button
       ref={active ? activeRef : undefined}
       type="button"
       onClick={onSelect}
-      aria-current={active ? 'location' : undefined}
+      data-moment-index={momentIndex}
+      aria-label={momentIndex === undefined ? undefined : 'Moment ' + (momentIndex + 1) + ' of ' + momentCount + ': ' + title}
+      aria-current={active ? (momentIndex === undefined ? 'location' : 'step') : undefined}
       className={
         'focus-ring flex w-full items-start gap-2.5 rounded-[8px] px-3 py-2 text-left transition-colors ' +
         (active ? 'bg-brand-soft text-brand' : 'text-[#42516A] hover:bg-[#F0F4FA]')
@@ -46,7 +49,7 @@ function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
     >
       <Icon size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[12.5px] font-semibold">{title}</span>
+        <span className="block break-words text-[13px] font-semibold">{title}</span>
         {detail ? (
           <span className={'mt-0.5 block truncate text-[11px] ' + (active ? 'text-brand/80' : 'text-muted')}>
             {detail}
@@ -91,6 +94,8 @@ export default function StudentStudyWorkspace({
   backTo = null,
   backLabel = 'Materials',
   previewLoader = undefined,
+  teacherTools = null,
+  readerContext = '',
 }) {
   const [focused, setFocused] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
@@ -98,6 +103,7 @@ export default function StudentStudyWorkspace({
   const [zoom, setZoom] = useState(100)
   const [fitMode, setFitMode] = useState('page')
   const viewerRef = useRef(null)
+  const toolsDialogRef = useRef(null)
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
   const [documentAspects, setDocumentAspects] = useState({})
@@ -166,7 +172,7 @@ export default function StudentStudyWorkspace({
   // A Class Memory replay includes the actual lesson ink; the clean original
   // presentation remains available independently in Class Materials.
   const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact
-    ? resourceArtifact
+    ? (Array.isArray(selectedMoment?.entry.strokes) ? { ...resourceArtifact, strokes: selectedMoment.entry.strokes } : resourceArtifact)
     : null
   const displayPage = selectedMoment?.entry.kind === 'resource'
     ? Number(selectedMoment.entry.page || 1)
@@ -263,6 +269,23 @@ export default function StudentStudyWorkspace({
     }
   }
 
+  function handleMomentKeyboard(event) {
+    const button = event.target?.closest?.('button[data-moment-index]')
+    if (!button || !event.currentTarget.contains(button)) return
+    const current = Number(button.dataset.momentIndex)
+    let index = current
+    switch (event.key) {
+      case 'ArrowRight': case 'ArrowDown': index = Math.min(current + 1, navigation.moments.length - 1); break
+      case 'ArrowLeft': case 'ArrowUp': index = Math.max(0, current - 1); break
+      case 'Home': index = 0; break
+      case 'End': index = navigation.moments.length - 1; break
+      default: return
+    }
+    event.preventDefault(); event.stopPropagation()
+    navigate(navigation.moments[index].key)
+    event.currentTarget.querySelectorAll('button[data-moment-index]')[index]?.focus()
+  }
+
   function navigate(key) {
     onNavigate(key)
     setNavOpen(false)
@@ -270,6 +293,7 @@ export default function StudentStudyWorkspace({
 
   useEffect(() => {
     function onKeyDown(event) {
+      if (toolsDialogRef.current?.open) return
       if (event.key === 'Escape') {
         setFocused(false)
         setNavOpen(false)
@@ -325,10 +349,12 @@ export default function StudentStudyWorkspace({
           <div className="min-w-0 flex-[1_1_220px]">
             <h1 className="truncate text-[14px] font-semibold tracking-tight text-ink" title={resource.name}>{resource.name}</h1>
             <p className="truncate text-[11px] text-muted">
-              {resource.classTitle || 'Class'} · {resource.type === 'slides' ? 'PPTX' : resource.type === 'pdf' ? 'PDF' : resource.type === 'image' ? 'Image' : 'Reference'} · {resource.teacher}
+              {resource.classTitle || 'Class'} · {fullMemoryMode ? 'Class Memory' : resource.type === 'slides' ? 'PPTX' : resource.type === 'pdf' ? 'PDF' : resource.type === 'image' ? 'Image' : 'Reference'} · {resource.teacher}
             </p>
           </div>
 
+          {readerContext && <span className="text-[11px] font-medium text-muted">{readerContext}</span>}
+          {teacherTools && <button type="button" onClick={() => toolsDialogRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-3 text-[12px] font-semibold text-ink">Teacher tools</button>}
           {!focused && !fullMemoryMode && memoryVersions.length ? (
             <div className="inline-flex shrink-0 items-center rounded-[8px] bg-[#EEF2F6] p-0.5"
               role="group" aria-label="Resource version">
@@ -367,7 +393,7 @@ export default function StudentStudyWorkspace({
         </header> : null}
 
         <div className={'relative min-h-0 flex-1 ' +
-          (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[244px_minmax(0,1fr)]' : '')}>
+          (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[220px_minmax(0,1fr)]' : '')}>
           {(!focused || navOpen) ? (
             <>
               {navOpen ? (
@@ -381,7 +407,7 @@ export default function StudentStudyWorkspace({
                   (navOpen ? 'fixed inset-y-0 left-0 flex w-[280px] max-w-[86vw] overflow-hidden shadow-2xl ' : 'hidden ') +
                   (!focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:flex lg:h-full lg:overflow-hidden' : '')}>
                 <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Study navigation</span>
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">{fullMemoryMode ? 'Lesson flow' : 'Study navigation'}</span>
                   <button type="button" onClick={() => {setNavCollapsed(true);setNavOpen(false)}}
                     className="focus-ring hidden rounded-[7px] p-1 text-muted hover:bg-subtle lg:block"
                     aria-label="Collapse study navigation"><PanelLeftClose size={17} /></button>
@@ -414,21 +440,24 @@ export default function StudentStudyWorkspace({
                         <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">As taught in class</span>
                         <span className="text-[11px] text-muted">{navigation.moments.length} steps</span>
                       </div>
+                      <div role="group" aria-label="Teaching moments in chronological order" onKeyDown={handleMomentKeyboard} className="space-y-1">
                       {navigation.moments.map((item, index) => {
                         const isBoard = item.entry.kind === 'whiteboard'
-                        const hasWriting = Boolean(item.entry.strokes?.length)
+                        const hasWriting = writtenMomentIndices.includes(index)
                         const context = !isBoard && !item.currentResource
                           ? item.context
                           : hasWriting ? 'Teacher writing' : isBoard ? 'Whiteboard' : 'Presented'
                         return (
                           <NavItem key={item.key} active={studyTarget === item.key}
                             activeRef={activeNavRef}
+                            momentIndex={index} momentCount={navigation.moments.length}
                             icon={isBoard ? NotebookTabs : Presentation}
                             title={(index + 1) + '. ' + item.label}
                             detail={(item.time ? item.time + ' · ' : '') + context}
                             onSelect={() => navigate(item.key)} />
                         )
                       })}
+                      </div>
                     </>
                   ) : (
                     <>
@@ -500,7 +529,7 @@ export default function StudentStudyWorkspace({
           ) : null}
 
           <section className="flex h-full min-h-0 min-w-0 flex-col px-1 pb-1 pt-1 sm:px-2" aria-label="Study viewer">
-            <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col">
+            <div className="mx-auto flex h-full min-h-0 w-full flex-col">
               {/* Keep lesson position and previous/next usable at phone widths;
                   secondary fit, zoom and marks controls collapse independently. */}
               <div className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-white px-2 py-1">
@@ -535,7 +564,7 @@ export default function StudentStudyWorkspace({
                   </nav>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  {showingMemory && !displayedBoard && !focused ? (
+                  {showingMemory && !fullMemoryMode && !displayedBoard && !focused ? (
                     <button type="button" onClick={() => setFocused(true)}
                       aria-label="Expand annotated lesson"
                       className="focus-ring min-h-9 rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
@@ -544,7 +573,7 @@ export default function StudentStudyWorkspace({
                   ) : null}
                   <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
-                      Reading options · {effectiveZoom}% <span className="ml-1 text-muted">▾</span>
+                      {fullMemoryMode ? (fitMode === 'page' ? 'Fit lesson' : fitMode === 'width' ? 'Fit width' : effectiveZoom + '% of fitted size') : 'Reading options · ' + effectiveZoom + '%'} <span className="ml-1 text-muted">▾</span>
                     </summary>
                     <div role="group" aria-label="Fit and zoom options"
                       className="mt-2 flex max-w-full flex-wrap items-center gap-1.5 rounded-[8px] border border-line bg-subtle p-2">
@@ -597,7 +626,9 @@ export default function StudentStudyWorkspace({
               ) : null}
               {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
 
+              {fullMemoryMode && selectedMoment?.entry.captureStatus === 'legacy-final' && <p className="shrink-0 px-2 py-1 text-[11px] text-muted">{memoryMomentCaptureLabel(selectedMoment.entry)}</p>}
               <div ref={viewerRef}
+                role="region" aria-label="Saved teaching content"
                 className={'min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] ' +
                   (fullBoard ? 'p-0 ' : 'bg-[#F8FAFC] ') +
                   (fullBoard ? '' : 'p-0.5 sm:p-1') +
@@ -625,7 +656,7 @@ export default function StudentStudyWorkspace({
                     />
                   ) : showingMemory ? (
                     <div className="mx-auto max-w-xl rounded-[10px] border border-line bg-white p-10 text-center text-[13px] text-muted">
-                      This teaching moment cannot be displayed. Try the full Class Memory for additional context.
+                      This saved teaching moment has no available material preview.
                     </div>
                   ) : cleanAllowed && canOpenClean ? (
                     externalUrl ? (
@@ -690,6 +721,11 @@ export default function StudentStudyWorkspace({
             </div>
           </section>
         </div>
+        {teacherTools && <dialog ref={toolsDialogRef} aria-labelledby="memory-teacher-tools-title" className="m-auto w-[min(92vw,560px)] max-h-[85dvh] overflow-y-auto rounded-xl border border-line bg-white p-4 shadow-xl backdrop:bg-[#101828]/40">
+          <div className="mb-3 flex items-center justify-between gap-3"><h2 id="memory-teacher-tools-title" className="text-[17px] font-semibold text-ink">Teacher tools</h2><button type="button" onClick={() => toolsDialogRef.current?.close()} aria-label="Close teacher tools" className="focus-ring grid h-10 w-10 place-items-center rounded-lg border border-line"><X size={18}/></button></div>
+          <p className="mb-3 text-[12px] text-muted">Private review actions · Moment {Math.max(0,timelineIndex)+1} of {navigation.moments.length}</p>
+          {teacherTools}
+        </dialog>}
       </main>
     </WorkspaceShell>
   )

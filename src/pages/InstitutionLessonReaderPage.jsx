@@ -12,6 +12,10 @@ import { getInstitutionMemoryReplay, fetchInstitutionResourcePreview } from '../
  */
 export default function InstitutionLessonReaderPage() {
   const { orgId, memoryId } = useParams()
+  return <InstitutionLessonReader key={orgId + ':' + memoryId} orgId={orgId} memoryId={memoryId}/>
+}
+
+function InstitutionLessonReader({ orgId, memoryId }) {
   const [state, setState] = useState({ loading: true, data: null, error: '' })
   const [revision, setRevision] = useState(0)
 
@@ -69,13 +73,6 @@ export default function InstitutionLessonReaderPage() {
           </main>
         </WorkspaceShell>
       ) : (
-        <div className="min-h-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 text-[12px] sm:px-6">
-            <span className="flex items-center gap-1.5 font-semibold text-[#42516A]">
-              <Eye size={15} className="text-brand" /> Institution oversight · Read-only Class Memory
-            </span>
-            <span className="text-muted">{data.teacherName} · {data.className}</span>
-          </div>
           <StudentClassMemoryView
             key={orgId + ':' + memoryId}
             classItem={classItem}
@@ -87,8 +84,8 @@ export default function InstitutionLessonReaderPage() {
             backLabel="Institution teaching activity"
             previewLoader={previewLoader}
             rememberPosition={false}
+            readerContext="Institution oversight · Read-only Class Memory"
           />
-        </div>
       )}
     </>
   )

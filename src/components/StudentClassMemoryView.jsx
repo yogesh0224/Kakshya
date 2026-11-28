@@ -9,7 +9,7 @@ import { readStudyProgress, resumeMomentIndex, saveStudyProgress } from '../lib/
 export default function StudentClassMemoryView({
   classItem, classId, memory, trace, lessonTitle,
   backTo = null, backLabel = 'Class notebook', previewLoader = undefined,
-  rememberPosition = true,
+  rememberPosition = true, teacherTools = null, readerContext = '',
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const firstResource = trace.find((moment) => moment.kind === 'resource') || null
@@ -47,7 +47,8 @@ export default function StudentClassMemoryView({
   const [studyTarget, setStudyTarget] = useState('moment:' + startingIndex)
   useEffect(() => {
     if (hasValidDeepLink) setStudyTarget('moment:' + requestedMoment)
-  }, [hasValidDeepLink, requestedMoment])
+    else if (!rememberPosition) setStudyTarget('moment:0')
+  }, [hasValidDeepLink, requestedMoment, rememberPosition])
   useEffect(() => {
     if (!studyTarget.startsWith('moment:')) return
     if (rememberPosition) {
@@ -82,6 +83,8 @@ export default function StudentClassMemoryView({
   return (
     <StudentStudyWorkspace
       fullMemoryMode
+      teacherTools={teacherTools}
+      readerContext={readerContext}
       backTo={backTo || '/student/classes/' + classId + '/notebook'}
       backLabel={backLabel}
       previewLoader={previewLoader}

@@ -1,4 +1,4 @@
-import { memoryMomentTimeLabel, memoryPositionLabel } from './classMemoryPresentation.js'
+import { memoryMomentTimeLabel, memoryFlowLabel } from './classMemoryPresentation.js'
 
 // Build navigation only from a Class Memory already authorized for this student.
 export function buildClassStudyNavigation(memory, resourceId, artifacts = []) {
@@ -26,7 +26,7 @@ export function buildClassStudyNavigation(memory, resourceId, artifacts = []) {
       key: 'moment:' + index,
       index,
       entry,
-      label: memoryPositionLabel(entry),
+      label: memoryFlowLabel(entry, index, trace),
       context: entry.kind === 'resource'
         ? entry.resourceName || 'Class material'
         : entry.boardName || 'Whiteboard',
@@ -45,9 +45,9 @@ export function studyNavigationSequence(key, { pages = [], boards = [], moments 
 
 export function findStudyMomentArtifact(memory, entry) {
   if (!entry || entry.kind !== 'resource') return null
-  return (memory?.resourceArtifacts || []).find((artifact) => artifact.momentId === entry.id)
+  return (entry.id ? (memory?.resourceArtifacts || []).find((artifact) => artifact.momentId === entry.id) : null)
     || (memory?.resourceArtifacts || []).find(
-      (artifact) => artifact.resourceId === entry.resourceId
+      (artifact) => !artifact.momentId && artifact.resourceId === entry.resourceId
         && Number(artifact.page || 1) === Number(entry.page || 1),
     )
     || null
