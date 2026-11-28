@@ -3,6 +3,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../src/lib/coordinatorDayPlan.js'
 
+import { firstClassRoomStep } from '../src/lib/institutionFirstClass.js'
+
 const ui = () => readFileSync(new URL('../src/components/InstitutionClassroomAccess.jsx', import.meta.url), 'utf8')
 
 test('coordinator shows blockers and unlaunched manual shifts ahead of routine work', () => {
@@ -72,4 +74,18 @@ test('day preview must verify the requested Nepal date and shape before claiming
   assert.match(ui(), /\[orgId, coordinatorMode\]/)
   assert.match(ui(), /dayLaunchLock\.current/)
   assert.match(ui(), /No planned class openings need checking/)
+})
+
+test('first room guide matches eligible class and room, not an unrelated paired device', () => {
+  const setup = { hasAssignedTeacher: true, assignedClassIds: ['a'] }
+  const room = { enabled: true, paired: true, classes: [{ id: 'b' }] }
+  assert.equal(firstClassRoomStep(null, [], true), null)
+  assert.deepEqual(firstClassRoomStep(setup, [], false), { next: 'unknown', classId: 'a' })
+  assert.equal(firstClassRoomStep(setup, [room], true).next, 'room')
+  assert.equal(firstClassRoomStep(setup, [{ ...room, paired: false, classes: [{ id: 'a' }] }], true).next, 'pair')
+  assert.deepEqual(firstClassRoomStep(setup, [{ ...room, classes: [{ id: 'a' }] }], true), { next: 'schedule', classId: 'a' })
+  assert.equal(firstClassRoomStep(setup, [{ ...room, enabled: false, classes: [{ id: 'a' }] }], true).next, 'room')
+  assert.equal(firstClassRoomStep(setup, [{ ...room, paired: undefined }], true).next, 'unknown')
+  assert.match(ui(), /aria-label="First classroom operations guide"/)
+  assert.match(ui(), /dayVerified && !dayPlan\.ready\.length && !dayPlan\.skipped\.length/)
 })

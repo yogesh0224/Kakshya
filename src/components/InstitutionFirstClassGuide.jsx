@@ -15,8 +15,8 @@ export default function InstitutionFirstClassGuide({ overview, disabled, onOpenP
   const actions = {
     'create-class': ['Create first class', onCreateClass],
     people: ['Review teacher access in People', onOpenPeople],
-    'assign-teacher': ['Assign teacher in Classes', onOpenClasses],
-    classrooms: ['Check classroom operations', onOpenClassrooms],
+    'assign-teacher': ['Assign teacher in Classes', () => onOpenClasses?.(setup.targetClassId)],
+    classrooms: ['Check classroom operations', onOpenClassrooms && (() => onOpenClassrooms(setup.targetClassId))],
   }
   const next = setup && actions[setup.next]
   return <section aria-label="First classroom setup" className="mt-5 rounded-xl border border-line bg-white p-4 sm:p-5">

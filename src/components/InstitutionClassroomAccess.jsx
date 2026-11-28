@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
 import { verifyTeacherReadiness, teacherReadinessDirectory } from '../lib/teacherReadiness'
 import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
+import { firstClassRoomStep } from '../lib/institutionFirstClass'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
@@ -159,7 +160,7 @@ function SecretDialog({ secret, onClose }) {
   </dialog>
 }
 
-export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
+export default function InstitutionClassroomAccess({ orgId, classes = [], firstSetup = null, initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
   const [scheduleParams, setScheduleParams] = useSearchParams()
   // Restore the class encoded in a direct timetable link on the first render,
   // instead of fetching an unrelated class and resetting the loading gate.
@@ -709,6 +710,23 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
 
   const { needsSetup, needsLaunch, scheduledOrPrepared } = classifyCoordinatorDayPlan(dayPlan)
+  const firstRoomStep = firstClassRoomStep(firstSetup, roomDevices,
+    roomsReady && !roomsLoading && !roomsReadError && roomsOrgRef.current === orgId)
+  const dayVerified = !dayPlan.loading && !dayPlan.error && dayPlan.localDate === nepalDate()
+  const showRoomGuide = firstRoomStep && (firstRoomStep.next !== 'schedule'
+    || (dayVerified && !dayPlan.ready.length && !dayPlan.skipped.length))
+  const roomGuidance = firstRoomStep && {
+    unknown: ['Check room records', 'Room setup could not be verified. Retry the room directory.'],
+    room: ['Assign a teaching room', 'Choose a physical room for a class with an eligible teacher.'],
+    pair: ['Pair the room board', 'Connect the board in the assigned room.'],
+    schedule: ['Review the weekly timetable', 'An eligible class has a paired room. Verify the schedule; pairing is not proof of connectivity or a teaching session.'],
+  }[firstRoomStep.next]
+  function continueRoomGuide() {
+    if (busy || !firstRoomStep) return
+    if (firstRoomStep.next === 'unknown') { void refreshRooms(); return }
+    setClassId(firstRoomStep.classId)
+    selectWorkspaceSection(firstRoomStep.next === 'schedule' ? 'schedule' : 'rooms')
+  }
   const dayStatusSummary = [
     needsSetup.length > 0 ? needsSetup.length + ' need setup' : '',
     needsLaunch.length > 0 ? needsLaunch.length + ' ready to launch' : '',
@@ -815,6 +833,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </span>
           </div>
         </div>
+        {showRoomGuide && <section className="mt-4 rounded-xl border border-line bg-white p-4" aria-label="First classroom operations guide">
+          <p className="text-[12px] font-semibold text-muted">Classroom setup · next action</p>
+          <h4 className="mt-1 text-[15px] font-semibold text-ink">{roomGuidance[0]}</h4>
+          <p className="mt-1 text-[13px] text-muted">{roomGuidance[1]}</p>
+          <button type="button" className={outline + ' mt-3'} disabled={Boolean(busy) || (firstRoomStep.next === 'unknown' && roomsLoading)}
+            onClick={continueRoomGuide}>{firstRoomStep.next === 'unknown' ? 'Retry rooms' : 'Continue setup'} <ArrowRight size={15}/></button>
+        </section>}
         {date === nepalDate() && <section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">

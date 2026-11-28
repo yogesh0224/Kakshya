@@ -6,6 +6,7 @@ import InstitutionAccessRequestPanel from '../components/InstitutionAccessReques
 import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
 import InstitutionLeadershipPanel from '../components/InstitutionLeadershipPanel'
 import InstitutionFirstClassGuide from '../components/InstitutionFirstClassGuide'
+import { firstClassSetup } from '../lib/institutionFirstClass'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
@@ -609,8 +610,8 @@ function InstitutionWorkspace({ accountId }) {
             {activeTab === 'overview' ? (
               <section aria-label="Institution overview">
                 <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
-                  onOpenPeople={() => showTab('people')} onOpenClasses={() => showTab('classes')}
-                  onCreateClass={() => openModal('create-class')} onOpenClassrooms={() => showTab('classroom')}/>
+                  onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
+                  onCreateClass={() => openModal('create-class')} onOpenClassrooms={(id) => { if (id) chooseClass(id); showTab('classroom'); setOpenClassroomSetup(true) }}/>
                 <InstitutionLeadershipPanel
                   role={overview.role}
                   members={members}
@@ -759,9 +760,10 @@ function InstitutionWorkspace({ accountId }) {
               ['owner', 'coordinator'].includes(overview.role) ?
                 <>
                   {overview.role === 'coordinator' && <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
-                    onOpenPeople={() => showTab('people')} onOpenClasses={() => showTab('classes')}
+                    onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
                     onCreateClass={() => openModal('create-class')}/>}
-                  <InstitutionClassroomAccess orgId={selectedId} classes={classes}
+                  <InstitutionClassroomAccess key={selectedId} orgId={selectedId} classes={classes}
+                    firstSetup={peopleWritesDisabled ? null : firstClassSetup(overview)}
                     initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
                     onRegisterExitGuard={registerClassroomExitGuard}
                     onOpenClasses={() => showTab('classes')}
