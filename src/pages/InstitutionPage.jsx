@@ -800,7 +800,7 @@ function InstitutionWorkspace({ accountId }) {
                             <MonitorUp size={15}/> Prepare classroom
                           </button>}
                       </div>
-                      {!candidates.verified && <p role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">Assignment eligibility is unavailable. Refresh institution records after starting the matching backend.</p>}
+                      {!candidates.verified && <p role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">Assignment eligibility could not be verified. Refresh institution records. If this continues, contact your Kakshya administrator.</p>}
                       <div className="mt-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Class roster type">
                         {[['teacher','Teachers',selectedClass.teachers.length],['student','Students',selectedClass.student_count],['review','Needs review',(selectedClass.assignment_review || []).length]].map(([id,label,count]) =>
                           <button type="button" key={id} aria-pressed={rosterRole === id} className={'focus-ring min-h-10 rounded-lg px-3 text-[12px] font-semibold ' + (rosterRole === id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}
@@ -830,7 +830,7 @@ function InstitutionWorkspace({ accountId }) {
                               onClick={() => unassignMember(selectedClass.id, person)}>Unassign</button>}
                           </div>
                         })}
-                        {!roster.rows.length && <p className="py-6 text-center text-[13px] text-muted">{rosterQuery.trim() ? 'No assigned people match your search.' : rosterRole === 'review' ? 'No assignments need account review.' : 'No ' + (rosterRole === 'teacher' ? 'teachers' : 'students') + ' assigned yet.'}</p>}
+                        {!roster.rows.length && <p className="py-6 text-center text-[13px] text-muted">{rosterQuery.trim() ? 'No assigned people match your search.' : rosterRole === 'review' ? (Array.isArray(selectedClass.assignment_review) ? 'No assignments need account review.' : 'Assignment review status is unavailable.') : 'No ' + (rosterRole === 'teacher' ? 'teachers' : 'students') + ' assigned yet.'}</p>}
                       </div>
                       {roster.pageCount > 1 && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                         <button type="button" className={secondary} disabled={roster.page === 1} onClick={() => setRosterPage(roster.page-1)}>Previous</button>

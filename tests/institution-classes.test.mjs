@@ -10,7 +10,9 @@ test('assignment candidates exclude existing links, denied and unverified eligib
   assert.deepEqual(result.eligible.map(p=>p.id),['b','g'])
   assert.deepEqual(result.unavailable.map(p=>p.id),['c','d','e'])
   assert.equal(result.verified,false)
-  assert.equal(assignmentCandidates(members.filter(p=>p.id!=='e'),{}).verified,true)
+  assert.equal(assignmentCandidates([member('a')],{}).verified,false)
+  assert.equal(assignmentCandidates([member('a','student',{assignment_eligibility:{allowed:true,role:'teacher'}})],{assignment_review:[]}).verified,false)
+  assert.equal(assignmentCandidates(members.filter(p=>p.id!=='e'),{assignment_review:[]}).verified,true)
 })
 test('class search and pagination are deterministic and do not mutate source',()=>{
   const classes=Array.from({length:45},(_,i)=>({id:String(i),name:'Grade '+String(i).padStart(2,'0'),subject:i===4?'Science':'Math'})).reverse()

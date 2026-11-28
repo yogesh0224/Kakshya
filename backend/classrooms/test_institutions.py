@@ -796,8 +796,7 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
         org_id = self.create_org()
         teacher_data, teacher = self.create_managed(org_id, "teacher", "eligible-teacher")
         student_data, student = self.create_managed(org_id, "student", "inactive-student")
-        Student = type(student)
-        Student.objects.filter(pk=student.pk).update(is_active=False)
+        User.objects.filter(pk=student.pk).update(is_active=False)
         classroom = self.client.post(f"/api/institutions/{org_id}/classes/",
                                      {"name": "Assignment policy"}, format="json")
         self.assertEqual(classroom.status_code, 201)

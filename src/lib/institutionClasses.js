@@ -19,8 +19,13 @@ export function assignmentCandidates(members, classroom) {
   const eligible = available.filter(person => person.is_active === true
     && person.assignment_eligibility?.allowed === true
     && ['teacher','student'].includes(person.assignment_eligibility.role))
-  return {eligible, unavailable: available.filter(person => !eligible.includes(person)),
-    verified: members.every(person => typeof person.assignment_eligibility?.allowed === 'boolean')}
+  const eligibleIds = new Set(eligible.map(person => person.membership_id))
+  const validProjection = person => typeof person.assignment_eligibility?.allowed === 'boolean'
+    && ['teacher','student'].includes(person.assignment_eligibility.role)
+    && (person.assignment_eligibility.allowed === false || person.assignment_eligibility.role === (person.role === 'student' ? 'student' : 'teacher'))
+  const verified = members.every(validProjection) && Boolean(classroom && Array.isArray(classroom.assignment_review))
+  const byName = (a,b) => String(a.name || '').localeCompare(String(b.name || '')) || String(a.membership_id).localeCompare(String(b.membership_id))
+  return {eligible: eligible.sort(byName), unavailable: available.filter(person => !eligibleIds.has(person.membership_id)).sort(byName), verified}
 }
 export function canUnassignPerson(person, member, classroom, actingRole) {
   return Boolean(member && classroom?.created_by_id && classroom.status === 'active'
