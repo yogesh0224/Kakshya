@@ -26,6 +26,7 @@ from .serializers import (
     TeachingSessionSerializer,
     WhiteboardSerializer,
 )
+from .viewport_history import apply_viewport_updates
 from .reuse import reuse_class_memory_materials
 from .compressed_responses import PrivateMemoryJsonResponseMixin
 from .services import (
@@ -290,6 +291,13 @@ class TeachingSessionStateView(APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
+
+        try:
+            # This is part of the same revision-checked stage transaction.
+            # Keep history out of current_stage and its live projections.
+            apply_viewport_updates(session, request.data.get("viewport_updates", []))
+        except DjangoValidationError as exc:
+            return validation_error_response(exc)
 
         session.current_stage = current_stage
         session.revision += 1

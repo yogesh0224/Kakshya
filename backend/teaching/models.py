@@ -116,6 +116,9 @@ class TeachingMoment(models.Model):
     # Null marks legacy moments without a point-in-time ink capture.
     # [] is a captured blank page, which must not fall back to final strokes.
     strokes_snapshot = models.JSONField(null=True, blank=True)
+    # Optional chronological, point-in-time material views. Legacy visits
+    # remain null; the existing final ink snapshot is independent.
+    viewport_snapshots = models.JSONField(null=True, blank=True)
     background_style_snapshot = models.CharField(max_length=16, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 

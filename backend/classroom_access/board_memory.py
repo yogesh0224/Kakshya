@@ -8,11 +8,13 @@ The browser sends FULL, bounded snapshots. A session revision prevents
 out-of-order or stale autosave from overwriting an acknowledged checkpoint.
 """
 import json
+import re
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from teaching.writing_view import validate_writing_views
+from teaching.viewport_history import apply_viewport_updates, validate_viewport_snapshots, MAX_VIEWPORT_BYTES
 from teaching.models import (
     AnnotationDocument, TeachingMoment, TeachingSession, WhiteboardSheet,
 )
@@ -70,7 +72,7 @@ def validate_checkpoint(payload):
         byte_count = len(json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8"))
     except (TypeError, ValueError, OverflowError):
         raise ValidationError("Teaching checkpoint contains invalid ink data.") from None
-    if byte_count > MAX_PAYLOAD_BYTES:
+    if byte_count > MAX_PAYLOAD_BYTES + MAX_VIEWPORT_BYTES:
         raise ValidationError("Teaching checkpoint is too large. Reduce annotations before saving.")
     boards = payload.get("boards")
     pages = payload.get("pages")
@@ -110,9 +112,17 @@ def validate_checkpoint(payload):
             raise ValidationError("Invalid document page number.")
         _validate_strokes(page.get("strokes"))
         validate_writing_views(page["strokes"], material=True)
-    for visit in visits:
+    visit_keys = set()
+    for index, visit in enumerate(visits):
         if not isinstance(visit, dict) or visit.get("kind") not in ("whiteboard", "resource"):
             raise ValidationError("Invalid teaching visit.")
+        client_key = visit.get("client_key", f"board-visit:{index}")
+        if (not isinstance(client_key, str) or not re.fullmatch(r"board-visit:[a-zA-Z0-9_-]{1,80}", client_key)
+                or client_key in visit_keys):
+            raise ValidationError("Invalid or duplicate teaching visit key.")
+        visit_keys.add(client_key)
+        if "viewportSnapshots" in visit:
+            validate_viewport_snapshots(visit["viewportSnapshots"], material=visit["kind"] == "resource")
         if visit["kind"] == "whiteboard" and visit.get("id") not in sheet_ids:
             raise ValidationError("Visit refers to an unknown whiteboard.")
         if visit["kind"] == "resource" and (
@@ -126,6 +136,14 @@ def validate_checkpoint(payload):
                 and visit["background_style_snapshot"] not in VALID_BACKGROUNDS
                 and visit["background_style_snapshot"] != ""):
             raise ValidationError("Invalid teaching visit background.")
+    # Preserve the previous ink-only budget; optional history has its own
+    # strictly bounded allowance and must not crowd out ordinary ink.
+    without_views = {**payload, "visits": [
+        {key: value for key, value in visit.items() if key != "viewportSnapshots"}
+        for visit in visits
+    ]}
+    if len(json.dumps(without_views, ensure_ascii=False, allow_nan=False).encode("utf-8")) > MAX_PAYLOAD_BYTES:
+        raise ValidationError("Teaching checkpoint is too large. Reduce annotations before saving.")
     return boards, pages, visits
 
 
@@ -163,6 +181,8 @@ def read_board_memory(*, shift_id, board):
     } for row in sheet_rows]
     visits = [{
         "kind": item.kind,
+        "client_key": item.client_key,
+        **({"viewportSnapshots": item.viewport_snapshots} if item.viewport_snapshots else {}),
         "id": (item.whiteboard.client_key if item.whiteboard_id else str(item.resource_id)),
         "page": item.resource_position,
         "strokes_snapshot": item.strokes_snapshot,
@@ -255,8 +275,9 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
                 expected_revision=old.revision if old else 0,
                 resource=item, resource_position=entry["page"],
             )
+    viewport_updates = []
     for index, visit in enumerate(visits):
-        client_key = f"board-visit:{index}"
+        client_key = visit.get("client_key", f"board-visit:{index}")
         if visit["kind"] == "whiteboard":
             row = whiteboards[visit["id"]]
             moment, created = append_moment(
@@ -272,6 +293,16 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
                 resource=item, resource_position=visit["page"],
                 client_key=client_key,
             )
+        # A restored, filtered visit list may have gaps. Never use a list
+        # index to update a different material or board.
+        if (moment.kind != visit["kind"] or
+                (visit["kind"] == "resource" and (moment.resource_id != item.pk or
+                  moment.resource_position != visit["page"])) or
+                (visit["kind"] == "whiteboard" and moment.whiteboard_id != row.pk)):
+            raise ValidationError("Teaching visit identity changed. Reload the board before saving.")
+        if visit.get("viewportSnapshots"):
+            viewport_updates.append({"client_key": client_key, "resource_id": str(moment.resource_id),
+                                     "page": moment.resource_position, "snapshots": visit["viewportSnapshots"]})
         if visit.get("strokes_snapshot") is not None:
             # A visit may be checkpointed while the teacher is still on that
             # stage. On the NEXT checkpoint, after navigating away, the
@@ -292,6 +323,7 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
                     changes.append("background_style_snapshot")
             if changes:
                 moment.save(update_fields=changes)
+    apply_viewport_updates(session, viewport_updates)
     stage = payload.get("stage", {})
     if not isinstance(stage, dict) or stage.get("mode") not in ("whiteboard", "resource"):
         raise ValidationError("Invalid current teaching stage.")

@@ -203,6 +203,7 @@ def moment_snapshot(moment):
         "resource": resource,
         "whiteboard": whiteboard,
         "strokes_snapshot": moment.strokes_snapshot,
+        **({"viewport_snapshots": moment.viewport_snapshots} if moment.viewport_snapshots else {}),
         "background_style_snapshot": moment.background_style_snapshot,
         "created_at": moment.created_at.isoformat(),
     }
