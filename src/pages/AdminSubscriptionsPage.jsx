@@ -5,7 +5,7 @@ import AdminShell from '../components/AdminShell'
 import InstitutionAccessReviewPanel from '../components/InstitutionAccessReviewPanel'
 import InstitutionDetailPanel from '../components/InstitutionDetailPanel'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
-import { institutionReadiness } from '../lib/institutionReadiness'
+import { indexLatestInstitutionGrants, institutionReadinessFromGrant } from '../lib/institutionReadiness'
 import {
   fetchAdminInstitutionAccessRequests, fetchAdminInstitutions,
   fetchAdminSubscriptions, updateAdminSubscription,
@@ -164,9 +164,14 @@ export default function AdminSubscriptionsPage() {
     }
   }
 
-  const records = useMemo(() => institutions.map((institution) => ({
-    institution, health: institutionReadiness(institution, subscriptions),
-  })), [institutions, subscriptions])
+  const records = useMemo(() => {
+    const latestByInstitution = indexLatestInstitutionGrants(subscriptions)
+    const now = Date.now()
+    return institutions.map((institution) => ({
+      institution,
+      health: institutionReadinessFromGrant(institution, latestByInstitution.get(String(institution.id))?.grant, now),
+    }))
+  }, [institutions, subscriptions])
   const visible = records.filter(({ institution, health }) => {
     const term = query.trim().toLowerCase()
     return (!attentionOnly || health.needsAttention) && (!term ||
