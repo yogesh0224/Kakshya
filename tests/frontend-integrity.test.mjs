@@ -4526,7 +4526,7 @@ test('saved teaching memory shows the real lesson before optional teacher tools'
   assert.match(page, /aria-label="Teacher moment bookmarks"/)
   assert.match(reader, /<TeachingContextSurface\s+key=\{String\(activeResourceId\) \+ ':' \+ displayPage\}\s+artifact=\{replayArtifact\}/)
   assert.match(reader, /const replayArtifact = capturedStep \? \{\.\.\.displayedArtifact, strokes: capturedStep\.strokes\} : displayedArtifact/)
-  assert.match(reader, /validViewportSnapshots\(selectedMoment\?\.entry\.viewportSnapshots\)/)
+  assert.match(reader, /replayCheckpoints\(selectedVersion\?\.session, selectedMoment\?\.entry\)/)
   assert.match(reader, /<MemoryWhiteboard board=\{displayedBoard\}/)
   assert.match(page, /saveTeacherMemoryBookmark\(memory\.id, activeMoment, topicLabel\.trim\(\)\)/)
 })

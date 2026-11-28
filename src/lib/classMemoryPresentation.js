@@ -104,7 +104,8 @@ export function memoryWrittenMomentIndices(trace = [], resourceArtifacts = [], w
         && item.resourceId === entry.resourceId
         && Number(item.page || 1) === Number(entry.page || 1))
     const strokes = Array.isArray(entry.strokes) ? entry.strokes : artifact?.strokes
-    if (Array.isArray(strokes) && strokes.length) indices.push(index)
+    if ((Array.isArray(strokes) && strokes.length) ||
+        (Array.isArray(entry.viewportSnapshots) && entry.viewportSnapshots.some(view => Array.isArray(view?.strokes) && view.strokes.length))) indices.push(index)
     return indices
   }, [])
 }

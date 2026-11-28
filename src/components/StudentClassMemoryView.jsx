@@ -44,6 +44,9 @@ export default function StudentClassMemoryView({
   // Explicit links always win; otherwise resume the student's last visited
   // teaching moment on this device.
   const startingIndex = hasValidDeepLink ? Number(requestedMoment) : storedIndex
+  // Old moment-only links and teacher bookmarks mean the final saved visit.
+  // New links can additionally identify a captured checkpoint.
+  const replayRequest = hasValidDeepLink ? searchParams.get('checkpoint') ?? 'final' : null
   const [studyTarget, setStudyTarget] = useState('moment:' + startingIndex)
   useEffect(() => {
     if (hasValidDeepLink) setStudyTarget('moment:' + requestedMoment)
@@ -59,13 +62,13 @@ export default function StudentClassMemoryView({
     () => Number(firstResource?.page || memoryPages[0]?.page || 1),
   )
 
-  function navigate(key) {
+  function navigate(key, checkpoint = 'start') {
     if (!navigation.moments.some((item) => item.key === key)
         && !navigation.pages.some((item) => item.key === key)) return
     setStudyTarget(key)
     if (key.startsWith('page:')) setSelectedPage(Number(key.slice(5)))
     setSearchParams(key.startsWith('moment:')
-      ? { moment: key.slice(7) }
+      ? { moment: key.slice(7), checkpoint: String(checkpoint) }
       : { page: key.slice(5) }, { replace: true })
   }
 
@@ -102,6 +105,7 @@ export default function StudentClassMemoryView({
       memoryPages={memoryPages}
       navigation={navigation}
       studyTarget={studyTarget}
+      replayRequest={replayRequest}
       selectedPage={selectedPage}
       onNavigate={navigate}
       onClean={() => undefined}
