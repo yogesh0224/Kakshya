@@ -9,9 +9,11 @@ out-of-order or stale autosave from overwriting an acknowledged checkpoint.
 """
 import json
 import re
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils.crypto import salted_hmac
 
 from teaching.writing_view import validate_writing_views
 from teaching.viewport_history import apply_viewport_updates, validate_viewport_snapshots, MAX_VIEWPORT_BYTES
@@ -25,6 +27,8 @@ from teaching.services import (
 from .board_materials import (
     _resource_or_denied, board_owned_resources, current_board_material_owner,
 )
+from .checkpoint_base import issue_base_token, recover_verified_base
+from .checkpoint_delta import reconstruct_checkpoint
 from .models import ClassShift, ShiftTeachingState, TeachingPeriod
 from .teaching_services import end_shift_teacher
 
@@ -39,6 +43,26 @@ VALID_BACKGROUNDS = {option[0] for option in WhiteboardSheet.BACKGROUND_STYLES}
 class BoardRevisionConflict(Exception):
     def __init__(self, revision):
         self.revision = revision
+
+
+class BoardCheckpointBaseMismatch(Exception):
+    """The exact base could not be verified; no checkpoint was written."""
+
+
+def _delta_enabled():
+    return getattr(settings, "KAKSHYA_BOARD_CHECKPOINT_DELTA_ENABLED", False)
+
+
+def _proof_scope(session):
+    # Domain-separated signing key derived from Django's existing secret.
+    return {
+        "secret": salted_hmac(
+            "kakshya.board-checkpoint.base.v1", "", algorithm="sha256",
+        ).digest(),
+        "session_id": str(session.pk),
+        "revision": session.revision,
+        "turn": session.current_stage["board_turn"],
+    }
 
 
 def _turn_for(shift, teacher, state):
@@ -162,11 +186,24 @@ def read_board_memory(*, shift_id, board):
     shift, teacher = current_board_material_owner(shift_id=shift_id, board=board)
     state = ShiftTeachingState.objects.get(shift=shift)
     session = board_lesson(shift=shift, teacher=teacher, state=state)
+    return {
+        "session_id": str(session.pk),
+        "revision": session.revision,
+        **_board_snapshot_projection(shift, teacher, session),
+    }
+
+
+def _board_snapshot_projection(shift, teacher, session):
+    """Existing restore projection; caller owns authorization and locking.
+
+    Delta callers must hold the active lesson lock. This helper is not
+    itself an authorization boundary.
+    """
     sheet_rows = list(session.whiteboards.order_by("position"))
     # A file detached from the active teacher's class may remain referenced
     # by older teaching data; never restore its ink to a shared appliance.
     allowed_ids = set(board_owned_resources(shift, teacher).values_list("pk", flat=True))
-    docs = list(session.annotation_documents.all())
+    docs = list(session.annotation_documents.order_by("target_key", "pk"))
     whiteboard_docs = {str(item.whiteboard_id): item.strokes for item in docs if item.whiteboard_id}
     page_docs = [
         {"resourceId": str(item.resource_id),
@@ -199,8 +236,6 @@ def read_board_memory(*, shift_id, board):
             "whiteboard", (boards[0]["id"] if boards else "board-1"), 1
         )
     return {
-        "session_id": str(session.pk),
-        "revision": session.revision,
         "boards": boards or [{
             "id": "board-1", "name": "Whiteboard 1",
             "backgroundStyle": "grid", "strokes": [],
@@ -217,10 +252,20 @@ def read_board_memory(*, shift_id, board):
 
 @transaction.atomic
 def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
-                            allow_finalization=False):
+                            allow_finalization=False, delta=None, request_base=False):
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError("Expected lesson revision must be a non-negative integer.")
-    boards, pages, visits = validate_checkpoint(payload)
+    if delta is not None:
+        if not _delta_enabled() or allow_finalization or payload is not None:
+            raise ValidationError("Incremental board checkpoints are not enabled for this request.")
+        try:
+            size = len(json.dumps(delta, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+        except (TypeError, ValueError, OverflowError, RecursionError, UnicodeError):
+            raise ValidationError("Invalid incremental checkpoint.") from None
+        if not isinstance(delta, dict) or size > MAX_PAYLOAD_BYTES + MAX_VIEWPORT_BYTES:
+            raise ValidationError("Invalid or oversized incremental checkpoint.")
+    else:
+        boards, pages, visits = validate_checkpoint(payload)
     # Match native starts and finalization, which also lock the classroom.
     from classrooms.models import Classroom
     candidate = get_object_or_404(ClassShift.objects.only("classroom_id"), pk=shift_id)
@@ -254,6 +299,23 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     session = board_lesson(shift=authorized, teacher=teacher, state=state, for_update=True)
     if session.revision != expected_revision:
         raise BoardRevisionConflict(session.revision)
+
+    if delta is not None:
+        # Current permission-filtered projection under the existing lock.
+        scope = _proof_scope(session)
+        token = delta.get("base_token")
+        try:
+            base = recover_verified_base(
+                _board_snapshot_projection(authorized, teacher, session), token, **scope,
+            )
+            payload = reconstruct_checkpoint(
+                base, delta, session_id=scope["session_id"],
+                revision=scope["revision"], base_token=token,
+            )
+        except ValueError:
+            raise BoardCheckpointBaseMismatch() from None
+        # All native validation and authorization apply to unchanged targets too.
+        boards, pages, visits = validate_checkpoint(payload)
 
     # The active TeachingSession row is already locked above. Existing
     # client keys are unique within this lesson; fetch only requested keys.
@@ -409,8 +471,19 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     }
     session.revision += 1
     session.save(update_fields=["current_stage", "revision"])
-    return {"session_id": str(session.pk), "revision": session.revision,
-            "saved": True}
+    result = {"session_id": str(session.pk), "revision": session.revision,
+              "saved": True}
+    if _delta_enabled() and not allow_finalization and (request_base is True or delta is not None):
+        # Offer proof only if the exact submitted shape is recoverable from
+        # persisted rows after the successful write. Legacy clients pay no
+        # extra projection/hash cost.
+        token = issue_base_token(
+            _board_snapshot_projection(authorized, teacher, session),
+            payload, **_proof_scope(session),
+        )
+        if token is not None:
+            result["base_token"] = token
+    return result
 
 
 @transaction.atomic

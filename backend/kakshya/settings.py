@@ -171,6 +171,9 @@ KAKSHYA_INSTITUTION_REVIEW_ONLY = os.environ.get(
 KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
     "KAKSHYA_CLASSROOM_ACCESS_ENABLED", "0"
 ) == "1"
+# KEOP experimental checkpoint protocol: deliberately not environment-enabled.
+# Only isolated regression tests override this until integration acceptance.
+KAKSHYA_BOARD_CHECKPOINT_DELTA_ENABLED = False
 # Default OFF until an isolated / owner-approved schema has migration 0008.
 # Leaving this off keeps existing PostgreSQL users/rooms usable when 0008 is absent.
 KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED = os.environ.get(

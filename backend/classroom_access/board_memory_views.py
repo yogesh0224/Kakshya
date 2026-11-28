@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status
 
 from .board_memory import (
-    BoardRevisionConflict, checkpoint_board_memory,
+    BoardCheckpointBaseMismatch, BoardRevisionConflict, checkpoint_board_memory,
     finish_board_memory, read_board_memory,
 )
 from .lobby_views import ClassOnlyAPIView, no_store_response
@@ -24,11 +24,27 @@ class BoardMemoryView(ClassOnlyAPIView):
 
     def post(self, request, shift_id):
         try:
-            result = checkpoint_board_memory(
-                shift_id=shift_id, board=_board_session(request),
-                payload=request.data.get("snapshot"),
-                expected_revision=request.data.get("expected_revision"),
-            )
+            if "delta" in request.data:
+                delta = request.data.get("delta")
+                if set(request.data) != {"delta"} or not isinstance(delta, dict):
+                    raise DjangoValidationError("Invalid incremental checkpoint envelope.")
+                result = checkpoint_board_memory(
+                    shift_id=shift_id, board=_board_session(request),
+                    payload=None, expected_revision=delta.get("expected_revision"),
+                    delta=delta,
+                )
+            else:
+                result = checkpoint_board_memory(
+                    shift_id=shift_id, board=_board_session(request),
+                    payload=request.data.get("snapshot"),
+                    expected_revision=request.data.get("expected_revision"),
+                    request_base=request.data.get("request_base") is True,
+                )
+        except BoardCheckpointBaseMismatch:
+            return no_store_response({
+                "code": "checkpoint_base_mismatch",
+                "detail": "The saved checkpoint base could not be verified. Verify the lesson before retrying a full save.",
+            }, status.HTTP_409_CONFLICT)
         except BoardRevisionConflict as exc:
             return no_store_response({
                 "code": "stale_board_memory_revision",
@@ -43,6 +59,8 @@ class BoardMemoryView(ClassOnlyAPIView):
 class BoardMemoryFinishView(ClassOnlyAPIView):
     def post(self, request, shift_id):
         try:
+            if "delta" in request.data:
+                raise DjangoValidationError("Finishing a lesson requires a full checkpoint.")
             result = finish_board_memory(
                 shift_id=shift_id, board=_board_session(request),
                 payload=request.data.get("snapshot"),

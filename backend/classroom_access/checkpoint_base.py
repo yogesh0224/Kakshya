@@ -1,4 +1,4 @@
-"""Offline KEOP exact-base proof. No Django, database or persistent cache.
+"""KEOP exact-base proof. No Django, database or persistent cache.
 
 The projected state must come from the currently authorized, locked lesson.
 A signed descriptor is not authorization and does not relax payload validation.
@@ -10,7 +10,7 @@ import hmac
 import json
 from copy import deepcopy
 
-from keop_checkpoint_delta import LIMITS, _keys
+from .checkpoint_delta import LIMITS, _keys
 
 # Bit positions are part of the versioned wire contract. Never reorder them.
 FIELDS = {
