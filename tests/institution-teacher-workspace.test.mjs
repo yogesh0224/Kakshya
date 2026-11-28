@@ -91,7 +91,7 @@ test('teacher home prioritizes assigned classes and keeps PIN and opening code d
   assert.match(page, /issueMyInstitutionPin\(orgId, replace\)/)
   assert.match(page, /revealMyInstitutionPin\(orgId\)/)
   assert.match(page, /resolveManualShiftCode\(manualCode\)/)
-  assert.match(page, /onClick=\{\(\) => setScanner\(\(s\) => !s\)\}/)
+  assert.match(page, /setScanner\(\(s\) => !s\)/)
   assert.match(page, /Only class-shared materials are available on the board/)
   assert.doesNotMatch(page, /Generate a PIN once each morning|When a coordinator launches a class/)
 })

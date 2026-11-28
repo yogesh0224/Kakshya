@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight, Building2, Camera, CalendarDays,
   FolderOpen, Loader2, LockKeyhole, RefreshCw, X,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { subscribeToAuthChanges } from '../lib/localAuth'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { getInstitutionTeacherWorkspace, issueMyInstitutionPin, revealMyInstitutionPin } from '../lib/institutionApi'
 import {
-  resolveManualShiftCode, loadInterruptedBoardLessons, finalizeInterruptedBoardLesson,
+  resolveManualShiftCode, loadInterruptedBoardLessons, finalizeInterruptedBoardLesson, nepalDate, nepalTime,
 } from '../lib/classroomAccessApi'
+
+import { verifiedTeacherWorkspace, verifiedDailyPin, teachingWindowLabel } from '../lib/teacherWorkspaceState'
 
 // Keep existing tab URLs valid without duplicating the main app navigation.
 const validTabs = ['home', 'classes', 'library', 'settings']
@@ -121,6 +123,10 @@ function TeacherClassList({ classes }) {
 
 export default function InstitutionTeacherWorkspacePage() {
   const { orgId } = useParams()
+  return <TeacherWorkspace key={orgId} orgId={orgId}/>
+}
+
+function TeacherWorkspace({ orgId }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const activeTab = validTabs.includes(params.get('tab')) ? params.get('tab') : 'home'
@@ -143,12 +149,25 @@ export default function InstitutionTeacherWorkspacePage() {
   const [pinIssued, setPinIssued] = useState(false)
   const authEpoch = useRef(0)
   const [authRevision, setAuthRevision] = useState(0)
+  const [localDate, setLocalDate] = useState(nepalDate)
+  const manualVersion = useRef(0)
+  const manualLock = useRef(false)
+  const pinLock = useRef(false)
+  const recoveryLock = useRef(false)
+  const [recoveryLoading, setRecoveryLoading] = useState(true)
+  const currentScope = () => getAuthSession()?.userId || ''
+  const isCurrent = (epoch, account) => epoch === authEpoch.current && account === currentScope()
 
-  useEffect(() => subscribeToAuthChanges(() => {
+  useLayoutEffect(() => () => {
+    authEpoch.current += 1; pinRequestVersion.current += 1; manualVersion.current += 1
+  }, [])
+
+  useLayoutEffect(() => subscribeToAuthChanges(() => {
     // A shared device can sign out or switch accounts without unmounting
     // this route. Neither the old PIN nor its class roster may remain visible.
     authEpoch.current += 1
-    pinRequestVersion.current += 1
+    pinRequestVersion.current += 1; manualVersion.current += 1
+    pinLock.current = false; manualLock.current = false; recoveryLock.current = false
     setPrivatePin('')
     setPinIssued(false)
     setPinBusy(false)
@@ -167,29 +186,31 @@ export default function InstitutionTeacherWorkspacePage() {
 
   useEffect(() => {
     let alive = true
-    const startedEpoch = authEpoch.current
+    const startedEpoch = authEpoch.current, account = currentScope()
     setLoading(true); setData(null); setError('')
     void getInstitutionTeacherWorkspace(orgId).then((result) => {
-      if (!alive || startedEpoch !== authEpoch.current) return
+      if (!alive || !isCurrent(startedEpoch, account)) return
       setLoading(false)
-      if (result.ok) {
+      if (result.ok && verifiedTeacherWorkspace(result.data, orgId, localDate) && localDate === nepalDate()) {
         setData(result.data)
         setPinIssued(result.data.pin_status === 'issued')
       }
       else setError(result.error || 'Cannot load your institution workspace.')
     })
     return () => { alive = false }
-  }, [orgId, revision, authRevision])
+  }, [orgId, revision, authRevision, localDate])
 
   useEffect(() => {
     let alive = true
-    const startedEpoch = authEpoch.current
+    const startedEpoch = authEpoch.current, account = currentScope()
+    setRecoveryLoading(true)
     setRecoveryError('')
     setRecoveryNotice('')
     setInterruptedLessons([])
     void loadInterruptedBoardLessons().then((result) => {
-      if (!alive || startedEpoch !== authEpoch.current) return
-      if (!result.ok) {
+      if (!alive || !isCurrent(startedEpoch, account)) return
+      setRecoveryLoading(false)
+      if (!result.ok || !Array.isArray(result.data?.lessons)) {
         setRecoveryError(result.error || 'Could not check interrupted classroom lessons.')
         return
       }
@@ -202,10 +223,11 @@ export default function InstitutionTeacherWorkspacePage() {
 
   useEffect(() => {
     pinRequestVersion.current += 1
+    pinLock.current = false
     setPinBusy(false)
     setPrivatePin('')
     setPinError('')
-  }, [orgId, revision, authRevision])
+  }, [orgId, revision, authRevision, localDate])
 
   useEffect(() => {
     if (!privatePin) return undefined
@@ -213,7 +235,29 @@ export default function InstitutionTeacherWorkspacePage() {
     return () => window.clearTimeout(timeout)
   }, [privatePin])
 
+  useEffect(() => {
+    const checkDate = () => setLocalDate(nepalDate())
+    const hide = () => {
+      if (document.visibilityState === 'hidden') {
+        pinRequestVersion.current += 1; pinLock.current = false
+        setPrivatePin(''); setPinBusy(false); setScanner(false)
+      }
+      checkDate()
+    }
+    const timer = window.setInterval(checkDate, 15000)
+    window.addEventListener('focus', checkDate)
+    document.addEventListener('visibilitychange', hide)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', checkDate); document.removeEventListener('visibilitychange', hide) }
+  }, [])
+
+  useLayoutEffect(() => {
+    manualVersion.current += 1; manualLock.current = false
+    pinRequestVersion.current += 1; pinLock.current = false
+    setManualBusy(false); setPinBusy(false); setPrivatePin(''); setScanner(false)
+  }, [activeTab, localDate])
+
   const showTab = (id) => {
+    if (recoveryLock.current || pinLock.current || manualLock.current) return
     setScanner(false)
     setManualCode(''); setManualError('')
     pinRequestVersion.current += 1
@@ -224,16 +268,16 @@ export default function InstitutionTeacherWorkspacePage() {
 
   async function submitManualCode(event) {
     event.preventDefault()
-    if (manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/gi, '').length !== 12) return
-    setManualBusy(true); setManualError('')
-    const startedEpoch = authEpoch.current
+    if (manualLock.current || pinLock.current || manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/gi, '').length !== 12) return
+    manualLock.current = true
+    const ticket = ++manualVersion.current
+    setScanner(false); setPrivatePin(''); setManualBusy(true); setManualError('')
+    const startedEpoch = authEpoch.current, account = currentScope()
     const result = await resolveManualShiftCode(manualCode)
-    if (startedEpoch !== authEpoch.current) {
-      setManualBusy(false)
-      return
-    }
+    if (!isCurrent(startedEpoch, account) || ticket !== manualVersion.current) return
+    manualLock.current = false
     setManualBusy(false)
-    if (!result.ok) {
+    if (!result.ok || typeof result.data?.challenge !== 'string' || result.data.challenge.length < 32 || result.data.challenge.length > 256) {
       setManualError(result.error || 'Opening code invalid or expired. Request a fresh code on the board.')
       return
     }
@@ -242,19 +286,18 @@ export default function InstitutionTeacherWorkspacePage() {
   }
 
   async function recoverInterruptedLesson(lesson) {
-    if (recoveryBusy || !lesson.recoverable) return
+    if (recoveryLock.current || recoveryBusy || !lesson.recoverable) return
     if (!window.confirm(
       'Commit the last saved checkpoint for ' + lesson.class_name +
       '? Unsaved ink that never reached the server cannot be recovered.',
     )) return
+    recoveryLock.current = true
     setRecoveryBusy(lesson.session_id)
     setRecoveryError(''); setRecoveryNotice('')
-    const startedEpoch = authEpoch.current
+    const startedEpoch = authEpoch.current, account = currentScope()
     const result = await finalizeInterruptedBoardLesson(lesson.session_id)
-    if (startedEpoch !== authEpoch.current) {
-      setRecoveryBusy('')
-      return
-    }
+    if (!isCurrent(startedEpoch, account)) return
+    recoveryLock.current = false
     setRecoveryBusy('')
     if (!result.ok) {
       setRecoveryError(result.error || 'The interrupted lesson could not be finalized.')
@@ -266,35 +309,46 @@ export default function InstitutionTeacherWorkspacePage() {
   }
 
   async function requestPrivatePin({ replace = false } = {}) {
-    if (pinBusy) return
+    if (pinLock.current || pinBusy || manualLock.current || localDate !== nepalDate()) return
     if (replace && !window.confirm(
       'Replace today’s PIN? Your old code will stop working immediately on every room board.',
     )) return
+    pinLock.current = true
     const ticket = ++pinRequestVersion.current
-    setPinBusy(true); setPinError(''); setPrivatePin('')
+    const account = currentScope(), epoch = authEpoch.current
+    setScanner(false); setPinBusy(true); setPinError(''); setPrivatePin('')
     const result = await issueMyInstitutionPin(orgId, replace)
-    if (ticket !== pinRequestVersion.current) return
+    if (ticket !== pinRequestVersion.current || !isCurrent(epoch, account)) return
+    pinLock.current = false
     setPinBusy(false)
     if (!result.ok) {
       setPinError(result.error || 'Could not generate your PIN.')
+      if (result.status === 409 && !replace) setPinIssued(true)
       return
     }
     setPinIssued(true)
-    setPrivatePin(result.data.pin)
+    const pin = verifiedDailyPin(result.data, nepalDate())
+    if (!pin || localDate !== nepalDate()) { setPinError('PIN could not be verified for today. Refresh your workspace.'); return }
+    if (document.visibilityState !== 'hidden') setPrivatePin(pin)
   }
 
   async function viewPrivatePin() {
-    if (pinBusy || !pinIssued) return
+    if (pinLock.current || pinBusy || manualLock.current || !pinIssued || localDate !== nepalDate()) return
+    pinLock.current = true
     const ticket = ++pinRequestVersion.current
-    setPinBusy(true); setPinError(''); setPrivatePin('')
+    const account = currentScope(), epoch = authEpoch.current
+    setScanner(false); setPinBusy(true); setPinError(''); setPrivatePin('')
     const result = await revealMyInstitutionPin(orgId)
-    if (ticket !== pinRequestVersion.current) return
+    if (ticket !== pinRequestVersion.current || !isCurrent(epoch, account)) return
+    pinLock.current = false
     setPinBusy(false)
     if (!result.ok) {
       setPinError(result.error || 'Could not show your PIN. You can explicitly replace it.')
       return
     }
-    setPrivatePin(result.data.pin)
+    const pin = verifiedDailyPin(result.data, nepalDate())
+    if (!pin || localDate !== nepalDate()) { setPinError('PIN could not be verified for today. Refresh your workspace.'); return }
+    if (document.visibilityState !== 'hidden') setPrivatePin(pin)
   }
 
   return <WorkspaceShell mode="study" label="Teaching workspace">
@@ -305,7 +359,7 @@ export default function InstitutionTeacherWorkspacePage() {
           <h1 className="mt-1 text-[27px] font-semibold tracking-tight text-ink">{data?.display_name || 'My institution'}</h1>
         </div>
         <button type="button" aria-label="Refresh institution workspace" title="Refresh"
-          onClick={() => setRevision((x) => x + 1)}
+          disabled={manualBusy || pinBusy || Boolean(recoveryBusy)} onClick={() => { setPrivatePin(''); setScanner(false); setRevision((x) => x + 1) }}
           className="focus-ring inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-white text-muted hover:bg-subtle hover:text-ink">
           <RefreshCw size={17} aria-hidden="true"/>
         </button>
@@ -319,7 +373,7 @@ export default function InstitutionTeacherWorkspacePage() {
       {loading && <p role="status" className="mt-6 flex items-center gap-2 text-[13px] text-muted"><Loader2 size={18} className="animate-spin"/> Loading your classes…</p>}
       {error && <div role="alert" className="mt-6 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">{error}</div>}
 
-      {data && activeTab === 'home' && <div className="mt-5 space-y-4">
+      {data && data.local_date === localDate && localDate === nepalDate() && activeTab === 'home' && <div className="mt-5 space-y-4">
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="teacher-home-classes">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-baseline gap-2">
@@ -332,10 +386,11 @@ export default function InstitutionTeacherWorkspacePage() {
           <TeacherClassList classes={data.classes.slice(0, 4)}/>
         </section>
 
-        {(interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
+        {(recoveryLoading || interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
           <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-label="Interrupted teaching recovery">
             <h2 className="text-[17px] font-semibold text-ink">Recover interrupted teaching</h2>
             <p className="mt-2 text-[13px] text-muted">Save the last synced lesson checkpoint. Unsaved work cannot be restored.</p>
+            {recoveryLoading && <p role="status" className="mt-2 text-[12px] text-muted">Checking for interrupted lessons…</p>}
             {recoveryError && <p role="alert" className="mt-3 text-[13px] text-danger">{recoveryError}</p>}
             {recoveryNotice && <p role="status" className="mt-3 text-[13px] text-success-strong">{recoveryNotice}</p>}
             {interruptedLessons.map((lesson) => <div key={lesson.session_id}
@@ -359,7 +414,7 @@ export default function InstitutionTeacherWorkspacePage() {
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
             <h2 className="text-[17px] font-semibold text-ink">Today's PIN</h2>
           </div>
-          <p className="mt-2 text-[13px] text-muted">Use this PIN on classroom boards today.</p>
+          <p className="mt-2 text-[13px] text-muted">Your private four-digit PIN starts your own teaching turn on an already opened board. Nepal date: {localDate}.</p>
           {privatePin ? <div className="mt-4">
             <p className="text-[13px] font-medium text-ink">Today’s PIN</p>
             <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
@@ -389,8 +444,8 @@ export default function InstitutionTeacherWorkspacePage() {
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
           <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
             <h2 className="text-[17px] font-semibold text-ink">Approve a classroom</h2></div>
-          <p className="mt-2 text-[13px] text-muted">Scan the board QR or enter its opening code.</p>
-          <button type="button" onClick={() => setScanner((s) => !s)}
+          <p className="mt-2 text-[13px] text-muted">For the first opening or board transfer, scan the board QR or enter its separate opening code. Then use your own daily PIN on the board.</p>
+          <button type="button" disabled={manualBusy || pinBusy} onClick={() => { setPrivatePin(''); setScanner((s) => !s) }}
             className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
             <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan board QR'}
           </button>
@@ -399,10 +454,10 @@ export default function InstitutionTeacherWorkspacePage() {
             <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Board opening code</label>
             <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
               className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
-              placeholder="XXXX-XXXX-XXXX" maxLength={14} value={manualCode}
+              placeholder="XXXX-XXXX-XXXX" maxLength={14} disabled={manualBusy || pinBusy} value={manualCode}
               onChange={(event) => { setManualCode(event.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z-]/g, '').slice(0, 14)); setManualError('') }}/>
             {manualError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError}</p>}
-            <button type="submit" disabled={manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/g, '').length !== 12}
+            <button type="submit" disabled={manualBusy || pinBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/g, '').length !== 12}
               className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
               {manualBusy ? 'Checking code…' : 'Review opening'}
             </button>
@@ -413,17 +468,19 @@ export default function InstitutionTeacherWorkspacePage() {
         {data.shifts?.length > 0 && (
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
           <div className="flex items-center gap-2"><CalendarDays size={18} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Today's teaching windows</h2></div>
+            <h2 className="text-[17px] font-semibold text-ink">Today's classroom windows</h2></div>
+          <p className="mt-2 text-[12px] text-muted">Recorded shifts for your assigned classes, not your personal lesson timetable. Nepal time.</p>
           <div className="mt-3 divide-y divide-line">
             {data.shifts.map((window) => <div key={window.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span className="text-[14px] font-medium text-ink">
                 {data.classes.find((item) => item.id === window.classroom_id)?.name || 'Class'} · {window.label}
               </span>
-              <span className="text-[12px] text-muted">{window.status === 'active' ? 'Shift open' : 'Scheduled'}</span>
+              <div className="text-right text-[12px] text-muted"><p>{nepalTime(window.opens_at)} – {nepalTime(window.closes_at)}</p><p>{teachingWindowLabel(window.status)}</p></div>
             </div>)}
           </div>
         </section>
         )}
+        {!data.shifts?.length && <p className="rounded-xl border border-line bg-white p-4 text-[13px] text-muted">No classroom opening records for your assigned classes today. Confirm lesson times with your coordinator.</p>}
       </div>}
 
       {data && activeTab === 'classes' && <section className="mt-5 rounded-xl border border-line bg-white p-5">

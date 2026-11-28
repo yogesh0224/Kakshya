@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { verifiedTeacherWorkspace, verifiedDailyPin, approvalPreviewValid, teachingWindowLabel } from '../src/lib/teacherWorkspaceState.js'
+const date='2026-11-28'
+test('workspace and PIN must match institution and Nepal date',()=>{
+ const workspace={id:'org',local_date:date,display_name:'School',classes:[{id:'a',name:'Class'}],shifts:[{id:'s',classroom_id:'a'}],pin_status:'issued'}
+ assert.equal(verifiedTeacherWorkspace(workspace,'org',date),true)
+ assert.equal(verifiedTeacherWorkspace(workspace,'other',date),false)
+ assert.equal(verifiedTeacherWorkspace(workspace,'org','2026-11-29'),false)
+ assert.equal(verifiedTeacherWorkspace({...workspace,shifts:[{id:'s',classroom_id:'b'}]},'org',date),false)
+ assert.equal(verifiedDailyPin({local_date:date,pin:'0042'},date),'0042')
+ assert.equal(verifiedDailyPin({local_date:'2026-11-27',pin:'0042'},date),'')
+ assert.equal(verifiedDailyPin({local_date:date,pin:'123456'},date),'')
+ assert.equal(teachingWindowLabel('cancelled'),'Cancelled')
+ assert.equal(teachingWindowLabel('unknown'),'Status unavailable')
+})
+test('approval needs complete target identity, explicit confirmation and unexpired code',()=>{
+ const now=Date.parse(date+'T03:00:00Z')
+ const preview={class_name:'Class',institution_name:'School',shift_label:'Morning',teacher_name:'Teacher',target_board:'101',board_transfer:false,confirmation_required:true,shift_start:date+'T03:00:00Z',shift_end:date+'T04:00:00Z',expires_at:date+'T03:01:00Z'}
+ assert.equal(approvalPreviewValid(preview,now),true)
+ assert.equal(approvalPreviewValid(preview,now+60000),false)
+ assert.equal(approvalPreviewValid({...preview,target_board:''},now),false)
+ assert.equal(approvalPreviewValid({...preview,confirmation_required:false},now),false)
+ assert.equal(approvalPreviewValid({...preview,shift_end:preview.shift_start},now),false)
+})
+test('private PIN and approval reject late responses and ambiguous outcomes',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
+ const teacher=read('src/pages/InstitutionTeacherWorkspacePage.jsx'), approval=read('src/pages/ClassShiftApprovalPage.jsx')
+ assert.match(teacher, /key=\{orgId\}/)
+ assert.match(teacher, /ticket !== manualVersion\.current/)
+ assert.match(teacher, /document\.visibilityState === 'hidden'/)
+ assert.match(teacher, /verifiedDailyPin\(result\.data, nepalDate\(\)\)/)
+ assert.match(approval, /ticket !== version\.current/)
+ assert.match(approval, /!approvalPreviewValid\(preview\)/)
+ assert.match(approval, /result\.data\?\.activated !== true/)
+ assert.match(approval, /result\.data\?\.teaching_unlocked !== false/)
+ assert.match(approval, /approving \|\| expired \|\| attempted/)
+})
