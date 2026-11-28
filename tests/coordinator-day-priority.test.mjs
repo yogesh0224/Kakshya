@@ -48,7 +48,10 @@ test('coordinator Today surfaces actions and keeps routine status available on d
 test('teacher, room and board readiness is not misreported due to a day without lessons', () => {
   const component = ui()
   assert.match(component, /\{setupReadyCount\} of 3 ready/)
-  assert.match(component, /Teacher and board setup complete/)
+  assert.match(component, /const teacherLaunchAllowed = teacherReadinessKnown && teacherPinReadiness\.rows\.length > 0/)
+  assert.match(component, /\{teacherLaunchAllowed && pairedClassRooms\.length > 0 &&/)
+  assert.match(component, /At least one teacher is eligible and a room board is paired/)
+  assert.doesNotMatch(component, /Teacher and board setup complete/)
   assert.match(component, /No materialized class opening for this class today/)
   assert.match(component, /Add a lesson/)
   assert.doesNotMatch(component, /complete: false/)
