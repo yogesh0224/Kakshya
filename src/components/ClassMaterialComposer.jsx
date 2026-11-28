@@ -46,9 +46,10 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
       setAssetsBusy(false)
       if (!result.ok) setError(result.error || 'Could not load your Library.')
       else {
-        setAssets(result.assets)
-        // A teacher must explicitly select the file to attach.
-        setAssetId('')
+        // Preserve any upload acknowledged while the directory was loading.
+        // The initial selection is empty; never reset a deliberate selection.
+        setAssets((current) => [...current, ...result.assets.filter((item) =>
+          !current.some((known) => known.assetId === item.assetId))])
       }
     })
     return () => { active = false }
