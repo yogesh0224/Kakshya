@@ -12,8 +12,7 @@ from rest_framework.test import APIClient
 from classrooms.models import ClassMembership
 from teaching.models import ClassMemory, TeachingSession
 from .models import ClassShift, RoomDeviceSession, ShiftTeachingState, TeachingPeriod
-from .test_room_pairing import RoomBoardPairingTests
-from .test_board_memory import BoardMemoryTests
+from . import test_room_pairing, test_board_memory
 from .weekly_routines import ensure_weekly_day
 
 
@@ -23,11 +22,11 @@ from .weekly_routines import ensure_weekly_day
     KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=True,
 )
 class IntegratedClassroomLifecycleTests(TestCase):
-    snapshot = BoardMemoryTests.snapshot
-    ink = BoardMemoryTests.ink
+    snapshot = test_board_memory.BoardMemoryTests.snapshot
+    ink = test_board_memory.BoardMemoryTests.ink
 
     def setUp(self):
-        RoomBoardPairingTests.setUp(self)
+        test_room_pairing.RoomBoardPairingTests.setUp(self)
         for shift in (self.shift, self.science_shift):
             shift.status = ClassShift.Status.CANCELLED
             shift.save(update_fields=["status"])
