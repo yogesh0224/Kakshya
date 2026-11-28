@@ -72,6 +72,10 @@ def issue_class_account(*, coordinator, classroom):
     """Return a new password exactly once, never its hash or the old secret."""
     require_class_coordinator(coordinator, classroom)
     classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
+    if not classroom.organization_id:
+        raise PermissionDenied("Institution-owned classrooms only.")
+    institution = Institution.objects.select_for_update().get(pk=classroom.organization_id)
+    require_coordinator(coordinator, institution)
     password = secrets.token_urlsafe(24)
     stored = ClassAccount.objects.select_for_update().filter(classroom=classroom).first()
     if stored is None:

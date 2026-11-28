@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone as utc_timezone, timedelta
 from unittest.mock import patch
 
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -16,6 +17,7 @@ from operations.models import Institution, InstitutionMembership
 
 from .models import ClassLobbySession, ClassShift, ShiftActivationChallenge
 from .services import create_shift, issue_class_account
+from .lobby_services import approve_shift_activation
 
 
 @override_settings(
@@ -403,3 +405,19 @@ class ClassLobbyActivationTests(TestCase):
             format="json",
         )
         self.assertEqual(denied.status_code, 404)
+
+    def test_stale_teacher_instance_cannot_approve_after_suspension(self):
+        self.login()
+        challenge = self.challenge()
+        User.objects.filter(pk=self.teacher.pk).update(is_active=False)
+        self.assertTrue(self.teacher.is_active)
+        with self.assertRaises(PermissionDenied):
+            approve_shift_activation(
+                challenge_token=challenge, teacher=self.teacher,
+                confirmed=True, now=self.now,
+            )
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+        self.assertFalse(ShiftActivationChallenge.objects.filter(
+            shift=self.shift, consumed_at__isnull=False,
+        ).exists())

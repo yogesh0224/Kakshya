@@ -31,6 +31,7 @@ from .services import (
     revoke_teacher_daily_pin, revoke_teacher_pins_for_membership_change,
 )
 from .teaching_services import claim_shift_teacher, issue_shared_pin, revoke_shared_pin
+from .lobby_services import create_shift_activation_challenge, approve_shift_activation
 from .test_room_pairing import RoomBoardPairingTests
 
 
@@ -64,7 +65,7 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
         RoomBoardPairingTests.setUp(self)
 
     @staticmethod
-    def _worker(operation, org_id, issuer_id, teacher_id, shift_id, lobby_id, ready):
+    def _worker(operation, org_id, issuer_id, teacher_id, shift_id, lobby_id, ready, challenge_token=None):
         """Load users before the parent changes DB roles, then block on the row."""
         connections["default"].close()
         signalled = False
@@ -111,6 +112,11 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
                     issue_shared_pin(coordinator=issuer, institution=institution)
                 elif operation == "shared_revoke":
                     revoke_shared_pin(coordinator=issuer, institution=institution)
+                elif operation == "board_approve":
+                    approve_shift_activation(
+                        challenge_token=challenge_token, teacher=teacher, confirmed=True,
+                        now=shift.opens_at + timedelta(minutes=10),
+                    )
                 elif operation == "board_claim":
                     # The fabricated lobby is only for isolating the row-lock
                     # authorization boundary. Real board binding/QR has its
@@ -147,7 +153,7 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
             sleep(0.02)
         return False
 
-    def _compete(self, operation, mutate, *, lobby_id=None):
+    def _compete(self, operation, mutate, *, lobby_id=None, challenge_token=None):
         """Commit a permission change while a separate worker waits on org."""
         ready = Queue(maxsize=1)
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -159,7 +165,7 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
 
                 future = pool.submit(
                     self._worker, operation, self.org.pk, self.coordinator.pk,
-                    self.teacher.pk, self.shift.pk, lobby_id, ready,
+                    self.teacher.pk, self.shift.pk, lobby_id, ready, challenge_token,
                 )
                 try:
                     signal, detail = ready.get(timeout=8)
@@ -346,3 +352,23 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
             institution=self.org, teacher=self.teacher,
             local_date=self.shift.local_date, revoked_at__isnull=True,
         ).exists())
+
+    def test_board_approval_cannot_beat_committed_teacher_removal(self):
+        account = ClassAccount.objects.create(
+            classroom=self.management, login_name="race-approval-account",
+            password_hash="test-only",
+        )
+        lobby = ClassLobbySession.objects.create(
+            class_account=account, token_digest="8" * 64,
+            account_generation=account.generation,
+            expires_at=self.now + timedelta(hours=2),
+        )
+        _, token = create_shift_activation_challenge(
+            shift_id=self.shift.pk, session=lobby, now=self.now,
+        )
+        result = self._compete("board_approve", self._revoke_teacher,
+                               lobby_id=lobby.pk, challenge_token=token)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+        self.assertFalse(ShiftTeachingState.objects.filter(shift=self.shift).exists())

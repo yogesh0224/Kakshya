@@ -15,9 +15,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from classrooms.access import classroom_accepts_changes
+from classrooms.models import Classroom
+from operations.models import Institution
 
 from .models import (
     ClassAccount, ClassLobbySession, ClassShift, ShiftActivationChallenge,
+    RoomDevice, ShiftTeachingState,
 )
 from .room_services import valid_room_session
 from .services import audit, eligible_teacher
@@ -324,7 +327,8 @@ def preview_shift_activation(*, challenge_token, teacher, now=None):
 
 @transaction.atomic
 def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
-    now = now or timezone.now()
+    if not getattr(teacher, "is_authenticated", False):
+        raise PermissionDenied("Only an authorized class teacher may activate this shift.")
     if confirmed is not True:
         raise ValidationError("Explicit teacher confirmation is required.")
     # Recheck under the shift row lock: repeated/concurrent approval must
@@ -333,31 +337,48 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
         raise PermissionDenied("Activation challenge is invalid or expired.")
     found = ShiftActivationChallenge.objects.filter(
         token_digest=_digest(challenge_token),
-    ).values_list("shift_id", "lobby_session_id", "room_session_id").first()
+    ).values_list(
+        "shift_id", "shift__classroom_id", "lobby_session_id",
+        "room_session_id", "room_session__room_id",
+    ).first()
     if found is None:
         raise PermissionDenied("Activation challenge is invalid or expired.")
-    shift_id, lobby_id, room_id = found
-    shift = ClassShift.objects.select_for_update().get(pk=shift_id)
-    # Serialize approval against board session revocation before revalidating.
-    if lobby_id is not None:
+    shift_id, classroom_id, lobby_id, room_session_id, room_id = found
+    # Same write order as PIN claim/checkpoint: classroom -> shift -> state
+    # -> physical room (or legacy lobby) -> institution. The classroom lock
+    # also fences legacy password generation rotation. Room revocation owns
+    # the room lock before updating its sessions, never lock the session first.
+    classroom = Classroom.objects.select_for_update().get(pk=classroom_id)
+    shift = ClassShift.objects.select_for_update().get(
+        pk=shift_id, classroom_id=classroom_id,
+    )
+    state = ShiftTeachingState.objects.select_for_update().filter(shift=shift).first()
+    if lobby_id is not None and room_session_id is None:
         ClassLobbySession.objects.select_for_update().get(pk=lobby_id)
-    elif room_id is not None:
-        from .models import RoomDeviceSession
-        RoomDeviceSession.objects.select_for_update().get(pk=room_id)
+    elif room_session_id is not None and lobby_id is None and room_id is not None:
+        RoomDevice.objects.select_for_update().get(pk=room_id)
     else:
         raise PermissionDenied("Activation challenge is invalid or expired.")
+    if not classroom.organization_id:
+        raise PermissionDenied("Institution-owned classrooms only.")
+    institution = Institution.objects.select_for_update().get(pk=classroom.organization_id)
+    teacher.refresh_from_db(fields=["is_active"])
+    if not institution.active or not teacher.is_active:
+        raise PermissionDenied("Only an authorized class teacher may activate this shift.")
+    # Read the challenge and its related board, class, membership and
+    # entitlement again after all locks. Time spent waiting must not extend
+    # the lifetime of a challenge (explicit now remains usable by tests).
+    now = now or timezone.now()
     challenge = _check_challenge(
         challenge_token=challenge_token, user=teacher, now=now,
     )
     # Never discard a live board turn. A teacher-approved transfer updates
     # only the *idle* shift's board binding. The original activation and all
     # committed Class Memory records remain intact.
-    from .models import ShiftTeachingState
     transferring = shift.status == ClassShift.Status.ACTIVE
     if transferring:
         from .teaching_services import shift_can_transfer_board
-        state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
-        if not shift_can_transfer_board(shift, state, now=now):
+        if state is None or not shift_can_transfer_board(shift, state, now=now):
             raise PermissionDenied("The previous board started teaching. Finish or recover it first.")
         state.room_session = challenge.room_session
         state.lobby_session = challenge.lobby_session
