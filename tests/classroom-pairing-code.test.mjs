@@ -18,8 +18,10 @@ test('room setup codes must be complete but do not expose their content', () => 
 })
 
 import { readFileSync } from 'node:fs'
+
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
 test('short code identifies a request, not the device credential', () => {
-  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
   const board = read('src/components/BoardConnection.jsx')
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   const service = read('backend/classroom_access/board_connection.py')
