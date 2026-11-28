@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createTeachingStageRevisionGuard } from '../src/lib/teachingStageRevision.js'
 import {appendViewportSnapshot,buildViewportUpdates,currentMaterialVisit,validViewportSnapshots,MAX_VIEWPORT_EVENTS} from '../src/lib/viewportHistory.js'
 const geometry={version:1,stageAspect:16/9,pageAspect:0.75,pageWidthFraction:0.4219,frameLeft:0,frameTop:0,frameWidth:1,frameHeight:1,zoom:1,panX:0,panY:0}
 const ink=[{id:'a',space:'workspace-v2',points:[{x:400,y:500}]}]
@@ -36,4 +37,64 @@ test('oversized optional ink history stops without appending',()=>{
  assert.equal(result[0].viewportCaptureLimited,true)
  assert.equal(result[0].viewportSnapshots,undefined)
  assert.equal(visit.viewportSnapshots,undefined)
+})
+
+
+test('stage saves omit only identical acknowledged viewport histories', async () => {
+  const guard = createTeachingStageRevisionGuard()
+  assert.equal(guard.hydrate({ id: 'lesson', revision: 3 }), true)
+  const calls = []
+  const persist = async (id, stage, revision) => {
+    calls.push({ id, stage, revision })
+    return { ok: true, session: { revision: revision + 1 } }
+  }
+  const history = buildViewportUpdates(appendViewportSnapshot([visit], 'moment-1', geometry, [], 1))
+  const stage = { mode: 'resource', annotations: [], viewportUpdates: history }
+  await guard.save('lesson', stage, persist)
+  const same = JSON.parse(JSON.stringify(history))
+  await guard.save('lesson', { ...stage, annotations: [{ id: 'new-mark' }], viewportUpdates: same }, persist)
+  assert.deepEqual(calls[0].stage.viewportUpdates, history)
+  assert.equal(Object.hasOwn(calls[1].stage, 'viewportUpdates'), false)
+  assert.deepEqual(calls[1].stage.annotations, [{ id: 'new-mark' }])
+  assert.deepEqual(calls.map(call => call.revision), [3, 4])
+  assert.equal(guard.currentRevision(), 5)
+  assert.equal(stage.viewportUpdates, history)
+  const changed = [{ ...history[0], snapshots: [...history[0].snapshots,
+    { geometry: { ...geometry, zoom: 2 }, strokes: [], atSeconds: 2 }] }]
+  await guard.save('lesson', { ...stage, viewportUpdates: changed }, persist)
+  assert.deepEqual(calls[2].stage.viewportUpdates, changed)
+  await guard.save('lesson', { ...stage, viewportUpdates: changed }, persist)
+  assert.equal(Object.hasOwn(calls[3].stage, 'viewportUpdates'), false)
+})
+
+test('viewport acknowledgement is scoped to successful stage revisions and hydration', async () => {
+  const guard = createTeachingStageRevisionGuard()
+  guard.hydrate({ id: 'lesson', revision: 0 })
+  const history = buildViewportUpdates(appendViewportSnapshot([visit], 'moment-1', geometry, [], 1))
+  const stage = { mode: 'resource', viewportUpdates: history }
+  const calls = []
+  let fail = true
+  const persist = async (id, body, revision) => {
+    calls.push({ id, body, revision })
+    return fail ? { ok: false, error: 'offline' } : { ok: true, session: { revision: revision + 1 } }
+  }
+  assert.equal((await guard.save('lesson', stage, persist)).ok, false)
+  fail = false
+  await guard.save('lesson', stage, persist)
+  assert.deepEqual(calls[0].body.viewportUpdates, history)
+  assert.deepEqual(calls[1].body.viewportUpdates, history)
+  assert.deepEqual(calls.slice(0, 2).map(call => call.revision), [0, 0])
+  await guard.save('lesson', stage, persist)
+  assert.equal(Object.hasOwn(calls[2].body, 'viewportUpdates'), false)
+  await guard.save('lesson', { mode: 'whiteboard' }, persist)
+  await guard.save('lesson', stage, persist)
+  assert.deepEqual(calls[4].body.viewportUpdates, history)
+  guard.hydrate({ id: 'other-lesson', revision: 0 })
+  assert.equal((await guard.save('lesson', stage, persist)).ok, false)
+  await guard.save('other-lesson', stage, persist)
+  assert.deepEqual(calls[5].body.viewportUpdates, history)
+  const conflict = await guard.save('other-lesson', stage, async () => ({ ok: false, conflict: true }))
+  assert.equal(conflict.conflict, true)
+  assert.equal((await guard.save('other-lesson', stage, persist)).conflict, true)
+  assert.equal(calls.length, 6)
 })

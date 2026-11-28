@@ -5,8 +5,10 @@ export function createTeachingStageRevisionGuard() {
   let sessionId = ''
   let revision = null
   let conflicted = false
+  let acknowledgedViewportJson = null
 
   function hydrate(session) {
+    acknowledgedViewportJson = null
     const nextRevision = session?.revision
     if (!session?.id || !Number.isInteger(nextRevision) || nextRevision < 0) {
       sessionId = ''
@@ -34,7 +36,19 @@ export function createTeachingStageRevisionGuard() {
         error: 'This lesson changed in another tab or device. Saving is paused on this tab.',
       }
     }
-    const result = await persist(sessionId, currentStage, revision)
+    // Viewport history is append-only and persisted atomically with this
+    // stage revision. Resend the full history whenever it differs from the
+    // last confirmed payload; an omitted update leaves history unchanged.
+    // Never skip the stage PATCH itself or infer acknowledgement on hydrate.
+    const updates = currentStage?.viewportUpdates
+    const encoded = Array.isArray(updates) && updates.length
+      ? JSON.stringify(updates) : null
+    let outgoingStage = currentStage
+    if (encoded !== null && encoded === acknowledgedViewportJson) {
+      const { viewportUpdates: _acknowledged, ...stageWithoutHistory } = currentStage
+      outgoingStage = stageWithoutHistory
+    }
+    const result = await persist(sessionId, outgoingStage, revision)
     if (result?.ok) {
       const updatedRevision = result.session?.revision
       if (!Number.isInteger(updatedRevision) || updatedRevision <= revision) {
@@ -46,6 +60,7 @@ export function createTeachingStageRevisionGuard() {
         }
       }
       revision = updatedRevision
+      acknowledgedViewportJson = encoded
     } else if (result?.conflict) {
       conflicted = true
     }
