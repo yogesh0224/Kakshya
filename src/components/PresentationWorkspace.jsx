@@ -39,11 +39,15 @@ export function PresentationWorkspace({
   readerBounds = null,
   readerMode = false,
   capturePageAspect = null,
+  captureTargetKey = '',
+  captureStrokes = null,
+  onSettledCapture = null,
   ariaLabel = 'Presentation workspace',
 }) {
   const normalized = normalizePresentationViewport(viewport)
   const stageRef = useRef(null)
   const transformRef = useRef(null)
+  const settledCaptureRef = useRef(null)
   const [stageBounds, setStageBounds] = useState(null)
   const dragRef = useRef(null)
   const frameRef = useRef(null)
@@ -184,6 +188,23 @@ export function PresentationWorkspace({
         matrix, node.offsetWidth, node.offsetHeight)
     } catch { return null }
   }
+  // Capture only after the viewport/ink has settled. Never record a drag
+  // sample, hidden stage, or callback from the page that was just left.
+  settledCaptureRef.current = { captureGeometry, captureTargetKey, captureStrokes, onSettledCapture }
+  useEffect(() => {
+    if (!captureTargetKey || !onSettledCapture || !Array.isArray(captureStrokes) ||
+        !capturePageAspect || !fillTeachingArea || panPreview) return undefined
+    const timer = window.setTimeout(() => {
+      const current = settledCaptureRef.current
+      const rect = stageRef.current?.getBoundingClientRect()
+      if (current.captureTargetKey !== captureTargetKey || !rect?.width || !rect?.height) return
+      const geometry = current.captureGeometry()
+      if (geometry) current.onSettledCapture?.(captureTargetKey, geometry, current.captureStrokes)
+    }, 650)
+    return () => window.clearTimeout(timer)
+  }, [captureTargetKey, captureStrokes, Boolean(onSettledCapture), capturePageAspect,
+    fillTeachingArea, panPreview, normalized.zoom, normalized.panX, normalized.panY,
+    stageBounds?.width, stageBounds?.height, pageWidth])
   const readerWindow = readerMode && readerBounds ? readerBounds : null
   const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
   const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000

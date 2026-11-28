@@ -1,4 +1,5 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { appendViewportSnapshot, buildViewportUpdates, currentMaterialVisit } from '../lib/viewportHistory'
 import {
   CheckCircle2,
   BookOpen,
@@ -658,6 +659,7 @@ function ResourceStage({
   panEnabled,
   onViewportChange,
   onZoomChange,
+  captureTargetKey = '', captureStrokes = null, onSettledCapture = null,
 }) {
   // A resource switch must not reuse the previous PDF/image aspect ratio.
   // The same PDF can even contain pages of different dimensions.
@@ -687,7 +689,8 @@ function ResourceStage({
       overlay={workspaceOverlay}
       contentWidth={presentationContentWidth(aspectRatio, resource?.kind)}
       pageWidth={presentationFitPageWidth(aspectRatio, resource?.kind)}
-      capturePageAspect={aspectRatio}
+      capturePageAspect={resource?.kind === 'link' ? null : aspectRatio}
+      captureTargetKey={captureTargetKey} captureStrokes={captureStrokes} onSettledCapture={onSettledCapture}
       ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
     >
       <TeachingContextSurface
@@ -2481,6 +2484,7 @@ function LiveTeachingPage() {
                 resourceName: resource?.name || 'Class resource',
                 resourceKind: resource?.kind || resource?.type || 'pdf',
                 page: Number(moment.resource_position || 1),
+                viewportSnapshots: moment.viewport_snapshots || [],
                 atSeconds: teachingMomentSeconds(
                   activeSession.session.startedAt, moment.created_at,
                 ),
@@ -2799,6 +2803,12 @@ function LiveTeachingPage() {
     currentViewportKey ? presentationViewports?.[currentViewportKey] : null,
   )
   const [documentRatios, setDocumentRatios] = useState({})
+  const captureTargetKey = mode === 'resource' && (!serverBacked || serverHydrated)
+    ? currentMaterialVisit(teachingTrace, activeResource?.id, page) : ''
+  function recordSettledView(key, geometry, ink) {
+    if (endingRef.current || stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) return
+    setTeachingTrace(current => appendViewportSnapshot(current, key, geometry, ink, elapsed))
+  }
   const workspaceStrokes =
     mode === 'resource'
       ? currentStrokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
@@ -2924,7 +2934,7 @@ function LiveTeachingPage() {
     ).then((result) => {
       if (!result.ok) setMemorySaveState('error')
     })
-  }, [serverBacked, liveSessionId, teachingTrace.length])
+  }, [serverBacked, liveSessionId, serverHydrated, teachingTrace.length])
 
   useEffect(() => {
     if (!serverBacked || !liveSessionId || !serverHydrated || mode === 'screen') return undefined
@@ -3025,6 +3035,7 @@ function LiveTeachingPage() {
               : null,
           annotations: currentStrokes,
         viewport: mode === 'resource' ? currentViewport : null,
+          viewportUpdates: buildViewportUpdates(teachingTrace),
         }),
       )
       window.clearTimeout(statusTimer)
@@ -3059,6 +3070,7 @@ function LiveTeachingPage() {
     currentViewport.zoom,
     currentViewport.panX,
     currentViewport.panY,
+    teachingTrace,
   ])
 
   function installAnnotationSnapshot(key, strokes) {
@@ -3338,6 +3350,7 @@ function LiveTeachingPage() {
         ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' } : null,
       annotations: currentStrokes,
       viewport: mode === 'resource' ? currentViewport : null,
+      viewportUpdates: buildViewportUpdates(teachingTrace),
     }
 
     try {
@@ -3575,6 +3588,7 @@ function LiveTeachingPage() {
               : null,
           annotations: currentStrokes,
         viewport: mode === 'resource' ? currentViewport : null,
+          viewportUpdates: buildViewportUpdates(teachingTrace),
         }),
       )
       if (!finalStage.ok && !finalStage.ended) {
@@ -3738,6 +3752,7 @@ function LiveTeachingPage() {
           navigationDisabled={!stageNavigationReady}
         /> : null}
 
+        {teachingTrace.some(entry => entry.viewportCaptureLimited) && <div role="status" className="shrink-0 bg-attention-soft px-4 py-2 text-[12px] text-attention-strong">Recorded view history is full. Ordinary handwriting and lesson saving continue.</div>}
         {serverBacked && serverHydrated && memorySaveState === 'error' &&
           !stageConflict && !annotationConflict && !backgroundSaveIssue ? (
           <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-danger/20 bg-danger-soft px-3 py-2 text-[12px] text-danger sm:px-5">
@@ -3998,6 +4013,8 @@ function LiveTeachingPage() {
                   onViewportChange={updateCurrentViewport}
                   onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
                   onDocumentInfo={handleDocumentInfo}
+                  captureTargetKey={captureTargetKey} captureStrokes={currentStrokes}
+                  onSettledCapture={recordSettledView}
                 />
               ) : activeResource?.kind === 'image' ? (
                 <ImageStage
@@ -4010,6 +4027,8 @@ function LiveTeachingPage() {
                   onViewportChange={updateCurrentViewport}
                   onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
                   onDocumentInfo={handleDocumentInfo}
+                  captureTargetKey={captureTargetKey} captureStrokes={currentStrokes}
+                  onSettledCapture={recordSettledView}
                 />
               ) : activeResource?.kind === 'link' ? (
                 <LinkStage
@@ -4034,6 +4053,8 @@ function LiveTeachingPage() {
                   onViewportChange={updateCurrentViewport}
                   onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
                   onDocumentInfo={handleDocumentInfo}
+                  captureTargetKey={captureTargetKey} captureStrokes={currentStrokes}
+                  onSettledCapture={recordSettledView}
                 />
               )}
             </div>

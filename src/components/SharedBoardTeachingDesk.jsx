@@ -8,6 +8,7 @@ import {
   checkpointBoardTeachingMemory, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
+import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
   AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
 } from '../pages/LiveTeachingPage'
@@ -179,6 +180,7 @@ export default function SharedBoardTeachingDesk({
       ? { kind: 'resource', id: resourceId, page: resourcePages[resourceId] || 1 }
       : { kind: 'whiteboard', id: activeId }
     if (!next.id) return
+    next.client_key = newBoardVisitKey()
     setVisits((current) => {
       const last = current[current.length - 1]
       if (last?.kind === next.kind && last?.id === next.id &&
@@ -204,6 +206,12 @@ export default function SharedBoardTeachingDesk({
     })
   }, [mode, activeId, resourceId, resourcePages, memoryReady])
 
+  const captureTargetKey = memoryReady && mode === 'resource'
+    ? currentMaterialVisit(visits, resourceId, resourcePages[resourceId] || 1) : ''
+  function recordSettledView(key, geometry, ink) {
+    if (finishingRef.current) return
+    setVisits(current => appendViewportSnapshot(current, key, geometry, ink, seconds))
+  }
   const snapshot = useMemo(() => assembleBoardMemory({
     sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId,
   }), [sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId])
@@ -452,6 +460,7 @@ export default function SharedBoardTeachingDesk({
         {saveError || 'Restoring this class’s saved teaching checkpoint before drawing…'}
         {saveError && <button className="ml-3 underline" type="button" onClick={() => window.location.reload()}>Retry restore</button>}
       </div>}
+      {memoryReady && visits.some(visit => visit.viewportCaptureLimited) && <div role="status" className="shrink-0 bg-attention-soft px-4 py-2 text-[12px] text-attention-strong">Recorded view history is full. Ordinary handwriting and lesson saving continue.</div>}
       {memoryReady && saveError && <div role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] text-danger">
         {saveError} <button type="button" className="ml-2 underline" onClick={() => { void flushCheckpoint() }}>Retry save</button>
       </div>}
@@ -529,6 +538,7 @@ export default function SharedBoardTeachingDesk({
           onInkChanged={setHasResourceInk}
           resourceInk={resourceInk} onResourceInkChange={setResourceInk}
           resourcePages={resourcePages} onResourcePagesChange={setResourcePages}
+          captureTargetKey={captureTargetKey} onSettledCapture={recordSettledView}
           focusMode={presentationFocus && mode === 'resource'}
           focusSurfaceControls={mode === 'resource' ? focusSurfaceControls : null}
           focusPinnedControls={mode === 'resource' ? focusPinnedControls : null}

@@ -32,6 +32,7 @@ import { memoryWrittenMomentIndices, memoryMomentCaptureLabel } from '../lib/cla
 import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
 import { replayMaterialBounds } from '../lib/materialStageBounds'
 import { recordedWritingViews, writingViewBounds } from '../lib/writingViewGeometry'
+import { validViewportSnapshots } from '../lib/viewportHistory'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
 function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef, momentIndex, momentCount }) {
@@ -221,8 +222,10 @@ export default function StudentStudyWorkspace({
   [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId, displayPage, contentAspect, displayKind])
   // A recorded writing view is optional, not a fabricated historical moment.
   // It shows the selected pen-down viewport with the saved moment's final ink.
-  const writingViews = fullMemoryMode && !displayedBoard && displayedArtifact
-    ? recordedWritingViews(displayedArtifact.strokes) : []
+  const capturedSteps = fullMemoryMode && displayedArtifact && !displayedBoard
+    ? validViewportSnapshots(selectedMoment?.entry.viewportSnapshots) : []
+  const writingViews = capturedSteps.length ? capturedSteps.map(step => step.geometry)
+    : fullMemoryMode && !displayedBoard && displayedArtifact ? recordedWritingViews(displayedArtifact.strokes) : []
   const writingViewKey = [selectedVersion?.session?.id, selectedMoment?.key, activeResourceId, displayPage].join(':')
   const selectedWritingView = writingViewSelection?.key === writingViewKey
     ? writingViews[writingViewSelection.index] : null
@@ -230,6 +233,8 @@ export default function StudentStudyWorkspace({
   const usableWritingView = selectedWritingView && loadedAspect &&
     Math.abs(loadedAspect / selectedWritingView.pageAspect - 1) < 0.025
     ? selectedWritingView : null
+  const capturedStep = usableWritingView && capturedSteps[writingViewSelection?.index]
+  const replayArtifact = capturedStep ? {...displayedArtifact, strokes: capturedStep.strokes} : displayedArtifact
   const materialBounds = writingViewBounds(usableWritingView) || fullMaterialBounds
   const fitAspect = displayedBoard ? 16 / 9 : materialBounds?.aspectRatio || contentAspect
   const fitWidth = studyFitPageWidth(
@@ -574,7 +579,7 @@ export default function StudentStudyWorkspace({
                       value={selectedWritingView ? String(writingViewSelection.index) : 'full'}
                       onChange={event => { setWritingViewSelection(event.target.value === 'full' ? null : {key:writingViewKey,index:Number(event.target.value)}); setFitMode('page'); setZoom(100); if (viewerRef.current) { viewerRef.current.scrollTop=0; viewerRef.current.scrollLeft=0 } }}>
                       <option value="full">Full material</option>
-                      {writingViews.map((view,index) => <option key={index} value={index}>{'Writing view '+(index+1)+' · '+Math.round(view.zoom*100)+'%'}</option>)}
+                      {writingViews.map((view,index) => <option key={index} value={index}>{(capturedSteps.length ? 'Captured view ' : 'Writing view ')+(index+1)+' · '+Math.round(view.zoom*100)+'%'+(capturedSteps.length ? ' · '+Math.floor(capturedSteps[index].atSeconds/60)+':'+String(capturedSteps[index].atSeconds%60).padStart(2,'0') : '')}</option>)}
                     </select></label>}
                   {fullMemoryMode ? <div role="group" aria-label="Fit and zoom options" className="flex flex-wrap items-center gap-1">
                     <button type="button" onClick={() => adjustZoom(-25)} disabled={effectiveZoom <= 75} aria-label="Zoom out" className="focus-ring grid h-9 w-9 place-items-center rounded-lg border border-line bg-white disabled:opacity-30"><Minus size={15}/></button>
@@ -637,7 +642,7 @@ export default function StudentStudyWorkspace({
               ) : null}
               {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
 
-              {usableWritingView && <p className="shrink-0 px-2 py-1 text-[11px] text-muted">Recorded pen-down viewport · Saved ink from this teaching moment. Choose Full material to see all annotations.</p>}
+              {usableWritingView && <p className="shrink-0 px-2 py-1 text-[11px] text-muted">{capturedStep ? 'Captured viewport and ink at this checkpoint. Choose Full material for the final saved ink.' : 'Recorded pen-down viewport · Saved ink from this teaching moment. Choose Full material to see all annotations.'}</p>}
               {selectedWritingView && !usableWritingView && <p role="status" className="shrink-0 px-2 py-1 text-[11px] text-muted">{loadedAspect ? 'The material dimensions differ from the capture. Showing the full material instead.' : 'Waiting for verified material dimensions. Showing the full material for now.'}</p>}
               {fullMemoryMode && selectedMoment?.entry.captureStatus === 'legacy-final' && <p className="shrink-0 px-2 py-1 text-[11px] text-muted">{memoryMomentCaptureLabel(selectedMoment.entry)}</p>}
               <div ref={viewerRef}
@@ -660,7 +665,7 @@ export default function StudentStudyWorkspace({
                   ) : showingMemory && displayedArtifact ? (
                     <TeachingContextSurface
                       key={String(activeResourceId) + ':' + displayPage}
-                      artifact={displayedArtifact}
+                      artifact={replayArtifact}
                       previewLoader={previewLoader}
                       reading
                       stableReaderBounds={materialBounds}

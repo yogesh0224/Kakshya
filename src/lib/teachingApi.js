@@ -79,6 +79,7 @@ export function normalizeServerMemory(payload) {
           page,
           atSeconds: teachingMomentSeconds(snapshot.started_at, item.created_at),
           captureStatus: Array.isArray(item.strokes_snapshot) ? 'moment' : 'legacy-final',
+          viewportSnapshots: Array.isArray(item.viewport_snapshots) ? item.viewport_snapshots : [],
           strokes: Array.isArray(item.strokes_snapshot)
             ? item.strokes_snapshot
             : annotationByKey.get('resource:' + resourceId + ':' + page) || [],
@@ -284,13 +285,15 @@ export async function patchTeachingStage(sessionId, currentStage, expectedRevisi
   if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
     return { ok: false, error: 'The server revision is missing. Reload this lesson before saving.' }
   }
+  const { viewportUpdates, ...liveStage } = currentStage
   try {
     const { response, payload } = await requestKakshya(
       '/api/teaching-sessions/' + sessionId + '/state/',
       {
         method: 'PATCH',
         csrf: true,
-        body: { current_stage: currentStage, expected_revision: expectedRevision },
+        body: { current_stage: liveStage, expected_revision: expectedRevision,
+          ...(viewportUpdates?.length ? { viewport_updates: viewportUpdates } : {}) },
       },
     )
     if (!response.ok) {

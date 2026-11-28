@@ -12,12 +12,14 @@ import { commitTemporaryStrokes, redoTemporaryStrokes, undoTemporaryStrokes } fr
 // Restricted board resources reuse the *actual* teaching presentation and ink
 // components. Board resources remain read-only as files; ink now participates
 // in the native Django TeachingSession checkpoints owned by the parent desk.
+const EMPTY_CAPTURE_STROKES = []
 const emptyInk = () => ({ strokes: [], undo: [], redo: [] })
 
 export default function BoardTeacherResourceStage({
   shift, resource, active, onWhiteboard,
   onSelectResource, materials, onInkChanged,
   resourceInk, onResourceInkChange, resourcePages, onResourcePagesChange,
+  captureTargetKey = '', onSettledCapture = null,
   focusMode = false, focusSurfaceControls = null, focusPinnedControls = null,
 }) {
   const pages = resourcePages
@@ -156,6 +158,9 @@ export default function BoardTeacherResourceStage({
         contentWidth={contentWidth}
         pageWidth={presentationFitPageWidth(aspectRatio, resourceKind)}
         capturePageAspect={resourceKind === 'link' ? null : aspectRatio}
+        captureTargetKey={active ? captureTargetKey : ''}
+        captureStrokes={ink[key]?.strokes || EMPTY_CAPTURE_STROKES}
+        onSettledCapture={onSettledCapture}
         ariaLabel={resource.name + ' presentation workspace'}
         overlay={<AnnotationLayer
           key={key}
