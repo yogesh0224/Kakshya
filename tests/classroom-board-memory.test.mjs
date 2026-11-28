@@ -96,3 +96,18 @@ test('checkpoint comparison reuses the encoded snapshot and acknowledges the sub
   assert.match(ui, /if \(!await flushCheckpoint\(\)\) return\s*const latest = latestCheckpointRef\.current\.snapshot/)
   assert.match(ui, /finishBoardTeachingMemory\(\s*shift\.id, latest, revisionRef\.current,/)
 })
+
+
+test('board checkpoint batches existing keys under the lesson lock without bypassing identity checks', () => {
+  const source = read('backend/classroom_access/board_memory.py')
+  const checkpoint = source.slice(source.indexOf('def checkpoint_board_memory('), source.indexOf('def finish_board_memory('))
+  assert.match(checkpoint, /board_lesson\(shift=authorized, teacher=teacher, state=state, for_update=True\)/)
+  assert.match(checkpoint, /existing_boards = \{[\s\S]*?session\.whiteboards\.filter\(\s*client_key__in=/)
+  assert.match(checkpoint, /row = existing_boards\.get\(sheet\["id"\]\)\s*if row is None:\s*row, _ = create_whiteboard/)
+  assert.ok(checkpoint.lastIndexOf('upsert_annotation_document(') < checkpoint.indexOf('existing_moments ='))
+  assert.match(checkpoint, /existing_moments = \{[\s\S]*?session\.moments\.filter\(\s*client_key__in=visit_keys/)
+  assert.match(checkpoint, /moment = existing_moments\.get\(client_key\)/)
+  assert.match(checkpoint, /item = _resource_or_denied\(shift, teacher, visit\["id"\]\)\s*if moment is None:/)
+  assert.match(checkpoint, /if \(moment\.kind != visit\["kind"\][\s\S]*?Teaching visit identity changed/)
+  assert.match(checkpoint, /apply_viewport_updates\(session, viewport_updates\)/)
+})

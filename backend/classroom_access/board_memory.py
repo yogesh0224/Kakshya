@@ -255,11 +255,21 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     if session.revision != expected_revision:
         raise BoardRevisionConflict(session.revision)
 
+    # The active TeachingSession row is already locked above. Existing
+    # client keys are unique within this lesson; fetch only requested keys.
+    # Keep the normal creation helper for new sheets (limits and positions).
+    existing_boards = {
+        row.client_key: row for row in session.whiteboards.filter(
+            client_key__in=[sheet["id"] for sheet in boards],
+        )
+    }
     whiteboards = {}
     for sheet in boards:
-        row, _ = create_whiteboard(
-            session=session, name=sheet["name"], client_key=sheet["id"],
-        )
+        row = existing_boards.get(sheet["id"])
+        if row is None:
+            row, _ = create_whiteboard(
+                session=session, name=sheet["name"], client_key=sheet["id"],
+            )
         if row.name != sheet["name"] or row.background_style != sheet.get("backgroundStyle", "grid"):
             row.name = sheet["name"]
             row.background_style = sheet.get("backgroundStyle", "grid")
@@ -286,24 +296,37 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
                 expected_revision=old.revision if old else 0,
                 resource=item, resource_position=entry["page"],
             )
+    # Annotation upserts can change the latest visit's ink. Load existing
+    # moments only AFTER those writes so departure comparisons use fresh data.
+    visit_keys = [
+        visit.get("client_key", f"board-visit:{index}")
+        for index, visit in enumerate(visits)
+    ]
+    existing_moments = {
+        moment.client_key: moment for moment in session.moments.filter(
+            client_key__in=visit_keys,
+        )
+    }
     viewport_updates = []
-    for index, visit in enumerate(visits):
-        client_key = visit.get("client_key", f"board-visit:{index}")
+    for visit, client_key in zip(visits, visit_keys):
+        moment = existing_moments.get(client_key)
         if visit["kind"] == "whiteboard":
             row = whiteboards[visit["id"]]
-            moment, created = append_moment(
-                session=session, kind=TeachingMoment.Kind.WHITEBOARD,
-                whiteboard=row, client_key=client_key,
-            )
+            if moment is None:
+                moment, _ = append_moment(
+                    session=session, kind=TeachingMoment.Kind.WHITEBOARD,
+                    whiteboard=row, client_key=client_key,
+                )
         else:
             item = resource_pages.get((str(visit["id"]), visit["page"]))
             if item is None:
                 item = _resource_or_denied(shift, teacher, visit["id"])
-            moment, created = append_moment(
-                session=session, kind=TeachingMoment.Kind.RESOURCE,
-                resource=item, resource_position=visit["page"],
-                client_key=client_key,
-            )
+            if moment is None:
+                moment, _ = append_moment(
+                    session=session, kind=TeachingMoment.Kind.RESOURCE,
+                    resource=item, resource_position=visit["page"],
+                    client_key=client_key,
+                )
         # A restored, filtered visit list may have gaps. Never use a list
         # index to update a different material or board.
         if (moment.kind != visit["kind"] or

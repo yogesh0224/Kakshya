@@ -173,6 +173,51 @@ class BoardMemoryTests(TestCase):
             [ink, [], []],
         )
 
+    def test_existing_visit_and_board_keys_skip_creation_helpers(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from teaching.models import TeachingMoment
+
+        self.activate()
+        payload = self.snapshot([])
+        payload["boards"].append({
+            "id": "board-2", "name": "Whiteboard 2",
+            "backgroundStyle": "dots", "strokes": [],
+        })
+        payload["visits"] = [
+            {"kind": "whiteboard", "id": f"board-{1 + index % 2}",
+             "client_key": f"board-visit:batch-{index}", "strokes_snapshot": []}
+            for index in range(12)
+        ]
+        first = self.post(payload)
+        self.assertEqual(first.status_code, 200, first.data)
+        lesson_id = first.data["session_id"]
+        original = list(TeachingMoment.objects.filter(session_id=lesson_id)
+                        .values_list("pk", "client_key", "sequence"))
+        with patch("classroom_access.board_memory.create_whiteboard") as create, \
+             patch("classroom_access.board_memory.append_moment") as append:
+            with CaptureQueriesContext(connection) as queries:
+                saved = self.post(payload, revision=1)
+            create.assert_not_called()
+            append.assert_not_called()
+        self.assertEqual(saved.status_code, 200, saved.data)
+        moment_selects = [
+            item["sql"] for item in queries.captured_queries
+            if item["sql"].lstrip().upper().startswith("SELECT")
+            and '"teaching_teachingmoment"' in item["sql"]
+        ]
+        self.assertEqual(len(moment_selects), 1, moment_selects)
+        self.assertEqual(list(TeachingMoment.objects.filter(session_id=lesson_id)
+                              .values_list("pk", "client_key", "sequence")), original)
+
+        # A reused key cannot silently be rebound to a different whiteboard.
+        payload["visits"][0]["id"] = "board-2"
+        rejected = self.post(payload, revision=2)
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        self.assertEqual(self.get().data["revision"], 2)
+        self.assertEqual(list(TeachingMoment.objects.filter(session_id=lesson_id)
+                              .values_list("pk", "client_key", "sequence")), original)
+
     def test_revision_conflict_keeps_acknowledged_ink(self):
         self.activate()
         first = self.post(self.snapshot(self.ink()))
