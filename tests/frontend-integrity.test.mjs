@@ -3434,16 +3434,18 @@ test('retired assignment routes show a truthful landing state with working alter
   assert.match(retired, /focus-ring/)
 });
 
-test('disconnected global search stays retired while scoped search remains available', () => {
+test('retired demo search and assignment modules stay absent while scoped search remains available', () => {
   const root = new URL('../src/', import.meta.url)
-  assert.equal(existsSync(new URL('components/GlobalSearchDialog.jsx', root)), false)
+  for (const path of ['components/GlobalSearchDialog.jsx', 'lib/localAssignments.js', 'data/assignmentData.js']) {
+    assert.equal(existsSync(new URL(path, root)), false, path + ' must remain retired')
+  }
   function checkSources(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const url = new URL(encodeURIComponent(entry.name) + (entry.isDirectory() ? '/' : ''), directory)
       if (entry.isDirectory()) checkSources(url)
       else if (entry.isFile() && /\.(?:js|jsx|ts|tsx|css|html|mjs)$/.test(entry.name)) {
         const source = readFileSync(url, 'utf8')
-        assert.doesNotMatch(source, /GlobalSearchDialog|global-search-title|Search Kakshya/, url.pathname)
+        assert.doesNotMatch(source, /GlobalSearchDialog|global-search-title|Search Kakshya|\blocalAssignments\b|\bassignmentData\b|\bassignmentSeed\b|\bgetAssignments\b|\bgetAssignment\b|\bcreateAssignment\b|\bgetStudentSubmission\b|\bsaveStudentDraft\b|\bsubmitStudentAssignment\b|\bgetAssignmentStudentState\b/, url.pathname)
       }
     }
   }
