@@ -8,6 +8,7 @@ import {
   checkpointBoardTeachingMemory, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
+import { createBoundedReadPoll } from '../lib/boundedReadPoll'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
   AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
@@ -77,16 +78,14 @@ export default function SharedBoardTeachingDesk({
 
   useEffect(() => {
     let mounted = true
-    let requestId = 0
     setMaterialsBusy(true)
     setMaterialsError('')
     setMaterials([])
     setResourceId('')
 
-    async function refreshMaterials(initial = false) {
-      const sequence = ++requestId
-      const result = await loadBoardTeacherMaterials(shift.id)
-      if (!mounted || sequence !== requestId) return
+    const materialPoll = createBoundedReadPoll(async (signal, initial = false) => {
+      const result = await loadBoardTeacherMaterials(shift.id, signal)
+      if (!mounted) return
       if (initial) setMaterialsBusy(false)
       if (!result.ok || !Array.isArray(result.data?.materials)) {
         setMaterialsError(result.error || 'Could not retrieve teacher class materials. Check the board session.')
@@ -127,13 +126,17 @@ export default function SharedBoardTeachingDesk({
         ? current : (incoming[0]?.id || ''))
       if (!incoming.length) setMode('whiteboard')
       // Start with a full teaching canvas; materials remain one tap away.
-    }
-    void refreshMaterials(true)
+    }, 30000)
+    void materialPoll.run(true)
     // PIN rotation, teacher removal and room revocation must lock files even
     // when this tab stays open. Endpoint authorization still runs on each
     // individual file/preview request.
-    const timer = window.setInterval(() => { void refreshMaterials(false) }, 15000)
-    return () => { mounted = false; window.clearInterval(timer) }
+    const timer = window.setInterval(() => { void materialPoll.run(false) }, 15000)
+    return () => {
+      mounted = false
+      window.clearInterval(timer)
+      materialPoll.stop()
+    }
   }, [shift.id, shift.current_teacher_id, shift.teaching_started_at])
 
   // Restore acknowledged ink and slide positions BEFORE accepting a pen

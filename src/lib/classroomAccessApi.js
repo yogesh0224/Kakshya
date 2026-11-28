@@ -182,7 +182,7 @@ export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision) =
   { method: 'POST', body: { snapshot, expected_revision: expectedRevision } },
 )
 
-export const loadBoardTeacherMaterials = (shiftId) => board(boardMaterialRoot(shiftId))
+export const loadBoardTeacherMaterials = (shiftId, signal) => board(boardMaterialRoot(shiftId), { signal })
 
 export async function loadBoardTeacherMaterialPreview(shiftId, resourceId) {
   const response = await board(
@@ -235,20 +235,21 @@ async function csrf() {
   return boardCsrf
 }
 
-async function board(path, { method = 'GET', body, retryCsrf = true } = {}) {
+async function board(path, { method = 'GET', body, retryCsrf = true, signal } = {}) {
   try {
     const headers = { Accept: 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (method !== 'GET') headers['X-CSRFToken'] = await csrf()
     const response = await fetch(url(path), {
       method, credentials: 'include', cache: 'no-store', headers,
+      ...(signal ? { signal } : {}),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     const data = await payloadOf(response)
     const csrfRejected = response.status === 403 && /csrf/i.test(reason(data, ''))
     if (csrfRejected && retryCsrf) {
       boardCsrf = ''
-      return board(path, { method, body, retryCsrf: false })
+      return board(path, { method, body, retryCsrf: false, signal })
     }
     if (response.ok) return { ok: true, data }
     // Class-only boards are NOT personal Django accounts. A 401 on board

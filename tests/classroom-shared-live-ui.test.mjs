@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createBoundedReadPoll } from '../src/lib/boundedReadPoll.js'
 import {
   temporaryBoardSheet, commitTemporaryStrokes,
   undoTemporaryStrokes, redoTemporaryStrokes,
@@ -49,7 +50,7 @@ test('shared smartboard matches the private classroom focus layout without leaki
   assert.match(board, /aria-label="Exit presentation focus"/)
   assert.match(board, /ownedFullscreenRef\.current/)
   assert.match(board, /document\.addEventListener\('fullscreenchange'/)
-  assert.match(board, /loadBoardTeacherMaterials\(shift\.id\)/)
+  assert.match(board, /loadBoardTeacherMaterials\(shift\.id, signal\)/)
   assert.match(board, /checkpointBoardTeachingMemory\(/)
   assert.doesNotMatch(board, /hydrateClassResources|localStorage|requestKakshya/)
 })
@@ -91,7 +92,7 @@ test('shared board truthfully labels unsaved annotations and loads only its teac
   assert.match(board, /finishBoardTeachingMemory\(/)
   assert.match(board, /checkpointBoardTeachingMemory\(/)
   assert.match(board, /loadBoardTeachingMemory\(/)
-  assert.match(board, /loadBoardTeacherMaterials\(shift\.id\)/)
+  assert.match(board, /loadBoardTeacherMaterials\(shift\.id, signal\)/)
   assert.match(board, /<BoardTeacherResourceStage/)
   assert.match(board, /Finish & hand over/)
   assert.match(resource, /loadBoardTeacherMaterialPreview\(shift\.id, resourceId\)/)
@@ -100,4 +101,54 @@ test('shared board truthfully labels unsaved annotations and loads only its teac
   assert.match(resource, /<AnnotationLayer/)
   assert.match(live, />\s*Not saved\s*</)
   assert.doesNotMatch(board, /startServerTeachingSession|fetchActiveTeachingSession|requestKakshya|hydrateClassResources|localStorage/)
+})
+
+
+test('material read poll suppresses overlap and allows the next completed read', async () => {
+  const releases = []
+  const poll = createBoundedReadPoll((signal, initial) => new Promise(resolve => {
+    releases.push({ resolve, signal, initial })
+  }), 30000)
+  const first = poll.run(true)
+  await poll.run(false)
+  assert.equal(releases.length, 1)
+  assert.equal(releases[0].initial, true)
+  releases[0].resolve('first')
+  assert.equal(await first, 'first')
+  const second = poll.run(false)
+  assert.equal(releases.length, 2)
+  assert.equal(releases[1].initial, false)
+  releases[1].resolve('second')
+  assert.equal(await second, 'second')
+  poll.stop()
+  await poll.run()
+  assert.equal(releases.length, 2)
+})
+
+test('material read poll aborts on cleanup and recovers after a deadline', async () => {
+  let calls = 0
+  const poll = createBoundedReadPoll(signal => new Promise(resolve => {
+    calls++
+    signal.addEventListener('abort', () => resolve('aborted'), { once: true })
+  }), 10)
+  assert.equal(await poll.run(), 'aborted')
+  const next = poll.run()
+  assert.equal(calls, 2)
+  poll.stop()
+  assert.equal(await next, 'aborted')
+  await poll.run()
+  assert.equal(calls, 2)
+})
+
+test('board material polling retains its authorization interval and aborts on turn cleanup', () => {
+  const board = read('src/components/SharedBoardTeachingDesk.jsx')
+  const api = read('src/lib/classroomAccessApi.js')
+  assert.match(board, /createBoundedReadPoll\(async \(signal, initial = false\)/)
+  assert.match(board, /loadBoardTeacherMaterials\(shift\.id, signal\)/)
+  assert.match(board, /\}, 30000\)\s*void materialPoll\.run\(true\)/)
+  assert.match(board, /setInterval\(\(\) => \{ void materialPoll\.run\(false\) \}, 15000\)/)
+  assert.match(board, /mounted = false\s*window\.clearInterval\(timer\)\s*materialPoll\.stop\(\)/)
+  assert.match(board, /result\.status === 401 \|\| result\.status === 403/)
+  assert.match(api, /loadBoardTeacherMaterials = \(shiftId, signal\) => board\(boardMaterialRoot\(shiftId\), \{ signal \}\)/)
+  assert.match(api, /\.\.\.\(signal \? \{ signal \} : \{\}\)/)
 })
