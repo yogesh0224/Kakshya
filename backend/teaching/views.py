@@ -11,6 +11,8 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, ClassMembership, Resource
+from classrooms.private_responses import PrivateClassroomResponseMixin
+from .payload_limits import validate_personal_stage, validate_personal_strokes
 from .access import (batched_saved_memory_resource_ids, projected_memory_snapshot_for_member, student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot)
 from .models import (
     AnnotationDocument,
@@ -134,7 +136,7 @@ def member_session_or_403(request, session_id):
     return session, None
 
 
-class StartTeachingSessionView(APIView):
+class StartTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     def post(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not has_teaching_entitlement(request.user):
@@ -219,7 +221,7 @@ class StartTeachingSessionView(APIView):
         )
 
 
-class ActiveTeachingSessionView(APIView):
+class ActiveTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         membership = active_membership(request.user, classroom)
@@ -240,7 +242,7 @@ class ActiveTeachingSessionView(APIView):
         return Response(serialize_session_for_member(session, membership))
 
 
-class TeachingSessionStateView(APIView):
+class TeachingSessionStateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -280,6 +282,10 @@ class TeachingSessionStateView(APIView):
                 {"detail": "board_turn is reserved for the paired classroom board."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        try:
+            validate_personal_stage(current_stage)
+        except DjangoValidationError as exc:
+            return validation_error_response(exc)
         if current_stage.get("mode") == "resource":
             selected = current_stage.get("resource")
             resource_id = (
@@ -325,7 +331,7 @@ class TeachingSessionStateView(APIView):
         return Response(TeachingSessionSerializer(session).data)
 
 
-class WhiteboardListCreateView(APIView):
+class WhiteboardListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -354,7 +360,7 @@ class WhiteboardListCreateView(APIView):
         )
 
 
-class WhiteboardBackgroundView(APIView):
+class WhiteboardBackgroundView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def patch(self, request, session_id, board_id):
         session, denied = teacher_session_or_403(request, session_id)
@@ -404,7 +410,7 @@ class WhiteboardBackgroundView(APIView):
         return Response(WhiteboardSerializer(board).data)
 
 
-class TeachingMomentCreateView(APIView):
+class TeachingMomentCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -489,7 +495,7 @@ class TeachingMomentCreateView(APIView):
         )
 
 
-class AnnotationDocumentView(APIView):
+class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)
         if denied:
@@ -517,6 +523,10 @@ class AnnotationDocumentView(APIView):
                 {"detail": "strokes must be an array."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        try:
+            validate_personal_strokes(strokes)
+        except DjangoValidationError as exc:
+            return validation_error_response(exc)
         expected_revision = request.data.get("expected_revision")
         if type(expected_revision) is not int or expected_revision < 0:
             return Response(
@@ -594,17 +604,23 @@ class AnnotationDocumentView(APIView):
         return Response(AnnotationDocumentSerializer(document).data)
 
 
-class EndTeachingSessionView(APIView):
+class EndTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     def post(self, request, session_id):
         session, denied = teacher_session_or_403(request, session_id)
         if denied:
             return denied
 
+        title = request.data.get("title", "")
+        if title is None:
+            title = ""
+        if not isinstance(title, str) or len(title.strip()) > 255:
+            return Response({"detail": "Lesson title must be text of at most 255 characters."},
+                            status=status.HTTP_400_BAD_REQUEST)
         try:
             memory = end_teaching_session(
                 session=session,
                 user=request.user,
-                title=str(request.data.get("title", "")).strip(),
+                title=title.strip(),
             )
         except DjangoValidationError as exc:
             return validation_error_response(exc)
@@ -616,7 +632,7 @@ class EndTeachingSessionView(APIView):
 
 
 
-class ClassMemoryReuseView(APIView):
+class ClassMemoryReuseView(PrivateClassroomResponseMixin, APIView):
     """Copy teacher-owned file and link references, never the past teaching state."""
 
     def post(self, request, class_id, memory_id):
@@ -814,7 +830,7 @@ def serialize_bookmark(bookmark):
     }
 
 
-class TeacherMemoryBookmarksView(APIView):
+class TeacherMemoryBookmarksView(PrivateClassroomResponseMixin, APIView):
     """Teacher private metadata only, never part of an immutable memory snapshot."""
 
     def get(self, request, memory_id):
@@ -852,7 +868,7 @@ class TeacherMemoryBookmarksView(APIView):
         )
 
 
-class TeacherMemoryBookmarkDetailView(APIView):
+class TeacherMemoryBookmarkDetailView(PrivateClassroomResponseMixin, APIView):
     def delete(self, request, memory_id, bookmark_id):
         memory, denied = bookmark_memory_or_forbidden(request, memory_id)
         if denied:

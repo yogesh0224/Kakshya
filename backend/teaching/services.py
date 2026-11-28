@@ -1,5 +1,9 @@
 from django.core.exceptions import ValidationError
 from .writing_view import validate_writing_views
+from .payload_limits import (
+    MAX_WHITEBOARDS_PER_SESSION, MAX_MOMENTS_PER_SESSION,
+    MAX_ANNOTATION_TARGETS_PER_SESSION,
+)
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -66,6 +70,9 @@ def create_whiteboard(*, session, name, client_key=""):
         if existing:
             return existing, False
 
+    # Idempotent retry above is allowed even at the ceiling.
+    if session.whiteboards.count() >= MAX_WHITEBOARDS_PER_SESSION:
+        raise ValidationError("This lesson has reached its whiteboard limit. Finish it before adding more.")
     next_position = (
         session.whiteboards.aggregate(max_position=Max("position"))["max_position"] or 0
     ) + 1
@@ -96,6 +103,8 @@ def append_moment(
         if existing:
             return existing, False
 
+    if session.moments.count() >= MAX_MOMENTS_PER_SESSION:
+        raise ValidationError("This lesson has reached its teaching moment limit. Finish it before adding more.")
     next_sequence = (
         session.moments.aggregate(max_sequence=Max("sequence"))["max_sequence"] or 0
     ) + 1
@@ -148,6 +157,8 @@ def upsert_annotation_document(
     if expected_revision != current_revision:
         raise AnnotationRevisionConflict(current_revision)
     if document is None:
+        if session.annotation_documents.count() >= MAX_ANNOTATION_TARGETS_PER_SESSION:
+            raise ValidationError("This lesson has reached its annotation target limit. Existing targets can still be updated.")
         document = AnnotationDocument(
             session=session,
             target_kind=target_kind,
@@ -269,7 +280,7 @@ def end_teaching_session(*, session, user, title=""):
         session=session,
         classroom=session.classroom,
         committed_by=user,
-        title=(title or session.classroom.name).strip(),
+        title=(title or session.classroom.name).strip()[:255],
         snapshot=snapshot,
     )
 
