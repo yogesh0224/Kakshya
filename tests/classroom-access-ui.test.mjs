@@ -190,7 +190,7 @@ test('classroom setup keeps daily actions visible while hiding advanced room set
   assert.match(coordinator, /Advanced room settings/)
   assert.match(coordinator, /Connect board/)
   assert.match(coordinator, /Needs pairing/)
-  assert.match(coordinator, /Paired · online unverified/)
+  assert.match(coordinator, /Paired · connection unknown/)
   assert.match(coordinator, /Save room changes/)
   assert.match(coordinator, /writeText\(secret\.value\)/)
   assert.doesNotMatch(coordinator, /writeText\(text\)/)

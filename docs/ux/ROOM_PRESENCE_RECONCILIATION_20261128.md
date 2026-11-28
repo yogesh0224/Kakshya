@@ -1,6 +1,6 @@
 # Reconciliation 2 — board presence
 
-Port from #349 onto #372, without replacing the short-code board pairing or CM-2B capture. Presence is not a teaching grant. A room-scoped CSRF-protected heartbeat writes ephemeral session/generation-bound cache metadata every 20 seconds while the board is visible. Server reports online within 75 seconds, offline after that if a prior heartbeat exists, unknown if no data/cache unavailable. Room list refreshes every 30 seconds while visible, discards old org responses and clears previous online claims during refresh. No database migration or heartbeat database write; cookie validity still uses DB reads. Old backend responses lacking status show connection unknown.
+Port from #349 onto #372, without replacing the short-code board pairing or CM-2B capture. Presence is not a teaching grant. A room-scoped CSRF-protected heartbeat writes ephemeral session/generation-bound cache metadata every 20 seconds while the board is visible. Server reports online within 75 seconds, offline after that if a prior heartbeat exists, unknown if no data/cache unavailable. Room list refreshes every 30 seconds while visible, discards old org responses and expires previous presence claims if no successful directory refresh for 45 seconds (checked every 5 seconds), without flickering on routine polls. No database migration or heartbeat database write; cookie validity still uses DB reads. Old backend responses lacking status show connection unknown.
 
 ## Local verification
 - npm run check; python backend/manage.py check.

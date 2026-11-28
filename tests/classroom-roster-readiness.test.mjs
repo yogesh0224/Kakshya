@@ -44,7 +44,7 @@ test('inactive teachers are identified in staff People without allowing classroo
 
 test('paired smartboards remain neutral and assignment changes require a saved edit', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Paired · online unverified/)
+  assert.match(ui, /Paired · connection unknown/)
   assert.match(ui, /Needs pairing/)
   assert.match(ui, /Connect board/)
   assert.match(ui, /aria-label=\{'Edit room: '/)

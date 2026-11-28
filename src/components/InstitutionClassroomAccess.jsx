@@ -194,6 +194,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomsReadError, setRoomsReadError] = useState('')
   const roomsReadVersion = useRef(0)
   const roomsReadPending = useRef(false)
+  const roomsPresenceCheckedAt = useRef(0)
   const roomsOrgRef = useRef('')
   const roomActionRef = useRef(false)
   const [roomFilter, setRoomFilter] = useState('all')
@@ -293,25 +294,33 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
   useLayoutEffect(() => {
     roomsOrgRef.current = orgId
+    roomsPresenceCheckedAt.current = 0
     setRoomDevices([]); setRoomsReady(false); setRoomsReadError('')
     setRoomsLoading(Boolean(orgId))
     if (!orgId) return undefined
     void refreshRooms()
+    const expirePresence = () => {
+      if (Date.now() - roomsPresenceCheckedAt.current <= 45000) return
+      setRoomDevices((rows) => rows.some((room) => room.paired &&
+        ['online', 'offline'].includes(room.connection_status))
+        ? rows.map((room) => room.paired ? { ...room, connection_status: 'unknown' } : room)
+        : rows)
+    }
     const poll = () => {
-      if (document.visibilityState === 'hidden' || roomsReadPending.current ||
-          roomActionRef.current) return
-      // Expire old presence even if a refresh stalls; keep the directory usable.
-      setRoomDevices((rows) => rows.map((room) =>
-        room.paired ? { ...room, connection_status: 'unknown' } : room))
+      if (document.visibilityState === 'hidden') return
+      expirePresence()
+      if (roomsReadPending.current || roomActionRef.current) return
       void refreshRooms({ silent: true })
     }
     const timer = window.setInterval(poll, 30000)
+    const expiryTimer = window.setInterval(expirePresence, 5000)
     document.addEventListener('visibilitychange', poll)
     return () => {
       roomsOrgRef.current = ''
       roomsReadVersion.current += 1
       roomsReadPending.current = false
       window.clearInterval(timer)
+      window.clearInterval(expiryTimer)
       document.removeEventListener('visibilitychange', poll)
     }
   }, [orgId])
@@ -415,6 +424,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       const result = await loadRoomDevices(orgId)
       if (version !== roomsReadVersion.current) return
       if (result.ok && Array.isArray(result.data?.rooms)) {
+        roomsPresenceCheckedAt.current = Date.now()
         setRoomDevices(result.data.rooms)
         setRoomsReady(true); setRoomsReadError('')
       } else {
