@@ -98,20 +98,44 @@ def student_annotations(session, documents):
     ]
 
 
-def _project_saved_memory(memory, visible):
-    """Return only saved teaching moments and their authorized ink and boards."""
-    source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
+def _visible_saved_trace(source, visible):
+    """Shared moment visibility predicate for detail and metadata readers."""
     raw_trace = source.get("trace", [])
-    raw_trace = raw_trace if isinstance(raw_trace, list) else []
-    trace = [
-        item for item in raw_trace
+    for item in (raw_trace if isinstance(raw_trace, list) else []):
         if isinstance(item, dict) and (
             (item.get("kind") == "resource" and isinstance(item.get("resource"), dict)
              and str(item["resource"].get("id")) in visible)
             or (item.get("kind") == "whiteboard" and isinstance(item.get("whiteboard"), dict)
                 and item["whiteboard"].get("id"))
-        )
-    ]
+        ):
+            yield item
+
+
+def student_memory_index_fields(memory, visible):
+    """Metadata only, using the exact same visibility rule as saved replay.
+
+    Never inspect annotation or whiteboard payloads to build an index row.
+    The caller must obtain currently authorized resource IDs for the class.
+    """
+    source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
+    count = sum(1 for _ in _visible_saved_trace(source, visible))
+    if not count:
+        return None
+    return {
+        "id": str(memory.pk),
+        "classroom_id": str(memory.classroom_id),
+        "title": memory.title,
+        "created_at": memory.created_at,
+        "started_at": source.get("started_at") if isinstance(source.get("started_at"), str) else "",
+        "ended_at": source.get("ended_at") if isinstance(source.get("ended_at"), str) else "",
+        "moment_count": count,
+    }
+
+
+def _project_saved_memory(memory, visible):
+    """Return only saved teaching moments and their authorized ink and boards."""
+    source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
+    trace = list(_visible_saved_trace(source, visible))
     visible_boards = {
         str(item["whiteboard"]["id"]) for item in trace if item.get("kind") == "whiteboard"
     }
@@ -184,9 +208,9 @@ def batched_saved_memory_resource_ids(memories, membership):
             if not resource.asset_id or resource.asset.uploaded_by_id == membership.user_id
         }
     return {
-        str(resource.id) for resource in resources.filter(
+        str(resource_id) for resource_id in resources.filter(
             visibility=Resource.Visibility.CLASS_VISIBLE,
-        ).filter(valid_resource_asset_provenance_q())
+        ).filter(valid_resource_asset_provenance_q()).values_list("id", flat=True)
     }
 
 

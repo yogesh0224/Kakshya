@@ -13,7 +13,7 @@ from classrooms.access import active_membership, active_teacher_membership, clas
 from classrooms.models import Classroom, ClassMembership, Resource
 from classrooms.private_responses import PrivateClassroomResponseMixin
 from .payload_limits import validate_personal_stage, validate_personal_strokes
-from .access import (batched_saved_memory_resource_ids, projected_memory_snapshot_for_member, student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot)
+from .access import (batched_saved_memory_resource_ids, projected_memory_snapshot_for_member, student_annotations, student_memory_index_fields, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot)
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -688,18 +688,10 @@ def student_memory_index(memories, membership, *, latest=False, resume_id=None):
             while batch := list(islice(iterator, 20)):
                 allowed = batched_saved_memory_resource_ids(batch, membership)
                 for memory in batch:
-                    safe = projected_memory_snapshot_for_member(memory, membership, allowed)
-                    if not safe["trace"]:
+                    metadata = student_memory_index_fields(memory, allowed)
+                    if metadata is None:
                         continue
-                    results.append({
-                        "id": str(memory.pk),
-                        "classroom_id": str(memory.classroom_id),
-                        "title": memory.title,
-                        "created_at": memory.created_at,
-                        "started_at": safe.get("started_at") if isinstance(safe.get("started_at"), str) else "",
-                        "ended_at": safe.get("ended_at") if isinstance(safe.get("ended_at"), str) else "",
-                        "moment_count": len(safe["trace"]),
-                    })
+                    results.append(metadata)
                     if first_only:
                         return results
         finally:

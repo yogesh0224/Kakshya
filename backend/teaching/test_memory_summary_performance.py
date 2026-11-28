@@ -1,5 +1,9 @@
 """Snapshot-free Class Memory list pagination and access regressions."""
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from django.db import connection
+from django.test import SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -131,7 +135,10 @@ class ClassMemorySummaryPaginationTests(APITestCase):
             memory.save(update_fields=["snapshot"])
         self.assertEqual(self.client.get(self.url, {"view": "student-index"}).status_code, 403)
         self.client.force_login(self.student)
-        result = self.client.get(self.url, {"view": "student-index"})
+        # Index must not construct replay-only annotation/whiteboard lists.
+        with patch("teaching.access._project_saved_memory",
+                   side_effect=AssertionError("Index constructed full replay")):
+            result = self.client.get(self.url, {"view": "student-index"})
         self.assertEqual(result.status_code, 200)
         self.assertEqual([row["id"] for row in result.data["results"]], [str(latest.pk), str(earlier.pk)])
         self.assertEqual([row["moment_count"] for row in result.data["results"]], [1, 1])
@@ -186,3 +193,58 @@ class ClassMemorySummaryPaginationTests(APITestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["results"], [])
+
+
+class StudentMemoryIndexProjectionTests(SimpleTestCase):
+    def test_metadata_matches_full_projection_for_legacy_and_visible_moments(self):
+        from .access import _project_saved_memory, student_memory_index_fields
+
+        base = {
+            "id": "memory", "pk": "memory", "classroom_id": "class",
+            "title": "Lesson", "created_at": "2026-11-28",
+        }
+        trace = [
+            None, "invalid",
+            {"kind": "resource", "resource": {"id": "visible"}, "strokes_snapshot": ["ink"]},
+            {"kind": "resource", "resource": {"id": "hidden"}},
+            {"kind": "resource", "resource": None},
+            {"kind": "whiteboard", "whiteboard": {"id": "board"}},
+            {"kind": "whiteboard", "whiteboard": {"id": ""}},
+            {"kind": "unknown", "whiteboard": {"id": "board"}},
+            {"kind": "resource", "resource": {"id": "visible"}},
+        ]
+        for snapshot in (None, [], {}, {"trace": "invalid"},
+                         {"trace": trace, "started_at": "start", "ended_at": 123},
+                         {"trace": trace[:5], "started_at": None, "ended_at": "end"}):
+            for visible in (set(), {"visible"}, {"visible", "hidden"}):
+                with self.subTest(snapshot=snapshot, visible=visible):
+                    memory = SimpleNamespace(**base, snapshot=snapshot)
+                    detail = _project_saved_memory(memory, visible)
+                    result = student_memory_index_fields(memory, visible)
+                    if not detail["trace"]:
+                        self.assertIsNone(result)
+                    else:
+                        self.assertEqual(result, {
+                            "id": "memory", "classroom_id": "class",
+                            "title": "Lesson", "created_at": "2026-11-28",
+                            "started_at": detail.get("started_at") if isinstance(detail.get("started_at"), str) else "",
+                            "ended_at": detail.get("ended_at") if isinstance(detail.get("ended_at"), str) else "",
+                            "moment_count": len(detail["trace"]),
+                        })
+
+    def test_index_never_reads_annotation_or_whiteboard_payloads(self):
+        from .access import student_memory_index_fields
+
+        class TraceOnly(dict):
+            def get(self, key, default=None):
+                if key in ("annotations", "whiteboards"):
+                    raise AssertionError("Index accessed replay-only fields")
+                return super().get(key, default)
+
+        memory = SimpleNamespace(
+            pk="memory", classroom_id="class", title="Lesson", created_at=None,
+            snapshot=TraceOnly(trace=[
+                {"kind": "whiteboard", "whiteboard": {"id": "board"}},
+            ]),
+        )
+        self.assertEqual(student_memory_index_fields(memory, set())["moment_count"], 1)

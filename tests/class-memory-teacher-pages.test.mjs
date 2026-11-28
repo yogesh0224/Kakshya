@@ -87,3 +87,18 @@ test('teacher notebook fences rapid paging, account changes and revoked membersh
   assert.match(notebook, /\[401, 403, 404\]\.includes\(result\.status\)/)
   assert.match(notebook, /teacherServerHistory \? teacherPages\.accountId === accountId : studentIndex\.accountId === accountId/)
 })
+
+
+test('student memory metadata shares replay visibility without constructing replay payloads', () => {
+  const access = readFileSync(new URL('../backend/teaching/access.py', import.meta.url), 'utf8')
+  const views = readFileSync(new URL('../backend/teaching/views.py', import.meta.url), 'utf8')
+  const fields = access.slice(access.indexOf('def student_memory_index_fields('), access.indexOf('def _project_saved_memory('))
+  assert.match(fields, /count = sum\(1 for _ in _visible_saved_trace\(source, visible\)\)/)
+  assert.match(fields, /if not count:\s*return None/)
+  assert.doesNotMatch(fields, /source\.get\("(?:annotations|whiteboards)"\)/)
+  assert.match(access, /trace = list\(_visible_saved_trace\(source, visible\)\)/)
+  const index = views.slice(views.indexOf('def student_memory_index('), views.indexOf('class ClassMemoryListView('))
+  assert.match(index, /allowed = batched_saved_memory_resource_ids\(batch, membership\)/)
+  assert.match(index, /metadata = student_memory_index_fields\(memory, allowed\)/)
+  assert.doesNotMatch(index, /projected_memory_snapshot_for_member/)
+})
