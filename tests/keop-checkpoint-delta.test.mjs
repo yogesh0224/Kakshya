@@ -8,10 +8,13 @@ const { base, next, scope, delta } = fixture
 const clone = value => JSON.parse(JSON.stringify(value))
 
 test('checkpoint prototype produces the shared exact replacement fixture', () => {
+  const originalBase = clone(base)
+  const originalNext = clone(next)
   assert.deepEqual(planCheckpointDelta(base, next, scope), delta)
   assert.deepEqual(delta.changes.boards.updates[0].value.strokes, [])
   assert.ok(JSON.stringify({delta}).length < JSON.stringify({snapshot:next, expected_revision:scope.revision}).length)
-  assert.deepEqual(base, fixture.base)
+  assert.deepEqual(base, originalBase)
+  assert.deepEqual(next, originalNext)
 })
 
 test('checkpoint prototype sends stage-only changes and complete undo/redo replacements', () => {
