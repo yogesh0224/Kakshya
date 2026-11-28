@@ -2408,9 +2408,12 @@ test('teaching moment fidelity is recorded in Django-backed session and Class Me
   const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /strokes: Array\.isArray\(moment\.strokes_snapshot\)/)
   assert.match(live, /teachingMomentSeconds\(/)
-  assert.match(memory, /memoryMomentTimeLabel\(entry\)/)
-  assert.match(memory, /memoryMomentCaptureLabel\(entry\)/)
-  assert.match(memory, /backgroundStyle: entry\.backgroundStyle \|\| board\?\.backgroundStyle/)
+  const shared = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const navigation = readFileSync(new URL('../src/lib/studentStudyNavigation.js', import.meta.url), 'utf8')
+  assert.match(navigation, /memoryMomentTimeLabel\(entry\)/)
+  assert.match(shared, /memoryMomentCaptureLabel\(selectedMoment\.entry\)/)
+  assert.match(shared, /backgroundStyle: selectedMoment\?\.entry\.backgroundStyle/)
+  assert.match(memory, /<StudentClassMemoryView/)
 })
 
 test('navigating away flushes pending annotations before next moment capture', () => {
@@ -2738,7 +2741,9 @@ test('student Full Class Memory reuses focused study reader while teacher view k
   const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
   const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
   const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
-  assert.match(memory, /if \(!teacherView && trace\.length\)/)
+  assert.match(memory, /if \(trace\.length\) return <StudentClassMemoryView/)
+  assert.match(memory, /teacherTools=\{teacherTools\}/)
+  assert.match(memory, /rememberPosition=\{!teacherView\}/)
   assert.match(memory, /<StudentClassMemoryView/)
   assert.match(memory, /<ReuseLessonAcrossClasses/)
   assert.match(memory, /buildLessonReuseRequest\(memory, classId\)/)
@@ -2767,8 +2772,8 @@ test('full lesson class-reader navigation stays in Class Memory and handles boar
 
 test('student memory disables competing legacy keyboard/timeline listeners', () => {
   const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
-  assert.match(memory, /!teacherView \|\| viewMode !== 'showcase'/)
-  assert.match(memory, /!teacherView \|\| viewMode !== 'timeline'/)
+  assert.doesNotMatch(memory, /addEventListener\('keydown'|IntersectionObserver|viewMode/)
+  assert.match(memory, /if \(trace\.length\) return <StudentClassMemoryView/)
 })
 
 
@@ -2936,8 +2941,8 @@ test('teacher writing review skips blank visits and uses saved per-moment ink', 
   assert.match(student, /navigate\('moment:' \+ nextWritten\)/)
   assert.match(student, /Next written moment/)
   assert.match(student, /Review teacher writing/)
-  assert.match(teacher, /teacherView && writtenMomentIndices\.length/)
-  assert.match(teacher, /setActiveMoment\(next \?\? writtenMomentIndices\[0\]\)/)
+  assert.match(teacher, /<StudentClassMemoryView/)
+  assert.match(student, /writtenMomentIndices\.includes\(index\)/)
 })
 
 
@@ -3670,9 +3675,11 @@ test('past lessons, chronology and cross-class reuse offer truthful review actio
   assert.match(notebook, /const normalizedQuery = lessonQuery\.trim\(\)/)
   assert.match(notebook, /Review lesson/)
   assert.match(notebook, /No replayable moments · lesson record still available/)
-  assert.match(memory, /Teaching moments in chronological order/)
-  assert.match(memory, /aria-label=\{'Moment ' \+ \(index \+ 1\)/)
-  assert.match(memory, /Review teacher writing/)
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /Teaching moments in chronological order/)
+  assert.match(reader, /aria-label=\{momentIndex === undefined \? undefined : 'Moment ' \+ \(momentIndex \+ 1\)/)
+  assert.match(reader, /Review teacher writing/)
+  assert.match(memory, /<StudentClassMemoryView/)
   assert.match(reuse, /This copies material references only/)
   assert.match(reuse, /New material references: \{share/)
   assert.match(reuse, /submitLock\.current = true/)
@@ -3780,7 +3787,8 @@ test('student reader shows next/previous and whole-page fit while keeping advanc
   assert.match(study, /aria-label="Lesson page and moment controls"/)
   assert.match(study, /aria-label="Previous page or lesson moment"/)
   assert.match(study, /aria-label="Next page or lesson moment"/)
-  assert.match(study, /Reading options · \{effectiveZoom\}%/)
+  assert.match(study, /fitMode === 'page' \? 'Fit lesson'/)
+  assert.match(study, /Reading options · ' \+ effectiveZoom \+ '%'/)
   assert.match(study, /<details className="group min-w-0">/)
   assert.match(study, /role="group" aria-label="Fit and zoom options"/)
   assert.match(study, /Fit entire material to viewer/)
@@ -4236,17 +4244,17 @@ test('a reused lesson material order is editable without mutating past memory', 
 })
 
 test('teacher and student Class Memory moment navigation supports keyboard history', () => {
-  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
   assert.match(page, /function handleMomentKeyboard\(event\)/)
   assert.match(page, /onKeyDown=\{handleMomentKeyboard\}/)
-  assert.match(page, /data-moment-index=\{index\}/)
+  assert.match(page, /data-moment-index=\{momentIndex\}/)
   assert.match(page, /case 'ArrowRight'/)
   assert.match(page, /case 'ArrowLeft'/)
   assert.match(page, /case 'Home'/)
   assert.match(page, /case 'End'/)
-  assert.match(page, /buttons\[next\]\?\.focus\(\)/)
-  assert.match(page, /aria-pressed=\{viewMode === 'showcase'\}/)
-  assert.match(page, /aria-pressed=\{viewMode === 'timeline'\}/)
+  assert.match(page, /querySelectorAll\('button\[data-moment-index\]'\)\[index\]\?\.focus\(\)/)
+  assert.match(page, /event\.stopPropagation\(\)/)
+  assert.match(page, /if \(toolsDialogRef\.current\?\.open\) return/)
 })
 
 
@@ -4442,7 +4450,8 @@ test('institution lesson uses the actual student Class Memory reader with scoped
   assert.match(reader, /<StudentClassMemoryView/)
   assert.match(reader, /rememberPosition=\{false\}/)
   assert.match(reader, /previewLoader=\{previewLoader\}/)
-  assert.match(reader, /Institution oversight · Read-only Class Memory/)
+  assert.match(reader, /readerContext="Institution oversight · Read-only Class Memory"/)
+  assert.doesNotMatch(reader, /teacherTools=/)
   assert.match(shared, /previewLoader=\{previewLoader\}/)
   assert.match(study, /<TeachingContextSurface[\s\S]*?previewLoader=\{previewLoader\}/)
   assert.match(surface, /<ResourceDocumentSurface[\s\S]*?previewLoader=\{previewLoader\}/)
@@ -4502,21 +4511,17 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
 
 test('saved teaching memory shows the real lesson before optional teacher tools', () => {
   const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
-  const content = page.indexOf('aria-label="Saved teaching content"')
-  const timelineActions = page.indexOf("viewMode === 'timeline' ? optionalLessonActions")
-  const showcaseActions = page.indexOf("viewMode !== 'timeline' ? optionalLessonActions")
-  assert.ok(timelineActions > 0 && timelineActions < content,
-    'Timeline utilities should be reachable before the long moment list')
-  assert.ok(showcaseActions > content,
-    'Showcase must keep the saved PDF/whiteboard before optional teacher controls')
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const teacherTools = teacherView \?/)
   assert.match(page, /aria-label="Optional lesson actions"/)
-  assert.match(page, /trace\.length > 1 && lastTeachingPositionLabel\(trace\)/,
-    'A single-moment lesson should not show a redundant final-moment button')
+  assert.match(reader, /<dialog ref=\{toolsDialogRef\}/)
+  assert.match(reader, /teacherTools && <button/)
+  assert.ok(reader.indexOf('aria-label="Saved teaching content"') < reader.indexOf('<dialog ref={toolsDialogRef}'))
   assert.match(page, /<summary[^>]*>[\s\S]*?Reuse lesson materials/)
   assert.match(page, /<summary[^>]*>[\s\S]*?Teaching bookmarks/)
   assert.match(page, /aria-label="Teacher moment bookmarks"/)
-  assert.match(page, /<TeachingContextSurface artifact=\{artifact\} reading \/>/)
-  assert.match(page, /<MemoryWhiteboard/)
+  assert.match(reader, /<TeachingContextSurface\s+artifact=\{displayedArtifact\}/)
+  assert.match(reader, /<MemoryWhiteboard board=\{displayedBoard\}/)
   assert.match(page, /saveTeacherMemoryBookmark\(memory\.id, activeMoment, topicLabel\.trim\(\)\)/)
 })
 
@@ -4936,4 +4941,17 @@ test('Library item management separates class detach from original file deletion
   assert.match(server, /ResourceAsset\.objects\.exclude\(pk=asset\.pk\)/)
   assert.match(urls, /library\/assets\/<uuid:asset_id>\//)
   assert.doesNotMatch(library, /window\.location\.href = .*delete/)
+})
+
+test('unified lesson reader preserves revisits and never uses another visit artifact as fallback', async () => {
+  const {buildClassStudyNavigation, findStudyMomentArtifact}=await import('../src/lib/studentStudyNavigation.js')
+  const first={id:'a',kind:'resource',resourceId:'deck',page:1,strokes:[]}
+  const second={id:'b',kind:'resource',resourceId:'deck',page:1,strokes:[{id:'ink'}]}
+  const artifact={momentId:'b',resourceId:'deck',page:1,strokes:[{id:'ink'}]}
+  const memory={teachingTrace:[first,second],resourceArtifacts:[artifact]}
+  assert.deepEqual(buildClassStudyNavigation(memory,'deck').moments.map(m=>m.label),['Page 1','Page 1 again'])
+  assert.equal(findStudyMomentArtifact(memory,first),null)
+  assert.equal(findStudyMomentArtifact(memory,second),artifact)
+  const legacy={resourceId:'deck',page:1,strokes:[]}
+  assert.equal(findStudyMomentArtifact({...memory,resourceArtifacts:[artifact,legacy]},first),legacy)
 })

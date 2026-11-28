@@ -156,7 +156,7 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
             self.assertLess(slide_rect["width"] / stage_rect["width"], 0.75)
             self.assertGreater(slide_rect["width"] / stage_rect["width"], 0.50)
             # Expanding navigation changes viewport, not teacher ink or lesson.
-            student.get_by_role("button", name="Expand annotated lesson").click()
+            student.get_by_role("button", name="Enter focused study view").click()
             expect(stage_view.locator("svg path").first).to_be_visible()
             expect(student.get_by_role("button", name="Exit focused study view").first).to_be_visible()
             # Summary prioritizes status and next actions instead of tall

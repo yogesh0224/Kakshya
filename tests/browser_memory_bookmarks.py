@@ -89,29 +89,14 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         mid=memory["id"]
         original=self.require(teacher,"GET",f"/api/memories/{mid}/",200)["snapshot"]
         teacher.goto(BASE+f"/classes/{cid}/memory/{mid}")
-        region=teacher.get_by_role("region",name="Teacher moment bookmarks")
-        expect(region).to_be_visible(timeout=20000)
-        # Timeline needs teacher actions before a potentially lengthy list,
-        # while Showcase keeps the saved content ahead of optional controls.
-        teacher.get_by_role("button",name="Timeline").click()
-        expect(teacher.locator('[data-memory-index="0"]')).to_be_visible()
-        self.assertTrue(teacher.evaluate("""() => {
-            const actions=document.querySelector('[aria-label="Optional lesson actions"]');
-            const moment=document.querySelector('[data-memory-index="0"]');
-            return Boolean(actions && moment &&
-                (actions.compareDocumentPosition(moment) & Node.DOCUMENT_POSITION_FOLLOWING));
-        }"""))
-        teacher.get_by_role("button",name="Showcase").click()
+        expect(teacher.get_by_role("main",name="Class Memory reader")).to_be_visible(timeout=20000)
         expect(teacher.get_by_role("region",name="Saved teaching content")).to_be_visible()
-        self.assertTrue(teacher.evaluate("""() => {
-            const actions=document.querySelector('[aria-label="Optional lesson actions"]');
-            const content=document.querySelector('[aria-label="Saved teaching content"]');
-            return Boolean(actions && content &&
-                (content.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING));
-        }"""))
-        region.locator("summary").click()
         chips=teacher.get_by_role("group",name="Teaching moments in chronological order")
         chips.locator('button[data-moment-index="1"]').click()
+        teacher.get_by_role("button",name="Teacher tools",exact=True).click()
+        region=teacher.get_by_role("region",name="Teacher moment bookmarks")
+        expect(region).to_be_visible()
+        region.locator("summary").click()
         region.get_by_role("textbox",name="Bookmark topic").fill("Fractions need a second look")
         region.get_by_role("button",name="Save bookmark for moment 2").click()
         saved=region.get_by_role("button",name="Fractions need a second look · moment 2")
@@ -119,12 +104,15 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         self.assertEqual(self.api(learner,"GET",
             f"/api/memories/{mid}/bookmarks/")["status"],403)
         teacher.reload()
+        chips.locator('button[data-moment-index="0"]').click()
+        teacher.get_by_role("button",name="Teacher tools",exact=True).click()
         region.locator("summary").click()
         expect(saved).to_be_visible(timeout=20000)
-        chips.locator('button[data-moment-index="0"]').click()
         saved.click()
+        teacher.get_by_role("button",name="Close teacher tools").click()
         self.assertEqual(chips.locator('button[data-moment-index="1"]')
                          .get_attribute("aria-current"),"step")
+        teacher.get_by_role("button",name="Teacher tools",exact=True).click()
         self.assertEqual(self.require(teacher,"GET",f"/api/memories/{mid}/",200)
                          ["snapshot"],original)
         region.get_by_role("button",name="Remove bookmark Fractions need a second look").click()
@@ -163,6 +151,7 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         first,second=memories
 
         teacher.goto(BASE+f"/classes/{cid}/memory/{first}")
+        teacher.get_by_role("button",name="Teacher tools",exact=True).click()
         region=teacher.get_by_role("region",name="Teacher moment bookmarks")
         expect(region).to_be_visible(timeout=20000)
         region.locator("summary").click()
@@ -199,6 +188,7 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
           window.dispatchEvent(new PopStateEvent('popstate'));
         }""",f"/classes/{cid}/memory/{second}")
         expect(teacher.get_by_text("Navigation lesson 2").first).to_be_visible(timeout=20000)
+        teacher.get_by_role("button",name="Teacher tools",exact=True).click()
         expect(region).to_be_visible(timeout=20000)
         # The editor is intentionally collapsed when changing saved lessons.
         region.locator("summary").click()
