@@ -47,9 +47,11 @@ export default function StudentClassMemoryView({
   // Old moment-only links and teacher bookmarks mean the final saved visit.
   // New links can additionally identify a captured checkpoint.
   const replayRequest = hasValidDeepLink ? searchParams.get('checkpoint') ?? 'final' : null
-  const [studyTarget, setStudyTarget] = useState('moment:' + startingIndex)
+  const [localStudyTarget, setStudyTarget] = useState('moment:' + startingIndex)
+  // Resolve the visit and checkpoint from the same URL in the same render.
+  const studyTarget = hasValidDeepLink ? 'moment:' + Number(requestedMoment) : localStudyTarget
   useEffect(() => {
-    if (hasValidDeepLink) setStudyTarget('moment:' + requestedMoment)
+    if (hasValidDeepLink) setStudyTarget('moment:' + Number(requestedMoment))
     else if (!rememberPosition) setStudyTarget('moment:0')
   }, [hasValidDeepLink, requestedMoment, rememberPosition])
   useEffect(() => {

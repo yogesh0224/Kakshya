@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {buildLessonReplay,resolveLessonReplay,replayCheckpoints,replayCheckpointLabel} from '../src/lib/lessonReplay.js'
+import {buildLessonReplay,resolveLessonReplay,replayCheckpoints,replayCheckpointLabel,replayWritingVisits,firstWrittenReplayStep} from '../src/lib/lessonReplay.js'
 const geometry={version:1,stageAspect:16/9,pageAspect:0.75,pageWidthFraction:0.4219,frameLeft:0,frameTop:0,frameWidth:1,frameHeight:1,zoom:2.5,panX:0,panY:0}
 const event=(atSeconds,strokes=[])=>({geometry,atSeconds,strokes})
 const ink=[{space:'workspace-v2',points:[{x:100,y:200}]}]
@@ -32,4 +32,14 @@ test('invalid or unavailable viewport history never masquerades as recorded repl
  const before=JSON.stringify(moments)
  buildLessonReplay(moments,memory)
  assert.equal(JSON.stringify(moments),before)
+})
+
+test('review writing jumps to captured ink rather than a blank or erased final view',()=>{
+ const steps=buildLessonReplay(moments,memory)
+ assert.deepEqual(replayWritingVisits([],steps),[0])
+ assert.deepEqual(replayWritingVisits([2],steps),[0,2])
+ assert.equal(firstWrittenReplayStep(steps,0),steps[1])
+ assert.equal(firstWrittenReplayStep(steps,1),steps[4])
+ assert.equal(firstWrittenReplayStep(steps,99),null)
+ assert.deepEqual(replayWritingVisits([],buildLessonReplay(moments,memory,true)),[])
 })

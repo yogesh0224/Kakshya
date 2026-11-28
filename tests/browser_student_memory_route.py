@@ -137,11 +137,28 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
                 "points": [{"x": -210, "y": 350}, {"x": 480, "y": 450}],
             }],
         })
+        geometry = {"version": 1, "stageAspect": 16/9, "pageAspect": 16/9,
+                    "pageWidthFraction": 1, "frameLeft": 0, "frameTop": 0,
+                    "frameWidth": 1, "frameHeight": 1, "zoom": 1,
+                    "panX": 0, "panY": 0}
+        captured_ink = [{"id": "checkpoint-ink", "space": "workspace-v2",
+                         "tool": "pen", "color": "#dc2626", "width": 5,
+                         "points": [{"x": 400, "y": 400}, {"x": 600, "y": 500}]}]
+        self.require(teacher, "PATCH", stage + "state/", 200, {
+            "current_stage": {"mode": "resource", "resource_id": resource["id"], "page": 1},
+            "expected_revision": 0,
+            "viewport_updates": [{"client_key": "wide-presentation-moment",
+                                  "resource_id": resource["id"], "page": 1,
+                                  "snapshots": [{"geometry": geometry, "strokes": [], "atSeconds": 1},
+                                                {"geometry": {**geometry, "zoom": 2}, "strokes": captured_ink, "atSeconds": 4}]}],
+        })
         memory = self.require(teacher, "POST", stage + "end/", 201, {
             "title": "Widescreen PPTX reading proof",
         })
         try:
-            student.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+            url = BASE + f"/student/classes/{class_id}/memory/{memory['id']}"
+            # Old links deliberately show the final saved visit.
+            student.goto(url + "?moment=0")
             stage_view = student.locator('[aria-label="Saved presentation workspace"]')
             expect(stage_view).to_be_visible(timeout=25000)
             slide = stage_view.locator("[data-presentation-slide-frame]")
@@ -158,6 +175,21 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
             self.assertGreater(slide_rect["width"] / stage_rect["width"], 0.50)
             self.assertGreaterEqual(slide_rect["x"], stage_rect["x"] - 2)
             self.assertLessEqual(slide_rect["x"] + slide_rect["width"], stage_rect["x"] + stage_rect["width"] + 2)
+            student.get_by_role("button", name="As taught", exact=True).click()
+            group = student.get_by_role("group", name="Captured views of this visit")
+            expect(group.get_by_role("button", name="View 1 · 0:01 · 100%", exact=True)).to_have_attribute("aria-current", "step")
+            expect(stage_view.locator("svg path")).to_have_count(0)
+            student.get_by_role("button", name="Next page or lesson moment").click()
+            expect(group.get_by_role("button", name=re.compile("View 2 · 0:04 · 200%"))).to_have_attribute("aria-current", "step")
+            expect(stage_view.locator("svg path").first).to_be_visible()
+            self.assertIn("checkpoint=1", student.url)
+            student.reload()
+            expect(group.get_by_role("button", name=re.compile("View 2 · 0:04 · 200%"))).to_have_attribute("aria-current", "step", timeout=25000)
+            student.get_by_role("button", name="Next page or lesson moment").click()
+            expect(group.get_by_role("button", name="Final saved view")).to_have_attribute("aria-current", "step")
+            student.get_by_role("button", name="Full material", exact=True).click()
+            expect(group).to_have_count(0)
+            expect(stage_view.locator("svg path").first).to_be_visible()
             # Expanding navigation changes viewport, not teacher ink or lesson.
             student.get_by_role("button", name="Enter focused study view").click()
             expect(stage_view.locator("svg path").first).to_be_visible()

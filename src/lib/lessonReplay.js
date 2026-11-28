@@ -36,3 +36,15 @@ export function replayCheckpointLabel(event,index) {
   const seconds=event.atSeconds
   return 'View '+(index+1)+' · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' · '+Math.round(event.geometry.zoom*100)+'%'
 }
+
+// Keep the original visit indices for the sidebar and bookmark model.
+// A historical mark that was later erased is still reviewable in As taught.
+export function replayWritingVisits(finalWrittenIndices, steps) {
+  const result = new Set(finalWrittenIndices)
+  for (const step of steps) if (step.event?.strokes.length) result.add(step.visitIndex)
+  return [...result].sort((a,b)=>a-b)
+}
+export function firstWrittenReplayStep(steps, visitIndex) {
+  const visit = steps.filter(step=>step.visitIndex===visitIndex)
+  return visit.find(step=>step.event?.strokes.length) || visit[visit.length-1] || null
+}

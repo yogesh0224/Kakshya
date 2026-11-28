@@ -4999,3 +4999,16 @@ test('saved stage ink outside the original slide is visible inside the shared cr
   assert.match(reader, /documentAspects\[String\(activeResourceId\) \+ ':' \+ displayPage\]/)
   assert.match(stage, /\) : !readerMode \? \(/)
 })
+
+test('checkpoint replay preserves visit bookmarks and uses frozen ink for sequential navigation', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const route = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  assert.match(route, /searchParams.get\('checkpoint'\) \?\? 'final'/)
+  assert.match(route, /const studyTarget = hasValidDeepLink \? 'moment:' \+ Number\(requestedMoment\) : localStudyTarget/)
+  assert.match(route, /moment: key.slice\(7\), checkpoint: String\(checkpoint\)/)
+  assert.match(reader, /aria-label="Lesson replay mode"/)
+  assert.match(reader, /aria-label="Captured views of this visit"/)
+  assert.match(reader, /navigateStep\(next\)/)
+  assert.match(reader, /navigateStep\(previous\)/)
+  assert.match(reader, /firstWrittenReplayStep\(replaySequence,nextWritten\)/)
+})

@@ -32,7 +32,7 @@ import { memoryWrittenMomentIndices, memoryMomentCaptureLabel } from '../lib/cla
 import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
 import { replayMaterialBounds } from '../lib/materialStageBounds'
 import { recordedWritingViews, writingViewBounds } from '../lib/writingViewGeometry'
-import { buildLessonReplay, resolveLessonReplay, replayCheckpoints, replayCheckpointLabel } from '../lib/lessonReplay'
+import { buildLessonReplay, resolveLessonReplay, replayCheckpoints, replayCheckpointLabel, replayWritingVisits, firstWrittenReplayStep } from '../lib/lessonReplay'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
 function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef, momentIndex, momentCount }) {
@@ -108,6 +108,7 @@ export default function StudentStudyWorkspace({
   const [writingViewSelection, setWritingViewSelection] = useState(null)
   const viewerRef = useRef(null)
   const toolsDialogRef = useRef(null)
+  const activeCheckpointRef = useRef(null)
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
   const [documentAspects, setDocumentAspects] = useState({})
@@ -131,7 +132,8 @@ export default function StudentStudyWorkspace({
       viewerRef.current.scrollTop = 0
       viewerRef.current.scrollLeft = 0
     }
-    activeNavRef.current?.scrollIntoView({ block: 'nearest' })
+    if (activeCheckpointRef.current) activeCheckpointRef.current.scrollIntoView({ block: 'nearest' })
+    else activeNavRef.current?.scrollIntoView({ block: 'nearest' })
   }, [studyTarget, selectedVersion?.session.id, view, fitMode, replayRequest])
 
   function handleDocumentInfo(info) {
@@ -202,19 +204,22 @@ export default function StudentStudyWorkspace({
   const timelineIndex = showingMemory
     ? navigation.moments.findIndex((item) => item.key === studyTarget)
     : -1
-  const writtenMomentIndices = showingMemory
+  const finalWrittenMomentIndices = showingMemory
     ? memoryWrittenMomentIndices(
         navigation.moments.map((moment) => moment.entry),
         selectedVersion?.session?.resourceArtifacts || [],
         selectedVersion?.session?.whiteboards || [],
       )
     : []
+  const writtenMomentIndices = chronologicalReplay && !fullMaterialMode
+    ? replayWritingVisits(finalWrittenMomentIndices, replaySequence) : finalWrittenMomentIndices
 
   function reviewNextWrittenMoment() {
     if (!writtenMomentIndices.length) return
     const nextWritten = writtenMomentIndices.find((index) => index > timelineIndex)
       ?? writtenMomentIndices[0]
-    navigate('moment:' + nextWritten)
+    if (chronologicalReplay && !fullMaterialMode) navigateStep(firstWrittenReplayStep(replaySequence,nextWritten))
+    else navigate('moment:' + nextWritten)
   }
   const fallbackAspect = displayedBoard || displayKind === 'slides' || displayKind === 'pptx'
     ? 16 / 9 : displayKind === 'pdf' ? 0.7727 : 4 / 3
@@ -233,9 +238,9 @@ export default function StudentStudyWorkspace({
   // It shows the selected pen-down viewport with the saved moment's final ink.
   const capturedSteps = fullMemoryMode && displayedArtifact && !displayedBoard
     ? replayCheckpoints(selectedVersion?.session, selectedMoment?.entry) : []
-  const writingViews = !capturedSteps.length && fullMemoryMode && !displayedBoard && displayedArtifact
+  const writingViews = !fullMaterialMode && !capturedSteps.length && fullMemoryMode && !displayedBoard && displayedArtifact
     ? recordedWritingViews(displayedArtifact.strokes) : []
-  const writingViewKey = [selectedVersion?.session?.id, selectedMoment?.key, activeResourceId, displayPage].join(':')
+  const writingViewKey = [selectedVersion?.session?.id, selectedMoment?.key, activeResourceId, displayPage, replayRequest].join(':')
   const capturedStep = activeReplayStep?.event || null
   const selectedWritingView = capturedStep?.geometry || (writingViewSelection?.key === writingViewKey
     ? writingViews[writingViewSelection.index] : null)
@@ -467,7 +472,7 @@ export default function StudentStudyWorkspace({
                     <>
                       <div className="mb-2 flex items-center justify-between px-2">
                         <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">As taught in class</span>
-                        <span className="text-[11px] text-muted">{navigation.moments.length} steps</span>
+                        <span className="text-[11px] text-muted">{navigation.moments.length} visits</span>
                       </div>
                       <div role="group" aria-label="Teaching moments in chronological order" onKeyDown={handleMomentKeyboard} className="space-y-1">
                       {navigation.moments.map((item, index) => {
@@ -485,12 +490,12 @@ export default function StudentStudyWorkspace({
                             detail={(item.time ? item.time + ' · ' : '') + context}
                             onSelect={() => navigate(item.key)} />
                           {studyTarget === item.key && !fullMaterialMode && views.length > 0 && <div role="group" aria-label="Captured views of this visit" className="ml-5 mt-1 space-y-1 border-l border-line pl-2">
-                            {views.map((event,viewIndex) => <button key={viewIndex} type="button" onClick={() => navigate(item.key,String(viewIndex))}
+                            {views.map((event,viewIndex) => <button key={viewIndex} ref={activeReplayStep?.checkpoint === String(viewIndex) ? activeCheckpointRef : undefined} type="button" onClick={() => navigate(item.key,String(viewIndex))}
                               aria-current={activeReplayStep?.checkpoint === String(viewIndex) ? 'step' : undefined}
                               className={'focus-ring block min-h-9 w-full rounded-md px-2 py-1 text-left text-[11px] ' + (activeReplayStep?.checkpoint === String(viewIndex) ? 'bg-brand-soft font-semibold text-brand' : 'text-muted hover:bg-subtle')}>
                               {replayCheckpointLabel(event,viewIndex)}{event.strokes.length > 0 && <PencilLine size={12} className="ml-1 inline" aria-label="Contains handwriting"/>}
                             </button>)}
-                            <button type="button" onClick={() => navigate(item.key,'final')} aria-current={activeReplayStep?.checkpoint === 'final' ? 'step' : undefined} className={'focus-ring block min-h-9 w-full rounded-md px-2 text-left text-[11px] ' + (activeReplayStep?.checkpoint === 'final' ? 'bg-brand-soft font-semibold text-brand' : 'text-muted hover:bg-subtle')}>Final saved view</button>
+                            <button ref={activeReplayStep?.checkpoint === 'final' ? activeCheckpointRef : undefined} type="button" onClick={() => navigate(item.key,'final')} aria-current={activeReplayStep?.checkpoint === 'final' ? 'step' : undefined} className={'focus-ring block min-h-9 w-full rounded-md px-2 text-left text-[11px] ' + (activeReplayStep?.checkpoint === 'final' ? 'bg-brand-soft font-semibold text-brand' : 'text-muted hover:bg-subtle')}>Final saved view</button>
                           </div>}
                           </div>
                         )
@@ -533,7 +538,7 @@ export default function StudentStudyWorkspace({
                     {followingLesson ? (
                       <>
                         <div className="mb-1.5 flex justify-between text-[11px] font-semibold text-[#526077]">
-                          <span>Lesson progress</span>
+                          <span>Visit progress</span>
                           <span className="tabular-nums">{Math.max(0, timelineIndex) + 1} / {navigation.moments.length}{selectedMoment?.time ? ' · ' + selectedMoment.time : ''}</span>
                         </div>
                         <input
