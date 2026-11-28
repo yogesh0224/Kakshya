@@ -595,7 +595,7 @@ export async function fetchTeacherMemorySummaryPage(classId, page = 1, limit = 2
       return { ok: false, error: 'Your account changed while checking past lessons.' }
     }
     if (!response.ok) {
-      return { ok: false, error: apiError(payload, 'Could not load past lessons.') }
+      return { ok: false, status: response.status, error: apiError(payload, 'Could not load past lessons.') }
     }
     const pageData = normalizeTeacherMemoryPage(payload, classId, page, limit)
     if (!pageData) {

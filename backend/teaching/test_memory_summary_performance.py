@@ -147,3 +147,42 @@ class ClassMemorySummaryPaginationTests(APITestCase):
         self.assertEqual(self.client.get(self.url, {"view": "student-index", "scope": "latest", "resume": "bad"}).status_code, 400)
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(self.url, {"view": "student-index"}).status_code, 403)
+
+    def test_student_index_skips_hidden_history_across_chunks_and_rechecks_visibility(self):
+        from classrooms.models import Resource
+        visible = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=self.teacher, name="Visible",
+            kind=Resource.Kind.PDF, visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        private = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=self.teacher, name="Hidden",
+            kind=Resource.Kind.PDF, visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+
+        def record(index, resource):
+            memory = self.make_memory(index)
+            memory.snapshot = {"trace": [{
+                "kind": "resource", "resource": {"id": str(resource.pk)},
+                "strokes_snapshot": ["secret-ink"],
+            }]}
+            memory.save(update_fields=["snapshot"])
+            return memory
+
+        old = record(0, visible)
+        hidden = [record(index, private) for index in range(1, 36)]
+        newest = record(36, visible)
+        self.client.force_login(self.student)
+        for scope, expected in (("all", [str(newest.pk), str(old.pk)]),
+                                ("latest", [str(newest.pk)])):
+            response = self.client.get(self.url, {"view": "student-index", "scope": scope})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual([row["id"] for row in response.data["results"]], expected)
+            self.assertNotIn("secret-ink", str(response.data))
+            self.assertNotIn(str(hidden[0].pk), str(response.data))
+        visible.visibility = Resource.Visibility.TEACHER_PRIVATE
+        visible.save(update_fields=["visibility"])
+        response = self.client.get(self.url, {
+            "view": "student-index", "scope": "latest", "resume": old.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"], [])

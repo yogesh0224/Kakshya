@@ -127,8 +127,9 @@ function ClassNotebookPage({ audience = 'student' }) {
   const pickerRef = useRef(null)
   const dateButtonRef = useRef(null)
   const historyRequestRef = useRef(0)
+  const moreRequestRef = useRef(null)
   const [teacherPages, setTeacherPages] = useState({
-    classId: '', items: [], page: 0, hasMore: false,
+    classId: '', accountId: '', items: [], page: 0, hasMore: false,
     loadingMore: false, pageError: '',
   })
   const [, setMemoryRevision] = useState(0)
@@ -163,6 +164,7 @@ function ClassNotebookPage({ audience = 'student' }) {
   useEffect(() => {
     let active = true
     const requestId = ++historyRequestRef.current
+    moreRequestRef.current = null
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
@@ -171,7 +173,7 @@ function ClassNotebookPage({ audience = 'student' }) {
       setLoadError('')
       setVerifiedClassId('')
       if (teacherServerHistory) {
-        setTeacherPages({ classId, items: [], page: 0, hasMore: false, loadingMore: false, pageError: '' })
+        setTeacherPages({ classId, accountId, items: [], page: 0, hasMore: false, loadingMore: false, pageError: '' })
       }
       const load = teacherServerHistory
         ? fetchTeacherMemorySummaryPage(classId)
@@ -181,7 +183,7 @@ function ClassNotebookPage({ audience = 'student' }) {
         if (!teacherServerHistory) setStudentIndex({ classId, accountId, items: result.ok ? result.memories : [] })
         if (teacherServerHistory) {
           setTeacherPages({
-            classId, items: result.ok ? result.memories : [],
+            classId, accountId, items: result.ok ? result.memories : [],
             page: result.ok ? result.page : 0, hasMore: result.ok ? result.hasMore : false,
             loadingMore: false, pageError: '',
           })
@@ -196,12 +198,14 @@ function ClassNotebookPage({ audience = 'student' }) {
     return () => {
       active = false
       ++historyRequestRef.current
+      moreRequestRef.current = null
       unsubscribe()
     }
   }, [classId, classItem?.serverBacked, teacherServerHistory, accountId])
 
   async function retryLoading() {
     const requestId = ++historyRequestRef.current
+    moreRequestRef.current = null
     setLoading(true)
     setLoadError('')
     setVerifiedClassId('')
@@ -212,7 +216,7 @@ function ClassNotebookPage({ audience = 'student' }) {
     if (!teacherServerHistory) setStudentIndex({ classId, accountId, items: result.ok ? result.memories : [] })
     if (teacherServerHistory) {
       setTeacherPages({
-        classId, items: result.ok ? result.memories : [],
+        classId, accountId, items: result.ok ? result.memories : [],
         page: result.ok ? result.page : 0, hasMore: result.ok ? result.hasMore : false,
         loadingMore: false, pageError: '',
       })
@@ -224,14 +228,27 @@ function ClassNotebookPage({ audience = 'student' }) {
 
   async function loadMoreTeacherLessons() {
     if (!teacherServerHistory || teacherPages.classId !== classId ||
-        !teacherPages.hasMore || teacherPages.loadingMore || loading || loadError) return
+        teacherPages.accountId !== accountId || getAuthSession()?.userId !== accountId ||
+        !teacherPages.hasMore || teacherPages.loadingMore || loading || loadError ||
+        moreRequestRef.current !== null) return
     const requestId = historyRequestRef.current
     const nextPage = teacherPages.page + 1
+    const token = {}
+    moreRequestRef.current = token
     setTeacherPages((previous) => ({ ...previous, loadingMore: true, pageError: '' }))
     const result = await fetchTeacherMemorySummaryPage(classId, nextPage)
-    if (historyRequestRef.current !== requestId) return
+    if (moreRequestRef.current !== token || historyRequestRef.current !== requestId ||
+        getAuthSession()?.userId !== accountId) return
+    moreRequestRef.current = null
+    if (!result.ok && [401, 403, 404].includes(result.status)) {
+      setTeacherPages({ classId, accountId, items: [], page: 0, hasMore: false, loadingMore: false, pageError: '' })
+      setVerifiedClassId('')
+      setLoadError(result.error || 'Class access could not be verified.')
+      return
+    }
     setTeacherPages((previous) => {
-      if (previous.classId !== classId || previous.page + 1 !== nextPage) return previous
+      if (previous.classId !== classId || previous.accountId !== accountId ||
+          previous.page + 1 !== nextPage) return previous
       const knownIds = new Set(previous.items.map((item) => item.id))
       return {
         ...previous,
@@ -247,12 +264,13 @@ function ClassNotebookPage({ audience = 'student' }) {
   }
 
   const memoriesVerified = !classItem?.serverBacked ||
-    (verifiedClassId === classId && !loading && !loadError)
+    (verifiedClassId === classId && !loading && !loadError &&
+      (teacherServerHistory ? teacherPages.accountId === accountId : studentIndex.accountId === accountId))
   // A failed membership check is not proof of an empty notebook. Never show
   // browser-cached Django Class Memory as if it were verified.
   const allMemories = memoriesVerified
     ? teacherServerHistory
-      ? (teacherPages.classId === classId ? teacherPages.items : [])
+      ? (teacherPages.classId === classId && teacherPages.accountId === accountId ? teacherPages.items : [])
       : classItem?.serverBacked
         ? (studentIndex.classId === classId && studentIndex.accountId === accountId ? studentIndex.items : [])
         : getClassMemories(classId)

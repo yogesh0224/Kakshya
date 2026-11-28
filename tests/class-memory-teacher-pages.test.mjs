@@ -54,7 +54,7 @@ test('teacher notebook uses verified paged records but student histories retain 
   const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
   assert.match(notebook, /teacherServerHistory[\s\S]*fetchTeacherMemorySummaryPage\(classId\)/)
   assert.match(notebook, /: fetchStudentMemoryIndex\(classId\)/)
-  assert.match(notebook, /teacherPages\.classId === classId \? teacherPages\.items : \[\]/)
+  assert.match(notebook, /teacherPages\.classId === classId && teacherPages\.accountId === accountId \? teacherPages\.items : \[\]/)
   assert.match(notebook, /Load older lessons/)
   assert.match(notebook, /Full replay and writing load only after opening this lesson/)
   assert.match(api, /getAuthSession\(\)\?\.userId !== accountId/)
@@ -76,4 +76,14 @@ test('student index retains metadata only and supports resume counts', () => {
   assert.equal(normalizeStudentMemoryIndex({ ...payload, results: [{ ...row, moment_count: 0 }] }, 'c'), null)
   assert.equal(normalizeStudentMemoryIndex({ ...payload, scope: 'latest', results: [row, { ...row, id: 'x' }, { ...row, id: 'y' }] }, 'c', 'latest'), null)
   assert.equal(memoryMomentCount({ teachingTrace: [{ kind: 'screen' }, { kind: 'whiteboard' }] }), 1)
+})
+
+test('teacher notebook fences rapid paging, account changes and revoked membership', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(notebook, /moreRequestRef\.current !== null/)
+  assert.match(notebook, /moreRequestRef\.current = token/)
+  assert.match(notebook, /moreRequestRef\.current !== token \|\| historyRequestRef\.current !== requestId/)
+  assert.match(notebook, /previous\.accountId !== accountId/)
+  assert.match(notebook, /\[401, 403, 404\]\.includes\(result\.status\)/)
+  assert.match(notebook, /teacherServerHistory \? teacherPages\.accountId === accountId : studentIndex\.accountId === accountId/)
 })
