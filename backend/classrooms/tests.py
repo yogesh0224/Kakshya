@@ -209,6 +209,9 @@ class ClassroomApiTests(APITestCase):
                 role=ClassMembership.Role.STUDENT,
             )
         self.client.force_login(self.teacher)
+        # First request initializes the legacy session age marker. Measure
+        # the steady-state listing without that one-time session write.
+        self.assertEqual(self.client.get("/api/classes/").status_code, status.HTTP_200_OK)
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get("/api/classes/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)

@@ -55,6 +55,9 @@ class ClassMemorySummaryPaginationTests(APITestCase):
     def test_summary_pages_are_stable_bounded_and_snapshot_free(self):
         for index in range(7):
             self.make_memory(index)
+        # Measure an established session, not the one-time age marker write
+        # triggered by force_login. Retain the existing five-query ceiling.
+        self.assertEqual(self.client.get(self.url, {"view": "summary", "limit": 3}).status_code, status.HTTP_200_OK)
         with CaptureQueriesContext(connection) as queries:
             first = self.client.get(self.url, {"view": "summary", "limit": 3})
         self.assertEqual(first.status_code, status.HTTP_200_OK)

@@ -47,7 +47,9 @@ class InstitutionIntegrityAuditTests(TransactionTestCase):
         for query in captured:
             sql = query["sql"].strip().upper()
             self.assertTrue(
-                sql.startswith("SELECT") or sql in {
+                sql.startswith("SELECT")
+                or (sql.startswith('DECLARE "_DJANGO_CURS_') and " NO SCROLL CURSOR FOR SELECT " in sql)
+                or sql in {
                     "BEGIN", "COMMIT",
                     "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
                 },

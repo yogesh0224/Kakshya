@@ -465,6 +465,9 @@ class BoardMemoryTests(TestCase):
         self.assertNotIn(str(item.pk), str(recovered.data))
 
         clean = self.snapshot([])
+        # The client allocates a fresh key after filtered history restores.
+        # Do not rebind the removed visit's legacy index key.
+        clean["visits"][0]["client_key"] = "board-visit:restored-whiteboard"
         done = self.post(clean, revision=saved.data["revision"], finish=True)
         self.assertEqual(done.status_code, 201, done.data)
         self.assertTrue(done.data["saved"])
@@ -552,7 +555,8 @@ class BoardMemoryTests(TestCase):
             response = self.phone.post(target, {}, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(ClassMemory.objects.get(pk=response.data["memory_id"]).snapshot["annotations"][0]["strokes"], self.ink())
-        self.assertEqual(self.phone.post(target, {}, format="json").status_code, 409)
+        with patch("classroom_access.board_memory_recovery.timezone.now", return_value=self.now):
+            self.assertEqual(self.phone.post(target, {}, format="json").status_code, 409)
         self.assertEqual(self.manager.post(room_root + "pair-code/", {}, format="json").status_code, 201)
         self.board.cookies["kakshya_room_board"] = token
         self.assertEqual(self.board.get("/api/classroom-access/rooms/lobby/").status_code, 403)
@@ -581,7 +585,8 @@ class BoardMemoryTests(TestCase):
         lesson.save(update_fields=["current_stage"])
         self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
         target = f"/api/classroom-access/teaching/recovery/{lesson.pk}/finish/"
-        self.assertEqual(self.phone.post(target, {}, format="json").status_code, 409)
+        with patch("classroom_access.board_memory_recovery.timezone.now", return_value=self.now):
+            self.assertEqual(self.phone.post(target, {}, format="json").status_code, 409)
         self.assertFalse(ClassMemory.objects.filter(session=lesson).exists())
 
     def test_unrelated_user_cannot_finalize_teacher_board_memory(self):

@@ -154,16 +154,23 @@ class CoordinatorRoomLaunchTests(TestCase):
             shift=self.shift, approved_by=self.teacher,
         ).count(), 1)
 
-    def test_outside_window_coordinator_cannot_launch_class(self):
+    def test_early_launch_prepares_class_without_opening_qr_and_expired_launch_denied(self):
         entry = self.create_room()
         self.pair(entry["pairing_code"])
-        for now in (self.shift.opens_at - timedelta(minutes=30),
-                    self.shift.closes_at + timedelta(seconds=1)):
-            with patch("classroom_access.room_launch.timezone.now", return_value=now):
-                denied = self.manager.post(
-                    f"/api/institutions/{self.org.pk}/room-devices/"
-                    f"{entry['room']['id']}/shifts/{self.shift.pk}/launch/",
-                    {}, format="json",
-                )
-            self.assertEqual(denied.status_code, 403, getattr(denied, "data", ""))
-        self.assertEqual(self.qr().status_code, 403)
+        url = (f"/api/institutions/{self.org.pk}/room-devices/"
+               f"{entry['room']['id']}/shifts/{self.shift.pk}/launch/")
+        early = self.shift.opens_at - timedelta(minutes=30)
+        with patch("classroom_access.room_launch.timezone.now", return_value=early):
+            prepared = self.manager.post(url, {}, format="json")
+            self.assertEqual(prepared.status_code, 202, prepared.data)
+            denied = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{self.shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+            self.assertEqual(denied.status_code, 403, denied.data)
+        with patch("classroom_access.room_launch.timezone.now",
+                   return_value=self.shift.closes_at + timedelta(seconds=1)):
+            expired = self.manager.post(url, {}, format="json")
+        self.assertEqual(expired.status_code, 400, expired.data)
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)

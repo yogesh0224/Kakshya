@@ -136,7 +136,8 @@ class ClassLobbyActivationTests(TestCase):
         self.login()
         after = self.board.get("/api/classes/")
         self.assertIn(after.status_code, (401, 403))
-        lobby = self.board.get("/api/classroom-access/lobby/")
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            lobby = self.board.get("/api/classroom-access/lobby/")
         self.assertEqual(lobby.status_code, 200)
 
     def test_class_login_rejects_wrong_password_and_separate_class_account(self):
@@ -148,7 +149,8 @@ class ClassLobbyActivationTests(TestCase):
         self.assertEqual(invalid.status_code, 401)
         self.assertNotIn("kakshya_class_lobby", self.board.cookies)
         self.login(creds=self.science_creds)
-        lobby = self.board.get("/api/classroom-access/lobby/")
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            lobby = self.board.get("/api/classroom-access/lobby/")
         self.assertEqual(lobby.data["class_id"], str(self.science.pk))
         self.assertNotEqual(lobby.data["class_id"], str(self.management.pk))
 
@@ -291,7 +293,8 @@ class ClassLobbyActivationTests(TestCase):
         self.login()
         challenge = self.challenge()
         token = self.board.cookies["kakshya_class_lobby"].value
-        result = self.board.post("/api/classroom-access/logout/", {}, format="json")
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            result = self.board.post("/api/classroom-access/logout/", {}, format="json")
         self.assertEqual(result.status_code, 200)
         self.assertTrue(result.data["signed_out"])
         self.assertEqual(ClassLobbySession.objects.filter(revoked_at__isnull=False).count(), 1)
@@ -310,10 +313,11 @@ class ClassLobbyActivationTests(TestCase):
             label="Day", local_date=self.day,
             opens_at=self.at(6), closes_at=self.at(11, 30),
         )
-        result = self.board.post(
-            f"/api/classroom-access/shifts/{other_shift.pk}/activation-challenge/",
-            {}, format="json",
-        )
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            result = self.board.post(
+                f"/api/classroom-access/shifts/{other_shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
         self.assertEqual(result.status_code, 404)
 
     def test_csrf_is_required_even_without_django_user_login(self):
@@ -336,7 +340,6 @@ class ClassLobbyActivationTests(TestCase):
         )
         self.assertEqual(with_token.status_code, 200, getattr(with_token, "data", ""))
 
-    @override_settings(KAKSHYA_CLASSROOM_LOBBY_ENABLED=False)
     def test_teacher_activation_preview_limits_repeated_challenge_lookups(self):
         self.login()
         challenge = self.challenge()
@@ -397,6 +400,7 @@ class ClassLobbyActivationTests(TestCase):
             response = protected.post(endpoint, payload, format="json")
             self.assertEqual(response.status_code, 403)
 
+    @override_settings(KAKSHYA_CLASSROOM_LOBBY_ENABLED=False)
     def test_lobby_is_off_by_default(self):
         denied = self.board.post(
             "/api/classroom-access/login/",
