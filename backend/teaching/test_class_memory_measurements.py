@@ -1,17 +1,20 @@
 """Disposable PostgreSQL Class Memory API performance baseline.
 
-Uses only Django's automatically created test DB in GitHub Actions. Never
+Uses Django's automatically created test DB in GitHub Actions or an
+explicitly opted-in KEOP disposable Docker PostgreSQL environment. Never
 connect this benchmark to the owner's persistent Kakshya PostgreSQL DB.
 The numbers are *in-process* test-client measurements, not network SLA p95s.
 """
 import gzip
 import json
 import os
+import re
 from pathlib import Path
 from statistics import median
 from time import perf_counter
 from unittest import skipUnless
 
+from django.conf import settings
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
@@ -21,7 +24,24 @@ from classrooms.models import Classroom, ClassMembership, Resource
 from .models import ClassMemory, TeachingSession
 
 
-@skipUnless(os.environ.get("GITHUB_ACTIONS") == "true", "CI disposable DB only")
+def disposable_docker_metrics_enabled():
+    database = settings.DATABASES["default"]
+    return (
+        os.environ.get("KAKSHYA_DISPOSABLE_METRICS") == "1"
+        and database.get("ENGINE") == "django.db.backends.postgresql"
+        and re.fullmatch(r"keop-\d+-\d+-pg", str(database.get("HOST", ""))) is not None
+        and database.get("NAME") == "kakshya_test"
+        and database.get("TEST", {}).get("NAME") in (None, "test_kakshya_test")
+    )
+
+
+LOCAL_DISPOSABLE_METRICS = disposable_docker_metrics_enabled()
+
+
+@skipUnless(
+    os.environ.get("GITHUB_ACTIONS") == "true" or LOCAL_DISPOSABLE_METRICS,
+    "CI or explicitly opted-in disposable Docker test DB only",
+)
 class ClassMemoryPostgresMetricsTests(APITestCase):
     SAMPLES = 9
     FIXTURES = 26
@@ -29,6 +49,11 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
     def setUp(self):
         if connection.vendor != "postgresql":
             self.skipTest("PostgreSQL-specific EXPLAIN measurements")
+        if LOCAL_DISPOSABLE_METRICS:
+            self.assertEqual(connection.settings_dict["NAME"], "test_kakshya_test")
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT current_database()")
+                self.assertEqual(cursor.fetchone()[0], "test_kakshya_test")
         self.teacher = User.objects.create_user(
             username="pg-memory-owner", email="pg-memory-owner@example.test",
             password="Disposable-CI-Only-71!",
