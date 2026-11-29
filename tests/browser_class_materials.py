@@ -161,7 +161,7 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         add.click()
         share_dialog=page.get_by_role("dialog",name="Add to a class")
         expect(share_dialog).to_be_visible()
-        destination_select=share_dialog.get_by_role("combobox",name="Choose a teaching class")
+        destination_select=share_dialog.get_by_role("combobox",name="Choose a class")
         expect(destination_select).to_have_value("")
         submit=share_dialog.get_by_role("button",name="Add to class",exact=True)
         expect(submit).to_be_disabled()
@@ -199,7 +199,7 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         expect(manage_dialog.get_by_role("button",name="Delete from Library")).to_be_disabled()
         for class_name in ("Library attachment destination","Class resources preview QA"):
             # Use the corresponding class link, not the first generic button.
-            match=manage_dialog.get_by_text(class_name,exact=True).locator("..")
+            match=manage_dialog.get_by_role("link",name=class_name,exact=True).locator("../..")
             page.once("dialog",lambda dialog: dialog.accept())
             match.get_by_role("button",name="Remove from class").click()
             expect(manage_dialog.get_by_text(class_name,exact=True)).to_have_count(0,timeout=20000)

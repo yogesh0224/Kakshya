@@ -225,7 +225,11 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.goto(BASE + f"/classes/{source_id}/memories")
         expect(teacher.get_by_role("heading", name="Past lessons")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible()
-        expect(teacher.get_by_text("Last taught:", exact=False).first).to_be_visible()
+        # The server-backed index is intentionally summary-only.
+        expect(teacher.get_by_text("Open this saved lesson to see its materials, boards and handwriting.", exact=True)).to_be_visible()
+        expect(teacher.get_by_role("link", name="Review this lesson")).to_be_visible()
+        self.assertFalse(any("view=summary" not in url for url in overview_history_calls),
+                         f"History index downloaded raw snapshots: {overview_history_calls}")
         teacher.screenshot(path=str(ARTIFACTS / "vision-past-lessons-1440.png"),
                            full_page=True, animations="disabled")
         teacher.reload()
@@ -233,15 +237,20 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}")
         # The actual teaching moment is now the first content on the page.
         expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=20000)
-        teacher.get_by_text("Reuse lesson materials").click()
-        expect(teacher.get_by_text("Teach again with these materials")).to_be_visible(timeout=20000)
-        jump = teacher.get_by_role("button", name="View final taught moment")
-        expect(jump).to_be_visible()
-        jump.click()
-        expect(teacher.get_by_text("Moment 2 of 2").first).to_be_visible()
+        moments = teacher.get_by_role("group", name="Teaching moments in chronological order")
+        final = moments.locator('button[data-moment-index="1"]')
+        expect(final).to_be_visible()
+        final.click()
+        expect(final).to_have_attribute("aria-current", "step")
+        teacher.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
         teacher.screenshot(path=str(ARTIFACTS / "vision-memory-review-1440.png"),
                            full_page=True, animations="disabled")
-        teacher.get_by_text("Teach again with these materials").click()
+        teacher.get_by_role("button", name="Teacher tools", exact=True).click()
+        tools = teacher.get_by_role("dialog", name="Teacher tools")
+        tools.get_by_text("Reuse lesson materials", exact=True).click()
+        reuse = tools.get_by_role("link", name="Teach again with these materials")
+        expect(reuse).to_be_visible(timeout=20000)
+        reuse.click()
         teacher.wait_for_url(re.compile(f"/classes/{source_id}/start"), timeout=12000)
         # The source memory is a review record; the next lesson isn't its ink.
         self.require(teacher, "GET", f"/api/memories/{memory_id}/", 200)
@@ -401,8 +410,10 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                 "title": "Ordered Biology teaching",
             })
         teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
-        teacher.get_by_text("Reuse lesson materials").click()
-        teacher.get_by_text("Teach again with these materials").click()
+        teacher.get_by_role("button", name="Teacher tools", exact=True).click()
+        tools = teacher.get_by_role("dialog", name="Teacher tools")
+        tools.get_by_text("Reuse lesson materials", exact=True).click()
+        tools.get_by_role("link", name="Teach again with these materials").click()
         teacher.wait_for_url(re.compile(f"/classes/{class_id}/start"), timeout=20000)
         expect(teacher.get_by_text(
             "Teaching order: Second reference → First reference")).to_be_visible(timeout=20000)

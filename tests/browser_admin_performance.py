@@ -76,7 +76,7 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
             ("/staff-console-9f3c2a71/users", "Accounts"),
             ("/staff-console-9f3c2a71/users/new", "Create managed account"),
             (f"/staff-console-9f3c2a71/users/{account_id}", re.compile(r"^Manage")),
-            ("/staff-console-9f3c2a71/subscriptions", "Institutions & subscriptions"),
+            ("/staff-console-9f3c2a71/subscriptions", "Institutions"),
             ("/staff-console-9f3c2a71/teaching", "Teaching requests"),
             ("/staff-console-9f3c2a71/support", "Support cases"),
             ("/staff-console-9f3c2a71/audit", "Audit log"),
@@ -104,7 +104,7 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
         operator.set_viewport_size({"width": 768, "height": 850})
         operator.goto(BASE + "/staff-console-9f3c2a71/subscriptions")
         operator.evaluate('document.documentElement.style.zoom = "2"')
-        expect(operator.get_by_role("heading", level=1, name="Institutions & subscriptions")).to_be_visible()
+        expect(operator.get_by_role("heading", level=1, name="Institutions")).to_be_visible()
         operator.screenshot(path=str(ARTIFACTS / "admin-subscriptions-200pct.png"),
                             full_page=True, animations="disabled")
 
