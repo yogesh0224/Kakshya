@@ -2,6 +2,12 @@
 
 2026-11-29 | #252 / #356 | Status: HOLD for merge/deployment
 
+**Historical ledger:** The evidence cutoff below predates experimental
+runtime retirement and disposable Docker acceptance. For current evidence,
+retained scope and remaining gates see
+[final release review](KEOP_FINAL_RELEASE_REVIEW_20261129.md) and
+[automated acceptance](KEOP_FINAL_AUTOMATED_ACCEPTANCE_20261129.md).
+
 Evidence cutoff: dcb9221421ae28c4817b9efa884c2f34b64fcc36.
 Owner reports the latest frontend bundle checks verified; exact output and
 bundle measurements were not supplied. This ledger does not claim all

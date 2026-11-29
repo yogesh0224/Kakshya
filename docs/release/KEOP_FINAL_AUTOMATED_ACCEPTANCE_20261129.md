@@ -25,3 +25,37 @@ disposable Docker network/env; never run on persistent local or production DB.
 No production latency, cost or capacity claims from synthetic samples.
 Physical/manual acceptance and production deployment/rollback approval remain
 open. Release HOLD.
+
+## PostgreSQL metrics — completed
+
+Owner ran the guarded test on backend-v2 with the ce0177cd test overlay.
+PostgreSQL 16.15 (160015); Django created and destroyed test_kakshya_test.
+One test passed in 3.147s, exit 0. JSON report (13.4 kB) and container log
+saved in the owner's temporary KEOP directory. The printed metrics summary
+was supplied; the complete EXPLAIN JSON has not yet been inspected.
+
+| API | Bytes | Max SQL | Median ms | Sample p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Teacher full, 1 lesson | 14692 | 6 | 14.858 | 16.114 |
+| Teacher full, 26 lessons | 382415 | 6 | 71.793 | 105.752 |
+| Teacher summary, 1 lesson | 279 | 5 | 9.566 | 11.953 |
+| Teacher summary, first 20 | 4528 | 5 | 9.684 | 11.763 |
+| Teacher summary, all 26 | 5870 | 5 | 10.486 | 10.756 |
+| Learner full, 1 lesson | 14692 | 6 | 14.753 | 19.616 |
+| Learner full, 26 lessons | 382415 | 6 | 52.966 | 123.812 |
+| Single memory detail | 14718 | 5 | 13.059 | 15.555 |
+
+Gzip entity bytes: teacher full 5952, teacher summary 1723, learner full
+5827. Summary vs full on the same candidate: about 98.5% less uncompressed
+body, 71.1% less gzip body and 85.4% lower median in-process time. Teacher
+and learner full-history SQL counts remain 6 at 1 and 26 lessons; compact
+teacher summaries remain 5. These are nine sequential in-process samples
+per route with 26 synthetic lessons x 6 moments. Not a before/after main
+comparison, network SLA, concurrent load test or provider cost estimate.
+The legacy full student path still transfers full history; do not confuse
+it with the normal compact student metadata index.
+
+The earlier 582/583 backend suite plus this separately executed skipped
+measurement account for all 583 backend cases across the two runs. Do not
+claim a single 583/583 full-suite run. No application changes since the
+browser-tested c310fd4 candidate. Test opt-in and release documents changed.
