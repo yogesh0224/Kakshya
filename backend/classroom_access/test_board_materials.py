@@ -159,7 +159,13 @@ class BoardTeacherMaterialTests(TestCase):
         finally:
             # FileResponse owns an OS file handle. Windows will not remove the
             # temporary MEDIA_ROOT until that handle is explicitly released.
-            streamed.close()
+            # The test client's exhausted iterator closes the response.
+            # Avoid a second request_finished signal closing the enclosing
+            # PostgreSQL TestCase transaction.
+            if not streamed.closed:
+                from django.db import connection
+                with patch.object(connection, "close_if_unusable_or_obsolete"):
+                    streamed.close()
 
     def test_pptx_media_urls_use_only_board_scoped_routes(self):
         mine = self.material(kind="pptx")
@@ -225,7 +231,9 @@ class BoardTeacherMaterialTests(TestCase):
         try:
             self.assertEqual(before_unpair.status_code, 200)
         finally:
-            before_unpair.close()
+            # Exhaust the test client's wrapped iterator, which closes the
+            # response without closing the enclosing test DB connection.
+            b"".join(before_unpair.streaming_content)
         result = self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
         self.assertEqual(result.status_code, 200, getattr(result, "data", ""))
         self.assertIn(self.board_get(self.url(mine, "file")).status_code, (401, 403))

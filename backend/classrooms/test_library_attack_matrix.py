@@ -22,16 +22,16 @@ class LibraryAttackMatrixTests(APITestCase):
         self.addCleanup(media_override.disable)
 
         self.owner = User.objects.create_user(
-            username="security-owner", password="Test-Only-91!",
+            username="security-owner", email="security-owner@example.test", password="Test-Only-91!",
         )
         self.other_teacher = User.objects.create_user(
-            username="security-other-teacher", password="Test-Only-92!",
+            username="security-other-teacher", email="security-other-teacher@example.test", password="Test-Only-92!",
         )
         self.student = User.objects.create_user(
-            username="security-student", password="Test-Only-93!",
+            username="security-student", email="security-student@example.test", password="Test-Only-93!",
         )
         self.outsider = User.objects.create_user(
-            username="security-outsider", password="Test-Only-94!",
+            username="security-outsider", email="security-outsider@example.test", password="Test-Only-94!",
         )
         for teacher in (self.owner, self.other_teacher):
             TeachingEntitlement.objects.create(user=teacher, enabled=True)

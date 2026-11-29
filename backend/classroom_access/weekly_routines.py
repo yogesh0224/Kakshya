@@ -365,7 +365,7 @@ def update_weekly_routine(*, coordinator, institution, rule, values, expected_re
     require_coordinator(coordinator, institution)
     from operations.models import Institution
     Institution.objects.select_for_update().get(pk=institution.pk)
-    rule = WeeklyRoutine.objects.select_for_update().select_related(
+    rule = WeeklyRoutine.objects.select_for_update(of=("self",)).select_related(
         "classroom", "room", "teacher",
     ).get(pk=rule.pk, classroom__organization=institution)
     if type(expected_revision) is not int or rule.revision != expected_revision:
@@ -491,7 +491,7 @@ def save_weekly_day_override(*, coordinator, institution, rule, values):
         raise ValidationError("One-date changes are not enabled on this development server.")
     from operations.models import Institution
     Institution.objects.select_for_update().get(pk=institution.pk)
-    rule = WeeklyRoutine.objects.select_for_update().select_related(
+    rule = WeeklyRoutine.objects.select_for_update(of=("self",)).select_related(
         "classroom", "room", "teacher",
     ).get(pk=rule.pk, classroom__organization=institution)
     day = _day(values.get("local_date"))
@@ -600,7 +600,7 @@ def remove_weekly_day_override(*, coordinator, institution, rule, on_date,
         raise ValidationError("One-date changes are not enabled on this development server.")
     from operations.models import Institution
     Institution.objects.select_for_update().get(pk=institution.pk)
-    rule = WeeklyRoutine.objects.select_for_update().select_related(
+    rule = WeeklyRoutine.objects.select_for_update(of=("self",)).select_related(
         "classroom", "teacher",
     ).get(pk=rule.pk, classroom__organization=institution)
     day = _day(on_date)
@@ -703,7 +703,7 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
     require_coordinator(coordinator, institution)
     from operations.models import Institution
     Institution.objects.select_for_update().get(pk=institution.pk)
-    rule = WeeklyRoutine.objects.select_for_update().select_related(
+    rule = WeeklyRoutine.objects.select_for_update(of=("self",)).select_related(
         "classroom", "room", "teacher",
     ).get(pk=rule.pk, classroom__organization=institution)
     day = _day(on_date)

@@ -22,6 +22,7 @@ from .test_room_pairing import RoomBoardPairingTests
 class IdleBoardTransferTests(TestCase):
     create_room = RoomBoardPairingTests.create_room
     pair = RoomBoardPairingTests.pair
+    launch = RoomBoardPairingTests.launch
 
     def setUp(self):
         RoomBoardPairingTests.setUp(self)

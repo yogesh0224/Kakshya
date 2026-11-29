@@ -300,7 +300,7 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         document.target_key: document
         for document in session.annotation_documents.filter(
             target_key__in=[target["target_key"] for target in annotation_targets],
-        ).only("target_key", "strokes", "revision")
+        ).only("session_id", "target_key", "strokes", "revision")
     }
     for target in annotation_targets:
         key = target["target_key"]

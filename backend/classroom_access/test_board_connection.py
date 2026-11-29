@@ -17,8 +17,8 @@ from .room_services import create_room
 class BoardConnectionTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.owner = User.objects.create_user(username="pair-owner", password="Test-only-Password-1!")
-        self.teacher = User.objects.create_user(username="pair-teacher", password="Test-only-Password-2!")
+        self.owner = User.objects.create_user(username="pair-owner", email="pair-owner@example.test", password="Test-only-Password-1!")
+        self.teacher = User.objects.create_user(username="pair-teacher", email="pair-teacher@example.test", password="Test-only-Password-2!")
         self.org = Institution.objects.create(name="Pair school", code="PAIR-SCHOOL", created_by=self.owner)
         self.membership = InstitutionMembership.objects.create(institution=self.org, user=self.owner, role="owner")
         InstitutionMembership.objects.create(institution=self.org, user=self.teacher, role="teacher")

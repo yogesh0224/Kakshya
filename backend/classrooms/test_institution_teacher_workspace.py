@@ -10,9 +10,9 @@ from operations.models import Institution, InstitutionMembership
 
 class InstitutionTeacherWorkspaceTests(APITestCase):
     def setUp(self):
-        self.owner = User.objects.create_user(username="it-owner", password="Safe-Test-01!")
-        self.teacher = User.objects.create_user(username="it-teacher", password="Safe-Test-02!")
-        self.outsider = User.objects.create_user(username="independent-teacher", password="Safe-Test-03!")
+        self.owner = User.objects.create_user(username="it-owner", email="it-owner@example.test", password="Safe-Test-01!")
+        self.teacher = User.objects.create_user(username="it-teacher", email="it-teacher@example.test", password="Safe-Test-02!")
+        self.outsider = User.objects.create_user(username="independent-teacher", email="independent-teacher@example.test", password="Safe-Test-03!")
         TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
         TeachingEntitlement.objects.create(user=self.outsider, enabled=True)
         self.org = Institution.objects.create(
