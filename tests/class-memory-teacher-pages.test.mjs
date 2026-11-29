@@ -102,3 +102,21 @@ test('student memory metadata shares replay visibility without constructing repl
   assert.match(index, /metadata = student_memory_index_fields\(memory, allowed\)/)
   assert.doesNotMatch(index, /projected_memory_snapshot_for_member/)
 })
+
+
+test('gated PostgreSQL student history selects compact fields and retains shared authorization', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const settings = read('backend/kakshya/settings.py')
+  const source = read('backend/teaching/student_index_projection.py')
+  const views = read('backend/teaching/views.py')
+  assert.match(settings, /KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED = False/)
+  assert.match(source, /jsonb_array_elements\(/)
+  assert.match(source, /WITH ORDINALITY/)
+  assert.match(source, /END ORDER BY moment\.ordinality/)
+  assert.match(source, /annotate\(index_snapshot=StudentIndexSnapshot\(\)\)\.values\(\s*"id", "classroom_id", "title", "created_at", "index_snapshot"/)
+  assert.match(source, /snapshot=row\["index_snapshot"\]/)
+  const index = views.slice(views.indexOf('def student_memory_index('), views.indexOf('class ClassMemoryListView('))
+  assert.match(index, /connections\[memories\.db\]\.vendor == "postgresql"/)
+  assert.ok(index.indexOf('batch = [index_record(row) for row in batch]') < index.indexOf('allowed = batched_saved_memory_resource_ids(batch, membership)'))
+  assert.match(index, /metadata = student_memory_index_fields\(memory, allowed\)/)
+})

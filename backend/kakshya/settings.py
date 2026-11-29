@@ -174,6 +174,8 @@ KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
 # KEOP experimental checkpoint protocol: deliberately not environment-enabled.
 # Only isolated regression tests override this until integration acceptance.
 KAKSHYA_BOARD_CHECKPOINT_DELTA_ENABLED = False
+# KEOP student-history SQL projection: opt-in only after parity acceptance.
+KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED = False
 # Default OFF until an isolated / owner-approved schema has migration 0008.
 # Leaving this off keeps existing PostgreSQL users/rooms usable when 0008 is absent.
 KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED = os.environ.get(

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.db import connection
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -195,6 +195,56 @@ class ClassMemorySummaryPaginationTests(APITestCase):
         self.assertEqual(response.data["results"], [])
 
 
+    def test_postgres_projection_matches_legacy_student_index_and_current_visibility(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL JSON projection")
+        from classrooms.models import Resource
+        from .student_index_projection import compact_student_snapshot, student_index_rows
+
+        resource = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=self.teacher, name="Visible",
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.CLASS_VISIBLE,
+            source_url="https://example.org/reading",
+        )
+        visible_id = str(resource.pk)
+        trace = [
+            None, [], {"kind": "resource", "resource": {"id": visible_id}},
+            {"kind": "resource", "resource": {"id": visible_id.upper()}},
+            {"kind": "resource", "resource": {"id": 123}},
+            {"kind": "resource", "resource": {"id": {"private": "invalid"}}},
+            {"kind": "resource", "resource": {"id": ""}},
+            {"kind": "resource", "resource": {"id": "malformed"}},
+            {"kind": "resource", "resource": {"id": visible_id}},
+        ]
+        trace += [{"kind": "whiteboard", "whiteboard": {"id": value}}
+                  for value in (None, False, 0, 0.0, "", [], {}, True, 1, "board", ["x"], {"x": 1})]
+        latest = self.make_memory(1)
+        latest.snapshot = {"trace": trace, "started_at": "start", "ended_at": 42,
+                           "annotations": [{"strokes": ["private-ink"]}]}
+        latest.save(update_fields=["snapshot"])
+        for index, value in enumerate((None, "bad", {}, {"trace": {}}, {"trace": [None]}), start=2):
+            # JSONField is non-null at SQL level; exercise JSON null inside trace.
+            memory = self.make_memory(index)
+            memory.snapshot = {"trace": value}
+            memory.save(update_fields=["snapshot"])
+        for row in student_index_rows(ClassMemory.objects.filter(classroom=self.classroom), projected=True):
+            self.assertNotIn("snapshot", row)
+            source = ClassMemory.objects.get(pk=row["id"]).snapshot
+            self.assertEqual(row["index_snapshot"], compact_student_snapshot(source))
+        self.client.force_login(self.student)
+        for visibility in (Resource.Visibility.CLASS_VISIBLE, Resource.Visibility.TEACHER_PRIVATE):
+            Resource.objects.filter(pk=resource.pk).update(visibility=visibility)
+            for params in ({"view": "student-index"}, {"view": "student-index", "scope": "latest", "resume": latest.pk}):
+                with override_settings(KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED=False):
+                    legacy = self.client.get(self.url, params)
+                with override_settings(KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED=True):
+                    projected = self.client.get(self.url, params)
+                self.assertEqual(legacy.status_code, 200)
+                self.assertEqual(projected.status_code, 200)
+                self.assertEqual(projected.data, legacy.data)
+                self.assertNotIn("private-ink", str(projected.data))
+
+
 class StudentMemoryIndexProjectionTests(SimpleTestCase):
     def test_metadata_matches_full_projection_for_legacy_and_visible_moments(self):
         from .access import _project_saved_memory, student_memory_index_fields
@@ -248,3 +298,36 @@ class StudentMemoryIndexProjectionTests(SimpleTestCase):
             ]),
         )
         self.assertEqual(student_memory_index_fields(memory, set())["moment_count"], 1)
+
+
+    def test_compact_reference_preserves_exact_visibility_and_omits_private_ink(self):
+        from uuid import UUID
+        from .access import student_memory_index_fields
+        from .student_index_projection import compact_student_snapshot, index_record
+
+        identifier = str(UUID("b93b837a-962c-4181-a7d5-c63240481d63"))
+        trace = [{"kind": "resource", "resource": {"id": value, "name": "secret"},
+                  "strokes_snapshot": ["ink"]}
+                 for value in (identifier, identifier.upper(), identifier, None, 3, "", {})]
+        trace += [{"kind": "whiteboard", "whiteboard": {"id": value}, "strokes_snapshot": ["ink"]}
+                  for value in (None, False, 0, "", [], {}, True, 2, ["board"], {"x": 1})]
+        for original in (None, [], {"trace": "invalid"}, {"trace": trace, "started_at": "start", "ended_at": False}):
+            projected = compact_student_snapshot(original)
+            self.assertNotIn("ink", str(projected))
+            self.assertNotIn("secret", str(projected))
+            base = dict(pk="memory", classroom_id="class", title="Lesson", created_at=None)
+            memory = SimpleNamespace(**base, snapshot=original)
+            row = index_record(dict(id="memory", classroom_id="class", title="Lesson",
+                                    created_at=None, index_snapshot=projected))
+            for allowed in (set(), {identifier}):
+                self.assertEqual(student_memory_index_fields(memory, allowed),
+                                 student_memory_index_fields(row, allowed))
+
+    def test_portable_query_path_avoids_postgres_expression(self):
+        from unittest.mock import MagicMock
+        from .student_index_projection import student_index_rows
+        memories = MagicMock()
+        student_index_rows(memories, projected=False)
+        ordered = memories.order_by.return_value
+        ordered.only.assert_called_once_with("id", "classroom_id", "title", "created_at", "snapshot")
+        ordered.annotate.assert_not_called()
