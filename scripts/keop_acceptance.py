@@ -4,21 +4,34 @@ Run from the existing checkout. Never cleans, stashes, resets, installs,
 migrates or deploys. Not a replacement for runtime or release approval.
 """
 import argparse
-import ast
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_WRAPPER = "scripts/release_acceptance.cmd"
-SERVER_GATES = (
-    "KAKSHYA_BOARD_CHECKPOINT_DELTA_ENABLED",
-    "KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED",
-    "KAKSHYA_ORIGINAL_PREVIEW_MEMO_ENABLED",
+RETIRED_RUNTIME_FILES = (
+    "backend/classroom_access/checkpoint_base.py",
+    "backend/classroom_access/checkpoint_delta.py",
+    "src/lib/boardCheckpointController.js",
+    "src/lib/boardCheckpointDelta.js",
+    "backend/classrooms/preview_cache.py",
 )
+RETIRED_RUNTIME_REFERENCES = {
+    "backend/kakshya/settings.py": (
+        "KAKSHYA_BOARD_CHECKPOINT_DELTA_ENABLED",
+        "KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED",
+        "KAKSHYA_ORIGINAL_PREVIEW_MEMO_ENABLED",
+    ),
+    "backend/classroom_access/board_memory.py": ("recover_verified_base", "issue_base_token", "reconstruct_checkpoint"),
+    "backend/classroom_access/board_memory_views.py": ("request_base", "BoardCheckpointBaseMismatch"),
+    "src/components/SharedBoardTeachingDesk.jsx": ("boardCheckpointController", "sendBoardCheckpointEnvelope"),
+    "src/lib/classroomAccessApi.js": ("sendBoardCheckpointEnvelope",),
+    "backend/teaching/views.py": ("student_index_projection", "StudentIndexSnapshot"),
+    "backend/classrooms/previews.py": ("preview_cache", "original_preview"),
+}
 TEST_PATTERNS = (
     "test_no_db_verify.py",
     "test_keop_inventory.py",
@@ -45,26 +58,14 @@ def permitted_changes(paths, allow_wrapper=False):
     return not paths or (allow_wrapper and paths == {LOCAL_WRAPPER})
 
 
-def server_gates_disabled(source):
-    """Conservative source contract: exactly one literal False assignment."""
-    module = ast.parse(source)
-    for name in SERVER_GATES:
-        writes = [node for node in ast.walk(module)
-                  if isinstance(node, ast.Name) and node.id == name
-                  and isinstance(node.ctx, (ast.Store, ast.Del))]
-        matches = [node for node in module.body
-                   if isinstance(node, ast.Assign) and len(node.targets) == 1
-                   and isinstance(node.targets[0], ast.Name)
-                   and node.targets[0].id == name
-                   and isinstance(node.value, ast.Constant) and node.value.value is False]
-        if len(writes) != 1 or len(matches) != 1:
-            return False
-    return True
-
-
-def client_gate_disabled(source):
-    matches = re.findall(r"(?m)^export const BOARD_INCREMENTAL_CHECKPOINTS_ENABLED = (.+)$", source)
-    return matches == ["false"]
+def experiments_retired(root):
+    """Check known integration points; not a general import-graph proof."""
+    if any((root / path).exists() for path in RETIRED_RUNTIME_FILES):
+        return False
+    return all(
+        not any(token in (root / path).read_text(encoding="utf-8-sig") for token in tokens)
+        for path, tokens in RETIRED_RUNTIME_REFERENCES.items()
+    )
 
 
 def run_step(label, args):
@@ -91,12 +92,10 @@ def main(argv=None):
         return code
     if not permitted_changes(changes, args.allow_local_wrapper):
         return finish(2, "Tracked changes outside permitted local wrapper; preserve edits and review.")
-    settings_source = (ROOT / "backend/kakshya/settings.py").read_text(encoding="utf-8-sig")
-    client_source = (ROOT / "src/lib/boardCheckpointController.js").read_text(encoding="utf-8-sig")
-    gates_off = server_gates_disabled(settings_source) and client_gate_disabled(client_source)
-    result["checks"]["experimental_source_gates_off"] = gates_off
-    if not gates_off:
-        return finish(2, "Experimental source gate contract changed; review before proceeding.")
+    retired = experiments_retired(ROOT)
+    result["checks"]["experimental_runtime_retired"] = retired
+    if not retired:
+        return finish(2, "Retired experimental runtime integration detected; review before proceeding.")
     steps = [("source", [sys.executable, "-B", "scripts/no_db_verify.py"])]
     steps.extend((pattern, [sys.executable, "-B", "-m", "unittest", "discover",
                              "-s", "tests", "-p", pattern, "-v"])

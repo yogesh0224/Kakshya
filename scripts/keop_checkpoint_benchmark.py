@@ -10,9 +10,9 @@ import sys
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "backend"))
-from classroom_access.checkpoint_base import issue_base_token, recover_verified_base
-from classroom_access.checkpoint_delta import reconstruct_checkpoint
+sys.path.insert(0, str(ROOT / "scripts"))
+from keop_checkpoint_base import issue_base_token, recover_verified_base
+from keop_checkpoint_delta import reconstruct_checkpoint
 
 # Synthetic fixed scope/key only. Never read Django settings or production secrets.
 SCOPE = {

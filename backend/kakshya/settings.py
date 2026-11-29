@@ -171,11 +171,6 @@ KAKSHYA_INSTITUTION_REVIEW_ONLY = os.environ.get(
 KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
     "KAKSHYA_CLASSROOM_ACCESS_ENABLED", "0"
 ) == "1"
-# KEOP experimental checkpoint protocol: deliberately not environment-enabled.
-# Only isolated regression tests override this until integration acceptance.
-KAKSHYA_BOARD_CHECKPOINT_DELTA_ENABLED = False
-# KEOP student-history SQL projection: opt-in only after parity acceptance.
-KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED = False
 # Default OFF until an isolated / owner-approved schema has migration 0008.
 # Leaving this off keeps existing PostgreSQL users/rooms usable when 0008 is absent.
 KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED = os.environ.get(
@@ -227,8 +222,6 @@ KAKSHYA_TEACHER_ASSET_QUOTA_BYTES = int(
 )
 if KAKSHYA_TEACHER_ASSET_QUOTA_BYTES < 1:
     raise ImproperlyConfigured("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES must be positive.")
-# Bounded, content-verified per-worker memo; opt in only after cost/permission checks.
-KAKSHYA_ORIGINAL_PREVIEW_MEMO_ENABLED = False
 KAKSHYA_PDF_MAX_PREVIEW_PAGES = int(os.environ.get("KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400))
 KAKSHYA_PPTX_MAX_ENTRIES = int(os.environ.get("KAKSHYA_PPTX_MAX_ENTRIES", 1500))
 KAKSHYA_PPTX_MAX_SLIDES = int(os.environ.get("KAKSHYA_PPTX_MAX_SLIDES", 300))

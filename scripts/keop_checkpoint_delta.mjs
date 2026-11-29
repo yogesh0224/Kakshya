@@ -1,4 +1,4 @@
-// KEOP incremental planner; live activation is explicitly gated.
+// KEOP protocol prototype; intentionally not imported by the live save path.
 // The caller must establish an exact server-confirmed base token, session and
 // revision. A normal GET/restore or a revision number alone is NOT that base.
 const limits = { boards: 20, pages: 160, visits: 400 }

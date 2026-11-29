@@ -27,11 +27,6 @@ def configuration(db):
         }.get(storage, "other"),
         "api_timing_enabled": bool(getattr(settings, "KAKSHYA_API_TIMING_LOG_ENABLED", False)),
         "classroom_lobby_enabled": bool(getattr(settings, "KAKSHYA_CLASSROOM_LOBBY_ENABLED", False)),
-        "experimental_gates": {
-            "checkpoint_delta": bool(getattr(settings, "KAKSHYA_BOARD_CHECKPOINT_DELTA_ENABLED", False)),
-            "student_index_projection": bool(getattr(settings, "KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED", False)),
-            "original_preview_memo": bool(getattr(settings, "KAKSHYA_ORIGINAL_PREVIEW_MEMO_ENABLED", False)),
-        },
     }
 
 

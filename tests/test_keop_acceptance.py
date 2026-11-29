@@ -1,7 +1,11 @@
-"""Pure source acceptance contract checks; never launch subprocesses or Django."""
+"""Pure source acceptance contract checks; no subprocess or Django."""
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from scripts.keop_acceptance import (
-    LOCAL_WRAPPER, SERVER_GATES, permitted_changes, server_gates_disabled, client_gate_disabled,
+    LOCAL_WRAPPER, RETIRED_RUNTIME_FILES, RETIRED_RUNTIME_REFERENCES,
+    permitted_changes, experiments_retired,
 )
 
 
@@ -12,17 +16,31 @@ class KeopAcceptanceTests(unittest.TestCase):
         self.assertTrue(permitted_changes({LOCAL_WRAPPER}, True))
         self.assertFalse(permitted_changes({LOCAL_WRAPPER, "src/App.jsx"}, True))
 
-    def test_server_gates_require_unique_literal_false(self):
-        source = "\n".join(name + " = False" for name in SERVER_GATES)
-        self.assertTrue(server_gates_disabled(source))
-        self.assertFalse(server_gates_disabled(source.replace("False", "True", 1)))
-        self.assertFalse(server_gates_disabled(source + "\n" + SERVER_GATES[0] + " = True"))
-        self.assertFalse(server_gates_disabled(source.replace("False", "0", 1)))
-        self.assertFalse(server_gates_disabled(""))
+    def fixture(self, root):
+        for path in RETIRED_RUNTIME_REFERENCES:
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("# retained code", encoding="utf-8")
 
-    def test_client_gate_requires_literal_false(self):
-        source = "export const BOARD_INCREMENTAL_CHECKPOINTS_ENABLED = false\n"
-        self.assertTrue(client_gate_disabled(source))
-        self.assertFalse(client_gate_disabled(source.replace("false", "true")))
-        self.assertFalse(client_gate_disabled(source + source))
-        self.assertFalse(client_gate_disabled(""))
+    def test_known_runtime_reference_reintroduction_fails(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.fixture(root)
+            self.assertTrue(experiments_retired(root))
+            for path, tokens in RETIRED_RUNTIME_REFERENCES.items():
+                target = root / path
+                target.write_text(tokens[0], encoding="utf-8")
+                self.assertFalse(experiments_retired(root))
+                target.write_text("# retained code", encoding="utf-8")
+
+    def test_retired_file_reintroduction_fails(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.fixture(root)
+            for path in RETIRED_RUNTIME_FILES:
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("# retired code", encoding="utf-8")
+                self.assertFalse(experiments_retired(root))
+                target.unlink()
+            self.assertTrue(experiments_retired(root))

@@ -1,10 +1,8 @@
-"""PostgreSQL metadata-only projection for saved student history.
+"""Diagnostic-only PostgreSQL metadata projection for saved student history.
 
 Never authorizes a resource. The existing Python visibility checks remain
 the authority. Only fixed SQL and an ORM-resolved column, no user SQL input.
 """
-from types import SimpleNamespace
-
 from django.db.models import F, Func, JSONField
 
 
@@ -79,19 +77,3 @@ def compact_student_snapshot(source):
                 result["trace"].append({"kind": "whiteboard", "whiteboard": {"id": True}})
     return result
 
-
-def student_index_rows(memories, *, projected):
-    rows = memories.order_by("-created_at", "-id")
-    if projected:
-        return rows.annotate(index_snapshot=StudentIndexSnapshot()).values(
-            "id", "classroom_id", "title", "created_at", "index_snapshot",
-        )
-    return rows.only("id", "classroom_id", "title", "created_at", "snapshot")
-
-
-def index_record(row):
-    # No deferred model fields can accidentally load the original snapshot.
-    return SimpleNamespace(
-        pk=row["id"], classroom_id=row["classroom_id"],
-        title=row["title"], created_at=row["created_at"], snapshot=row["index_snapshot"],
-    )

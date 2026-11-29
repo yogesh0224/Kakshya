@@ -2,7 +2,7 @@
 // No filesystem writes, network, credentials or live application state.
 import { readFileSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
-import { planCheckpointDelta } from '../src/lib/boardCheckpointDelta.js'
+import { planCheckpointDelta } from './keop_checkpoint_delta.mjs'
 
 const { rows, repeats, sessionId, revision } = JSON.parse(readFileSync(0, 'utf8'))
 const bytes = value => Buffer.byteLength(JSON.stringify(value), 'utf8')

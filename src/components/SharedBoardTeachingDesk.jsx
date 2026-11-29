@@ -5,11 +5,10 @@ import TeachingSaveIndicator from './TeachingSaveIndicator'
 import BoardTeacherResourceStage from './BoardTeacherResourceStage'
 import {
   loadBoardTeacherMaterials, loadBoardTeachingMemory,
-  checkpointBoardTeachingMemory, finishBoardTeachingMemory, sendBoardCheckpointEnvelope,
+  checkpointBoardTeachingMemory, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
 import { createBoundedReadPoll } from '../lib/boundedReadPoll'
-import { BOARD_INCREMENTAL_CHECKPOINTS_ENABLED, createBoardCheckpointController } from '../lib/boardCheckpointController'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
   AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
@@ -48,7 +47,6 @@ export default function SharedBoardTeachingDesk({
   const [saveError, setSaveError] = useState('')
   const [finishing, setFinishing] = useState(false)
   const revisionRef = useRef(0)
-  const incrementalRef = useRef(null)
   const acknowledgedRef = useRef('')
   const latestCheckpointRef = useRef(null)
   const flushPromiseRef = useRef(null)
@@ -145,8 +143,6 @@ export default function SharedBoardTeachingDesk({
   // stroke. A failed bootstrap must not fall back to an unsaved stage.
   useEffect(() => {
     let alive = true
-    incrementalRef.current?.stop()
-    incrementalRef.current = null
     setMemoryReady(false)
     setSaveState('loading')
     setSaveError('')
@@ -156,18 +152,6 @@ export default function SharedBoardTeachingDesk({
         setSaveState('error')
         setSaveError(result.error || 'Could not restore the saved lesson. Retry without drawing.')
         return
-      }
-      if (BOARD_INCREMENTAL_CHECKPOINTS_ENABLED) {
-        try {
-          incrementalRef.current = createBoardCheckpointController({
-            sessionId: result.data.session_id, revision: result.data.revision,
-            send: envelope => sendBoardCheckpointEnvelope(shift.id, envelope),
-          })
-        } catch {
-          setSaveState('error')
-          setSaveError('Could not verify the restored lesson scope. Keep this board open.')
-          return
-        }
       }
       const restored = hydrateBoardMemory(result.data)
       setSheets(restored.sheets)
@@ -190,11 +174,7 @@ export default function SharedBoardTeachingDesk({
       setMemoryReady(true)
       setSaveState('saved')
     })
-    return () => {
-      alive = false
-      incrementalRef.current?.stop()
-      incrementalRef.current = null
-    }
+    return () => { alive = false }
   }, [shift.id, shift.current_teacher_id, shift.teaching_started_at])
 
   useEffect(() => {
@@ -260,13 +240,9 @@ export default function SharedBoardTeachingDesk({
           return true
         }
         setSaveState('saving')
-        const controller = incrementalRef.current
-        const result = controller
-          ? await controller.save(pending, revisionRef.current)
-          : await checkpointBoardTeachingMemory(
-            shift.id, pending, revisionRef.current,
-          )
-        if (controller && incrementalRef.current !== controller) return false
+        const result = await checkpointBoardTeachingMemory(
+          shift.id, pending, revisionRef.current,
+        )
         if (!result.ok) {
           setSaveState('error')
           setSaveError(result.error || 'Could not save this lesson. Your ink remains on this board.')

@@ -5,8 +5,8 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from classroom_access.checkpoint_delta import reconstruct_checkpoint
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from keop_checkpoint_delta import reconstruct_checkpoint
 
 
 class CheckpointDeltaPrototypeTests(unittest.TestCase):

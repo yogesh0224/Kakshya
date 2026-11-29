@@ -2,8 +2,7 @@ from itertools import islice
 from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.conf import settings
-from django.db import connections, transaction
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
@@ -30,7 +29,6 @@ from .serializers import (
     TeachingSessionSerializer,
     WhiteboardSerializer,
 )
-from .student_index_projection import index_record, student_index_rows
 from .viewport_history import apply_viewport_updates
 from .reuse import reuse_class_memory_materials
 from .compressed_responses import PrivateMemoryJsonResponseMixin
@@ -679,19 +677,15 @@ class ClassMemoryReuseView(PrivateClassroomResponseMixin, APIView):
 
 def student_memory_index(memories, membership, *, latest=False, resume_id=None):
     """Current-visibility metadata only; do not serialize saved ink."""
-    projected = (
-        getattr(settings, "KAKSHYA_STUDENT_INDEX_SQL_PROJECTION_ENABLED", False)
-        and connections[memories.db].vendor == "postgresql"
+    rows = memories.order_by("-created_at", "-id").only(
+        "id", "classroom_id", "title", "created_at", "snapshot",
     )
-    rows = student_index_rows(memories, projected=projected)
 
     def collect(queryset, first_only=False):
         results = []
         iterator = queryset.iterator(chunk_size=20)
         try:
             while batch := list(islice(iterator, 20)):
-                if projected:
-                    batch = [index_record(row) for row in batch]
                 allowed = batched_saved_memory_resource_ids(batch, membership)
                 for memory in batch:
                     metadata = student_memory_index_fields(memory, allowed)

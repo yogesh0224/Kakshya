@@ -43,6 +43,6 @@ class Command(BaseCommand):
         self.stdout.write(f"Projected compact JSON bytes: {projected_bytes}")
         self.stdout.write("Byte estimates exclude SQL protocol, compression and database I/O; no contents or identifiers printed.")
         if mismatches:
-            raise CommandError("Projection mismatch; leave SQL projection disabled.")
+            raise CommandError("Projection mismatch; do not integrate this research query.")
         if not inspected:
             self.stdout.write("No records inspected; no parity evidence.")

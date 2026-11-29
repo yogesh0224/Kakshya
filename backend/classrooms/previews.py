@@ -11,7 +11,6 @@ from pypdf.errors import PdfReadError
 from django.conf import settings
 
 from .file_safety import ValidatedPptxReader, safe_pptx_member
-from .preview_cache import original_preview
 
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -435,11 +434,9 @@ def resource_preview_manifest(resource):
     handle = resource.asset.file.open("rb")
     try:
         if resource.kind == resource.Kind.PDF:
-            result = original_preview(resource, handle, pdf_manifest)
+            result = pdf_manifest(handle)
         elif resource.kind == resource.Kind.PPTX:
-            result = original_preview(
-                resource, handle, lambda source: pptx_manifest(source, str(resource.id)),
-            )
+            result = pptx_manifest(handle, str(resource.id))
         elif resource.kind == resource.Kind.IMAGE:
             result = {"kind": "image", "page_count": 1}
         else:

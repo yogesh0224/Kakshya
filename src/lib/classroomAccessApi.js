@@ -177,11 +177,6 @@ export const checkpointBoardTeachingMemory = (shiftId, snapshot, expectedRevisio
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
   { method: 'POST', body: { snapshot, expected_revision: expectedRevision } },
 )
-// Used only by the explicitly gated incremental checkpoint controller.
-export const sendBoardCheckpointEnvelope = (shiftId, envelope) => board(
-  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
-  { method: 'POST', body: envelope },
-)
 export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/finish/',
   { method: 'POST', body: { snapshot, expected_revision: expectedRevision } },
