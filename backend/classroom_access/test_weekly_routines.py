@@ -16,7 +16,7 @@ from .models import (
     ClassShift, RoomDeviceSession, TeachingPeriod, WeeklyRoutine, WeeklyRoutinePeriod,
     WeeklyRoutineDayOverride, WeeklyRoutineSkip,
 )
-from .room_launch import paired_room_launch_ready, room_day_approved
+from .room_launch import _key, paired_room_launch_ready, room_day_approved
 from .room_services import room_from_cookie
 from .test_room_pairing import RoomBoardPairingTests
 from .weekly_routines import ensure_weekly_day, missing_weekly_occurrences
@@ -223,6 +223,42 @@ class WeeklyRoutineTests(TestCase):
         self.assertFalse(room_day_approved(
             room_session=session, day=self.local_day, now=self.five_minutes,
         ))
+        shift.refresh_from_db()
+        self.assertEqual(shift.status, ClassShift.Status.PLANNED)
+
+    def test_manual_weekly_launch_rejects_other_paired_room_and_stale_intent(self):
+        created = self.make(auto_prepare=False)
+        self.assertEqual(created.status_code, 201, created.data)
+        other = self.manager.post(
+            f"/api/institutions/{self.org.pk}/room-devices/",
+            {"name": "Room 202", "class_ids": [str(self.management.pk)]},
+            format="json",
+        )
+        self.assertEqual(other.status_code, 201, other.data)
+        self.pair(other.data["pairing_code"])
+        ensure_weekly_day(institution=self.org, now=self.early)
+        shift = ClassShift.objects.get(weekly_routine_id=created.data["id"])
+        wrong_id = other.data["room"]["id"]
+        right_id = self.room["room"]["id"]
+        wrong = RoomDeviceSession.objects.get(room_id=wrong_id, revoked_at__isnull=True)
+        right = RoomDeviceSession.objects.get(room_id=right_id, revoked_at__isnull=True)
+
+        def launch(room_id):
+            with patch("classroom_access.room_launch.timezone.now", return_value=self.early):
+                return self.manager.post(
+                    f"/api/institutions/{self.org.pk}/room-devices/{room_id}/shifts/{shift.pk}/launch/",
+                    {}, format="json",
+                )
+
+        denied = launch(wrong_id)
+        self.assertEqual(denied.status_code, 400, denied.data)
+        self.assertIsNone(cache.get(_key(shift.pk, wrong.pk)))
+        # Simulate a pre-fix cached intent: readiness must still fail closed.
+        cache.set(_key(shift.pk, wrong.pk), shift.revision, timeout=60)
+        self.assertFalse(paired_room_launch_ready(shift=shift, room_session=wrong, now=self.early))
+        accepted = launch(right_id)
+        self.assertEqual(accepted.status_code, 202, accepted.data)
+        self.assertTrue(paired_room_launch_ready(shift=shift, room_session=right, now=self.early))
         shift.refresh_from_db()
         self.assertEqual(shift.status, ClassShift.Status.PLANNED)
 

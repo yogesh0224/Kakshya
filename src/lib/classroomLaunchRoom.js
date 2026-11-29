@@ -3,7 +3,8 @@
 export function resolveLaunchRoom(pairedRooms, selectedRoomId = '') {
   const rooms = Array.isArray(pairedRooms) ? pairedRooms.filter((room) =>
     room && room.paired === true && room.id) : []
-  if (rooms.length === 1) return rooms[0]
-  if (rooms.length === 0 || !selectedRoomId) return null
-  return rooms.find((room) => String(room.id) === String(selectedRoomId)) || null
+  // An explicit choice remains binding even if a refresh leaves just one
+  // different room paired. Never silently redirect to that remaining board.
+  if (selectedRoomId) return rooms.find((room) => String(room.id) === String(selectedRoomId)) || null
+  return rooms.length === 1 ? rooms[0] : null
 }

@@ -72,6 +72,10 @@ def paired_room_launch_ready(*, shift, room_session, now=None):
     if not (shift.classroom.organization_id == room_session.room.institution_id
             and room_session.room.classrooms.filter(pk=shift.classroom_id).exists()):
         return False
+    # Weekly occurrences belong to the physical room selected in their rule.
+    # Reject even an old cached manual intent for a different board.
+    if shift.weekly_routine_id and shift.weekly_routine.room_id != room_session.room_id:
+        return False
     if cache.get(_key(shift.pk, room_session.pk)) == shift.revision:
         return True
     # An institution coordinator explicitly opted into automatic preparation
@@ -90,6 +94,8 @@ def launch_room_shift(*, coordinator, shift, room, now=None):
         raise ValidationError(
             "This class is not assigned to this room. Edit the room's allowed classes first."
         )
+    if shift.weekly_routine_id and shift.weekly_routine.room_id != room.pk:
+        raise ValidationError("This weekly lesson belongs to its scheduled room. Review the timetable before launching.")
     if not classroom_accepts_changes(shift.classroom):
         raise PermissionDenied("This class is unavailable.")
     if shift.status != ClassShift.Status.PLANNED:

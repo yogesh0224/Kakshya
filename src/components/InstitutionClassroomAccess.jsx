@@ -554,7 +554,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     if (!selected || busy || !teacherLaunchAllowed) return
     const room = resolveLaunchRoom(pairedClassRooms, launchRooms[shiftItem.id])
     if (!room) {
-      setError(pairedClassRooms.length > 1 ? 'Choose the room board explicitly before launching.' : 'Assign this class to a paired room board before launching.')
+      setError(pairedClassRooms.length > 0 ? 'Choose the room board explicitly before launching.' : 'Assign this class to a paired room board before launching.')
       return
     }
     const launched = await act('shift-launch',
@@ -999,7 +999,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
               </p>
             </div>
             {item.status === 'planned' && <div className="flex flex-wrap items-center gap-2">
-              {pairedClassRooms.length > 1 && <select className={input}
+              {(pairedClassRooms.length > 1 || (pairedClassRooms.length === 1 && launchRooms[item.id] && !resolveLaunchRoom(pairedClassRooms, launchRooms[item.id]))) && <select className={input}
+                disabled={Boolean(busy)}
                 aria-label={'Daily launch room for ' + item.label}
                 value={resolveLaunchRoom(pairedClassRooms, launchRooms[item.id])?.id || ''}
                 onChange={(event) => setLaunchRooms((previous) => ({
