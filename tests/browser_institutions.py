@@ -9,6 +9,8 @@ import re
 import unittest
 import uuid
 
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from io import BytesIO
 from pypdf import PdfWriter
 
@@ -208,7 +210,8 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         expect(board.get_by_role("heading", name="Room 903", exact=True)).to_be_visible(timeout=20000)
         expect(board.get_by_role("button", name="Unpair board", exact=True)).to_be_visible()
         connect.get_by_role("button", name="Done & refresh rooms", exact=True).click()
-        expect(owner.get_by_text("Paired · online unverified", exact=True)).to_be_visible()
+        # The newly paired browser may already have sent its first heartbeat.
+        expect(owner.get_by_text(re.compile(r"^(Paired · connection unknown|Online · board reporting)$"))).to_be_visible(timeout=20000)
         after = self.require(owner, "GET", f"/api/institutions/{org_id}/room-devices/", 200)
         self.assertTrue(next(row for row in after["rooms"] if row["name"] == "Room 903")["paired"])
         self.assertEqual(len([c for c in board.context.cookies()
@@ -239,19 +242,22 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         # Empty lesson history stays hidden until real Class Memory is saved.
         expect(owner.get_by_role("button", name="Add person")).to_have_count(0)
         expect(owner.get_by_role("button", name="Create account")).to_have_count(0)
-        owner.get_by_role("button", name="People", exact=True).click()
+        sections = owner.get_by_role("navigation", name="Institution sections")
+        sections.get_by_role("button", name="People", exact=True).click()
         expect(owner.get_by_role("heading", name="People", exact=True)).to_be_visible()
-        owner.get_by_role("button", name="Add person").click()
-        expect(owner.get_by_role("dialog", name="Add a person")).to_be_visible()
-        expect(owner.get_by_label("Full name")).to_be_visible()
-        owner.get_by_role("button", name="Invite existing").click()
-        expect(owner.get_by_role("dialog", name="Invite an existing user")).to_be_visible()
-        owner.get_by_role("button", name="Close dialog").click()
-        owner.get_by_role("button", name="Classes", exact=True).click()
+        owner.get_by_role("button", name="Create account", exact=True).click()
+        add = owner.get_by_role("dialog", name="Add a person")
+        expect(add).to_be_visible()
+        expect(add.get_by_label("Full name")).to_be_visible()
+        add.get_by_role("button", name="Invite existing", exact=True).click()
+        invite = owner.get_by_role("dialog", name="Invite an existing user")
+        expect(invite).to_be_visible()
+        invite.get_by_role("button", name="Close dialog").click()
+        sections.get_by_role("button", name="Classes", exact=True).click()
         expect(owner.get_by_role("heading", name="Classes", exact=True)).to_be_visible()
         expect(owner.get_by_text("Grade 10 Geometry").first).to_be_visible()
-        owner.get_by_role("button", name="Overview", exact=True).click()
-        expect(owner.get_by_role("heading", name="Actual teaching activity")).to_be_visible()
+        sections.get_by_role("button", name="Overview", exact=True).click()
+        expect(owner.get_by_role("heading", name="Actual teaching activity")).to_have_count(0)
 
         self.login(teacher, email, member["temporary_password"])
         teacher.wait_for_url(re.compile(r"/auth/change-password"), timeout=20000)
@@ -276,9 +282,13 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.assertIn(200, class_responses,
                       "The managed teacher must refresh the class directory after changing password")
 
-        # A principal can replay an institution-scoped PDF even when its
-        # ordinary class file URL is teacher-private. Exercise PDF.js against
-        # a real uploaded PDF, not just the preview's HTTP 200 JSON manifest.
+        # A managed class must NEVER open a personal teaching session.
+        class_root = f"/api/classes/{class_id}/"
+        org_root = f"/api/institutions/{org_id}/"
+        self.assertEqual(self.api(teacher, "POST", class_root + "teaching-sessions/",
+                                  {"mode": "classroom"})["status"], 403)
+        # Upload once, deliberately present the material through a real
+        # restricted room turn, then make it private again after saving.
         document = PdfWriter()
         document.add_blank_page(width=612, height=792)
         file_bytes = BytesIO()
@@ -294,66 +304,72 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
             headers={"X-CSRFToken": csrf, "Origin": BASE},
         )
         self.assertEqual(uploaded.status, 201, uploaded.text()[:500])
-        asset = uploaded.json()
-        material = self.require(teacher, "POST",
-                                f"/api/classes/{class_id}/resources/", 201, {
-                                    "name": "Institution replay PDF",
-                                    "asset_id": asset["id"],
-                                    "kind": "pdf",
-                                    "visibility": "teacher-private",
-                                })
-
-        # A principal can replay an institution-scoped PDF even when its
-        # ordinary class file URL is teacher-private. Exercise PDF.js against
-        # a real uploaded PDF, not just the preview's HTTP 200 JSON manifest.
-        document = PdfWriter()
-        document.add_blank_page(width=612, height=792)
-        file_bytes = BytesIO()
-        document.write(file_bytes)
-        csrf = self.require(teacher, "GET", "/api/auth/csrf/", 200)["csrfToken"]
-        uploaded = teacher.context.request.post(
-            BASE + "/api/library/assets/",
-            multipart={"file": {
-                "name": "institution-replay.pdf",
-                "mimeType": "application/pdf",
-                "buffer": file_bytes.getvalue(),
-            }},
-            headers={"X-CSRFToken": csrf, "Origin": BASE},
-        )
-        self.assertEqual(uploaded.status, 201, uploaded.text()[:500])
-        asset = uploaded.json()
-        material = self.require(teacher, "POST",
-                                f"/api/classes/{class_id}/resources/", 201, {
-                                    "name": "Institution replay PDF",
-                                    "asset_id": asset["id"],
-                                    "kind": "pdf",
-                                    "visibility": "teacher-private",
-                                })
-
-        session = self.require(teacher, "POST",
-                               f"/api/classes/{class_id}/teaching-sessions/", 201,
-                               {"mode": "classroom"})
-        self.require(teacher, "POST",
-                     f"/api/teaching-sessions/{session['id']}/moments/", 201,
-                     {"kind": "resource", "resource_id": material["id"],
-                      "resource_position": 1, "client_key": "institution-pdf-moment"})
-        board = self.require(teacher, "POST",
-                             f"/api/teaching-sessions/{session['id']}/whiteboards/", 201,
-                             {"name": "Binary subtraction board", "client_key": "institution-board"})
-        self.require(teacher, "POST",
-                     f"/api/teaching-sessions/{session['id']}/moments/", 201,
-                     {"kind": "whiteboard", "whiteboard_id": board["id"],
-                      "client_key": "institution-board-moment"})
-        memory = self.require(teacher, "POST",
-                              f"/api/teaching-sessions/{session['id']}/end/", 201,
-                              {})
+        material = self.require(teacher, "POST", class_root + "resources/", 201, {
+            "name": "Institution replay PDF", "asset_id": uploaded.json()["id"],
+            "kind": "pdf", "visibility": "present-only",
+        })
+        # The browser job explicitly enables real room/PIN access with a
+        # disposable cache and DB. No direct model writes or mocked auth.
+        board = self.page()
+        board.goto(BASE + "/classroom")
+        created = self.require(owner, "POST", org_root + "room-devices/", 201, {
+            "name": "Oversight acceptance room", "class_ids": [class_id],
+            "pairing_mode": "board",
+        })
+        room_id = created["room"]["id"]
+        connect = "/api/classroom-access/rooms/connect/"
+        request = self.require(board, "POST", connect + "start/", 201, {})
+        self.require(owner, "POST", org_root + f"room-devices/{room_id}/connect/", 200, {
+            "code": request["code"], "request_id": request["request_id"], "confirm": True,
+        })
+        self.require(board, "POST", connect + "claim/", 200, {
+            "device_token": request["device_token"], "room_id": room_id,
+        })
+        # Use today's Nepal schedule, not a hard-coded date that ages out.
+        now = datetime.now(ZoneInfo("Asia/Kathmandu"))
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        shift = self.require(owner, "POST", org_root + f"classes/{class_id}/class-shifts/", 201, {
+            "label": "Browser acceptance", "local_date": now.date().isoformat(),
+            "opens_at": max(midnight, now - timedelta(minutes=2)).isoformat(),
+            "closes_at": (now + timedelta(minutes=45)).isoformat(),
+            "timezone_name": "Asia/Kathmandu",
+        })
+        shift_id = shift["id"]
+        self.require(owner, "POST", org_root + f"room-devices/{room_id}/shifts/{shift_id}/launch/", 202, {})
+        qr = self.require(board, "POST",
+                          f"/api/classroom-access/rooms/shifts/{shift_id}/activation-challenge/", 201, {})
+        self.require(teacher, "POST", "/api/classroom-access/activation/approve/", 200,
+                     {"challenge": qr["challenge"], "confirm": True})
+        pin = self.require(teacher, "POST", org_root + "my-classroom-pin/", 201, {})
+        teaching = f"/api/classroom-access/shifts/{shift_id}/teaching/"
+        self.require(board, "POST", teaching + "start/", 200,
+                     {"teacher_id": member["id"], "pin": pin["pin"]})
+        snapshot = {
+            "boards": [{"id": "board-1", "name": "Binary subtraction board",
+                        "backgroundStyle": "grid", "strokes": []}],
+            "pages": [{"resourceId": material["id"], "page": 1, "strokes": []}],
+            "visits": [
+                {"kind": "resource", "id": material["id"], "page": 1,
+                 "client_key": "board-visit:institution-pdf"},
+                {"kind": "whiteboard", "id": "board-1",
+                 "client_key": "board-visit:institution-board"},
+            ],
+            "stage": {"mode": "whiteboard", "id": "board-1", "page": 1},
+        }
+        done = self.require(board, "POST", teaching + "memory/finish/", 201,
+                            {"snapshot": snapshot, "expected_revision": 0})
+        self.assertTrue(done["saved"])
+        memory = self.require(teacher, "GET", f"/api/memories/{done['memory_id']}/", 200)
         self.assertEqual(memory["classroom_id"], class_id)
+        self.require(teacher, "PATCH", f"/api/resources/{material['id']}/", 200,
+                     {"visibility": "teacher-private"})
         # Owner is not enrolled as a teacher and cannot open the teacher-only
         # raw Class Memory endpoint.
         denied_detail = self.api(owner, "GET", f"/api/memories/{memory['id']}/")
         self.assertEqual(denied_detail["status"], 403, denied_detail)
         owner.get_by_role("button", name="Refresh").click()
-        lesson = owner.get_by_role("link", name="View full Class Memory: Grade 10 Geometry")
+        expect(owner.get_by_role("heading", name="Actual teaching activity")).to_be_visible(timeout=15000)
+        lesson = owner.get_by_role("link", name="View full Class Memory: " + memory["title"], exact=True)
         expect(lesson).to_be_visible(timeout=15000)
         lesson.click()
         owner.wait_for_url(re.compile(rf"/institutions/{org_id}/memories/{memory['id']}/read"), timeout=20000)

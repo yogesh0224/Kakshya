@@ -27,8 +27,24 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DJANGO_SECRET_KEY: browser-ci-only-not-production
+      # Disposable browser services only; never copy these synthetic values
+      # into deployment settings. Run real room pairing and managed teaching.
+      KAKSHYA_CLASSROOM_ACCESS_ENABLED: "1"
+      KAKSHYA_CLASSROOM_LOBBY_ENABLED: "1"
+      KAKSHYA_DISPOSABLE_BROWSER_DB: "1"
+      KAKSHYA_CLASS_PIN_PEPPER: browser-ci-synthetic-pepper-only-not-production
+      KAKSHYA_REDIS_URL: redis://127.0.0.1:6379/14
       DJANGO_DEBUG: "0"
       # Browser CI intentionally serves HTTP on loopback, not public production.
       DJANGO_SECURE_SSL_REDIRECT: "0"
@@ -66,6 +82,10 @@ jobs:
           pip install "playwright==1.56.0"
           python -m playwright install --with-deps chromium firefox
       - name: Verify Django announcement, notification and staff authorization contracts
+        env:
+          KAKSHYA_CLASSROOM_ACCESS_ENABLED: "0"
+          KAKSHYA_CLASSROOM_LOBBY_ENABLED: "0"
+          KAKSHYA_REDIS_URL: ""
         run: python backend/manage.py test classrooms.test_announcements classrooms.test_notifications operations.tests authenticate.tests teaching.test_memory_bookmarks --noinput
       - name: Initialize Django with isolated role fixtures
         run: |
