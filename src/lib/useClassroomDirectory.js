@@ -17,6 +17,11 @@ export function useClassroomDirectory() {
     const stopMembership = subscribeToMembershipChanges(refresh)
     window.addEventListener(CLASS_EVENT, refresh)
     window.addEventListener('storage', onStorage)
+    // The directory can finish loading between the render that reads it
+    // and this passive effect. Subscribe first, then re-read the snapshot
+    // (including the memoized class rows) so no pre-subscription update
+    // can leave the mounted page stuck in its initial loading state.
+    refresh()
     return () => {
       stopLoading()
       stopMembership()

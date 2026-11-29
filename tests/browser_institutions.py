@@ -68,6 +68,25 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         page.locator('input[autocomplete="current-password"]').fill(password)
         page.locator('button[type="submit"]').click()
 
+    def test_directory_update_between_render_and_subscription_is_not_lost(self):
+        # An isolated React mount, not an authenticated API fixture. Force a
+        # real cache publication in a layout effect before passive subscribers
+        # attach. This exercises the production hook and memo dependency.
+        page = self.page()
+        path = BASE + "/__keop_directory_mount_probe__"
+        page.route(path, lambda route: route.fulfill(
+            status=200, content_type="text/html",
+            body='<div id="root"></div><script type="module" src="/tests/classroom_directory_mount_probe.js"></script>',
+        ))
+        page.goto(path)
+        expect(page.get_by_test_id("initial-directory-count")).to_have_text("0")
+        expect(page.get_by_test_id("directory-rows")).to_have_text(
+            "Assigned during mount", timeout=10000)
+        page.get_by_role("button", name="Publish updated class").click()
+        expect(page.get_by_test_id("directory-rows")).to_have_text("Assigned after mount")
+        page.get_by_role("button", name="Remove class").click()
+        expect(page.get_by_test_id("directory-rows")).to_have_text("No classes")
+
     def test_unsaved_weekly_draft_survives_cancelled_navigation(self):
         owner = self.page()
         self.login(owner, "ci-teacher@example.test", PASSWORD)
