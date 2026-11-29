@@ -153,8 +153,45 @@ class RapidWhiteboardStageAcceptance(unittest.TestCase):
         self.assertEqual(len(visits_a[-1]),2,"Revisited A must include both pen strokes")
         self.assertEqual(len(visits_b[0]),1)
 
+        # Preserve the reload assertion and capture the authoritative stage
+        # before refreshing. A green save badge is not enough evidence that
+        # the active sheet has been persisted.
+        active_url=f"/api/classes/{cid}/teaching-sessions/active/"
+        before_reload=require("GET",active_url,200)
+        def stage_summary(session):
+            stage=(session or {}).get("current_stage") or {}
+            return {"revision":(session or {}).get("revision"),
+                    "mode":stage.get("mode"), "board":stage.get("board"),
+                    "stage_ink":len(stage.get("annotations") or [])}
+
+        self.assertEqual(((before_reload.get("current_stage") or {}).get("board") or {}).get("id"),
+                         b, f"Saved indicator preceded stage acknowledgement: {stage_summary(before_reload)}")
+
+        # Capture request statuses without logging cookies, credentials or
+        # entire handwriting documents. The original count/timeout stays.
+        restore_responses=[]
+        page.on("response",lambda response: restore_responses.append(
+            (response.request.method,response.url.split("?")[0],response.status))
+            if "/api/" in response.url else None)
         page.reload()
-        expect(surface.locator("path")).to_have_count(1,timeout=25000)
+        try:
+            expect(surface.locator("path")).to_have_count(1,timeout=25000)
+        except AssertionError as error:
+            after_stage=api("GET",active_url)
+            after_ink=api("GET",endpoint+"annotations/")
+            counts=[{"target":entry["target_key"],"revision":entry.get("revision"),
+                     "strokes":len(entry.get("strokes") or [])}
+                    for entry in (after_ink["data"] or [])
+                    if isinstance(entry,dict) and "target_key" in entry] if isinstance(after_ink["data"],list) else []
+            raise AssertionError(
+                f"{error}\nReload diagnosis: class={cid}; session={sid}; "
+                f"expected_board={b}; before_stage={stage_summary(before_reload)}; "
+                f"after_stage_http={after_stage['status']}; "
+                f"after_stage={stage_summary(after_stage['data'] if isinstance(after_stage['data'],dict) else {})}; "
+                f"annotations_http={after_ink['status']}; documents={counts}; "
+                f"url={page.url}; body={page.locator('body').inner_text()[:3500]!r}; "
+                f"responses={restore_responses[-35:]!r}"
+            ) from error
         prev_board=page.get_by_role("button",name="Previous whiteboard sheet")
         prev_board.click()
         expect(surface.locator("path")).to_have_count(2,timeout=20000)

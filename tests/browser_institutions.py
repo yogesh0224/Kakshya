@@ -208,6 +208,7 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.assertFalse(next(row for row in before["rooms"] if row["name"] == "Room 903")["paired"])
         short_code.get_by_role("button", name="Confirm and connect", exact=True).click()
         expect(board.get_by_role("heading", name="Room 903", exact=True)).to_be_visible(timeout=20000)
+        board.get_by_text("Board options", exact=True).click()
         expect(board.get_by_role("button", name="Unpair board", exact=True)).to_be_visible()
         connect.get_by_role("button", name="Done & refresh rooms", exact=True).click()
         # The newly paired browser may already have sent its first heartbeat.
