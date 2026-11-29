@@ -12,7 +12,7 @@ const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLesson
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
 const TeachingAccessPage = lazy(() => import('./pages/TeachingAccessPage'))
-import UnifiedClassesPage from './pages/UnifiedClassesPage'
+const UnifiedClassesPage = lazy(() => import('./pages/UnifiedClassesPage'))
 const CreateClassPage = lazy(() => import('./pages/CreateClassPage'))
 const ClassOverviewPage = lazy(() => import('./pages/ClassOverviewPage'))
 const ClassResourcesPage = lazy(() => import('./pages/ClassResourcesPage'))
