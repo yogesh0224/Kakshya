@@ -93,7 +93,7 @@ jobs:
           python backend/manage.py shell -c "from authenticate.models import User, TeachingEntitlement; teacher = User.objects.create_user(username='ci-teacher', email='ci-teacher@example.test', display_name='CI Teacher', password='Correct-Horse-71!'); TeachingEntitlement.objects.create(user=teacher, enabled=True); User.objects.create_user(username='ci-learner', email='ci-learner@example.test', display_name='CI Learner', password='Correct-Horse-71!'); User.objects.create_user(username='ci-outsider', email='ci-outsider@example.test', display_name='CI Outsider', password='Correct-Horse-71!'); User.objects.create_user(username='ci-operator', email='ci-operator@example.test', display_name='CI Operator', password='Correct-Horse-71!', is_staff=True); User.objects.create_user(username='ci-phase4-operator', email='ci-phase4-operator@example.test', display_name='Phase4 Operator', password='Correct-Horse-71!', is_staff=True); revocable = User.objects.create_user(username='ci-revocable-teacher', email='ci-revocable-teacher@example.test', display_name='CI Revocable Teacher', password='Correct-Horse-71!'); TeachingEntitlement.objects.create(user=revocable, enabled=True)"
       - name: Start the actual Django and Vite servers
         run: |
-          nohup python backend/manage.py runserver 127.0.0.1:8000 --noreload >/tmp/kakshya-django.log 2>&1 &
+          PYTHONPATH=tests nohup python backend/manage.py runserver 127.0.0.1:8000 --noreload --settings=keop_browser_settings >/tmp/kakshya-django.log 2>&1 &
           nohup npm run dev -- --host 127.0.0.1 >/tmp/kakshya-vite.log 2>&1 &
           for i in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:8000/api/auth/csrf/ >/dev/null; then
