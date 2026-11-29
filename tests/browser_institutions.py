@@ -278,7 +278,49 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         })
         self.assertEqual(denied["status"], 403, denied)
         teacher.goto(BASE + "/classes")
-        expect(teacher.get_by_text("Grade 10 Geometry")).to_be_visible(timeout=20000)
+        try:
+            expect(teacher.get_by_text("Grade 10 Geometry")).to_be_visible(timeout=20000)
+        except AssertionError as failure:
+            # Do not reload, retry navigation or alter the browser's directory
+            # before capturing the missing-class state. Vite module reads below
+            # inspect the same app state; HTTP probes do not hydrate the UI.
+            client = teacher.evaluate("""async (classId) => {
+              const { getAuthSession } = await import('/src/lib/localAuth.js');
+              const { getTeachingClassIds } = await import('/src/lib/localMemberships.js');
+              const { getServerClasses } = await import('/src/lib/localClasses.js');
+              const { getClassroomLoadState } = await import('/src/lib/classroomStartup.js');
+              const { hasTeachingAccess } = await import('/src/lib/localTeachingAccess.js');
+              const session = getAuthSession();
+              const state = getClassroomLoadState();
+              return {
+                verified: Boolean(session), teachingEnabled: session?.teachingEnabled,
+                mustChangePassword: session?.mustChangePassword,
+                teachingAccess: hasTeachingAccess(session?.userId),
+                hasCachedClass: getServerClasses().some(row => row.id === classId),
+                hasTeachingMembership: getTeachingClassIds(session?.userId).includes(classId),
+                directoryStatus: state.status, directoryError: state.error,
+                directoryIdentityMatches: state.userId === session?.userId
+              };
+            }""", class_id)
+            identity = self.api(teacher, "GET", "/api/auth/me/")
+            directory = self.api(teacher, "GET", "/api/classes/")
+            user = identity["payload"] if isinstance(identity["payload"], dict) else {}
+            rows = directory["payload"] if isinstance(directory["payload"], list) else []
+            assigned = next((row for row in rows if str(row.get("id")) == class_id), None)
+            server = {
+                "me_status": identity["status"],
+                "teaching_enabled": user.get("teaching_enabled"),
+                "must_change_password": user.get("must_change_password"),
+                "directory_status": directory["status"],
+                "assigned_class_present": assigned is not None,
+                "membership_role": assigned.get("membership_role") if assigned else None,
+            }
+            raise AssertionError(
+                f"{failure}\\nManaged directory diagnosis: class={class_id}; "
+                f"url={teacher.url}; observed_class_statuses={class_responses}; "
+                f"client={client}; server={server}; "
+                f"body={teacher.locator('body').inner_text()[:2500]!r}"
+            ) from failure
         expect(teacher.get_by_text("Institution · " + org_name)).to_be_visible(timeout=15000)
         self.assertIn(200, class_responses,
                       "The managed teacher must refresh the class directory after changing password")
