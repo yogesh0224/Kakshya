@@ -31,3 +31,18 @@ test('PPTX manifest validates each open archive once without bypassing standalon
   assert.match(previews, /ET\.fromstring\(reader\.read\(path\)\)/)
   assert.match(previews, /safe_pptx_member\(archive, path, media_only=True\)/)
 })
+
+
+test('original preview memo is gated and only caches detached content-verified manifests', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const cache = read('backend/classrooms/preview_cache.py')
+  const previews = read('backend/classrooms/previews.py')
+  assert.match(read('backend/kakshya/settings.py'), /KAKSHYA_ORIGINAL_PREVIEW_MEMO_ENABLED = False/)
+  assert.match(cache, /sha256\(data\)\.digest\(\)/)
+  assert.match(cache, /manifest = parser\(BytesIO\(data\)\)/)
+  assert.match(cache, /return json\.loads\(payload\)/)
+  assert.match(cache, /MAX_CACHE_BYTES = 2 \* 1024 \* 1024/)
+  assert.match(previews, /with resource\.asset\.rendered_pdf\.open\("rb"\) as converted:\s*result = pdf_manifest\(converted\)/)
+  assert.match(previews, /handle = resource\.asset\.file\.open\("rb"\)[\s\S]*?result = original_preview\(resource, handle, pdf_manifest\)/)
+  assert.match(read('backend/classroom_access/board_materials.py'), /shift, resource = self\.material\(request, shift_id, resource_id\)[\s\S]*?payload = resource_preview_manifest\(resource\)/)
+})

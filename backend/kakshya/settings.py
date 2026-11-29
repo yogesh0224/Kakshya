@@ -227,6 +227,8 @@ KAKSHYA_TEACHER_ASSET_QUOTA_BYTES = int(
 )
 if KAKSHYA_TEACHER_ASSET_QUOTA_BYTES < 1:
     raise ImproperlyConfigured("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES must be positive.")
+# Bounded, content-verified per-worker memo; opt in only after cost/permission checks.
+KAKSHYA_ORIGINAL_PREVIEW_MEMO_ENABLED = False
 KAKSHYA_PDF_MAX_PREVIEW_PAGES = int(os.environ.get("KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400))
 KAKSHYA_PPTX_MAX_ENTRIES = int(os.environ.get("KAKSHYA_PPTX_MAX_ENTRIES", 1500))
 KAKSHYA_PPTX_MAX_SLIDES = int(os.environ.get("KAKSHYA_PPTX_MAX_SLIDES", 300))
