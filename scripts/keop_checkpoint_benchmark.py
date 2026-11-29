@@ -35,7 +35,7 @@ def encoded(value):
 def strokes(count):
     return [
         {"id": f"stroke-{i}", "tool": "pen",
-         "points": [{"x": (i + p) % 100 / 100, "y": (i + 2 * p) % 100 / 100}
+         "points": [{"x": ((i + p) % 99 + 1) / 100, "y": ((i + 2 * p) % 99 + 1) / 100}
                     for p in range(12)]}
         for i in range(count)
     ]
@@ -84,7 +84,7 @@ def cases():
     yield "new-board-and-visit", base, next_snapshot
     base = lesson(100, 20)
     next_snapshot = copy.deepcopy(base)
-    next_snapshot["boards"][0]["strokes"].append(strokes(1)[0])
+    next_snapshot["boards"][0]["strokes"] = strokes(21)
     # Real restore projection may differ; force token refusal for this case.
     yield "unrecoverable-base", base, next_snapshot
 
