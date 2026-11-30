@@ -48,6 +48,7 @@ TEST_PATTERNS = (
     "test_keop_material_identity.py",
     "test_keop_storage_acceptance.py",
     "test_keop_resource_profile.py",
+    "test_keop_worker_capacity.py",
 )
 
 
