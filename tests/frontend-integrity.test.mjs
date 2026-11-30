@@ -5314,3 +5314,107 @@ test('PDF surface cancels only its own render generation and checks late imports
   assert.match(surface, /if \(ownedTask && pendingRenderRef\.current === ownedTask\) pendingRenderRef\.current = null/)
   assert.match(surface, /active = false\s*ownedTask\?\.cancel\(\)/)
 })
+
+test('manual recovery reserves its queue position before waiting for an earlier save', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  let releasePrior
+  const priorGate = new Promise(resolve => { releasePrior = resolve })
+  const prior = queue.enqueue(async () => {
+    await priorGate
+    order.push('prior')
+  })
+  const recovery = teachingSaveRetry.retryTeachingSaves({
+    sessionId: 'lesson-a', queue, moments: [{ clientKey: 'visit' }],
+    annotationTargets: [{ kind: 'whiteboard', boardId: 'board-a', strokes: [{ id: 'older' }] }],
+    stage: { page: 1 },
+    appendMoment: async () => { order.push('retry-history'); return { ok: true } },
+    saveAnnotation: async () => { order.push('retry-ink'); return { ok: true } },
+    saveStage: async () => { order.push('retry-stage'); return { ok: true } },
+    isConflicted: () => false,
+  })
+  const later = queue.enqueue(() => { order.push('newer-autosave') })
+  releasePrior()
+  await prior
+  assert.equal((await recovery).ok, true)
+  await later
+  assert.deepEqual(order, ['prior', 'retry-history', 'retry-ink', 'retry-stage', 'newer-autosave'])
+})
+
+test('new ink and stage autosaves cannot interleave with a recovery snapshot', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  const server = { ink: '', page: 0 }
+  let releaseHistory, signalHistory
+  const historyGate = new Promise(resolve => { releaseHistory = resolve })
+  const historyStarted = new Promise(resolve => { signalHistory = resolve })
+  const recovery = teachingSaveRetry.retryTeachingSaves({
+    sessionId: 'lesson-a', queue, moments: [{ clientKey: 'visit' }],
+    annotationTargets: [{ kind: 'whiteboard', strokes: [{ id: 'old' }] }],
+    stage: { page: 1 },
+    appendMoment: async () => {
+      order.push('history-start')
+      signalHistory()
+      await historyGate
+      order.push('history-end')
+      return { ok: true }
+    },
+    saveAnnotation: async (_, target) => {
+      server.ink = target.strokes[0].id
+      order.push('retry-ink')
+      return { ok: true }
+    },
+    saveStage: async (_, stage) => {
+      server.page = stage.page
+      order.push('retry-stage')
+      return { ok: true }
+    },
+    isConflicted: () => false,
+  })
+  await historyStarted
+  const ink = queue.enqueue(() => { server.ink = 'new'; order.push('new-ink') })
+  const stage = queue.enqueue(() => { server.page = 2; order.push('new-stage') })
+  releaseHistory()
+  assert.equal((await recovery).ok, true)
+  await Promise.all([ink, stage])
+  assert.deepEqual(order, ['history-start', 'history-end', 'retry-ink', 'retry-stage', 'new-ink', 'new-stage'])
+  assert.deepEqual(server, { ink: 'new', page: 2 })
+})
+
+test('recovery checks conflicts after preceding queue operations before any write', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  let conflicted = false, writes = 0
+  const prior = queue.enqueue(() => { conflicted = true })
+  const recovery = teachingSaveRetry.retryTeachingSaves({
+    sessionId: 'lesson-a', queue, moments: [{ clientKey: 'visit' }],
+    annotationTargets: [{ kind: 'whiteboard', strokes: [] }],
+    stage: { page: 1 },
+    appendMoment: async () => { writes++; return { ok: true } },
+    saveAnnotation: async () => { writes++; return { ok: true } },
+    saveStage: async () => { writes++; return { ok: true } },
+    isConflicted: () => conflicted,
+  })
+  await prior
+  const result = await recovery
+  assert.equal(result.ok, false)
+  assert.equal(result.conflict, true)
+  assert.equal(writes, 0)
+})
+
+test('failed recovery releases the queue but never continues its own later phases', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  const recovery = teachingSaveRetry.retryTeachingSaves({
+    sessionId: 'lesson-a', queue, moments: [{ clientKey: 'visit' }],
+    annotationTargets: [{ kind: 'whiteboard', strokes: [] }],
+    stage: { page: 1 },
+    appendMoment: async () => { order.push('history'); return { ok: true } },
+    saveAnnotation: async () => { order.push('ink'); throw new Error('connection lost') },
+    saveStage: async () => { order.push('stage'); return { ok: true } },
+    isConflicted: () => false,
+  })
+  const later = queue.enqueue(() => { order.push('later') })
+  assert.equal((await recovery).ok, false)
+  await later
+  assert.deepEqual(order, ['history', 'ink', 'later'])
+})
