@@ -5418,3 +5418,44 @@ test('failed recovery releases the queue but never continues its own later phase
   await later
   assert.deepEqual(order, ['history', 'ink', 'later'])
 })
+
+test('runtime benchmark draft model compares detached previews and counts array-copy work', async () => {
+  const { draftWorkload } = await import('../scripts/keop_runtime_benchmark.mjs')
+  const work = draftWorkload(32)
+  const a = work.reference(), b = work.candidate()
+  work.verify(a, b)
+  assert.equal(b.points.length, 32)
+  assert.equal(b.previews.length, 4)
+  assert.equal(a.copiedPointSlots, 496)
+  assert.equal(b.copiedPointSlots, 80)
+})
+
+test('runtime benchmark includes actual eraser intersections as well as distant ink', async () => {
+  const { eraserWorkload } = await import('../scripts/keop_runtime_benchmark.mjs')
+  for (const mixed of [false, true]) {
+    const work = eraserWorkload(10, mixed)
+    const a = work.reference(), b = work.candidate()
+    work.verify(a, b)
+    assert.equal(b.changedSweeps > 0, mixed)
+  }
+})
+
+test('runtime benchmark suppresses sparse percentiles and rejects invalid timings', async () => {
+  const { timingSummary } = await import('../scripts/keop_runtime_benchmark.mjs')
+  assert.equal(timingSummary([1, 2]).p95_ms, null)
+  const values = Array.from({ length: 20 }, (_, i) => 20 - i)
+  assert.deepEqual(timingSummary(values), { samples: 20, min_ms: 1, max_ms: 20, p50_ms: 10, p95_ms: 19 })
+  assert.equal(values[0], 20)
+  assert.throws(() => timingSummary([NaN]))
+  assert.throws(() => timingSummary([-1]))
+  assert.throws(() => timingSummary([]))
+})
+
+test('runtime benchmark raster matrix includes bounded extreme dimensions', async () => {
+  const { rasterAcceptance } = await import('../scripts/keop_runtime_benchmark.mjs')
+  const rows = rasterAcceptance()
+  assert.equal(rows.length, 5)
+  assert.equal(rows[0].nominal_rgba_bytes, 800 * 600 * 4)
+  assert.ok(rows.every(row => row.raster_width <= 2800 && row.raster_height <= 4096 &&
+    row.pixels <= 8000000 && row.nominal_rgba_bytes <= 32000000))
+})
