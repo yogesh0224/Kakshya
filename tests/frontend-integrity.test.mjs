@@ -1789,6 +1789,56 @@ test('ink keeps fine pointer samples and renders curves instead of magnetic stra
   assert.match(curve, / L 114 120$/)
 })
 
+test('owned ink draft matches immutable sample filtering across a long gesture', () => {
+  const first = { x: 100, y: 100 }
+  const draft = [first]
+  let expected = [first]
+  for (let index = 0; index < 1200; index++) {
+    const samples = [
+      { x: 100 + index / 2, y: 100 + index / 3 },
+      { x: 100 + index / 2, y: 100 + index / 3 },
+      { x: Infinity, y: 0 },
+    ]
+    const oldLength = expected.length
+    expected = ink.appendInkSamples(expected, samples)
+    assert.equal(ink.appendInkDraftSamples(draft, samples), expected.length - oldLength)
+  }
+  assert.deepEqual(draft, expected)
+  assert.equal(ink.inkStrokePath(draft), ink.inkStrokePath(expected))
+  assert.equal(draft[0], first)
+  assert.deepEqual(first, { x: 100, y: 100 })
+})
+
+test('published ink previews and final sanitized points do not share the mutable draft array', () => {
+  const stroke = { id: 'draft', space: 'workspace-v2', points: [{ x: -80, y: 10 }] }
+  const first = ink.snapshotInkDraft(stroke)
+  assert.equal(ink.appendInkDraftSamples(stroke.points, [{ x: -80, y: 10 }]), 0)
+  ink.appendInkDraftSamples(stroke.points, [{ x: -70, y: 15 }])
+  const second = ink.snapshotInkDraft(stroke)
+  const committed = ink.sanitizeInkPoints(stroke.points, stroke.space)
+  ink.appendInkDraftSamples(stroke.points, [{ x: -60, y: 20 }])
+  assert.deepEqual(first.points, [{ x: -80, y: 10 }])
+  assert.deepEqual(second.points, [{ x: -80, y: 10 }, { x: -70, y: 15 }])
+  assert.deepEqual(committed, second.points)
+  assert.notEqual(second.points, stroke.points)
+  assert.notEqual(committed, stroke.points)
+  assert.equal(first.space, 'workspace-v2')
+})
+
+test('live ink preview memoizes completed geometry independently of pointer frames', () => {
+  const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const layer = teaching.slice(teaching.indexOf('export function AnnotationLayer('),
+    teaching.indexOf('aria-label="Presentation annotation layer"'))
+  assert.match(layer, /const visibleStrokes = eraserPreview \|\| strokes/)
+  assert.match(layer, /const completedPaths = useMemo\(\(\) => visibleStrokes\.map/)
+  assert.match(layer, /\}\), \[visibleStrokes\]\)/)
+  assert.match(teaching, /\{completedPaths\}/)
+  assert.match(layer, /setPreview\(draft \? snapshotInkDraft\(draft\.stroke\) : null\)/)
+  assert.match(layer, /setPreview\(snapshotInkDraft\(stroke\)\)/)
+  assert.match(layer, /if \(appendInkDraftSamples\(draft\.stroke\.points, newPoints\)\) \{\s*schedulePreview\(\)/)
+  assert.match(teaching, /targetKey=\{currentAnnotationKey\}/)
+})
+
 test('live pen previews coalesced pointer movement without updating the full classroom on every event', () => {
   const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   const replay = readFileSync(new URL('../src/components/ClassMemoryCanvas.jsx', import.meta.url), 'utf8')

@@ -5,6 +5,15 @@ const number = (value) => Number(value)
 
 export function appendInkSamples(previous, samples, minimumDistance = 0.35) {
   const next = Array.isArray(previous) ? [...previous] : []
+  appendInkDraftSamples(next, samples, minimumDistance)
+  return next
+}
+
+// Only call with the private, unfinished gesture's owned array. Existing
+// point objects are never modified; every accepted sample is a new object.
+// Published previews and saved/undo snapshots must not own this array.
+export function appendInkDraftSamples(next, samples, minimumDistance = 0.35) {
+  const before = next.length
   for (const sample of samples || []) {
     const x = number(sample?.x)
     const y = number(sample?.y)
@@ -14,7 +23,13 @@ export function appendInkSamples(previous, samples, minimumDistance = 0.35) {
     if (last && Math.hypot(last.x - x, last.y - y) < minimumDistance) continue
     next.push(point)
   }
-  return next
+  return next.length - before
+}
+
+// Detach the point array before publishing a React preview. The draft can
+// continue collecting between frames without changing an earlier preview.
+export function snapshotInkDraft(stroke) {
+  return { ...stroke, points: [...stroke.points] }
 }
 
 export function sanitizeInkPoints(points, space = null) {

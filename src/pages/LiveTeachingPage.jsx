@@ -88,7 +88,7 @@ import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
-import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
+import { appendInkDraftSamples, snapshotInkDraft, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
 import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, normalizeEraserRadius, eraseInkAlongSegment } from '../lib/annotationEraser'
 import {
@@ -896,7 +896,8 @@ export function AnnotationLayer({
     if (frameRef.current !== null) return
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null
-      setPreview(draftRef.current?.stroke || null)
+      const draft = draftRef.current
+      setPreview(draft ? snapshotInkDraft(draft.stroke) : null)
     })
   }
 
@@ -967,7 +968,7 @@ export function AnnotationLayer({
       points: [firstPoint],
     }
     draftRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, stroke, rect }
-    setPreview(stroke)
+    setPreview(snapshotInkDraft(stroke))
   }
 
   function handlePointerMove(event) {
@@ -998,11 +999,9 @@ export function AnnotationLayer({
     if (!draft || draft.pointerId !== event.pointerId) return
     const newPoints = collectPoints(event, draft.rect)
     if (!newPoints.length) return
-    draft.stroke = {
-      ...draft.stroke,
-      points: appendInkSamples(draft.stroke.points, newPoints),
+    if (appendInkDraftSamples(draft.stroke.points, newPoints)) {
+      schedulePreview()
     }
-    schedulePreview()
   }
 
   function stopDrawing(event) {
@@ -1035,11 +1034,11 @@ export function AnnotationLayer({
     if (!draft || draft.pointerId !== event.pointerId) return
 
     const committed = shouldCommitInkStroke(event)
-    let finalPoints = draft.stroke.points
+    const finalPoints = draft.stroke.points
     if (committed && !(event.clientX === 0 && event.clientY === 0)) {
       const endPoints = collectPoints(event, draft.rect)
       if (endPoints.length) {
-        finalPoints = appendInkSamples(draft.stroke.points, endPoints)
+        appendInkDraftSamples(finalPoints, endPoints)
       }
     }
 
@@ -1067,6 +1066,27 @@ export function AnnotationLayer({
     setPreview(null)
   }
 
+  // Saved and eraser-preview stroke lists are immutable. Reuse the completed
+  // path elements while only the pen preview or pointer changes. A real edit,
+  // undo/redo, hydration or target change supplies a different visible list.
+  const visibleStrokes = eraserPreview || strokes
+  const completedPaths = useMemo(() => visibleStrokes.map((stroke) => {
+    const style = annotationStrokeStyle(stroke)
+    return (
+      <path
+        key={stroke.id}
+        d={inkStrokePath(stroke.points, stroke.space)}
+        fill="none"
+        stroke={style.color}
+        strokeWidth={style.width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity={style.opacity}
+        vectorEffect="non-scaling-stroke"
+      />
+    )
+  }), [visibleStrokes])
+
   return (
     <svg
       ref={surfaceRef}
@@ -1093,22 +1113,7 @@ export function AnnotationLayer({
       }}
       aria-label="Presentation annotation layer"
     >
-      {(eraserPreview || strokes).map((stroke) => {
-        const style = annotationStrokeStyle(stroke)
-        return (
-          <path
-            key={stroke.id}
-            d={inkStrokePath(stroke.points, stroke.space)}
-            fill="none"
-            stroke={style.color}
-            strokeWidth={style.width}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity={style.opacity}
-            vectorEffect="non-scaling-stroke"
-          />
-        )
-      })}
+      {completedPaths}
       {preview ? (
         <path
           d={inkStrokePath(preview.points, preview.space)}
@@ -3719,6 +3724,7 @@ function LiveTeachingPage() {
         opacity={activeTool === 'highlight' ? 0.3 : 0.95}
         strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
         space={mode === 'resource' ? 'workspace-v2' : null}
+        targetKey={currentAnnotationKey}
         onAddStroke={addStroke}
         onEraseCommit={commitEraserGesture}
         eraserRadius={eraserRadius}
