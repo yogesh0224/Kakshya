@@ -132,3 +132,25 @@ class ClassMemoryBatchAuthorizationTests(APITestCase):
         self.assertEqual(revoked.data, [])
         self.assertNotIn("Public lesson", str(revoked.data))
         self.assertNotIn("Foreign teacher", str(revoked.data))
+
+
+    def test_teacher_annotation_only_and_legacy_references_checked_on_list_and_detail(self):
+        memory = self.make_memory(0)
+        owned = {"target_kind": "resource", "resource_id": str(self.private.pk),
+                 "strokes": [{"text": "owned annotation only"}]}
+        foreign = {"resource_id": str(self.foreign.pk), "strokes": [{"text": "foreign annotation only"}]}
+        legacy = {"kind": "resource", "resourceId": str(self.foreign.pk), "strokes_snapshot": [{"text": "foreign legacy"}]}
+        memory.snapshot = {
+            "schema_version": 1, "trace": [legacy, {"kind": "resource", "resourceId": "bad-id"}],
+            "annotations": [owned, foreign], "whiteboards": [],
+        }
+        memory.save(update_fields=["snapshot"])
+        listing = self.client.get(self.route)
+        detail = self.client.get(f"/api/memories/{memory.pk}/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(listing.data[0]["snapshot"], detail.data["snapshot"])
+        self.assertEqual(detail.data["snapshot"]["trace"], [])
+        self.assertEqual(detail.data["snapshot"]["annotations"], [owned])
+        self.assertNotIn("foreign annotation only", str(listing.data))
+        self.assertNotIn("foreign legacy", str(detail.data))

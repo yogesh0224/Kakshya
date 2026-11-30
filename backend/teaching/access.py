@@ -6,6 +6,7 @@ retrieve private resources or unpublished teaching history.
 from classrooms.access import valid_resource_asset_provenance_q
 from classrooms.models import Resource
 from .models import TeachingSession, WhiteboardSheet
+from .teacher_memory_projection import teacher_resource_ids, project_teacher_snapshot
 
 
 def _presented_resource_id(session):
@@ -183,7 +184,8 @@ def batched_saved_memory_resource_ids(memories, membership):
     """
     ids = set()
     for memory in memories:
-        ids.update(_saved_resource_ids(memory))
+        ids.update(teacher_resource_ids(memory.snapshot) if membership.role == "teacher"
+                   else _saved_resource_ids(memory))
     if not ids:
         return set()
 
@@ -202,10 +204,10 @@ def batched_saved_memory_resource_ids(memories, membership):
         classroom_id=membership.classroom_id, id__in=valid,
     )
     if membership.role == "teacher":
-        resources = resources.filter(uploaded_by_id=membership.user_id).select_related("asset")
         return {
-            str(resource.id) for resource in resources
-            if not resource.asset_id or resource.asset.uploaded_by_id == membership.user_id
+            str(resource_id) for resource_id in resources.filter(
+                uploaded_by_id=membership.user_id,
+            ).filter(valid_resource_asset_provenance_q()).values_list("id", flat=True)
         }
     return {
         str(resource_id) for resource_id in resources.filter(
@@ -216,8 +218,10 @@ def batched_saved_memory_resource_ids(memories, membership):
 
 def projected_memory_snapshot_for_member(memory, membership, allowed_ids):
     """Use the same resource-redaction logic as the individual-memory route."""
-    if membership.role == "teacher" and _saved_resource_ids(memory) <= allowed_ids:
-        return memory.snapshot
+    if membership.role == "teacher":
+        if memory.classroom_id != membership.classroom_id:
+            return project_teacher_snapshot({}, set())
+        return project_teacher_snapshot(memory.snapshot, allowed_ids)
     return _project_saved_memory(memory, allowed_ids)
 
 
@@ -228,19 +232,16 @@ def teacher_memory_snapshot(memory, teacher):
     before per-teacher ownership was enforced at teaching-write boundaries.
     Do not delete those historical records; redact them when the teacher reads.
     """
-    resource_ids = _saved_resource_ids(memory)
+    resource_ids = teacher_resource_ids(memory.snapshot)
     allowed = {
-        str(resource.pk)
-        for resource in Resource.objects.filter(
-            classroom=memory.classroom,
+        str(resource_id)
+        for resource_id in Resource.objects.filter(
+            classroom_id=memory.classroom_id,
             id__in=resource_ids,
             uploaded_by=teacher,
-        ).select_related("asset")
-        if not resource.asset_id or resource.asset.uploaded_by_id == teacher.id
-    }
-    if allowed == resource_ids:
-        return memory.snapshot
-    return _project_saved_memory(memory, allowed)
+        ).filter(valid_resource_asset_provenance_q()).values_list("id", flat=True)
+    } if resource_ids else set()
+    return project_teacher_snapshot(memory.snapshot, allowed)
 
 
 def student_memory_snapshot(memory):
