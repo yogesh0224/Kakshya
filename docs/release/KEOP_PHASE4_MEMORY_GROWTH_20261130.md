@@ -1,0 +1,17 @@
+# Phase 4.4 — Class Memory storage amplification evidence (#294, #295, #252)
+
+Base 52c34bba120beb893b8b0e913bee270828dae1b6; owner reports Phase 4.3 verified, raw log unavailable. Phase 4.2 measured 69 memory snapshots/1,459,856 stored datum bytes, 387 moment ink rows/733,556 bytes, 175 annotation rows/643,019 bytes, 69 stages/209,698 bytes. Values overlap relation allocation. No schema or format change justified at this scale.
+
+New keop_memory_growth diagnostic selects latest 20 Class Memory snapshots, with SQL-side expanded-text length check and 1 MiB cap per returned snapshot (up to 20 MiB text before decode; not a total process memory cap). SQL still expands selected JSON to determine length, including skipped oversized rows; per-statement 5s/lock 1s, not total time/memory limits. Local DEBUG loopback PostgreSQL only, explicit --confirm-local, top-level repeatable-read READ ONLY transaction. Run during quiet activity on intended local database. No writes, fixtures, new DB, remote requests or file reads. Private lesson JSON is transiently decoded in process, unlike prior scalar size report; output aggregate only. No IDs, hash values, lesson content, per-lesson rows or raw exceptions. Database logs and local process access remain operator responsibilities.
+
+Measure only v1 canonical trace and final annotation structures with recognized resource page or board identity; unsupported rows/snapshots, null, missing and captured empty lists distinguished. Exact canonical JSON stroke tokens counted within same lesson and target only (includes repeats within a list; numeric representation differences can remain distinct; no cross-lesson dedup). Preserves order and all metadata in measurement; never removes or re-encodes strokes. Report repeated token bytes, compact whole snapshot bytes and deterministic gzip level 6 bytes, PostgreSQL datum and expanded text bytes separately for measured subset. These are NOT recoverable physical storage, wire-byte savings, a codec, independent replay proof, or a growth forecast. Gzip is an illustrative standalone compression of canonical JSON, not Django randomized response compression or a storage proposal. Sample is recent and partial, no extrapolation. Unsupported rows remain in whole snapshot bytes but not token counts; partial/empty status explicitly marked.
+
+Optional --synthetic measures nine deterministic 10/100/1000 moment x 1/2/5 visits-per-target workloads, one new 16-point stroke per visit, final annotation per target, no database rows. This models growing ink within a target, not all possible same-target revisit extremes or actual teacher behavior. More complicated edits/erase/undo and random access must be part of any future codec proposal; do not revive retired experiments. No claim that reducing token copies produces the same percentage decrease in compressed PostgreSQL storage.
+
+Windows CMD after exact-archive Docker pass:
+    python backend\manage.py migrate --check
+    echo %ERRORLEVEL%
+    python backend\manage.py keop_memory_growth --confirm-local --synthetic
+    echo %ERRORLEVEL%
+
+Stop if migration check nonzero. Six standalone tests added, expected 67 Python / 637 frontend. Tests not run here; real local sample pending. Next historical reference safeguards and quota signals. No migration, automatic deletion, retention/archival change, runtime format change, dependencies, worktree, CI, main merge or deployment. Release HOLD.

@@ -44,6 +44,7 @@ TEST_PATTERNS = (
     "test_keop_read_acceptance.py",
     "test_keop_storage_reconciliation.py",
     "test_keop_derivative_import.py",
+    "test_keop_memory_growth.py",
 )
 
 
