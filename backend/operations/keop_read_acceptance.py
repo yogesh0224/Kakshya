@@ -78,7 +78,8 @@ def collect(db):
                    .values_list("pk", flat=True)[:ORG_LIMIT])
     lessons = dict(sampled=0, compared=0, mismatches=0, query_budget_failures=0,
                    skipped=0, skipped_resource_limit=0, batch_sql_calls=0,
-                   reference_sql_calls=0, records_with_resource_references=0)
+                   reference_sql_calls=0, records_with_resource_references=0,
+                   records_with_visible_resources=0)
     rooms = dict(sampled=0, compared=0, mismatches=0, query_budget_failures=0,
                  skipped=0, batch_sql_calls=0, reference_sql_calls=0,
                  classes_with_enabled_rooms=0)
@@ -120,6 +121,9 @@ def collect(db):
                     expected_trace = reference_trace(memory.snapshot, permitted)
                     single_summary = read_memory(memory, allowed_ids=permitted)
                     lessons["records_with_resource_references"] += bool(ids)
+                    lessons["records_with_visible_resources"] += any(
+                        moment.get("kind") == "resource" for moment in expected_trace
+                    )
                     lessons["compared"] += 1
                     if (trace != expected_trace or summary != single_summary
                             or summary["moment_count"] != len(expected_trace)):
@@ -158,7 +162,7 @@ def collect(db):
         })
     # Whiteboard-only histories and empty room lists do not exercise the
     # resource/room-positive cases, even if their projections match.
-    if lessons["status"] == "PASS" and not lessons["records_with_resource_references"]:
+    if lessons["status"] == "PASS" and not lessons["records_with_visible_resources"]:
         lessons["status"] = "INCONCLUSIVE"
     if rooms["status"] == "PASS" and not rooms["classes_with_enabled_rooms"]:
         rooms["status"] = "INCONCLUSIVE"
