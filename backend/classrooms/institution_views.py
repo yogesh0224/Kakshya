@@ -217,13 +217,26 @@ class InstitutionListCreateView(PrivateClassroomResponseMixin, APIView):
                         status=status.HTTP_201_CREATED)
 
 
+def institution_enabled_rooms_prefetch(org_id):
+    """Shared room projection for already scoped institution classes."""
+    from classroom_access.models import RoomDevice
+
+    return Prefetch(
+        "room_devices",
+        queryset=RoomDevice.objects.filter(
+            institution_id=org_id, enabled=True,
+        ).only("id", "name").order_by("name"),
+        to_attr="_enabled_institution_rooms",
+    )
+
+
 class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
     """Personal-account-only institution teaching dashboard; never board access."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request, org_id):
-        from classroom_access.models import RoomDevice, TeacherDailyPin
+        from classroom_access.models import TeacherDailyPin
         from classroom_access.teaching_services import nepal_day
 
         org = get_object_or_404(Institution, id=org_id, active=True)
@@ -240,13 +253,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
             memberships__role=ClassMembership.Role.TEACHER,
             memberships__status=ClassMembership.Status.ACTIVE,
         ).distinct().order_by("name").prefetch_related(
-            Prefetch(
-                "room_devices",
-                queryset=RoomDevice.objects.filter(
-                    institution=org, enabled=True,
-                ).only("id", "name").order_by("name"),
-                to_attr="_enabled_institution_rooms",
-            ),
+            institution_enabled_rooms_prefetch(org.pk),
         ))
         if not classes:
             return Response({"detail": "You are not assigned to an active class here."},

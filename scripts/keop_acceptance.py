@@ -41,6 +41,7 @@ TEST_PATTERNS = (
     "test_keop_database_baseline.py",
     "test_keop_connection_budget.py",
     "test_keop_api_benchmark.py",
+    "test_keop_read_acceptance.py",
 )
 
 
