@@ -359,3 +359,63 @@ test('teacher bookmark write cannot retry after an account change', async () => 
     assert.equal(calls.filter(path => path.includes('/bookmarks/')).length, 1)
   } finally { globalThis.fetch = originalFetch }
 })
+
+function homeSummaryPage(results, hasMore = false) {
+  return { results, page: 1, has_more: hasMore, next_page: hasMore ? 2 : null }
+}
+
+function homeSummaryRow(id = 'home-memory', classroom_id = 'class-a') {
+  return { id, classroom_id, title: 'Last saved lesson', created_at: '2026-11-30T05:00:00Z',
+    snapshot: { annotations: ['unexpected-private-ink'] } }
+}
+
+test('teacher Home summary request is one metadata record and never writes replay cache', async () => {
+  seedSession()
+  const before = [...state.entries()]
+  const requests = []
+  globalThis.fetch = async (path) => {
+    requests.push(path)
+    return json(homeSummaryPage([homeSummaryRow()], true))
+  }
+  try {
+    const result = await fetchTeacherMemorySummaryPage('class-a', 1, 1)
+    assert.deepEqual(requests, ['/api/classes/class-a/memories/?view=summary&page=1&limit=1'])
+    assert.deepEqual(result, { ok: true, memories: [{
+      id: 'home-memory', classId: 'class-a', topic: 'Last saved lesson',
+      endedAt: '2026-11-30T05:00:00Z', serverBacked: true, summaryOnly: true,
+    }], page: 1, hasMore: true })
+    assert.deepEqual([...state.entries()], before)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('teacher Home summary fails closed on wrong-class, oversized and denied responses', async () => {
+  seedSession()
+  try {
+    for (const payload of [
+      homeSummaryPage([homeSummaryRow('foreign', 'class-b')]),
+      homeSummaryPage([homeSummaryRow(), homeSummaryRow('extra')]),
+      { ...homeSummaryPage([homeSummaryRow()]), page: 2 },
+    ]) {
+      globalThis.fetch = async () => json(payload)
+      const result = await fetchTeacherMemorySummaryPage('class-a', 1, 1)
+      assert.equal(result.ok, false)
+      assert.equal(result.memories, undefined)
+    }
+    globalThis.fetch = async () => json({ detail: 'Access denied' }, 403)
+    const denied = await fetchTeacherMemorySummaryPage('class-a', 1, 1)
+    assert.equal(denied.ok, false)
+    assert.equal(denied.status, 403)
+    assert.equal(denied.memories, undefined)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('teacher Home empty summary is a successful empty history, not a full-list fallback', async () => {
+  seedSession()
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return json(homeSummaryPage([])) }
+  try {
+    const result = await fetchTeacherMemorySummaryPage('class-a', 1, 1)
+    assert.deepEqual(result, { ok: true, memories: [], page: 1, hasMore: false })
+    assert.equal(calls, 1)
+  } finally { globalThis.fetch = originalFetch }
+})

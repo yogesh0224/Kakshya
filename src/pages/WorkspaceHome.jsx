@@ -16,7 +16,7 @@ import {
   UsersRound,
   Video,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
@@ -24,11 +24,11 @@ import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { getStudentVisibleResources } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
-import { getAuthSession } from '../lib/localAuth'
+import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getLatestClassMemory, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
-import { hydrateClassMemories } from '../lib/teachingApi'
+import { fetchTeacherMemorySummaryPage } from '../lib/teachingApi'
 import { chooseFocus } from '../lib/teacherHomePriority'
 
 function resolveClass(classId) {
@@ -135,7 +135,7 @@ function collectMaterials(learning) {
   return resources.slice(0, 4)
 }
 
-function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoading = false, memoryError = '' }) {
+function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoading = false, memoryError = '', onRetryMemory }) {
   if (!focus) {
     return (
       <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
@@ -226,7 +226,11 @@ function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoadi
             </Link>
           ) : null}
           {!learning && memoryLoading ? <span role="status" className="text-[12px] text-muted">Checking saved lessons…</span> : null}
-          {!learning && memoryError ? <span role="status" className="text-[12px] text-muted">Saved lessons unavailable</span> : null}
+          {!learning && memoryError ? <span role="status" className="text-[12px] text-muted">
+            Saved lessons unavailable{' '}
+            <button type="button" onClick={onRetryMemory}
+              className="focus-ring font-semibold text-brand underline">Retry lessons</button>
+          </span> : null}
         </div>
       </div>
     </section>
@@ -500,6 +504,7 @@ function workspaceGreetingCopy({ teaching, learning, teachingEnabled }) {
 
 function WorkspaceHome() {
   const directory = useClassroomDirectory()
+  const authRevision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
   const session = getAuthSession()
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
@@ -510,36 +515,43 @@ function WorkspaceHome() {
   const focus = chooseFocus(teaching, learning)
   const creationAvailable = canCreateClass(session?.userId)
   const [memoryRevision, setMemoryRevision] = useState(0)
-  const [memoryLoading, setMemoryLoading] = useState(false)
-  const [memoryError, setMemoryError] = useState('')
-  const [verifiedMemoryClassId, setVerifiedMemoryClassId] = useState('')
+  const [memoryState, setMemoryState] = useState(null)
+  const [memoryRetry, setMemoryRetry] = useState(0)
   const focusedClassId = focus?.mode === 'teaching' ? focus.item.id : ''
   const focusedServerClass = Boolean(focusedClassId && focus.item.serverBacked)
 
   useEffect(() => subscribeToClassMemories(() => setMemoryRevision((revision) => revision + 1)), [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focusedClassId || !focusedServerClass) {
-      setMemoryLoading(false)
-      setMemoryError('')
-      setVerifiedMemoryClassId('')
+      setMemoryState(null)
       return undefined
     }
+    // Home needs only a review link, never a full lesson snapshot. Keep
+    // this result separate from the local replay cache, scoped to the
+    // focused class and verified auth revision (including same-account login).
     let active = true
-    setMemoryLoading(true)
-    setMemoryError('')
-    setVerifiedMemoryClassId('')
-    hydrateClassMemories(focusedClassId).then((result) => {
-      if (!active) return
-      setMemoryLoading(false)
-      setMemoryError(result.ok ? '' : result.error || 'Could not load saved lessons.')
-      if (result.ok) setVerifiedMemoryClassId(focusedClassId)
+    const scope = { classId: focusedClassId, authRevision }
+    setMemoryState({ ...scope, status: 'loading', memory: null, error: '' })
+    fetchTeacherMemorySummaryPage(focusedClassId, 1, 1).then((result) => {
+      if (!active || getAuthRevision() !== authRevision) return
+      setMemoryState({
+        ...scope,
+        status: result.ok ? 'ready' : 'error',
+        memory: result.ok ? result.memories[0] || null : null,
+        error: result.ok ? '' : result.error || 'Could not load saved lessons.',
+      })
     })
     return () => { active = false }
-  }, [focusedClassId, focusedServerClass])
+  }, [focusedClassId, focusedServerClass, authRevision, memoryRetry])
 
-  const latestMemory = focusedClassId && (!focusedServerClass || (verifiedMemoryClassId === focusedClassId && !memoryLoading && !memoryError))
-    ? getLatestClassMemory(focusedClassId) : null
+  const verifiedScope = memoryState?.classId === focusedClassId &&
+    memoryState?.authRevision === authRevision
+  const memoryLoading = focusedServerClass && (!verifiedScope || memoryState.status === 'loading')
+  const memoryError = focusedServerClass && verifiedScope ? memoryState.error : ''
+  const latestMemory = !focusedClassId ? null : focusedServerClass
+    ? (verifiedScope && memoryState.status === 'ready' ? memoryState.memory : null)
+    : getLatestClassMemory(focusedClassId)
   void memoryRevision
 
   const primaryMode = focus?.mode || (learning.length ? 'learning' : teaching.length ? 'teaching' : 'learning')
@@ -587,7 +599,8 @@ function WorkspaceHome() {
                 : 'Fetching your teaching and learning classes…'}
             </section>
           ) : <FocusPanel focus={focus} creationAvailable={creationAvailable}
-            latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError} />}
+            latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError}
+            onRetryMemory={() => setMemoryRetry((value) => value + 1)} />}
           <WorkspaceSummary teaching={teaching} learning={learning} />
         </div>
 
