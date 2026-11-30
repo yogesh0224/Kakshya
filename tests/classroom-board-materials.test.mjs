@@ -52,7 +52,18 @@ test('board preview paths are rewritten away from personal-account APIs', () => 
   assert.match(api, /export const loadBoardTeacherMaterials/)
   assert.match(api, /export async function loadBoardTeacherMaterialPreview/)
   assert.match(presenter, /pdfOwnerKey=\{pdfOwnerKey\}/)
-  assert.match(document, /pdfOwnerKey \|\| getAuthSession\(\)\?\.userId/)
+  // Explicit PIN turn ownership must survive personal auth revision changes.
+  // Personal PDF owners must include the current verified revision instead
+  // of the retired user-ID-only fallback.
+  assert.match(presenter, /const pdfOwnerKey = \[\s*'board', shift\.id, shift\.current_teacher_id, shift\.teaching_started_at,\s*\]\.join\(':'\)/)
+  assert.match(document, /const ownerKey = props\.pdfOwnerKey \|\| personalPdfOwner\(getAuthSession\(\), authRevision\)/)
+  assert.match(document, /key=\{JSON\.stringify\(\[ownerKey, props\.resourceId\]\)\}/)
+  assert.match(document, /\{\.\.\.props\} pdfOwnerKey=\{ownerKey\}/)
+  assert.match(document, /const userId = pdfOwnerKey/)
+  assert.doesNotMatch(document, /pdfOwnerKey \|\| getAuthSession\(\)\?\.userId/)
+  const renderer = read('src/lib/pdfCanvasRenderer.js')
+  assert.match(renderer, /boardFile !== userId\.startsWith\('board:'\)/)
+  assert.match(renderer, /ownerKey === personalPdfOwner\(getAuthSession\(\), getAuthRevision\(\)\)/)
   assert.doesNotMatch(presenter, /fetchResourcePreview|requestKakshya|startServerTeachingSession/)
 })
 
