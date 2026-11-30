@@ -52,6 +52,7 @@ TEST_PATTERNS = (
     "test_keop_cache_report.py",
     "test_keop_cost_model.py",
     "test_keop_operational_signals.py",
+    "test_keop_backup_verify.py",
 )
 
 
