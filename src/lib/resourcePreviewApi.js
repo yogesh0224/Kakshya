@@ -1,5 +1,5 @@
 import { requestKakshya } from './authenticateApi'
-import { getAuthSession } from './localAuth'
+import { getAuthSession, getAuthRevision } from './localAuth'
 import { safeExternalHttpUrl } from './safeExternalHttpUrl'
 
 const previewCache = new Map()
@@ -36,7 +36,8 @@ export async function fetchResourcePreview(resourceId, { refresh = false } = {})
   if (!id) return { ok: false, error: 'Resource is required.' }
 
   const session = getAuthSession()
-  const cacheKey = String(session?.userId || 'anonymous') + ':' + id
+  const expectedAuthRevision = getAuthRevision()
+  const cacheKey = String(session?.userId || 'anonymous') + ':' + expectedAuthRevision + ':' + id
 
   if (!refresh && previewCache.has(cacheKey)) {
     return previewCache.get(cacheKey)
@@ -45,7 +46,7 @@ export async function fetchResourcePreview(resourceId, { refresh = false } = {})
   const request = (async () => {
     try {
       const { response, payload } = await requestKakshya(
-        '/api/resources/' + encodeURIComponent(id) + '/preview/',
+        '/api/resources/' + encodeURIComponent(id) + '/preview/', { expectedAuthRevision },
       )
       if (!response.ok) {
         return {
@@ -57,18 +58,22 @@ export async function fetchResourcePreview(resourceId, { refresh = false } = {})
       }
 
       const preview = normalizeResourcePreview(payload)
-      return preview
+      return preview && preview.resourceId === id
         ? { ok: true, preview }
         : { ok: false, error: 'Kakshya received an invalid document preview.' }
-    } catch {
+    } catch (error) {
+      if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reopen the material.' }
       return { ok: false, error: 'Could not reach the document preview service.' }
     }
   })()
 
   previewCache.set(cacheKey, request)
-  const result = await request
-  if (!result.ok) previewCache.delete(cacheKey)
-  return result
+  // Share only concurrent work. A completed manifest is not a durable access grant.
+  try {
+    return await request
+  } finally {
+    if (previewCache.get(cacheKey) === request) previewCache.delete(cacheKey)
+  }
 }
 
 export function clearResourcePreviewCache(resourceId = '') {

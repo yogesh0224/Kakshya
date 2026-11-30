@@ -434,6 +434,8 @@ function LibraryPage() {
     setShareError('')
     setShareNotice('')
     setUploadProgress('')
+    setManageError(''); setBusyResourceId(''); setSharingKey(''); setUploading(false)
+    uploadLock.current = false; shareLock.current = false; manageLock.current = false
   }), [])
 
   useEffect(() => {
@@ -471,7 +473,7 @@ function LibraryPage() {
     })
 
     return () => { active = false }
-  }, [session?.authSource, session?.userId])
+  }, [session])
 
   async function refreshLiveLibrary() {
     const ownerId = getAuthSession()?.userId
@@ -514,11 +516,14 @@ function LibraryPage() {
         return
       }
       const refreshed = await refreshLiveLibrary()
+      if (startedVersion !== authVersion.current) return
       if (!refreshed.ok) setManageError(refreshed.error)
       else setShareNotice('Removed from ' + link.className + '. The Library original is still available.')
     } finally {
-      manageLock.current = false
-      setBusyResourceId('')
+      if (startedVersion === authVersion.current) {
+        manageLock.current = false
+        setBusyResourceId('')
+      }
     }
   }
 
@@ -542,6 +547,7 @@ function LibraryPage() {
           return
         }
         const refreshed = await refreshLiveLibrary()
+        if (startedVersion !== authVersion.current) return
         if (!refreshed.ok) setLibraryError(refreshed.error)
         void refreshOriginalStorageUsage()
       } else {
@@ -553,8 +559,10 @@ function LibraryPage() {
       setShareId('')
       setShareNotice(item.name + ' removed from your Library.')
     } finally {
-      manageLock.current = false
-      setBusyResourceId('')
+      if (startedVersion === authVersion.current) {
+        manageLock.current = false
+        setBusyResourceId('')
+      }
     }
   }
 
@@ -633,9 +641,11 @@ function LibraryPage() {
           : '')
         if (errors.length) setLibraryError(errors.join(' | '))
       } finally {
-        uploadLock.current = false
-        setUploading(false)
-        setUploadProgress('')
+        if (startedVersion === authVersion.current) {
+          uploadLock.current = false
+          setUploading(false)
+          setUploadProgress('')
+        }
       }
       return
     }
@@ -743,8 +753,10 @@ function LibraryPage() {
       setShareNotice(resource.name + ' attached to ' + classItem.title + '. ' + visibilityHint(visibility))
       setShareId('')
     } finally {
-      shareLock.current = false
-      setSharingKey('')
+      if (startedVersion === authVersion.current) {
+        shareLock.current = false
+        setSharingKey('')
+      }
     }
   }
 

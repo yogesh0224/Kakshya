@@ -179,3 +179,101 @@ test('scoped institution write cannot retry a CSRF rejection after identity chan
     assert.equal(calls.filter((path) => path.includes('/invite/')).length, 1)
   } finally { globalThis.fetch = originalFetch }
 })
+
+const { fetchLibraryAssets, deleteLibraryAsset } = await import('../src/lib/libraryAssetsApi.js')
+const { fetchResourcePreview, clearResourcePreviewCache } = await import('../src/lib/resourcePreviewApi.js')
+const { hydrateClassResources } = await import('../src/lib/classResourcesApi.js')
+
+test('old Library list cannot return private file metadata after a new account is verified', async () => {
+  seedSession()
+  const pending = deferred()
+  globalThis.fetch = () => pending.promise
+  try {
+    const read = fetchLibraryAssets()
+    acceptServerIdentity({ id: 'other-account' })
+    pending.resolve(json([{ id: 'private-asset', original_name: 'Private file.pdf' }]))
+    const result = await read
+    assert.equal(result.ok, false)
+    assert.equal(result.assets, undefined)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('Library deletion cannot retry with a different authenticated identity', async () => {
+  seedSession()
+  const pending = deferred()
+  const dispatched = deferred()
+  const calls = []
+  globalThis.fetch = (path) => {
+    calls.push(path)
+    if (path === '/api/auth/csrf/') return Promise.resolve(json({ csrfToken: 'library-token' }))
+    dispatched.resolve()
+    return pending.promise
+  }
+  try {
+    const deletion = deleteLibraryAsset('private-asset')
+    await dispatched.promise
+    acceptServerIdentity({ id: 'other-account' })
+    pending.resolve(json({ detail: 'CSRF failed' }, 403))
+    assert.equal((await deletion).ok, false)
+    assert.equal(calls.filter((path) => path.includes('/assets/private-asset/')).length, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('completed preview is not reused after server-side permission withdrawal', async () => {
+  seedSession()
+  clearResourcePreviewCache()
+  let calls = 0
+  globalThis.fetch = async () => ++calls === 1
+    ? json({ resource_id: 'private-resource', kind: 'pdf', page_count: 1 })
+    : json({ detail: 'Access denied' }, 403)
+  try {
+    assert.equal((await fetchResourcePreview('private-resource')).ok, true)
+    assert.equal((await fetchResourcePreview('private-resource')).forbidden, true)
+    assert.equal(calls, 2)
+  } finally { globalThis.fetch = originalFetch; clearResourcePreviewCache() }
+})
+
+test('preview coalesces concurrent reads but never reuses old same-account session work', async () => {
+  seedSession()
+  clearResourcePreviewCache()
+  const pending = deferred()
+  let calls = 0
+  globalThis.fetch = () => ++calls === 1 ? pending.promise :
+    Promise.resolve(json({ resource_id: 'private-resource', name: 'New session' }))
+  try {
+    const first = fetchResourcePreview('private-resource')
+    const second = fetchResourcePreview('private-resource')
+    assert.equal(calls, 1)
+    clearAuthenticatedSession()
+    acceptServerIdentity({ id: 'verified-user' })
+    const fresh = await fetchResourcePreview('private-resource')
+    assert.equal(fresh.preview.name, 'New session')
+    pending.resolve(json({ resource_id: 'private-resource', name: 'Old session' }))
+    assert.equal((await first).ok, false)
+    assert.equal((await second).ok, false)
+    assert.equal(calls, 2)
+  } finally { globalThis.fetch = originalFetch; clearResourcePreviewCache() }
+})
+
+test('queued class material hydration cannot dispatch under a later account', async () => {
+  seedSession()
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return json([]) }
+  try {
+    const old = hydrateClassResources('class-a')
+    acceptServerIdentity({ id: 'other-account' })
+    assert.equal((await old).ok, false)
+    assert.equal(calls, 0)
+    assert.equal((await hydrateClassResources('class-a')).ok, true)
+    assert.equal(calls, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('preview response must identify the requested resource', async () => {
+  seedSession()
+  clearResourcePreviewCache()
+  globalThis.fetch = async () => json({ resource_id: 'different-resource', name: 'Wrong record' })
+  try {
+    assert.equal((await fetchResourcePreview('private-resource')).ok, false)
+  } finally { globalThis.fetch = originalFetch; clearResourcePreviewCache() }
+})

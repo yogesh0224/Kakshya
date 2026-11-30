@@ -1,4 +1,4 @@
-import { getAuthSession } from './localAuth'
+import { getAuthSession, getAuthRevision } from './localAuth'
 import { recordClassroomTiming } from './classroomPerformance'
 
 // Prevent duplicate concurrent GET work without caching completed/failed results.
@@ -14,7 +14,7 @@ export function coalesceClassroomRead(label, classId, read) {
     return Promise.resolve({ ok: false, error: 'Invalid classroom read.' })
   }
   const userId = String(getAuthSession()?.userId || 'anonymous')
-  const key = JSON.stringify([userId, label, String(classId)])
+  const key = JSON.stringify([userId, getAuthRevision(), label, String(classId)])
   const existing = inFlight.get(key)
   if (existing) return existing
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now()

@@ -1,5 +1,9 @@
 import { requestKakshya } from './authenticateApi'
-import { getAuthSession } from './localAuth'
+import { getAuthSession, getAuthRevision } from './localAuth'
+
+const resourceRequest = (path, options = {}) => requestKakshya(path, {
+  expectedAuthRevision: getAuthRevision(), ...options,
+})
 import { safeExternalHttpUrl } from './safeExternalHttpUrl'
 import { getClassRole } from './localMemberships'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
@@ -125,18 +129,19 @@ export function accountCanUseServerResource(resource, classId, userId = getAuthS
 export function hydrateClassResources(classId) {
   if (!classId) return Promise.resolve({ ok: false, error: 'Class is required.' })
   const requestedBy = String(getAuthSession()?.userId || '')
+  const expectedAuthRevision = getAuthRevision()
   return coalesceClassroomRead('class-materials-request', classId, async () => {
   try {
-    const { response, payload } = await requestKakshya(
-      '/api/classes/' + classId + '/resources/',
+    const { response, payload } = await resourceRequest(
+      '/api/classes/' + classId + '/resources/', { expectedAuthRevision },
     )
     // In-flight responses from a previous login must never populate the
     // current teacher's material cache after an account switch.
-    if (String(getAuthSession()?.userId || '') !== requestedBy) {
+    if (getAuthRevision() !== expectedAuthRevision || String(getAuthSession()?.userId || '') !== requestedBy) {
       return { ok: false, error: 'Your account changed. Reload class materials.' }
     }
     if (!response.ok || !Array.isArray(payload)) {
-      if ([403, 404].includes(response.status)) {
+      if ([401, 403, 404].includes(response.status)) {
         replaceServerClassResources(classId, [])
       }
       return {
@@ -155,14 +160,15 @@ export function hydrateClassResources(classId) {
         'The backend did not return resource owners. Restart the updated Django server.' }
     }
     if (resources.some((resource) =>
-      !accountCanUseServerResource(resource, classId, requestedBy))) {
+      resource.classId !== String(classId) || !accountCanUseServerResource(resource, classId, requestedBy))) {
       replaceServerClassResources(classId, [])
       return { ok: false, error:
         'The backend returned another account\'s class materials. Check your server deployment.' }
     }
     replaceServerClassResources(classId, resources)
     return { ok: true, resources }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload materials before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
   })
@@ -172,7 +178,7 @@ export async function fetchServerResource(resourceId) {
   if (!resourceId) return { ok: false, error: 'Resource is required.' }
 
   try {
-    const { response, payload } = await requestKakshya('/api/resources/' + resourceId + '/')
+    const { response, payload } = await resourceRequest('/api/resources/' + resourceId + '/')
     if (!response.ok) {
       return {
         ok: false,
@@ -183,12 +189,13 @@ export async function fetchServerResource(resourceId) {
     }
 
     const resource = normalizeServerResource(payload)
-    if (!resource || !accountCanUseServerResource(resource, resource.classId)) {
+    if (!resource || resource.id !== String(resourceId) || !accountCanUseServerResource(resource, resource.classId)) {
       return { ok: false, error: 'This material does not belong to your account.' }
     }
     if (resource.classId) upsertServerClassResource(resource.classId, resource)
     return { ok: true, resource }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload materials before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
 }
@@ -217,7 +224,7 @@ export async function createClassResource(classId, resource, visibility = 'class
   }
 
   try {
-    const { response, payload } = await requestKakshya(
+    const { response, payload } = await resourceRequest(
       '/api/classes/' + classId + '/resources/',
       {
         method: 'POST',
@@ -240,12 +247,13 @@ export async function createClassResource(classId, resource, visibility = 'class
     }
 
     const created = normalizeServerResource(payload)
-    if (!created || !accountCanUseServerResource(created, classId)) {
+    if (!created || created.classId !== String(classId) || !accountCanUseServerResource(created, classId)) {
       return { ok: false, error: 'The backend did not confirm your ownership of this material.' }
     }
     upsertServerClassResource(classId, created)
     return { ok: true, resource: created }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload materials before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
 }
@@ -256,7 +264,7 @@ export async function renameServerClassResource(classId, resourceId, name) {
     return { ok: false, error: 'Use a resource name between 1 and 180 characters.' }
   }
   try {
-    const { response, payload } = await requestKakshya(
+    const { response, payload } = await resourceRequest(
       '/api/resources/' + encodeURIComponent(resourceId) + '/',
       { method: 'PATCH', csrf: true, body: { name: trimmed } },
     )
@@ -264,19 +272,20 @@ export async function renameServerClassResource(classId, resourceId, name) {
       return { ok: false, error: apiError(payload, 'Could not rename this class material.') }
     }
     const resource = normalizeServerResource(payload)
-    if (!resource || !accountCanUseServerResource(resource, classId || resource.classId)) {
+    if (!resource || resource.id !== String(resourceId) || (classId && resource.classId !== String(classId)) || !accountCanUseServerResource(resource, classId || resource.classId)) {
       return { ok: false, error: 'The backend did not confirm ownership of this material.' }
     }
     upsertServerClassResource(classId || resource.classId, resource)
     return { ok: true, resource }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload materials before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not connect to rename this class material.' }
   }
 }
 
 export async function updateServerResourceVisibility(classId, resourceId, visibility) {
   try {
-    const { response, payload } = await requestKakshya(
+    const { response, payload } = await resourceRequest(
       '/api/resources/' + resourceId + '/',
       {
         method: 'PATCH',
@@ -292,19 +301,20 @@ export async function updateServerResourceVisibility(classId, resourceId, visibi
     }
 
     const resource = normalizeServerResource(payload)
-    if (!resource || !accountCanUseServerResource(resource, classId || resource.classId)) {
+    if (!resource || resource.id !== String(resourceId) || (classId && resource.classId !== String(classId)) || !accountCanUseServerResource(resource, classId || resource.classId)) {
       return { ok: false, error: 'The backend did not confirm ownership of this material.' }
     }
     upsertServerClassResource(classId || resource.classId, resource)
     return { ok: true, resource }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload materials before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
 }
 
 export async function deleteServerResource(classId, resourceId) {
   try {
-    const { response, payload } = await requestKakshya(
+    const { response, payload } = await resourceRequest(
       '/api/resources/' + resourceId + '/',
       {
         method: 'DELETE',
@@ -320,7 +330,8 @@ export async function deleteServerResource(classId, resourceId) {
 
     removeServerClassResource(classId, resourceId)
     return { ok: true }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload materials before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
 }

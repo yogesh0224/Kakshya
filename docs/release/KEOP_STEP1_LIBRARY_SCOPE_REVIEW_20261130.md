@@ -1,0 +1,9 @@
+# KEOP Step 1.5 — Library request and preview isolation (#322)
+
+Base 46157aec8ec84eb95d11f23667251cc27f078c91: owner reports Docker PASS, raw log not supplied. Existing #322 visibility labels and owner-filtered links retained. Backend ownership, membership, provenance and attack-matrix coverage reviewed in source; no runtime DB verification in this slice.
+
+Library asset CRUD/storage and class material read/write requests now opt into Step 1.3 authentication-revision fencing (before CSRF/dispatch, after response, before retry). Queued hydration captures the originating revision before deferred dispatch; class read coalescing includes the revision in its key. Response resource/class IDs are checked before cache updates. A 401 on class material list clears its cached list like 403/404. An already dispatched write may commit; no automatic retry across auth revisions. Library asynchronous refresh and finally blocks cannot write notices or release new session locks after known identity change; same-account identity refresh reloads the Library.
+
+Preview manifests used to remain indefinitely in a map keyed by user ID + resource ID. Retain only in-flight coalescing, include auth revision, validate returned resource ID, and evict only the matching request on completion. Reopening a preview now reaches the server again. No continuous polling; additional manifest reads are expected and must be measured before claiming cost/performance improvements. Already rendered bytes, separate file requests, offline caches and unobserved server-side changes remain distinct concerns.
+
+Six synthetic network regression tests added to existing Node auth test file. Not executed here; owner Docker expected 591 frontend + 25 standalone Python if all prior tests present. No schema, backend, data, dependencies, CI, new database/worktree, donor merge or deployment. Manual practice role-revocation, PDF/PPTX reopen and detach/delete acceptance still pending. Release HOLD.

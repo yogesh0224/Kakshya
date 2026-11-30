@@ -1,4 +1,10 @@
 import { requestKakshya } from './authenticateApi'
+import { getAuthRevision } from './localAuth'
+
+// Bind every Library operation to its initiating verified identity.
+const libraryRequest = (path, options = {}) => requestKakshya(path, {
+  ...options, expectedAuthRevision: getAuthRevision(),
+})
 
 function apiError(payload, fallback) {
   if (typeof payload?.detail === 'string' && payload.detail.trim()) return payload.detail
@@ -59,7 +65,7 @@ export function normalizeLibraryAsset(payload) {
 
 export async function fetchLibraryAssets() {
   try {
-    const { response, payload } = await requestKakshya('/api/library/assets/')
+    const { response, payload } = await libraryRequest('/api/library/assets/')
     if (!response.ok || !Array.isArray(payload)) {
       return {
         ok: false,
@@ -71,7 +77,8 @@ export async function fetchLibraryAssets() {
       ok: true,
       assets: payload.map(normalizeLibraryAsset).filter(Boolean),
     }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload the Library before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the resource storage service.' }
   }
 }
@@ -83,7 +90,7 @@ export async function uploadLibraryAsset(file) {
   body.append('file', file)
 
   try {
-    const { response, payload } = await requestKakshya('/api/library/assets/', {
+    const { response, payload } = await libraryRequest('/api/library/assets/', {
       method: 'POST',
       csrf: true,
       body,
@@ -98,7 +105,8 @@ export async function uploadLibraryAsset(file) {
 
     const asset = normalizeLibraryAsset(payload)
     return { ok: Boolean(asset), asset }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload the Library before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the resource storage service.' }
   }
 }
@@ -106,7 +114,7 @@ export async function uploadLibraryAsset(file) {
 export async function deleteLibraryAsset(assetId) {
   if (!assetId) return { ok: false, error: 'Choose an uploaded file.' }
   try {
-    const { response, payload } = await requestKakshya(
+    const { response, payload } = await libraryRequest(
       '/api/library/assets/' + encodeURIComponent(assetId) + '/',
       { method: 'DELETE', csrf: true },
     )
@@ -118,14 +126,15 @@ export async function deleteLibraryAsset(assetId) {
       }
     }
     return { ok: true }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload the Library before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not reach the Library storage service.' }
   }
 }
 
 export async function fetchLibraryStorageUsage() {
   try {
-    const { response, payload } = await requestKakshya('/api/library/storage-usage/')
+    const { response, payload } = await libraryRequest('/api/library/storage-usage/')
     if (!response.ok || !payload ||
         !Number.isFinite(Number(payload.original_upload_bytes)) ||
         !Number.isFinite(Number(payload.original_upload_quota_bytes))) {
@@ -140,7 +149,8 @@ export async function fetchLibraryStorageUsage() {
         count: Number(payload.asset_count || 0),
       },
     }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload the Library before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not load storage usage.' }
   }
 }
