@@ -51,6 +51,7 @@ TEST_PATTERNS = (
     "test_keop_worker_capacity.py",
     "test_keop_cache_report.py",
     "test_keop_cost_model.py",
+    "test_keop_operational_signals.py",
 )
 
 
