@@ -1,0 +1,88 @@
+{
+  "input_kind": "illustrative",
+  "currency": "USD",
+  "monthly_budget": "50",
+  "tax_percent": "0",
+  "surfaces": {
+    "api_compute": {
+      "quantity": "180",
+      "unit_rate": "0.02",
+      "basis": "assumed"
+    },
+    "api_memory": {
+      "quantity": "360",
+      "unit_rate": "0.01",
+      "basis": "assumed"
+    },
+    "database_compute": {
+      "quantity": "180",
+      "unit_rate": "0.02",
+      "basis": "assumed"
+    },
+    "database_memory": {
+      "quantity": "360",
+      "unit_rate": "0.01",
+      "basis": "assumed"
+    },
+    "database_storage": {
+      "quantity": "2",
+      "unit_rate": "0.20",
+      "basis": "assumed"
+    },
+    "redis_compute": {
+      "quantity": "60",
+      "unit_rate": "0.02",
+      "basis": "assumed"
+    },
+    "redis_memory": {
+      "quantity": "120",
+      "unit_rate": "0.01",
+      "basis": "assumed"
+    },
+    "original_objects": {
+      "quantity": "100",
+      "unit_rate": "0.02",
+      "basis": "assumed"
+    },
+    "derivative_objects": {
+      "quantity": "20",
+      "unit_rate": "0.02",
+      "basis": "assumed"
+    },
+    "object_versions_and_orphans": {
+      "quantity": "10",
+      "unit_rate": "0.02",
+      "basis": "assumed"
+    },
+    "database_backups": {
+      "quantity": "4",
+      "unit_rate": "0.20",
+      "basis": "assumed"
+    },
+    "object_backups": {
+      "quantity": "100",
+      "unit_rate": "0.02",
+      "basis": "assumed"
+    },
+    "object_read_operations": {
+      "quantity": "100",
+      "unit_rate": "0.005",
+      "basis": "assumed"
+    },
+    "object_write_operations": {
+      "quantity": "10",
+      "unit_rate": "0.01",
+      "basis": "assumed"
+    },
+    "outbound_transfer": {
+      "quantity": "200",
+      "unit_rate": "0.05",
+      "basis": "assumed"
+    },
+    "fixed_and_other_charges": {
+      "quantity": "1",
+      "unit_rate": "5",
+      "basis": "assumed"
+    }
+  }
+}
