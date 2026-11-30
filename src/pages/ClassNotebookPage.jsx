@@ -12,7 +12,7 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { Skeleton, SkeletonCard } from '../components/SkeletonLoaders'
@@ -27,7 +27,7 @@ import {
 } from '../lib/localSessions'
 import { fetchTeacherMemorySummaryPage, fetchStudentMemoryIndex } from '../lib/teachingApi'
 import { memoryMomentCount } from '../lib/studentMemoryIndex'
-import { getAuthSession } from '../lib/localAuth'
+import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import { memoryFlowPreview, lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
@@ -827,4 +827,9 @@ function ClassNotebookPage({ audience = 'student' }) {
   )
 }
 
-export default ClassNotebookPage
+// Reset private history state on every verified identity publication, including
+// sign-out/sign-in by the same user without a route change.
+export default function AccountScopedNotebook(props) {
+  const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <ClassNotebookPage key={revision} {...props}/>
+}

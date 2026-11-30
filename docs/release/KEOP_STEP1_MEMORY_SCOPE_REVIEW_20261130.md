@@ -1,0 +1,9 @@
+# KEOP Step 1.6 — Class Memory isolation (#275)
+
+Base 41b84c7c3930544119e6ddd3103ecb506ee3aa1d, owner reports Docker verification worked; raw log not supplied. Source review confirms bounded teacher metadata pages (limit 50, no snapshot columns), student index count-only metadata with shared visibility projection and chunked scans, and exact detail replay. Retain those paths rather than merge older draft #275 or resurrect retired SQL projection.
+
+Legacy full-history hydration previously had no originating session check before coalesced dispatch or cache update. Now capture auth revision before queued dispatch, use the request fence for history/summary/student index/detail, reject wrong-class/duplicate full-history records, clear list on 401 as well as 403/404. Teacher bookmark requests use same fence. Notebook and memory reader remount on verified auth revision, including same-account reauthentication. No change to stored ink, snapshot shape, visibility rules or backend queries.
+
+Five simulated asynchronous Node regressions added. Docker not run here; expected 596 frontend and 25 standalone Python assuming previous suite intact. No new database, worktree, dependency, migration, backend deployment or CI. Already dispatched bookmark writes may commit; no automatic retry across known revision. Non-memory teaching-session callers and already-loaded idle reader revocation remain separate concerns.
+
+Performance: no measured new improvement claimed. Teacher offset pagination remains mutable; student calendar scan still grows with history and reads snapshot columns to enforce exact visibility; legacy consumers still load full history. Before any cursor/projection change, measure representative existing data with read-only diagnostics and require parity on visibility, exact resume and replay. No synthetic data seeding in owner's current DB. Release HOLD.

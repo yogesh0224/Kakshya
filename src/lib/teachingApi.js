@@ -1,5 +1,5 @@
 import { requestKakshya } from './authenticateApi'
-import { getAuthSession } from './localAuth'
+import { getAuthSession, getAuthRevision } from './localAuth'
 import { normalizeTeacherMemoryPage } from './teacherMemoryPage'
 import { normalizeStudentMemoryIndex } from './studentMemoryIndex'
 import { buildTeachingContextSnapshot } from './classMemoryContext'
@@ -540,6 +540,7 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
 // Students cannot access the teacher-only summary API.
 export async function fetchTeacherMemorySummaries(classId, limit = 3) {
   const accountId = getAuthSession()?.userId
+  const expectedAuthRevision = getAuthRevision()
   if (!accountId || !classId) {
     return { ok: false, error: 'Sign in to verify your past lessons.' }
   }
@@ -548,7 +549,7 @@ export async function fetchTeacherMemorySummaries(classId, limit = 3) {
       '/memories/?view=summary&page=1&limit=' + encodeURIComponent(limit)
     // Keep the same slow-connection behavior as the existing history request:
     // a new short timeout would break classroom throttling/recovery tests.
-    const { response, payload } = await requestKakshya(path)
+    const { response, payload } = await requestKakshya(path, { expectedAuthRevision })
     if (getAuthSession()?.userId !== accountId) {
       return { ok: false, error: 'Your account changed while checking past lessons.' }
     }
@@ -573,7 +574,8 @@ export async function fetchTeacherMemorySummaries(classId, limit = 3) {
       summaryOnly: true,
     }))
     return { ok: true, memories, hasMore: Boolean(payload.has_more) }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reopen saved lessons.' }
     return { ok: false, error: 'Could not reach the Class Memory service.' }
   }
 }
@@ -583,6 +585,7 @@ export async function fetchTeacherMemorySummaries(classId, limit = 3) {
 // in-flight replies after sign-out or account changes.
 export async function fetchTeacherMemorySummaryPage(classId, page = 1, limit = 20) {
   const accountId = getAuthSession()?.userId
+  const expectedAuthRevision = getAuthRevision()
   if (!accountId || !classId || !Number.isInteger(page) || page < 1 ||
       !Number.isInteger(limit) || limit < 1 || limit > 50) {
     return { ok: false, error: 'Sign in to verify your past lessons.' }
@@ -590,7 +593,7 @@ export async function fetchTeacherMemorySummaryPage(classId, page = 1, limit = 2
   try {
     const path = '/api/classes/' + encodeURIComponent(classId) +
       '/memories/?view=summary&page=' + page + '&limit=' + limit
-    const { response, payload } = await requestKakshya(path)
+    const { response, payload } = await requestKakshya(path, { expectedAuthRevision })
     if (getAuthSession()?.userId !== accountId) {
       return { ok: false, error: 'Your account changed while checking past lessons.' }
     }
@@ -602,43 +605,53 @@ export async function fetchTeacherMemorySummaryPage(classId, page = 1, limit = 2
       return { ok: false, error: 'The lesson history response did not match this class.' }
     }
     return { ok: true, ...pageData }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reopen saved lessons.' }
     return { ok: false, error: 'Could not reach the Class Memory service.' }
   }
 }
 
 export async function fetchStudentMemoryIndex(classId, { scope = 'all', resumeId = '' } = {}) {
   const accountId = getAuthSession()?.userId
+  const expectedAuthRevision = getAuthRevision()
   if (!accountId || !classId || !['all', 'latest'].includes(scope)) {
     return { ok: false, error: 'Sign in to verify saved lessons.' }
   }
   const params = new URLSearchParams({ view: 'student-index', scope })
   if (scope === 'latest' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resumeId)) params.set('resume', resumeId)
   try {
-    const { response, payload } = await requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/memories/?' + params)
+    const { response, payload } = await requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/memories/?' + params, { expectedAuthRevision })
     if (getAuthSession()?.userId !== accountId) return { ok: false, error: 'Your account changed while checking past lessons.' }
     if (!response.ok) return { ok: false, error: apiError(payload, 'Could not verify saved lessons.') }
     const memories = normalizeStudentMemoryIndex(payload, String(classId), scope)
     return memories ? { ok: true, memories } : { ok: false, error: 'The saved lesson index did not match this class.' }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reopen saved lessons.' }
     return { ok: false, error: 'Could not reach the Class Memory service.' }
   }
 }
 
 export function hydrateClassMemories(classId) {
+  const expectedAuthRevision = getAuthRevision()
   return coalesceClassroomRead('class-memories-request', classId, async () => {
   try {
     const { response, payload } = await requestKakshya(
-      '/api/classes/' + classId + '/memories/',
+      '/api/classes/' + classId + '/memories/', { expectedAuthRevision },
     )
     if (!response.ok || !Array.isArray(payload)) {
-      if ([403, 404].includes(response.status)) replaceServerClassMemories(classId, [])
+      if ([401, 403, 404].includes(response.status)) replaceServerClassMemories(classId, [])
       return { ok: false, error: apiError(payload, 'Could not load Class Memory.') }
     }
-    const memories = payload.map(normalizeServerMemory).filter(Boolean)
+    const memories = payload.map(normalizeServerMemory)
+    if (memories.some((memory) => !memory?.id || memory.classId !== String(classId)) ||
+        new Set(memories.map((memory) => memory.id)).size !== memories.length) {
+      replaceServerClassMemories(classId, [])
+      return { ok: false, error: 'The saved lesson history did not match this class.' }
+    }
     replaceServerClassMemories(classId, memories)
     return { ok: true, memories }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reopen saved lessons.' }
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
   })
@@ -646,9 +659,10 @@ export function hydrateClassMemories(classId) {
 
 export async function fetchServerMemory(memoryId) {
   const accountId = getAuthSession()?.userId
+  const expectedAuthRevision = getAuthRevision()
   if (!accountId || !memoryId) return { ok: false, error: 'Sign in to verify this lesson.' }
   try {
-    const { response, payload } = await requestKakshya('/api/memories/' + encodeURIComponent(memoryId) + '/')
+    const { response, payload } = await requestKakshya('/api/memories/' + encodeURIComponent(memoryId) + '/', { expectedAuthRevision })
     if (getAuthSession()?.userId !== accountId) return { ok: false, error: 'Your account changed while opening the lesson.' }
     if (!response.ok) {
       return {
@@ -662,7 +676,8 @@ export async function fetchServerMemory(memoryId) {
     if (!memory?.classId || memory.id !== String(memoryId)) return { ok: false, error: 'The lesson response did not match the requested memory.' }
     upsertServerClassMemory(memory.classId, memory)
     return { ok: true, memory }
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reopen saved lessons.' }
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
 }

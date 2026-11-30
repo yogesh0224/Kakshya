@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, NotebookTabs, PencilLine, Repeat2, RefreshCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -15,6 +15,7 @@ import {
   subscribeToClassMemories,
 } from '../lib/localSessions'
 import { fetchServerMemory } from '../lib/teachingApi'
+import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import {
   listTeacherMemoryBookmarks,
   saveTeacherMemoryBookmark,
@@ -359,4 +360,7 @@ function ClassMemoryPage({ audience = 'student' }) {
   </WorkspaceShell>
 }
 
-export default ClassMemoryPage
+export default function AccountScopedMemory(props) {
+  const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <ClassMemoryPage key={revision} {...props}/>
+}

@@ -277,3 +277,85 @@ test('preview response must identify the requested resource', async () => {
     assert.equal((await fetchResourcePreview('private-resource')).ok, false)
   } finally { globalThis.fetch = originalFetch; clearResourcePreviewCache() }
 })
+
+const { hydrateClassMemories, fetchServerMemory, fetchTeacherMemorySummaryPage, fetchStudentMemoryIndex } = await import('../src/lib/teachingApi.js')
+const { saveTeacherMemoryBookmark } = await import('../src/lib/memoryBookmarksApi.js')
+
+test('queued full history cannot dispatch after account verification changes', async () => {
+  seedSession()
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return json([]) }
+  try {
+    const old = hydrateClassMemories('class-a')
+    acceptServerIdentity({ id: 'other-account' })
+    assert.equal((await old).ok, false)
+    assert.equal(calls, 0)
+    assert.equal((await hydrateClassMemories('class-a')).ok, true)
+    assert.equal(calls, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('delayed full history cannot write the new account cache', async () => {
+  seedSession()
+  const pending = deferred(), dispatched = deferred()
+  globalThis.fetch = () => { dispatched.resolve(); return pending.promise }
+  try {
+    const old = hydrateClassMemories('class-a')
+    await dispatched.promise
+    acceptServerIdentity({ id: 'other-account' })
+    pending.resolve(json([{ id: 'old-memory', classroom_id: 'class-a', snapshot: {} }]))
+    assert.equal((await old).ok, false)
+    assert.equal([...state.values()].some(value => value.includes('old-memory')), false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('legacy full history refuses records belonging to another class', async () => {
+  seedSession()
+  globalThis.fetch = async () => json([{ id: 'foreign-memory', classroom_id: 'class-b', snapshot: {} }])
+  try {
+    assert.equal((await hydrateClassMemories('class-a')).ok, false)
+    assert.equal([...state.values()].some(value => value.includes('foreign-memory')), false)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('same account reauthentication rejects late summary, student index and exact replay', async () => {
+  seedSession()
+  const pending = deferred()
+  globalThis.fetch = async (path) => {
+    await pending.promise
+    if (path.includes('view=summary')) return json({ page: 1, has_more: false, next_page: null, results: [] })
+    if (path.includes('view=student-index')) return json({ scope: 'all', results: [] })
+    return json({ id: 'old-memory', classroom_id: 'class-a', snapshot: {} })
+  }
+  try {
+    const requests = [fetchTeacherMemorySummaryPage('class-a'), fetchStudentMemoryIndex('class-a'), fetchServerMemory('old-memory')]
+    clearAuthenticatedSession()
+    acceptServerIdentity({ id: 'verified-user' })
+    pending.resolve()
+    const results = await Promise.all(requests)
+    for (const result of results) {
+      assert.equal(result.ok, false)
+      assert.match(result.error, /Account verification changed/)
+    }
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('teacher bookmark write cannot retry after an account change', async () => {
+  seedSession()
+  const pending = deferred(), dispatched = deferred()
+  const calls = []
+  globalThis.fetch = (path) => {
+    calls.push(path)
+    if (path === '/api/auth/csrf/') return Promise.resolve(json({ csrfToken: 'bookmark-token' }))
+    dispatched.resolve()
+    return pending.promise
+  }
+  try {
+    const write = saveTeacherMemoryBookmark('memory-a', 0, 'Example')
+    await dispatched.promise
+    acceptServerIdentity({ id: 'other-account' })
+    pending.resolve(json({ detail: 'CSRF failed' }, 403))
+    assert.equal((await write).ok, false)
+    assert.equal(calls.filter(path => path.includes('/bookmarks/')).length, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
