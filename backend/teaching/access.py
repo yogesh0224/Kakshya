@@ -249,6 +249,50 @@ def student_memory_snapshot(memory):
     return _project_saved_memory(memory, visible)
 
 
+# Bound the IN-list size for unusually large institution histories. No
+# truncation: every valid referenced ID is checked, in successive batches.
+INSTITUTION_RESOURCE_BATCH_SIZE = 1000
+
+
+def institution_memory_resource_ids(memories):
+    """Current provenance, keyed by exact class, for staff-authorized memories.
+
+    The caller must enforce active institution staff access and scope the
+    supplied memories to that institution. IDs in historical JSON are never
+    grants; a resource from another class must not authorize a trace here.
+    """
+    from uuid import UUID
+
+    requested = {}
+    for memory in memories:
+        valid = requested.setdefault(memory.classroom_id, set())
+        for value in _saved_resource_ids(memory):
+            try:
+                valid.add(str(UUID(value)))
+            except (TypeError, ValueError, AttributeError):
+                continue
+    all_ids = sorted(set().union(*requested.values())) if requested else []
+    allowed = {classroom_id: set() for classroom_id in requested}
+    for start in range(0, len(all_ids), INSTITUTION_RESOURCE_BATCH_SIZE):
+        rows = Resource.objects.filter(
+            classroom_id__in=requested.keys(),
+            id__in=all_ids[start:start + INSTITUTION_RESOURCE_BATCH_SIZE],
+        ).filter(valid_resource_asset_provenance_q()).values_list("classroom_id", "id")
+        for classroom_id, resource_id in rows:
+            identifier = str(resource_id)
+            if identifier in requested.get(classroom_id, ()):
+                allowed[classroom_id].add(identifier)
+    return allowed
+
+
+def institution_memory_trace(memory, allowed_ids=None):
+    """Exact visible trace without projecting unused annotation/board payloads."""
+    if allowed_ids is None:
+        allowed_ids = institution_memory_resource_ids([memory]).get(memory.classroom_id, set())
+    source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
+    return list(_visible_saved_trace(source, allowed_ids))
+
+
 def institution_memory_snapshot(memory):
     """Review the actual moments saved in an institution-owned classroom.
 
@@ -257,11 +301,5 @@ def institution_memory_snapshot(memory):
     This NEVER grants access to an unpresented private resource or a teacher's
     personal classroom. Ordinary student memory permissions remain unchanged.
     """
-    resource_ids = _saved_resource_ids(memory)
-    authorized = {
-        str(resource.id)
-        for resource in Resource.objects.filter(
-            classroom=memory.classroom, id__in=resource_ids,
-        ).filter(valid_resource_asset_provenance_q())
-    }
+    authorized = institution_memory_resource_ids([memory]).get(memory.classroom_id, set())
     return _project_saved_memory(memory, authorized)

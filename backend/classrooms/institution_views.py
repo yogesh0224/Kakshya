@@ -26,7 +26,7 @@ from authenticate.views import create_username
 from django.utils import timezone
 from teaching.models import ClassMemory, TeachingSession
 from classroom_access.revocation import unfinished_board_turn_exists, UNFINISHED_BOARD_LESSON
-from teaching.access import institution_memory_snapshot
+from teaching.access import institution_memory_snapshot, institution_memory_resource_ids, institution_memory_trace
 from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
 from .previews import resource_preview_manifest, pptx_media_bytes
@@ -110,17 +110,16 @@ def read_classroom(classroom, *, active_roles=None, entitled_teacher_ids=None):
     }
 
 
-def read_memory(memory, *, details=False):
+def read_memory(memory, *, details=False, allowed_ids=None):
     """Expose authoritative lesson order and material *names*, not private file bytes.
 
     This is an institutional read-only projection of existing, completed Class
     Memory. Student projections and teacher-private source files remain separate.
     """
-    # The summary follows the same current visibility rules as the actual
-    # visual reader: teacher-private and present-only file names are not
-    # disclosed to principals through a lightweight list response either.
-    snapshot = institution_memory_snapshot(memory)
-    trace = snapshot.get("trace") or []
+    # Staff oversight includes resources actually presented in this lesson,
+    # regardless of student visibility; unpresented and wrong-class resources
+    # are not grants. No annotation/whiteboard projection for metadata alone.
+    trace = institution_memory_trace(memory, allowed_ids)
     materials, seen, timeline = [], set(), []
     for moment in trace:
         resource = moment.get("resource") if isinstance(moment, dict) else None
@@ -224,7 +223,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, org_id):
-        from classroom_access.models import TeacherDailyPin
+        from classroom_access.models import RoomDevice, TeacherDailyPin
         from classroom_access.teaching_services import nepal_day
 
         org = get_object_or_404(Institution, id=org_id, active=True)
@@ -240,7 +239,15 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
             memberships__user=request.user,
             memberships__role=ClassMembership.Role.TEACHER,
             memberships__status=ClassMembership.Status.ACTIVE,
-        ).distinct().order_by("name"))
+        ).distinct().order_by("name").prefetch_related(
+            Prefetch(
+                "room_devices",
+                queryset=RoomDevice.objects.filter(
+                    institution=org, enabled=True,
+                ).only("id", "name").order_by("name"),
+                to_attr="_enabled_institution_rooms",
+            ),
+        ))
         if not classes:
             return Response({"detail": "You are not assigned to an active class here."},
                             status=status.HTTP_403_FORBIDDEN)
@@ -268,7 +275,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
                 "id": str(c.id), "name": c.name, "subject": c.subject,
                 "rooms": [{
                     "id": str(room.id), "name": room.name,
-                } for room in c.room_devices.filter(enabled=True).order_by("name")],
+                } for room in c._enabled_institution_rooms],
             } for c in classes],
             "shifts": [{
                 **item, "id": str(item["id"]),
@@ -446,9 +453,10 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
         ).values_list("user_id", flat=True))
         # Limit response size; lessons are ordered newest first. Every row is
         # already a committed Class Memory, not a schedule or upload estimate.
-        recent = ClassMemory.objects.filter(classroom__organization=org).select_related(
+        recent = list(ClassMemory.objects.filter(classroom__organization=org).select_related(
             "session__started_by", "classroom",
-        ).order_by("-created_at")[:100]
+        ).order_by("-created_at")[:100])
+        lesson_resources = institution_memory_resource_ids(recent)
         live = TeachingSession.objects.filter(
             classroom__organization=org, status=TeachingSession.Status.ACTIVE,
         ).select_related("started_by", "classroom").order_by("-started_at")[:50]
@@ -519,7 +527,10 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
                 "class_name": item.classroom.name, "subject": item.classroom.subject,
                 "teacher": readable_user(item.started_by), "started_at": item.started_at,
             } for item in live],
-            "lessons": [read_memory(m) for m in recent],
+            "lessons": [
+                read_memory(m, allowed_ids=lesson_resources.get(m.classroom_id, set()))
+                for m in recent
+            ],
         })
 
 
