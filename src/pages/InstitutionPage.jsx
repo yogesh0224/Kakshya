@@ -18,7 +18,7 @@ import { hydrateAuthentication } from '../lib/authenticateApi'
 import { getAuthSession } from '../lib/localAuth'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/institutionLeadership'
-import { createInstitutionRequestScope } from '../lib/institutionRequestScope'
+import { createInstitutionRequestScope, institutionAccessRequiresRecheck } from '../lib/institutionRequestScope'
 import { shouldBlockInstitutionHistory } from '../lib/institutionHistoryGuard'
 import { peopleDirectory, memberRoleLabel } from '../lib/institutionPeople'
 import { classDirectory, paginate, assignmentCandidates, canUnassignPerson } from '../lib/institutionClasses'
@@ -162,7 +162,7 @@ function InstitutionWorkspace({ accountId }) {
       return true
     }
     // Do not continue presenting records if the server withdrew access.
-    if ([401, 403, 404].includes(result.status)) {
+    if (institutionAccessRequiresRecheck(result.status)) {
       setOverview(null); setIssued(null); setModal(null)
     }
     setRefreshError(result.error || 'Institution records could not be verified. Please retry.')
@@ -181,6 +181,15 @@ function InstitutionWorkspace({ accountId }) {
       if (!isCurrent(scope)) return false
       if (!result.ok) {
         const message = result.error || 'The change could not be saved. Please retry.'
+        if (institutionAccessRequiresRecheck(result.status)) {
+          // A rejected mutation may mean revoked staff access, a changed role,
+          // or a missing child record. Hide old records and secrets until the
+          // authoritative overview succeeds; never automatically retry a write.
+          setOverview(null); setIssued(null); setModal(null)
+          await refresh(scope.orgId)
+          if (isCurrent(scope)) setError(message)
+          return false
+        }
         if (modal) setDialogError(message)
         else setError(message)
         return false

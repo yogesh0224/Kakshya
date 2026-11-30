@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Eye, RefreshCw } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import StudentClassMemoryView from '../components/StudentClassMemoryView'
 import { getInstitutionMemoryReplay, fetchInstitutionResourcePreview } from '../lib/institutionApi'
+import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
+import { createInstitutionRequestScope, institutionAccessRequiresRecheck } from '../lib/institutionRequestScope'
 
 /**
  * Exactly the student Class Memory reading surface, with institution-scoped
@@ -12,29 +14,61 @@ import { getInstitutionMemoryReplay, fetchInstitutionResourcePreview } from '../
  */
 export default function InstitutionLessonReaderPage() {
   const { orgId, memoryId } = useParams()
-  return <InstitutionLessonReader key={orgId + ':' + memoryId} orgId={orgId} memoryId={memoryId}/>
+  // Remount the complete reader (including loaded ink and preview state) on
+  // verified identity changes, even if the same URL/account is reused.
+  const authRevision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <InstitutionLessonReader key={orgId + ':' + memoryId + ':' + authRevision}
+    orgId={orgId} memoryId={memoryId} authRevision={authRevision}/>
 }
 
-function InstitutionLessonReader({ orgId, memoryId }) {
+function InstitutionLessonReader({ orgId, memoryId, authRevision }) {
   const [state, setState] = useState({ loading: true, data: null, error: '' })
   const [revision, setRevision] = useState(0)
+  const scopeRef = useRef(null)
+  const lessonKey = orgId + ':' + memoryId
 
-  const previewLoader = useCallback(
-    (resourceId) => fetchInstitutionResourcePreview(orgId, memoryId, resourceId),
-    [orgId, memoryId],
-  )
+  const previewLoader = useCallback(async (resourceId) => {
+    const scope = scopeRef.current
+    const current = () => scope && scopeRef.current === scope &&
+      scope.isActive(getAuthRevision(), lessonKey)
+    const stale = { ok: false, error: 'Lesson access changed. Reopen the lesson.' }
+    if (!current()) return stale
+    const result = await fetchInstitutionResourcePreview(orgId, memoryId, resourceId)
+    if (!current()) return stale
+    if (institutionAccessRequiresRecheck(result.status, { includeMissing: false })) {
+      // A permission denial is not a broken image. Unmount the private replay
+      // and discard other in-flight previews; a manual retry verifies access.
+      scope.invalidate()
+      setState({ loading: false, data: null, error: 'Lesson access could not be verified. Retry to check your current permissions.' })
+    }
+    return result
+  }, [orgId, memoryId, lessonKey])
 
-  useEffect(() => {
-    let active = true
+  useLayoutEffect(() => {
+    const scope = createInstitutionRequestScope(authRevision, lessonKey)
+    scopeRef.current = scope
     setState({ loading: true, data: null, error: '' })
     getInstitutionMemoryReplay(orgId, memoryId).then((result) => {
-      if (!active) return
+      if (scopeRef.current !== scope || !scope.isActive(getAuthRevision(), lessonKey)) return
       if (result.ok) setState({ loading: false, data: result, error: '' })
       else setState({ loading: false, data: null, error: result.error ||
         'This lesson is not available to your institution account.' })
     })
-    return () => { active = false }
-  }, [orgId, memoryId, revision])
+    return () => { scope.invalidate() }
+  }, [orgId, memoryId, lessonKey, revision, authRevision])
+
+  // Reverify when a previously hidden tab becomes visible; do not continuously
+  // poll large replay payloads or claim real-time remote permission revocation.
+  useEffect(() => {
+    const recheck = () => {
+      if (document.visibilityState !== 'visible') return
+      scopeRef.current?.invalidate()
+      setState({ loading: true, data: null, error: '' })
+      setRevision((value) => value + 1)
+    }
+    document.addEventListener('visibilitychange', recheck)
+    return () => document.removeEventListener('visibilitychange', recheck)
+  }, [])
 
   const backTo = '/institutions?org=' + encodeURIComponent(orgId)
   const data = state.data
