@@ -575,7 +575,11 @@ export async function fetchTeacherMemorySummaries(classId, limit = 3) {
     }))
     return { ok: true, memories, hasMore: Boolean(payload.has_more) }
   } catch (error) {
-    if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reopen saved lessons.' }
+    if (error?.name === 'AuthRevisionChanged') {
+      return { ok: false, error: getAuthSession()?.userId !== accountId
+        ? 'Your account changed while checking past lessons.'
+        : 'Account verification changed. Reopen saved lessons.' }
+    }
     return { ok: false, error: 'Could not reach the Class Memory service.' }
   }
 }
