@@ -1,0 +1,72 @@
+"""Low-cardinality workload labels and opt-in SQL execution accounting.
+
+No Django import, raw query values, SQL, parameters or user identifiers stored.
+"""
+from time import perf_counter
+
+MEMORY_ROUTE = "/api/classes/<uuid:class_id>/memories/"
+READ_ROUTES = {
+    "/api/auth/me/": "account_verify",
+    "/api/classes/": "class_directory",
+    "/api/classes/<uuid:class_id>/": "class_detail",
+    "/api/classes/<uuid:class_id>/resources/": "class_materials",
+    "/api/classes/<uuid:class_id>/teaching-sessions/active/": "active_session",
+    "/api/memories/<uuid:memory_id>/": "memory_detail",
+    "/api/institutions/<uuid:org_id>/": "institution_overview",
+    "/api/institutions/<uuid:org_id>/teacher-workspace/": "teacher_workspace",
+    "/api/institutions/<uuid:org_id>/memories/<uuid:memory_id>/replay/": "institution_replay",
+    "/api/notifications/": "notifications",
+    "/api/resources/<uuid:resource_id>/preview/": "resource_preview",
+}
+MEMORY_WORKLOADS = frozenset({
+    "memory_full", "teacher_summary_one", "teacher_summary_page",
+    "student_index_latest", "student_index_all", "memory_other",
+})
+WORKLOADS = frozenset(READ_ROUTES.values()) | MEMORY_WORKLOADS | {
+    "notification_receipt", "other_read", "other_write",
+}
+
+
+def workload_label(method, route, params=None):
+    """Use only fixed enum values; never echo a parameter or actual URL."""
+    if method == "PATCH" and route == "/api/notifications/":
+        return "notification_receipt"
+    if method != "GET":
+        return "other_write"
+    if route != MEMORY_ROUTE:
+        return READ_ROUTES.get(route, "other_read")
+    if params is None:
+        return "memory_other"
+    view = params.get("view", "")
+    if view == "":
+        return "memory_full"
+    if view == "summary":
+        if params.get("page", "1") == "1" and params.get("limit", "20") == "1":
+            return "teacher_summary_one"
+        return "teacher_summary_page"
+    if view == "student-index":
+        scope = params.get("scope", "all")
+        if scope == "latest":
+            return "student_index_latest"
+        if scope == "all":
+            return "student_index_all"
+    return "memory_other"
+
+
+class SQLCounter:
+    """Counts default-alias cursor execute/executemany calls, including errors.
+
+    One executemany call is one execution, not a count of affected rows.
+    Elapsed time covers driver execute only, not all fetching/ORM work.
+    """
+    def __init__(self):
+        self.calls = 0
+        self.elapsed_ms = 0.0
+
+    def __call__(self, execute, sql, params, many, context):
+        started = perf_counter()
+        self.calls += 1
+        try:
+            return execute(sql, params, many, context)
+        finally:
+            self.elapsed_ms += max(0.0, (perf_counter() - started) * 1000)

@@ -4,7 +4,7 @@ import json
 from unittest.mock import patch
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from kakshya.api_timing import ApiTimingMiddleware, route_template
@@ -86,6 +86,33 @@ class ApiTimingMiddlewareTests(SimpleTestCase):
                     self.factory.get("/admin/login/")
                 )
             log.assert_not_called()
+
+    @override_settings(KAKSHYA_API_TIMING_LOG_ENABLED=True, KAKSHYA_API_BENCHMARK_SQL_ENABLED=False)
+    def test_workload_and_buffered_bytes_without_query_values(self):
+        request = self.factory.get(
+            "/api/classes/12121212-1212-4212-8212-121212121212/memories/"
+            "?view=summary&page=1&limit=1&token=PRIVATE-QUERY",
+        )
+        with self.assertLogs("kakshya.api_timing", level="INFO") as logs:
+            ApiTimingMiddleware(lambda _: HttpResponse(b"private response"))(request)
+        event = json.loads(logs.output[0].split(MARKER, 1)[1])
+        self.assertEqual(event["workload"], "teacher_summary_one")
+        self.assertEqual(event["response_body_bytes"], len(b"private response"))
+        self.assertIsNone(event["sql_execute_calls"])
+        self.assertNotIn("PRIVATE-QUERY", logs.output[0])
+        self.assertNotIn("private response", logs.output[0])
+
+    @override_settings(KAKSHYA_API_TIMING_LOG_ENABLED=True, KAKSHYA_API_BENCHMARK_SQL_ENABLED=False)
+    def test_streaming_body_is_not_consumed_for_metrics(self):
+        def chunks():
+            raise AssertionError("Streaming response must not be consumed")
+            yield b"unreachable"
+        request = self.factory.get("/api/auth/me/")
+        with self.assertLogs("kakshya.api_timing", level="INFO") as logs:
+            response = ApiTimingMiddleware(lambda _: StreamingHttpResponse(chunks()))(request)
+        self.assertTrue(response.streaming)
+        event = json.loads(logs.output[0].split(MARKER, 1)[1])
+        self.assertIsNone(event["response_body_bytes"])
 
 
 class ApiTimingSummaryTests(SimpleTestCase):

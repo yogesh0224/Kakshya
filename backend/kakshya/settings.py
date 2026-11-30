@@ -73,6 +73,8 @@ MIDDLEWARE = [
 
 # Opt-in low-cardinality API telemetry: timings/status only, no user identifiers.
 KAKSHYA_API_TIMING_LOG_ENABLED = os.environ.get("KAKSHYA_API_TIMING_LOG", "0") == "1"
+# Additional per-request SQL execution accounting is separately opt-in.
+KAKSHYA_API_BENCHMARK_SQL_ENABLED = os.environ.get("KAKSHYA_API_BENCHMARK_SQL", "0") == "1"
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
