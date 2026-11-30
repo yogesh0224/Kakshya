@@ -504,6 +504,8 @@ function App() {
       .then((result) => {
         if (!active) return
         setRetrying(false)
+        // A superseded /me result cannot authorize the parallel old classes read.
+        if (result.superseded) { setAuthReady(true); return }
         if (result.unavailable) {
           if (cachedIdentity) setAuthUnavailable(true)
           return

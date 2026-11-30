@@ -1,4 +1,4 @@
-import { acceptServerIdentity, clearAuthenticatedSession } from './localAuth'
+import { acceptServerIdentity, clearAuthenticatedSession, getAuthRevision, getAuthSession } from './localAuth'
 
 let csrfToken = ''
 const API_BASE_URL = (import.meta.env?.VITE_API_URL || '').replace(/\/+$/, '')
@@ -24,7 +24,16 @@ async function readPayload(response) {
   }
 }
 
-async function ensureCsrfToken() {
+function assertAuthRevision(expected) {
+  if (expected !== undefined && expected !== getAuthRevision()) {
+    const error = new Error('Account verification changed. Refresh before trying again.')
+    error.name = 'AuthRevisionChanged'
+    throw error
+  }
+}
+
+async function ensureCsrfToken(expectedAuthRevision) {
+  assertAuthRevision(expectedAuthRevision)
   if (csrfToken) return csrfToken
 
   const response = await fetch(apiUrl('/api/auth/csrf/'), {
@@ -38,6 +47,7 @@ async function ensureCsrfToken() {
     throw new Error(errorMessage(payload, 'Kakshya could not establish a secure session.'))
   }
 
+  assertAuthRevision(expectedAuthRevision)
   csrfToken = payload.csrfToken
   return csrfToken
 }
@@ -50,7 +60,8 @@ function isCsrfFailure(response, payload) {
   )
 }
 
-async function performKakshyaRequest(path, { method, body, csrf, timeoutMs }) {
+async function performKakshyaRequest(path, { method, body, csrf, timeoutMs, expectedAuthRevision }) {
+  assertAuthRevision(expectedAuthRevision)
   const headers = { Accept: 'application/json' }
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
 
@@ -59,8 +70,10 @@ async function performKakshyaRequest(path, { method, body, csrf, timeoutMs }) {
   }
 
   if (csrf) {
-    headers['X-CSRFToken'] = await ensureCsrfToken()
+    headers['X-CSRFToken'] = await ensureCsrfToken(expectedAuthRevision)
   }
+  // Cookies are attached at dispatch, not when the caller chose the action.
+  assertAuthRevision(expectedAuthRevision)
 
   const controller = timeoutMs ? new AbortController() : null
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
@@ -84,20 +97,30 @@ async function performKakshyaRequest(path, { method, body, csrf, timeoutMs }) {
   }
 }
 
-export async function requestKakshya(path, { method = 'GET', body, csrf = false, timeoutMs = 0 } = {}) {
-  let result = await performKakshyaRequest(path, { method, body, csrf, timeoutMs })
+export async function requestKakshya(path, { method = 'GET', body, csrf = false, timeoutMs = 0, expectedAuthRevision } = {}) {
+  const options = { method, body, csrf, timeoutMs, expectedAuthRevision }
+  let result = await performKakshyaRequest(path, options)
+  assertAuthRevision(expectedAuthRevision)
 
   if (csrf && isCsrfFailure(result.response, result.payload)) {
     csrfToken = ''
-    result = await performKakshyaRequest(path, { method, body, csrf, timeoutMs })
+    result = await performKakshyaRequest(path, options)
+    assertAuthRevision(expectedAuthRevision)
   }
 
   return result
 }
 
 export async function hydrateAuthentication() {
+  const revision = getAuthRevision()
+  const superseded = () => {
+    const session = getAuthSession()
+    return { ok: Boolean(session), authenticated: Boolean(session), session, superseded: true }
+  }
   try {
     const { response, payload } = await requestKakshya('/api/auth/me/', { timeoutMs: 5000 })
+    // A late success or denial must not publish over a newer identity or logout.
+    if (revision !== getAuthRevision()) return superseded()
     if (response.status === 401 || response.status === 403 || (response.ok && !payload?.id)) {
       clearAuthenticatedSession()
       return { ok: false, authenticated: false }
@@ -111,6 +134,7 @@ export async function hydrateAuthentication() {
     const session = acceptServerIdentity(payload)
     return { ok: true, authenticated: true, session }
   } catch {
+    if (revision !== getAuthRevision()) return superseded()
     return { ok: false, authenticated: false, unavailable: true }
   }
 }

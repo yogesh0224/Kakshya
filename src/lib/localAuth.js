@@ -139,6 +139,10 @@ function legacyAuthUnavailable() {
 }
 
 let verifiedSession = null
+// Monotonic in-memory fence; never restore it from browser storage.
+let authRevision = 0
+
+export function getAuthRevision() { return authRevision }
 
 function clearServerSessionCaches() {
   if (typeof window === 'undefined') return
@@ -155,6 +159,7 @@ export function getSessionHint() {
 }
 
 function publishSession(session) {
+  authRevision += 1
   verifiedSession = session || null
   if (typeof window === 'undefined') return verifiedSession
   if (session) {
@@ -169,10 +174,13 @@ function publishSession(session) {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key !== SESSION_KEY || !verifiedSession) return
+    if (event.key !== SESSION_KEY) return
+    // Even an anonymous bootstrap /me request must not survive another tab's change.
+    if (!verifiedSession) { authRevision += 1; return }
     const hint = getSessionHint()
     if (hint?.userId === verifiedSession.userId) return
     // A logout or account switch in another tab must revoke this tab's UI.
+    authRevision += 1
     verifiedSession = null
     clearServerSessionCaches()
     void clearPrivateResourceCaches()

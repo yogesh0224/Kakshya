@@ -1,4 +1,5 @@
 import { requestKakshya } from './authenticateApi'
+import { getAuthRevision } from './localAuth'
 import { institutionAccessErrorMessage } from './institutionAccessError'
 import { normalizeServerMemory } from './teachingApi'
 import { normalizeResourcePreview } from './resourcePreviewApi'
@@ -12,7 +13,7 @@ function message(payload, fallback) {
 async function read(path, options = {}) {
   try {
     const { response, payload } = await requestKakshya(path, {
-      timeoutMs: 15000, ...options,
+      timeoutMs: 15000, ...options, expectedAuthRevision: getAuthRevision(),
     })
     return response.ok ? { ok: true, data: payload } : {
       ok: false,
@@ -22,6 +23,9 @@ async function read(path, options = {}) {
         : message(payload, 'The institution service could not complete this request.'),
     }
   } catch (error) {
+    if (error?.name === 'AuthRevisionChanged') {
+      return { ok: false, error: 'Account verification changed. Refresh current records before retrying; a request already sent may have completed.' }
+    }
     if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
       return { ok: false, error: 'The institution request timed out. Please retry. If it keeps happening, check the backend logs.' }
     }
