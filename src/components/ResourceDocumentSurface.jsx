@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { getAuthSession } from '../lib/localAuth'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import { fetchResourcePreview } from '../lib/resourcePreviewApi'
@@ -150,27 +150,32 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
     let active = true
     setDocument(null)
     setDocumentError('')
+    const userId = pdfOwnerKey || getAuthSession()?.userId
     import('../lib/pdfCanvasRenderer.js').then(async (renderer) => {
-      const userId = pdfOwnerKey || getAuthSession()?.userId
+      if (!active) return null
       if (revision > 0) renderer.invalidateProtectedPdf(preview.fileUrl, userId)
       return renderer.openProtectedPdf(preview.fileUrl, userId)
     }).then((pdf) => {
-      if (active) setDocument(pdf)
+      if (active && pdf) setDocument(pdf)
     }).catch(() => {
       if (active) setDocumentError('This PDF could not be rendered. Check access and try again.')
     })
     return () => { active = false }
   }, [preview.fileUrl, revision, pdfOwnerKey])
 
-  useEffect(() => {
+  // Invalidate old page generations before paint on navigation/resize.
+  // Only the task owned by this effect may be cancelled in its cleanup.
+  useLayoutEffect(() => {
     if (!document || !width) return undefined
     let active = true
+    let ownedTask = null
     setRenderStatus({ page, ready: false, error: '' })
     const draw = async () => {
       const canvas = canvasRef.current
       if (!canvas) return
       try {
         const { renderProtectedPdfPage } = await import('../lib/pdfCanvasRenderer.js')
+        if (!active) return
         // A resize can happen during a previous render. Cancel it and wait
         // for the PDF.js canvas lock to release before starting the next.
         const previous = pendingRenderRef.current
@@ -179,22 +184,28 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
           await previous.promise.catch(() => {})
         }
         if (!active) return
-        await renderProtectedPdfPage(
+        const rendered = await renderProtectedPdfPage(
           document, page, canvas, width,
           typeof window !== 'undefined' ? window.devicePixelRatio : 1,
-          (task) => { pendingRenderRef.current = task },
+          (task) => {
+            ownedTask = task
+            pendingRenderRef.current = task
+          },
+          () => active,
         )
-        if (active) setRenderStatus({ page, ready: true, error: '' })
+        if (active && rendered) setRenderStatus({ page, ready: true, error: '' })
       } catch (error) {
         if (active) setRenderStatus({
           page, ready: false, error: 'This PDF page could not be drawn. Try again.',
         })
+      } finally {
+        if (ownedTask && pendingRenderRef.current === ownedTask) pendingRenderRef.current = null
       }
     }
     draw()
     return () => {
       active = false
-      pendingRenderRef.current?.cancel()
+      ownedTask?.cancel()
     }
   }, [document, page, width])
 

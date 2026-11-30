@@ -10,6 +10,7 @@
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/build/pdf.mjs'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { isAllowedProtectedPdfUrl } from './protectedPdfUrls'
+export { renderPdfPageRaster as renderProtectedPdfPage } from './pdfPageRaster'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
@@ -79,19 +80,3 @@ export function openProtectedPdf(fileUrl, userId) {
   return entry.promise
 }
 
-/** Render at device pixel resolution, bounded for budget classroom laptops. */
-export async function renderProtectedPdfPage(pdf, page, canvas, cssWidth, deviceScale = 1, onTask) {
-  const pdfPage = await pdf.getPage(page)
-  const base = pdfPage.getViewport({ scale: 1 })
-  const width = Math.max(1, Number(cssWidth) || base.width)
-  const scale = Math.min(width * Math.min(Math.max(deviceScale || 1, 1), 2), 2800) / base.width
-  const viewport = pdfPage.getViewport({ scale })
-  canvas.width = Math.max(1, Math.round(viewport.width))
-  canvas.height = Math.max(1, Math.round(viewport.height))
-  const context = canvas.getContext('2d', { alpha: false })
-  if (!context) throw new Error('PDF canvas rendering is not supported by this browser.')
-  const task = pdfPage.render({ canvasContext: context, viewport })
-  onTask?.(task)
-  await task.promise
-  return { width: canvas.width, height: canvas.height }
-}

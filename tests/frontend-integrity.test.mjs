@@ -4514,7 +4514,10 @@ test('PDFs render as private PDF.js canvases without native Firefox or Chrome to
   assert.match(renderer, /getDocument\(\{ url: fileUrl, withCredentials: true \}\)/)
   assert.match(renderer, /if \(!userId\)/)
   assert.match(renderer, /MAX_CACHED_DOCUMENTS = 3/)
-  assert.match(renderer, /canvas\.width = Math\.max\(1, Math\.round\(viewport\.width\)\)/)
+  const raster = readFileSync(new URL('../src/lib/pdfPageRaster.js', import.meta.url), 'utf8')
+  assert.match(renderer, /renderPdfPageRaster as renderProtectedPdfPage/)
+  assert.match(raster, /canvas\.width = width/)
+  assert.match(raster, /width \* height > PDF_MAX_RASTER_PIXELS/)
   assert.match(surface, /<canvas[\s\S]*?aria-label=\{preview\.name \+ ' page ' \+ page\}/)
   assert.match(surface, /data-pdf-state=\{error \? 'error' : ready \? 'ready' : 'loading'\}/)
   assert.doesNotMatch(surface, /<iframe\b/, 'No nested browser PDF toolbar may be rendered')
@@ -5222,4 +5225,92 @@ test('pure slide and saved ink presentation are memoized without memoizing autho
   assert.match(doc, /function PdfSurface\(/)
   assert.match(ink, /export const TeachingTraceOverlay = memo\(function TeachingTraceOverlay/)
   assert.match(ink, /d=\{inkStrokePath\(stroke\.points, stroke\.space\)\}/)
+})
+
+test('PDF raster budget preserves ordinary resolution and limits tall or high-DPI pages', async () => {
+  const { pdfRasterScale, PDF_MAX_RASTER_WIDTH, PDF_MAX_RASTER_HEIGHT, PDF_MAX_RASTER_PIXELS } =
+    await import('../src/lib/pdfPageRaster.js')
+  assert.equal(pdfRasterScale({ width: 800, height: 600 }, 800, 1), 1)
+  assert.equal(pdfRasterScale({ width: 800, height: 600 }, 800, 4), 2)
+  for (const base of [
+    { width: 800, height: 600 }, { width: 612, height: 792 },
+    { width: 50, height: 1000000 }, { width: 1000000, height: 50 },
+    { width: 800, height: 1600 }, { width: 4000, height: 4000 },
+  ]) {
+    const scale = pdfRasterScale(base, 10000, 4)
+    const w = Math.max(1, Math.floor(base.width * scale))
+    const h = Math.max(1, Math.floor(base.height * scale))
+    assert.ok(w <= PDF_MAX_RASTER_WIDTH)
+    assert.ok(h <= PDF_MAX_RASTER_HEIGHT)
+    assert.ok(w * h <= PDF_MAX_RASTER_PIXELS)
+  }
+  for (const base of [{ width: 0, height: 10 }, { width: 10, height: Infinity },
+    { width: NaN, height: 10 }]) {
+    assert.throws(() => pdfRasterScale(base, 100, 1), /geometry/)
+  }
+})
+
+test('superseded PDF getPage resolution never touches the canvas or starts a task', async () => {
+  const { renderPdfPageRaster } = await import('../src/lib/pdfPageRaster.js')
+  let resolvePage, current = true, allocations = 0, renders = 0
+  const pdf = { getPage: () => new Promise(resolve => { resolvePage = resolve }) }
+  const canvas = {
+    set width(value) { allocations++ },
+    set height(value) { allocations++ },
+    getContext() { throw new Error('obsolete canvas access') },
+  }
+  const pending = renderPdfPageRaster(pdf, 1, canvas, 1000, 2, () => { renders++ }, () => current)
+  current = false
+  resolvePage({ getViewport() { throw new Error('obsolete geometry access') } })
+  assert.equal(await pending, null)
+  assert.equal(allocations, 0)
+  assert.equal(renders, 0)
+  assert.equal(await renderPdfPageRaster({ getPage() { throw new Error('obsolete getPage') } },
+    1, canvas, 100, 1, null, () => false), null)
+})
+
+test('PDF raster forwards exact task and returns no ready result after cancellation', async () => {
+  const { renderPdfPageRaster } = await import('../src/lib/pdfPageRaster.js')
+  let resolveRender, started, current = true
+  const task = { promise: new Promise(resolve => { resolveRender = resolve }) }
+  const ready = new Promise(resolve => { started = resolve })
+  const canvas = { getContext: () => ({}) }
+  const pdf = { getPage: async () => ({
+    getViewport: ({ scale }) => ({ width: 800 * scale, height: 600 * scale }),
+    render: ({ viewport }) => {
+      assert.equal(viewport.width, 1600)
+      assert.equal(viewport.height, 1200)
+      return task
+    },
+  }) }
+  const pending = renderPdfPageRaster(pdf, 1, canvas, 800, 2, (value) => {
+    assert.equal(value, task)
+    started()
+  }, () => current)
+  await ready
+  assert.deepEqual([canvas.width, canvas.height], [1600, 1200])
+  current = false
+  resolveRender()
+  assert.equal(await pending, null)
+})
+
+test('PDF raster rejects invalid actual viewport before allocating canvas', async () => {
+  const { renderPdfPageRaster } = await import('../src/lib/pdfPageRaster.js')
+  const canvas = { set width(value) { throw new Error('allocated') } }
+  const pdf = { getPage: async () => ({
+    getViewport: ({ scale }) => scale === 1
+      ? { width: 800, height: 600 } : { width: 999999, height: 999999 },
+  }) }
+  await assert.rejects(renderPdfPageRaster(pdf, 1, canvas, 1600, 1), /raster budget/)
+})
+
+test('PDF surface cancels only its own render generation and checks late imports', () => {
+  const surface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /useLayoutEffect\(\(\) => \{\s*if \(!document \|\| !width\)/)
+  assert.match(surface, /await import\('\.\.\/lib\/pdfCanvasRenderer\.js'\)\s*if \(!active\) return/)
+  assert.match(surface, /previous\.cancel\(\)\s*await previous\.promise\.catch/)
+  assert.match(surface, /ownedTask = task\s*pendingRenderRef\.current = task/)
+  assert.match(surface, /\(\) => active,\s*\)/)
+  assert.match(surface, /if \(ownedTask && pendingRenderRef\.current === ownedTask\) pendingRenderRef\.current = null/)
+  assert.match(surface, /active = false\s*ownedTask\?\.cancel\(\)/)
 })
