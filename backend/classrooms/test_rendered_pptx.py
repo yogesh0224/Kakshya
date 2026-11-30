@@ -1,5 +1,6 @@
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -41,6 +42,21 @@ class RenderedPptxAccessTests(APITestCase):
             self.assertEqual(self.client.get(base + "preview/").data["kind"], "pptx")
             self.assertEqual(self.client.get(base + "rendered/").status_code, 404)
             call_command("import_pptx_pdf", asset_id=str(asset.id), pdf=str(path))
+            asset.refresh_from_db()
+            registered = asset.rendered_pdf.name
+            self.assertTrue(registered)
+            call_command("import_pptx_pdf", asset_id=str(asset.id), pdf=str(path))
+            asset.refresh_from_db()
+            self.assertEqual(asset.rendered_pdf.name, registered)
+            # A missing registered export must not silently become another
+            # derivative, even when the source digest matches.
+            with patch.object(
+                asset.rendered_pdf.storage, "exists", return_value=False,
+            ):
+                with self.assertRaises(CommandError):
+                    call_command("import_pptx_pdf", asset_id=str(asset.id), pdf=str(path))
+            asset.refresh_from_db()
+            self.assertEqual(asset.rendered_pdf.name, registered)
             self.assertEqual(self.client.get(base + "preview/").data["kind"], "pdf")
             self.assertEqual(self.client.get(base + "rendered/").status_code, 200)
             self.client.force_login(student)
