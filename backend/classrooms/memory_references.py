@@ -11,7 +11,7 @@ destructive resource mutations, not the high-traffic read path.
 from django.db import connection
 from django.db.models import Q
 
-from teaching.models import ClassMemory
+from teaching.models import ClassMemory, TeachingSession
 
 
 def _snapshot_mentions_resource(snapshot, resource_id):
@@ -77,4 +77,21 @@ def resource_in_committed_snapshot(resource):
     return any(
         _snapshot_mentions_resource(snapshot, resource_id)
         for snapshot in histories.values_list("snapshot", flat=True).iterator(chunk_size=32)
+    )
+
+
+def resource_identity_is_protected(resource):
+    """Conservative mutation guard, not a resource read permission check.
+
+    The resource PATCH endpoint holds the classroom lock used by native
+    and board starts. An active lesson blocks identity replacement even
+    before its first resource moment has been persisted.
+    """
+    return (
+        TeachingSession.objects.filter(
+            classroom_id=resource.classroom_id, status=TeachingSession.Status.ACTIVE,
+        ).exists()
+        or resource.teaching_moments.exists()
+        or resource.annotation_documents.exists()
+        or resource_in_committed_snapshot(resource)
     )

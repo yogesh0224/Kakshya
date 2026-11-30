@@ -174,3 +174,55 @@ class LegacyMemoryDeleteApiTests(APITestCase):
             self.assertFalse(resource_in_committed_snapshot(self.resource))
         self.assertEqual(len(queries), 1)
         self.assertIn("classroom_id", queries[0]["sql"])
+
+
+    def test_active_lesson_blocks_material_replacement_but_allows_visibility(self):
+        session = TeachingSession.objects.create(
+            classroom=self.classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ACTIVE,
+        )
+        replacement = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="replacement.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=12,
+            file=SimpleUploadedFile("replacement.pdf", b"%PDF-1.4 new"),
+        )
+        result = self.client.patch(self.url, {"asset_id": str(replacement.id)}, format="json")
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("asset_id", result.data)
+        self.resource.refresh_from_db()
+        self.assertEqual(self.resource.asset_id, self.asset.id)
+        self.assertEqual(self.client.patch(
+            self.url, {"visibility": Resource.Visibility.TEACHER_PRIVATE}, format="json",
+        ).status_code, 200)
+        session.status = TeachingSession.Status.ENDED
+        session.save(update_fields=["status"])
+        self.assertEqual(self.client.patch(
+            self.url, {"asset_id": str(replacement.id)}, format="json",
+        ).status_code, 200)
+
+    def test_native_annotation_only_reference_blocks_replacement_after_session_end(self):
+        from teaching.models import AnnotationDocument
+        session = TeachingSession.objects.create(
+            classroom=self.classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ENDED,
+        )
+        AnnotationDocument.objects.create(
+            session=session, target_kind="resource",
+            target_key=f"resource:{self.resource.id}:1", resource=self.resource,
+            resource_position=1, strokes=[],
+        )
+        result = self.client.patch(self.url, {"asset_id": None}, format="json")
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("asset_id", result.data)
+        self.resource.refresh_from_db()
+        self.assertEqual(self.resource.asset_id, self.asset.id)
+
+    def test_legacy_annotation_only_reference_blocks_replacement(self):
+        self.memory({"trace": [], "annotations": [{"resource_id": str(self.resource.id)}]})
+        result = self.client.patch(self.url, {"asset_id": None}, format="json")
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("asset_id", result.data)
+        self.resource.refresh_from_db()
+        self.assertEqual(self.resource.asset_id, self.asset.id)

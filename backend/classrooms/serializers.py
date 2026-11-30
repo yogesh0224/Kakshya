@@ -9,7 +9,8 @@ from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
 from .file_safety import validate_uploaded_asset
 from .external_links import safe_external_http_url
-from .memory_references import resource_in_committed_snapshot
+from .memory_references import resource_identity_is_protected
+from .material_identity import material_identity_changes
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
@@ -316,37 +317,17 @@ class ResourceSerializer(serializers.ModelSerializer):
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
 
         if self.instance:
-            # A name/visibility change is safe and must not require reading
-            # expensive saved ink. Material identity (file, URL, kind) is
-            # immutable once any committed lesson refers to this resource,
-            # even when the legacy snapshot has no TeachingMoment FK.
-            asset_changed = "asset" in attrs and attrs["asset"] != self.instance.asset
-            source_changed = (
-                "source_url" in attrs and attrs["source_url"] != self.instance.source_url
-            )
-            kind_changed = "kind" in attrs and attrs["kind"] != self.instance.kind
-            if asset_changed or source_changed or kind_changed:
-                protected = self.instance.teaching_moments.filter(
-                    session__class_memory__isnull=False,
-                ).exists() or resource_in_committed_snapshot(self.instance)
-                if protected:
-                    errors = {}
-                    if asset_changed:
-                        errors["asset_id"] = (
-                            "This file is part of Class Memory and cannot be replaced. "
-                            "Create a new resource instead."
-                        )
-                    if source_changed:
-                        errors["source_url"] = (
-                            "This reference is part of Class Memory and cannot be replaced. "
-                            "Create a new resource instead."
-                        )
-                    if kind_changed:
-                        errors["kind"] = (
-                            "This material is part of Class Memory and cannot change type. "
-                            "Create a new resource instead."
-                        )
-                    raise serializers.ValidationError(errors)
+            # Names/visibility remain editable. Native references (even
+            # before commit) and legacy snapshot-only references preserve
+            # the identity of material already used in a lesson.
+            changes = material_identity_changes(self.instance, attrs)
+            if changes and resource_identity_is_protected(self.instance):
+                raise serializers.ValidationError({
+                    field: (
+                        "This material is protected by an active lesson or teaching history. "
+                        "Create a new resource instead."
+                    ) for field in changes
+                })
         source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
         asset = attrs.get("asset", getattr(self.instance, "asset", None))
 
@@ -361,7 +342,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 {"asset_id": "You can only share files from your own library."}
             )
 
-        if asset:
+        if asset and (self.instance is None or asset_was_supplied or "kind" in attrs):
             attrs["kind"] = asset.kind
             kind = asset.kind
 

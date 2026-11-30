@@ -695,15 +695,28 @@ class ResourceDetailView(PrivateClassroomResponseMixin, APIView):
 
         return Response(ResourceSerializer(resource).data)
 
+    @transaction.atomic
     def patch(self, request, resource_id):
-        resource = get_object_or_404(
+        candidate = get_object_or_404(
             Resource.objects.select_related("classroom"),
             id=resource_id,
         )
-        if (not active_teacher_membership(request.user, resource.classroom)
+        if (not active_teacher_membership(request.user, candidate.classroom)
+                or candidate.uploaded_by_id != request.user.id):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        # Same classroom-first lock as the teaching start paths. Reload the
+        # resource under lock so simultaneous PATCHes cannot save stale
+        # identity fields while changing only a name or visibility.
+        classroom = get_object_or_404(
+            Classroom.objects.select_for_update(), pk=candidate.classroom_id,
+        )
+        resource = get_object_or_404(
+            Resource.objects.select_for_update(), id=resource_id, classroom=classroom,
+        )
+        if (not active_teacher_membership(request.user, classroom)
                 or resource.uploaded_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
-        blocked = class_write_blocked(resource.classroom)
+        blocked = class_write_blocked(classroom)
         if blocked:
             return blocked
 
