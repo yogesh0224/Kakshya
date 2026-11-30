@@ -5567,3 +5567,37 @@ test('document surface resets by authenticated revision and resource, leaving pa
   assert.match(renderer, /ownerKey === personalPdfOwner\(getAuthSession\(\), getAuthRevision\(\)\)/)
   assert.match(renderer, /boardFile !== userId\.startsWith\('board:'\)/)
 })
+
+test('Library quota receipts require exact safe nonnegative integers and consistent remaining bytes', () => {
+  const valid = { original_upload_bytes: 80, original_upload_quota_bytes: 100,
+    original_upload_remaining_bytes: 20, asset_count: 2 }
+  assert.deepEqual(libraryAssets.normalizeLibraryStorageUsage(valid), { used: 80, quota: 100, remaining: 20, count: 2 })
+  for (const change of [
+    { original_upload_bytes: null }, { original_upload_bytes: '80' },
+    { original_upload_bytes: -1 }, { original_upload_quota_bytes: 0 },
+    { original_upload_remaining_bytes: 21 }, { asset_count: 1.5 },
+    { asset_count: Number.MAX_SAFE_INTEGER + 1 }, { asset_count: undefined },
+  ]) assert.equal(libraryAssets.normalizeLibraryStorageUsage({ ...valid, ...change }), null)
+  assert.deepEqual(libraryAssets.normalizeLibraryStorageUsage({
+    ...valid, original_upload_bytes: 120, original_upload_remaining_bytes: 0,
+  }), { used: 120, quota: 100, remaining: 0, count: 2 })
+})
+
+test('Library quota warnings are advisory at exact 80 and 100 percent boundaries', () => {
+  assert.equal(libraryAssets.libraryQuotaWarning(null), '')
+  assert.equal(libraryAssets.libraryQuotaWarning({ used: 79, quota: 100 }), '')
+  assert.match(libraryAssets.libraryQuotaWarning({ used: 80, quota: 100 }), /Approaching/)
+  assert.match(libraryAssets.libraryQuotaWarning({ used: 100, quota: 100 }), /budget reached/)
+  assert.match(libraryAssets.libraryQuotaWarning({ used: 101, quota: 100 }), /budget reached/)
+})
+
+test('Library usage refresh fences superseded reads and refreshes even failed mutations', () => {
+  const page = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const request = storageUsageRequest.current/)
+  assert.match(page, /request !== storageUsageRequest.current/)
+  assert.match(page, /setStorageUsage\(result.ok \? result.usage : null\)/)
+  assert.match(page, /if \(item.serverAsset\) void refreshOriginalStorageUsage\(\)/)
+  assert.match(page, /uploadLock.current = false\s+setUploading\(false\)[\s\S]*?void refreshOriginalStorageUsage\(\)/)
+  assert.match(page, /Original upload usage unavailable/)
+  assert.match(page, /Excludes generated PDFs, lesson history, backups and bandwidth/)
+})

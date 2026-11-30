@@ -23,7 +23,7 @@ import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource, deleteServerResource } from '../lib/classResourcesApi'
-import { deleteLibraryAsset, fetchLibraryAssets, fetchLibraryStorageUsage, uploadLibraryAsset } from '../lib/libraryAssetsApi'
+import { deleteLibraryAsset, fetchLibraryAssets, fetchLibraryStorageUsage, uploadLibraryAsset, libraryQuotaWarning } from '../lib/libraryAssetsApi'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
 import { validateLibraryUpload } from '../lib/resourceFileValidation'
@@ -403,6 +403,8 @@ function LibraryPage() {
   const [manageError, setManageError] = useState('')
   const [busyResourceId, setBusyResourceId] = useState('')
   const [storageUsage, setStorageUsage] = useState(null)
+  const [storageUsageStatus, setStorageUsageStatus] = useState('loading')
+  const storageUsageRequest = useRef(0)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
@@ -421,6 +423,8 @@ function LibraryPage() {
     // Clear the previous user's file names and dialogs synchronously with
     // the auth event; every pending network operation must also be fenced.
     authVersion.current += 1
+    storageUsageRequest.current += 1
+    setStorageUsageStatus('loading')
     const nextSession = getAuthSession()
     setSession(nextSession)
     setResources([])
@@ -452,12 +456,7 @@ function LibraryPage() {
     let active = true
     const accountId = session.userId
     const startedVersion = authVersion.current
-    fetchLibraryStorageUsage().then((result) => {
-      if (active && startedVersion === authVersion.current
-          && getAuthSession()?.userId === accountId && result.ok) {
-        setStorageUsage(result.usage)
-      }
-    })
+    void refreshOriginalStorageUsage()
     fetchLibraryAssets().then((result) => {
       if (!active || startedVersion !== authVersion.current
           || getAuthSession()?.userId !== accountId) return
@@ -472,7 +471,7 @@ function LibraryPage() {
       setResources([...result.assets, ...localLinks])
     })
 
-    return () => { active = false }
+    return () => { active = false; storageUsageRequest.current += 1 }
   }, [session])
 
   async function refreshLiveLibrary() {
@@ -490,13 +489,23 @@ function LibraryPage() {
     return result
   }
 
+  function invalidateStorageUsage() {
+    storageUsageRequest.current += 1
+    setStorageUsage(null)
+    setStorageUsageStatus('loading')
+  }
+
   async function refreshOriginalStorageUsage() {
     if (getAuthSession()?.authSource !== 'django') return
     const ownerId = getAuthSession()?.userId
     const startedVersion = authVersion.current
+    invalidateStorageUsage()
+    const request = storageUsageRequest.current
     const result = await fetchLibraryStorageUsage()
-    if (result.ok && ownerId === getAuthSession()?.userId
-        && startedVersion === authVersion.current) setStorageUsage(result.usage)
+    if (request !== storageUsageRequest.current || ownerId !== getAuthSession()?.userId ||
+        startedVersion !== authVersion.current) return
+    setStorageUsage(result.ok ? result.usage : null)
+    setStorageUsageStatus(result.ok ? 'ready' : 'unavailable')
   }
 
   async function handleDetachClassLink(link) {
@@ -529,7 +538,7 @@ function LibraryPage() {
 
   async function handleDeleteLibraryItem() {
     const item = resources.find((resource) => resource.id === manageId)
-    if (!item || manageLock.current) return
+    if (!item || manageLock.current || uploadLock.current) return
     if (item.serverAsset && ((item.classIds || []).length || (item.classes || []).length)) {
       setManageError('Remove this material from its classes first.')
       return
@@ -540,6 +549,7 @@ function LibraryPage() {
     setManageError('')
     try {
       if (item.serverAsset) {
+        invalidateStorageUsage()
         const result = await deleteLibraryAsset(item.assetId)
         if (startedVersion !== authVersion.current) return
         if (!result.ok) {
@@ -549,7 +559,6 @@ function LibraryPage() {
         const refreshed = await refreshLiveLibrary()
         if (startedVersion !== authVersion.current) return
         if (!refreshed.ok) setLibraryError(refreshed.error)
-        void refreshOriginalStorageUsage()
       } else {
         const remaining = resources.filter((resource) => resource.id !== item.id)
         saveLibraryResources(remaining.filter((resource) => !resource.serverAsset), session?.userId)
@@ -562,6 +571,7 @@ function LibraryPage() {
       if (startedVersion === authVersion.current) {
         manageLock.current = false
         setBusyResourceId('')
+        if (item.serverAsset) void refreshOriginalStorageUsage()
       }
     }
   }
@@ -601,12 +611,13 @@ function LibraryPage() {
 
   async function handleUpload(event) {
     const selected = [...(event.target.files || [])]
-    if (!selected.length || uploadLock.current) return
+    if (!selected.length || uploadLock.current || manageLock.current) return
     event.target.value = ''
 
     if (session?.authSource === 'django') {
       const startedVersion = authVersion.current
       uploadLock.current = true
+      invalidateStorageUsage()
       setUploading(true)
       setLibraryError('')
       setUploadProgress('')
@@ -628,7 +639,6 @@ function LibraryPage() {
           knownNames.push(result.asset.name)
         }
         if (additions.length) {
-          void refreshOriginalStorageUsage()
           setResources((current) => startedVersion !== authVersion.current ? current : [
             ...additions,
             ...current.filter((item) => !additions.some((asset) => asset.id === item.id)),
@@ -645,6 +655,9 @@ function LibraryPage() {
           uploadLock.current = false
           setUploading(false)
           setUploadProgress('')
+          // Even a rejected or uncertain response can leave usage changed.
+          // Read the authoritative total, never infer it from local additions.
+          void refreshOriginalStorageUsage()
         }
       }
       return
@@ -815,9 +828,29 @@ function LibraryPage() {
                 <div className="h-full rounded-full bg-brand transition-all"
                   style={{ width: Math.min(100, 100 * storageUsage.used / Math.max(1, storageUsage.quota)) + '%' }} />
               </div>
-              <p className="mt-2 text-[11px] text-muted">Original uploads only</p>
+              <p className="mt-2 text-[11px] text-muted">{formatLibraryBytes(storageUsage.remaining)} available · Original uploads only</p>
+              <p className="mt-1 text-[11px] text-muted">Excludes generated PDFs, lesson history, backups and bandwidth. Usage is a snapshot; the server checks each upload.</p>
+              <button type="button" className="focus-ring mt-2 rounded text-ink underline"
+                disabled={uploading || Boolean(busyResourceId)}
+                onClick={() => { if (!uploadLock.current && !manageLock.current) void refreshOriginalStorageUsage() }}>
+                Refresh usage
+              </button>
             </div>
           </details>
+        ) : session?.authSource === 'django' ? (
+          <p role="status" className="mt-2 text-[12px] text-muted">
+            {storageUsageStatus === 'loading' ? 'Checking original upload usage…' : 'Original upload usage unavailable.'}
+            {storageUsageStatus === 'unavailable' ? (
+              <button type="button" className="focus-ring ml-2 rounded text-ink underline"
+                disabled={uploading || Boolean(busyResourceId)}
+                onClick={() => { if (!uploadLock.current && !manageLock.current) void refreshOriginalStorageUsage() }}>
+                Retry
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+        {session?.authSource === 'django' && libraryQuotaWarning(storageUsage) ? (
+          <p role="status" className="mt-2 text-[12px] font-medium text-ink">{libraryQuotaWarning(storageUsage)}</p>
         ) : null}
         {uploadProgress ? <p role="status" className="mt-3 ui-body-sm text-muted">{uploadProgress}</p> : null}
         {shareNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{shareNotice}</p> : null}

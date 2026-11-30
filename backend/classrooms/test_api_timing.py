@@ -115,6 +115,22 @@ class ApiTimingMiddlewareTests(SimpleTestCase):
         self.assertIsNone(event["response_body_bytes"])
 
 
+    @override_settings(KAKSHYA_API_TIMING_LOG_ENABLED=True, KAKSHYA_API_BENCHMARK_SQL_ENABLED=False)
+    def test_media_stream_length_is_declared_without_consuming_body(self):
+        def chunks():
+            raise AssertionError("Streaming response must not be consumed")
+            yield b"unreachable"
+        request = self.factory.get("/api/resources/12121212-1212-4212-8212-121212121212/file/")
+        response = StreamingHttpResponse(chunks())
+        response["Content-Length"] = "123"
+        with self.assertLogs("kakshya.api_timing", level="INFO") as logs:
+            ApiTimingMiddleware(lambda _: response)(request)
+        event = json.loads(logs.output[0].split(MARKER, 1)[1])
+        self.assertEqual(event["workload"], "class_original_file")
+        self.assertEqual(event["declared_stream_bytes"], 123)
+        self.assertIsNone(event["response_body_bytes"])
+
+
 class ApiTimingSummaryTests(SimpleTestCase):
     def line(self, status, duration, route="/api/auth/me/"):
         return "2026-11-03 INFO " + MARKER + json.dumps({

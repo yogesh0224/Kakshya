@@ -8,7 +8,7 @@ import json
 import math
 import sys
 
-from .api_benchmark import WORKLOADS
+from .api_benchmark import WORKLOADS, MEDIA_READ_ROUTES
 
 MARKER = "kakshya_api_request "
 MAX_LINES = 100000
@@ -50,7 +50,14 @@ def parse_event(line):
     if calls is not None and (type(calls) is not int or not finite_number(calls)
                               or not finite_number(sql_ms)):
         return None
-    return method, workload, status, duration, body, calls, sql_ms
+    declared = event.get("declared_stream_bytes")
+    if declared is not None and (
+        type(declared) is not int or not finite_number(declared) or
+        body is not None or method != "GET" or not 200 <= status < 300 or
+        workload not in MEDIA_READ_ROUTES.values()
+    ):
+        return None
+    return method, workload, status, duration, body, calls, sql_ms, declared
 
 
 def quantile(values, percentile, minimum):
@@ -91,6 +98,7 @@ def summarize(lines):
         bodies = [row[2] for row in success if row[2] is not None]
         queries = [row[3] for row in success if row[3] is not None]
         sql_times = [row[4] for row in success if row[4] is not None]
+        declared = [row[5] for row in success if row[5] is not None]
         rows.append({
             "method": method,
             "workload": workload,
@@ -103,11 +111,16 @@ def summarize(lines):
             "server_error_pct": round(100 * count_5xx / total, 2),
             "successful_server_ms": measure([row[1] for row in success], latency=True),
             "successful_buffered_body_bytes": measure(bodies),
+            "successful_buffered_body_total_bytes": sum(bodies) if bodies else None,
+            "successful_declared_stream_bytes": measure(declared),
+            "successful_declared_stream_total_bytes": sum(declared) if declared else None,
+            "successful_responses_without_size": len(success) - len(bodies) - len(declared),
             "successful_default_db_execute_calls": measure(queries),
             "successful_default_db_execute_ms": measure(sql_times, latency=True),
         })
     return {
-        "format_version": 1,
+        "format_version": 2,
+        "size_scope": "Buffered response lengths and declared streaming lengths, not actual transmitted bytes or billing.",
         "lines_scanned": scanned,
         "enriched_events_accepted": accepted,
         "lines_not_accepted": scanned - accepted,

@@ -3,7 +3,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from backend.kakshya.api_benchmark import MEMORY_ROUTE, SQLCounter, workload_label
+from backend.kakshya.api_benchmark import MEMORY_ROUTE, SQLCounter, workload_label, MEDIA_READ_ROUTES, declared_stream_length
 from backend.kakshya.api_benchmark_summary import MARKER, parse_event, summarize
 
 
@@ -91,3 +91,39 @@ class ApiBenchmarkTests(unittest.TestCase):
         with patch("backend.kakshya.api_benchmark_summary.MAX_LINES", 2):
             with self.assertRaises(ValueError):
                 summarize([line()] * 3)
+
+
+    def test_media_labels_and_declared_lengths_are_fixed_and_bounded(self):
+        self.assertEqual(len(MEDIA_READ_ROUTES), 9)
+        for route, label in MEDIA_READ_ROUTES.items():
+            self.assertEqual(workload_label("GET", route), label)
+            self.assertEqual(declared_stream_length("GET", route, 200, True, "123"), 123)
+            for header in (None, "", "-1", "1.5", " 1", "١٢", "9" * 100, "1000000000000001"):
+                self.assertIsNone(declared_stream_length("GET", route, 200, True, header))
+            self.assertIsNone(declared_stream_length("GET", route, 403, True, "123"))
+            self.assertIsNone(declared_stream_length("HEAD", route, 200, True, "123"))
+            self.assertIsNone(declared_stream_length("GET", route, 200, False, "123"))
+        self.assertIsNone(declared_stream_length("GET", "/api/private-id/", 200, True, "123"))
+
+    def test_stream_lengths_are_not_buffered_or_unknown_bytes(self):
+        rows = [
+            line(workload="class_original_file", response_body_bytes=None, declared_stream_bytes=120),
+            line(workload="class_original_file", response_body_bytes=None),
+            line(workload="class_original_file", response_body_bytes=40),
+            line(workload="class_original_file", response_body_bytes=None, declared_stream_bytes=0),
+        ]
+        out = summarize(rows)["workloads"][0]
+        self.assertEqual(out["successful_buffered_body_total_bytes"], 40)
+        self.assertEqual(out["successful_declared_stream_total_bytes"], 120)
+        self.assertEqual(out["successful_declared_stream_bytes"]["samples"], 2)
+        self.assertEqual(out["successful_responses_without_size"], 1)
+
+    def test_malformed_stream_telemetry_not_accepted(self):
+        for changes in (
+            {"declared_stream_bytes": 100},
+            {"response_body_bytes": None, "declared_stream_bytes": 100},
+            {"workload": "class_original_file", "response_body_bytes": None, "declared_stream_bytes": -1},
+            {"workload": "class_original_file", "response_body_bytes": None, "declared_stream_bytes": True},
+            {"workload": "class_original_file", "response_body_bytes": None, "declared_stream_bytes": 100, "status": 403},
+        ):
+            self.assertIsNone(parse_event(line(**changes)))

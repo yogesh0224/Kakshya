@@ -16,7 +16,7 @@ from django.db import connection
 from django.urls import Resolver404, resolve
 
 
-from .api_benchmark import MEMORY_ROUTE, SQLCounter, workload_label
+from .api_benchmark import MEMORY_ROUTE, SQLCounter, workload_label, declared_stream_length
 
 
 logger = logging.getLogger("kakshya.api_timing")
@@ -77,6 +77,10 @@ class ApiTimingMiddleware:
                 "route": route,
                 "workload": workload_label(method, route, params),
                 "response_body_bytes": body_bytes,
+                "declared_stream_bytes": declared_stream_length(
+                    method, route, status_code, response is not None and response.streaming,
+                    response.get("Content-Length") if response is not None else None,
+                ),
                 "sql_execute_calls": counter.calls if counter is not None else None,
                 "sql_execute_ms": round(counter.elapsed_ms, 3) if counter is not None else None,
                 "status": status_code,

@@ -132,23 +132,29 @@ export async function deleteLibraryAsset(assetId) {
   }
 }
 
+export function normalizeLibraryStorageUsage(payload) {
+  const used = payload?.original_upload_bytes
+  const quota = payload?.original_upload_quota_bytes
+  const remaining = payload?.original_upload_remaining_bytes
+  const count = payload?.asset_count
+  if (![used, quota, remaining, count].every(value => Number.isSafeInteger(value) && value >= 0) ||
+      quota === 0 || remaining !== Math.max(0, quota - used)) return null
+  return { used, quota, remaining, count }
+}
+
+export function libraryQuotaWarning(usage) {
+  if (!usage) return ''
+  if (usage.used >= usage.quota) return 'Original upload budget reached. Reuse existing files or request more capacity.'
+  if (usage.used / usage.quota >= 0.8) return 'Approaching your original upload budget.'
+  return ''
+}
+
 export async function fetchLibraryStorageUsage() {
   try {
     const { response, payload } = await libraryRequest('/api/library/storage-usage/')
-    if (!response.ok || !payload ||
-        !Number.isFinite(Number(payload.original_upload_bytes)) ||
-        !Number.isFinite(Number(payload.original_upload_quota_bytes))) {
-      return { ok: false, error: apiError(payload, 'Could not load storage usage.') }
-    }
-    return {
-      ok: true,
-      usage: {
-        used: Number(payload.original_upload_bytes),
-        quota: Number(payload.original_upload_quota_bytes),
-        remaining: Number(payload.original_upload_remaining_bytes || 0),
-        count: Number(payload.asset_count || 0),
-      },
-    }
+    const usage = response.ok ? normalizeLibraryStorageUsage(payload) : null
+    if (!usage) return { ok: false, error: 'Could not verify original upload storage usage.' }
+    return { ok: true, usage }
   } catch (error) {
     if (error?.name === 'AuthRevisionChanged') return { ok: false, error: 'Account verification changed. Reload the Library before retrying; an already sent action may have completed.' }
     return { ok: false, error: 'Could not load storage usage.' }

@@ -18,6 +18,33 @@ READ_ROUTES = {
     "/api/notifications/": "notifications",
     "/api/resources/<uuid:resource_id>/preview/": "resource_preview",
 }
+# Exact matched route templates; never infer a workload from an arbitrary path.
+MEDIA_READ_ROUTES = {
+    "/api/resources/<uuid:resource_id>/file/": "class_original_file",
+    "/api/resources/<uuid:resource_id>/rendered/": "class_rendered_pdf",
+    "/api/resources/<uuid:resource_id>/pptx-media/": "class_pptx_media",
+    "/api/institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/file/": "institution_original_file",
+    "/api/institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/rendered/": "institution_rendered_pdf",
+    "/api/institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/pptx-media/": "institution_pptx_media",
+    "/api/classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/file/": "board_original_file",
+    "/api/classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/rendered/": "board_rendered_pdf",
+    "/api/classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/pptx-media/": "board_pptx_media",
+}
+READ_ROUTES.update(MEDIA_READ_ROUTES)
+READ_ROUTES["/api/library/storage-usage/"] = "library_original_usage"
+
+
+def declared_stream_length(method, route, status, streaming, header):
+    """Declared representation length only; never consume a streaming body."""
+    if (method != "GET" or route not in MEDIA_READ_ROUTES or
+            not 200 <= status < 300 or not streaming or
+            not isinstance(header, str) or not 1 <= len(header) <= 16 or
+            not header.isascii() or not header.isdecimal()):
+        return None
+    value = int(header)
+    return value if value <= 10**15 else None
+
+
 MEMORY_WORKLOADS = frozenset({
     "memory_full", "teacher_summary_one", "teacher_summary_page",
     "student_index_latest", "student_index_all", "memory_other",
