@@ -8,6 +8,7 @@ import {
   checkpointBoardTeachingMemory, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
+import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt } from '../lib/boardCheckpointScheduling'
 import { createBoundedReadPoll } from '../lib/boundedReadPoll'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
@@ -47,6 +48,8 @@ export default function SharedBoardTeachingDesk({
   const [saveError, setSaveError] = useState('')
   const [finishing, setFinishing] = useState(false)
   const revisionRef = useRef(0)
+  const lessonIdRef = useRef('')
+  const checkpointSchedule = useMemo(() => createBoardCheckpointSchedule(), [])
   const acknowledgedRef = useRef('')
   const latestCheckpointRef = useRef(null)
   const flushPromiseRef = useRef(null)
@@ -148,7 +151,9 @@ export default function SharedBoardTeachingDesk({
     setSaveError('')
     void loadBoardTeachingMemory(shift.id).then((result) => {
       if (!alive) return
-      if (!result.ok || typeof result.data?.revision !== 'number') {
+      if (!result.ok || !Number.isSafeInteger(result.data?.revision) ||
+          result.data.revision < 0 || typeof result.data?.session_id !== 'string' ||
+          !result.data.session_id) {
         setSaveState('error')
         setSaveError(result.error || 'Could not restore the saved lesson. Retry without drawing.')
         return
@@ -162,6 +167,8 @@ export default function SharedBoardTeachingDesk({
       setMode(restored.mode)
       if (restored.resourceId) setResourceId(restored.resourceId)
       revisionRef.current = restored.revision
+      lessonIdRef.current = result.data.session_id
+      checkpointSchedule.reset()
       acknowledgedRef.current = JSON.stringify(assembleBoardMemory({
         sheets: restored.sheets,
         resourceInk: restored.resourceInk,
@@ -231,6 +238,7 @@ export default function SharedBoardTeachingDesk({
 
   const flushCheckpoint = useCallback(async () => {
     if (flushPromiseRef.current) return flushPromiseRef.current
+    checkpointSchedule.reset()
     const attempt = (async () => {
       while (true) {
         const { snapshot: pending, encoded } = latestCheckpointRef.current
@@ -240,12 +248,19 @@ export default function SharedBoardTeachingDesk({
           return true
         }
         setSaveState('saving')
+        const expectedRevision = revisionRef.current
+        const expectedLessonId = lessonIdRef.current
         const result = await checkpointBoardTeachingMemory(
-          shift.id, pending, revisionRef.current,
+          shift.id, pending, expectedRevision,
         )
         if (!result.ok) {
           setSaveState('error')
           setSaveError(result.error || 'Could not save this lesson. Your ink remains on this board.')
+          return false
+        }
+        if (!validBoardCheckpointReceipt(result.data, expectedLessonId, expectedRevision)) {
+          setSaveState('error')
+          setSaveError('The checkpoint receipt could not be verified. Keep this board open; handoff is blocked.')
           return false
         }
         revisionRef.current = result.data.revision
@@ -254,15 +269,22 @@ export default function SharedBoardTeachingDesk({
     })()
     flushPromiseRef.current = attempt
     try { return await attempt } finally { flushPromiseRef.current = null }
-  }, [shift.id])
+  }, [shift.id, checkpointSchedule])
 
   useEffect(() => {
     if (!memoryReady || finishingRef.current ||
-        snapshotJson === acknowledgedRef.current) return undefined
+        snapshotJson === acknowledgedRef.current) {
+      checkpointSchedule.reset()
+      return undefined
+    }
     setSaveState('saving')
-    const timeout = window.setTimeout(() => { void flushCheckpoint() }, 650)
+    // Continuous edits may move the quiet deadline, but never the first
+    // dirty deadline. An in-flight flush already loops to the latest snapshot.
+    const timeout = window.setTimeout(() => {
+      if (!finishingRef.current) void flushCheckpoint()
+    }, checkpointSchedule.delay())
     return () => window.clearTimeout(timeout)
-  }, [snapshotJson, memoryReady, flushCheckpoint])
+  }, [snapshotJson, memoryReady, flushCheckpoint, checkpointSchedule])
 
   const selectedResource = materials.find((item) => item.id === resourceId) || null
   const finish = async () => {
@@ -276,7 +298,7 @@ export default function SharedBoardTeachingDesk({
       const result = await finishBoardTeachingMemory(
         shift.id, latest, revisionRef.current,
       )
-      if (!result.ok || !result.data?.memory_id) {
+      if (!result.ok || !validBoardFinishReceipt(result.data, lessonIdRef.current)) {
         setSaveState('error')
         setSaveError(result.error || 'Class Memory commit failed; the board has not been handed over.')
         return

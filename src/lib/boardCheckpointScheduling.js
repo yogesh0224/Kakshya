@@ -1,0 +1,35 @@
+// Scheduling only. This does not authorize a save, retry a write, or
+// imply that a scheduled checkpoint has reached the server.
+export const BOARD_CHECKPOINT_QUIET_MS = 650
+export const BOARD_CHECKPOINT_MAX_WAIT_MS = 3000
+
+export function createBoardCheckpointSchedule(now = () => performance.now()) {
+  let firstDirtyAt = null
+  return {
+    delay() {
+      const current = now()
+      if (firstDirtyAt === null || current < firstDirtyAt) firstDirtyAt = current
+      return Math.max(0, Math.min(
+        BOARD_CHECKPOINT_QUIET_MS,
+        BOARD_CHECKPOINT_MAX_WAIT_MS - (current - firstDirtyAt),
+      ))
+    },
+    reset() { firstDirtyAt = null },
+  }
+}
+
+// Server board_memory.py increments the locked TeachingSession revision
+// exactly once for a successful full checkpoint, and returns its identity.
+export function validBoardCheckpointReceipt(data, sessionId, expectedRevision) {
+  return typeof sessionId === 'string' && sessionId.length > 0 &&
+    Number.isSafeInteger(expectedRevision) && expectedRevision >= 0 &&
+    Number.isSafeInteger(expectedRevision + 1) &&
+    data?.saved === true && data.session_id === sessionId &&
+    data.revision === expectedRevision + 1
+}
+
+export function validBoardFinishReceipt(data, sessionId) {
+  return typeof sessionId === 'string' && sessionId.length > 0 &&
+    data?.session_id === sessionId && data.saved === true && data.ended === true &&
+    typeof data.memory_id === 'string' && data.memory_id.length > 0
+}

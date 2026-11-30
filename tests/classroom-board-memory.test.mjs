@@ -91,8 +91,11 @@ test('checkpoint comparison reuses the encoded snapshot and acknowledges the sub
   assert.match(flush, /while \(true\) \{\s*const \{ snapshot: pending, encoded \} = latestCheckpointRef\.current/)
   assert.doesNotMatch(flush, /JSON\.stringify/)
   assert.match(flush, /if \(encoded === acknowledgedRef\.current\)/)
-  assert.match(flush, /await checkpointBoardTeachingMemory\(\s*shift\.id, pending, revisionRef\.current,/)
-  assert.match(flush, /if \(!result\.ok\) \{[\s\S]*?return false[\s\S]*?revisionRef\.current = result\.data\.revision\s*acknowledgedRef\.current = encoded/)
+  assert.match(flush, /await checkpointBoardTeachingMemory\(\s*shift\.id, pending, expectedRevision,/)
+  assert.match(flush, /const expectedRevision = revisionRef\.current/)
+  assert.match(flush, /const expectedLessonId = lessonIdRef\.current/)
+  assert.match(flush, /if \(!result\.ok\) \{[\s\S]*?return false/)
+  assert.match(flush, /if \(!validBoardCheckpointReceipt\(result\.data, expectedLessonId, expectedRevision\)\) \{[\s\S]*?return false\s*\}\s*revisionRef\.current = result\.data\.revision\s*acknowledgedRef\.current = encoded/)
   assert.match(ui, /if \(!await flushCheckpoint\(\)\) return\s*const latest = latestCheckpointRef\.current\.snapshot/)
   assert.match(ui, /finishBoardTeachingMemory\(\s*shift\.id, latest, revisionRef\.current,/)
 })
@@ -123,4 +126,71 @@ test('checkpoint compares requested annotation documents in one batch under the 
   assert.match(checkpoint, /old = existing_documents\.get\(key\)\s*if old is None or old\.strokes != target\["strokes"\]:/)
   assert.match(checkpoint, /existing_documents\[key\] = upsert_annotation_document\(\s*session=session,\s*expected_revision=old\.revision if old else 0,\s*\*\*target,/)
   assert.ok(checkpoint.indexOf('existing_documents[key] = upsert_annotation_document(') < checkpoint.indexOf('existing_moments ='))
+})
+
+test('board checkpoint schedule preserves normal quiet debounce and bounds continuous edits', async () => {
+  const { createBoardCheckpointSchedule } = await import('../src/lib/boardCheckpointScheduling.js')
+  let now = 0
+  const schedule = createBoardCheckpointSchedule(() => now)
+  assert.equal(schedule.delay(), 650)
+  for (now = 200; now <= 2200; now += 200) assert.equal(schedule.delay(), 650)
+  now = 2500
+  assert.equal(schedule.delay(), 500)
+  now = 2999
+  assert.equal(schedule.delay(), 1)
+  now = 3000
+  assert.equal(schedule.delay(), 0)
+  now = 5000
+  assert.equal(schedule.delay(), 0)
+  schedule.reset()
+  assert.equal(schedule.delay(), 650)
+})
+
+test('clean state or explicit flush resets checkpoint deadline without retrying', async () => {
+  const { createBoardCheckpointSchedule } = await import('../src/lib/boardCheckpointScheduling.js')
+  let now = 5000
+  const schedule = createBoardCheckpointSchedule(() => now)
+  assert.equal(schedule.delay(), 650)
+  now += 2800
+  assert.equal(schedule.delay(), 200)
+  schedule.reset()
+  assert.equal(schedule.delay(), 650)
+  now = 4000
+  assert.equal(schedule.delay(), 650)
+})
+
+test('checkpoint receipt must acknowledge exact next revision and same lesson', async () => {
+  const { validBoardCheckpointReceipt } = await import('../src/lib/boardCheckpointScheduling.js')
+  const valid = { saved: true, session_id: 'lesson-a', revision: 8 }
+  assert.equal(validBoardCheckpointReceipt(valid, 'lesson-a', 7), true)
+  for (const data of [null, {}, { ...valid, saved: false }, { ...valid, saved: 1 },
+    { ...valid, session_id: 'lesson-b' }, { ...valid, revision: 7 },
+    { ...valid, revision: 9 }, { ...valid, revision: '8' }]) {
+    assert.equal(validBoardCheckpointReceipt(data, 'lesson-a', 7), false)
+  }
+  assert.equal(validBoardCheckpointReceipt(valid, '', 7), false)
+  assert.equal(validBoardCheckpointReceipt(valid, 'lesson-a', NaN), false)
+  assert.equal(validBoardCheckpointReceipt(valid, 'lesson-a', -1), false)
+  assert.equal(validBoardCheckpointReceipt(valid, 'lesson-a', Number.MAX_SAFE_INTEGER), false)
+})
+
+test('board finish requires confirmed saved and ended receipt for restored lesson', async () => {
+  const { validBoardFinishReceipt } = await import('../src/lib/boardCheckpointScheduling.js')
+  const valid = { saved: true, ended: true, session_id: 'lesson-a', memory_id: 'memory-a' }
+  assert.equal(validBoardFinishReceipt(valid, 'lesson-a'), true)
+  for (const data of [null, {}, { ...valid, ended: false }, { ...valid, saved: false },
+    { ...valid, session_id: 'lesson-b' }, { ...valid, memory_id: '' },
+    { ...valid, memory_id: true }]) {
+    assert.equal(validBoardFinishReceipt(data, 'lesson-a'), false)
+  }
+})
+
+test('board autosave deadline and receipt checks are wired before acknowledgement and finish', () => {
+  const ui = read('src/components/SharedBoardTeachingDesk.jsx')
+  assert.match(ui, /const checkpointSchedule = useMemo\(\(\) => createBoardCheckpointSchedule\(\), \[\]\)/)
+  assert.match(ui, /lessonIdRef\.current = result\.data\.session_id/)
+  assert.match(ui, /if \(flushPromiseRef\.current\) return flushPromiseRef\.current\s*checkpointSchedule\.reset\(\)/)
+  assert.match(ui, /snapshotJson === acknowledgedRef\.current\) \{\s*checkpointSchedule\.reset\(\)/)
+  assert.match(ui, /if \(!finishingRef\.current\) void flushCheckpoint\(\)\s*\}, checkpointSchedule\.delay\(\)\)/)
+  assert.match(ui, /if \(!result\.ok \|\| !validBoardFinishReceipt\(result\.data, lessonIdRef\.current\)\) \{[\s\S]*?return[\s\S]*?await onFinish\(shift, result\.data\)/)
 })
