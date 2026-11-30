@@ -38,6 +38,7 @@ TEST_PATTERNS = (
     "test_keop_references.py",
     "test_keop_checkpoint*.py",
     "test_keop_acceptance.py",
+    "test_keop_database_baseline.py",
 )
 
 
