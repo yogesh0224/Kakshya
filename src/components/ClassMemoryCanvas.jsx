@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { Maximize2, Minimize2, Minus, Plus } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { inkStrokePath } from '../lib/inkStroke'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
-export function TeachingTraceOverlay({ strokes = [], className = '', viewBox = '0 0 1000 1000' }) {
+// Rendering only; no resource requests, auth or mutable teaching callbacks.
+export const TeachingTraceOverlay = memo(function TeachingTraceOverlay({ strokes = [], className = '', viewBox = '0 0 1000 1000' }) {
   if (!strokes.length) return null
 
   return (
@@ -33,7 +34,7 @@ export function TeachingTraceOverlay({ strokes = [], className = '', viewBox = '
       })}
     </svg>
   )
-}
+})
 
 function BoardFrame({ board, compact, zoom, setZoom, focused, setFocused }) {
   const zoomLabel = Math.round(zoom * 100) + '%'

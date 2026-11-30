@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { getAuthSession } from '../lib/localAuth'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import { fetchResourcePreview } from '../lib/resourcePreviewApi'
@@ -10,7 +10,8 @@ function pxPercent(value, total) {
   return (Number(value || 0) / Number(total)) * 100
 }
 
-function PptxSlide({ preview, page }) {
+// Pure rendering only: preview loading and permission checks stay outside.
+const PptxSlide = memo(function PptxSlide({ preview, page }) {
   const slide = preview.slides[Math.max(Math.min(page, preview.pageCount), 1) - 1]
   const width = preview.width || 12192000
   const height = preview.height || 6858000
@@ -118,7 +119,7 @@ function PptxSlide({ preview, page }) {
       })}
     </div>
   )
-}
+})
 
 function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
   const containerRef = useRef(null)

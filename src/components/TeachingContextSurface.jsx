@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
+import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import { PresentationWorkspace, presentationContentWidth, presentationFitPageWidth } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import { presentationWritingFrame } from '../lib/presentationViewport'
 import { canCropSavedPresentationInk } from '../lib/studyViewerSizing'
 import { materialStageBounds, replayMaterialBounds } from '../lib/materialStageBounds'
+
+const EMPTY_CONTEXT_STROKES = Object.freeze([])
 
 function isServerResourceId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -243,13 +246,18 @@ export function TeachingContextSurface({
   const snapshot = artifact
     ? resolveTeachingContextSnapshot(artifact)
     : buildTeachingContextSnapshot(resource, page)
-  const annotationStrokes = strokes || artifact?.strokes || []
+  const annotationStrokes = strokes || artifact?.strokes || EMPTY_CONTEXT_STROKES
   const [workspaceAspectRatio, setWorkspaceAspectRatio] = useState(null)
   useEffect(() => { setWorkspaceAspectRatio(null) }, [snapshot.resourceId])
-  const workspaceStrokes = annotationStrokes.filter((stroke) =>
-    ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-  const contentStrokes = annotationStrokes.filter((stroke) =>
-    !['workspace-v1', 'workspace-v2'].includes(stroke?.space))
+  const workspaceStrokes = useMemo(() => editableAnnotationStrokes(annotationStrokes, 'resource'), [annotationStrokes])
+  const contentStrokes = useMemo(() => retainedAnnotationStrokes(annotationStrokes, 'resource'), [annotationStrokes])
+  const handleDocumentInfo = useCallback((info) => {
+    if (Number(info?.aspectRatio) > 0) {
+      const ratio = Number(info.aspectRatio)
+      setWorkspaceAspectRatio((previous) => previous === ratio ? previous : ratio)
+    }
+    onDocumentInfo?.(info)
+  }, [onDocumentInfo, snapshot.resourceId, snapshot.page])
   const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
 
   const surface = (
@@ -262,13 +270,7 @@ export function TeachingContextSurface({
           reading={reading}
           previewLoader={previewLoader}
           page={snapshot.page}
-          onDocumentInfo={(info) => {
-            if (Number(info?.aspectRatio) > 0) {
-              const ratio = Number(info.aspectRatio)
-              setWorkspaceAspectRatio((previous) => previous === ratio ? previous : ratio)
-            }
-            onDocumentInfo?.(info)
-          }}
+          onDocumentInfo={handleDocumentInfo}
         />
       ) : snapshot.format === 'resource-placeholder' ? (
         <GenericResourceSurface snapshot={snapshot} markCount={annotationStrokes.length} />

@@ -75,6 +75,11 @@ export default function BoardTeacherResourceStage({
     }
   }, [onSelectResource])
 
+  const handleDocumentInfo = useCallback(
+    (info) => onInfo({ ...info, documentPage: page }),
+    [onInfo, page],
+  )
+
   const modifyInk = useCallback((action) => {
     setInk((previous) => {
       const state = previous[key] || emptyInk()
@@ -179,7 +184,7 @@ export default function BoardTeacherResourceStage({
           resourceId={id} resourceName={resource.name}
           resourceKind={resourceKind} page={page}
           previewLoader={previewLoader} pdfOwnerKey={pdfOwnerKey}
-          onDocumentInfo={(info) => onInfo({ ...info, documentPage: page })}
+          onDocumentInfo={handleDocumentInfo}
         />
       </PresentationWorkspace>
     </main>

@@ -5184,3 +5184,42 @@ test('checkpoint replay preserves visit bookmarks and uses frozen ink for sequen
   assert.match(reader, /navigateStep\(previous\)/)
   assert.match(reader, /firstWrittenReplayStep\(replaySequence,nextWritten\)/)
 })
+
+test('teaching timer renders preserve annotation list identity and metadata callbacks', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const workspaceStrokes = useMemo\(\(\) =>[\s\S]*?editableAnnotationStrokes\(currentStrokes, mode\)[\s\S]*?\[mode, currentStrokes\]\)/)
+  assert.match(live, /const legacyContentStrokes = useMemo\(\(\) =>[\s\S]*?retainedAnnotationStrokes\(currentStrokes, mode\)[\s\S]*?\[mode, currentStrokes\]\)/)
+  const handle = live.slice(live.indexOf('const handleDocumentInfo = useCallback'), live.indexOf('function lowerHand'))
+  assert.match(handle, /setDocumentRatios\(\(current\)/)
+  assert.match(handle, /setResources\(\(current\)/)
+  assert.match(handle, /setPositions\(\(current\)/)
+  assert.match(handle, /\}, \[\]\)/)
+  assert.match(live, /const handleInfo = useCallback\(\(info\) =>/)
+  assert.match(live, /\[resource\?\.id, documentKey, page, onDocumentInfo\]/)
+})
+
+test('document metadata callbacks remain page and resource scoped across teaching surfaces', () => {
+  const context = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const board = readFileSync(new URL('../src/components/BoardTeacherResourceStage.jsx', import.meta.url), 'utf8')
+  const doc = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  assert.match(context, /const handleDocumentInfo = useCallback\(\(info\) =>/)
+  assert.match(context, /\[onDocumentInfo, snapshot\.resourceId, snapshot\.page\]/)
+  assert.match(context, /const workspaceStrokes = useMemo\(\(\) => editableAnnotationStrokes\(annotationStrokes, 'resource'\), \[annotationStrokes\]\)/)
+  assert.match(context, /const contentStrokes = useMemo\(\(\) => retainedAnnotationStrokes\(annotationStrokes, 'resource'\), \[annotationStrokes\]\)/)
+  assert.match(board, /const handleDocumentInfo = useCallback\([\s\S]*?\[onInfo, page\]/)
+  assert.match(board, /onDocumentInfo=\{handleDocumentInfo\}/)
+  // Do not suppress actual changes to the callback, resource, loader or info.
+  assert.match(doc, /\[info, onDocumentInfo\]/)
+  assert.match(doc, /\[resourceId, retryCount, previewLoader\]/)
+})
+
+test('pure slide and saved ink presentation are memoized without memoizing authorization loaders', () => {
+  const doc = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const ink = readFileSync(new URL('../src/components/ClassMemoryCanvas.jsx', import.meta.url), 'utf8')
+  assert.match(doc, /const PptxSlide = memo\(function PptxSlide\(\{ preview, page \}\)/)
+  assert.match(doc, /<PptxSlide preview=\{preview\} page=\{resolvedPage\}/)
+  assert.match(doc, /export function ResourceDocumentSurface\(/)
+  assert.match(doc, /function PdfSurface\(/)
+  assert.match(ink, /export const TeachingTraceOverlay = memo\(function TeachingTraceOverlay/)
+  assert.match(ink, /d=\{inkStrokePath\(stroke\.points, stroke\.space\)\}/)
+})

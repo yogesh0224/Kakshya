@@ -669,7 +669,7 @@ function ResourceStage({
     ? documentDimensions.ratio
     : null
 
-  function handleInfo(info) {
+  const handleInfo = useCallback((info) => {
     const ratio = Number(info?.aspectRatio)
     if (String(info?.resourceId || '') === String(resource?.id || '') && ratio > 0) {
       setDocumentDimensions((current) => current?.key === documentKey && current.ratio === ratio
@@ -677,7 +677,7 @@ function ResourceStage({
         : { key: documentKey, ratio })
     }
     onDocumentInfo?.({ ...info, documentPage: page })
-  }
+  }, [resource?.id, documentKey, page, onDocumentInfo])
 
   return (
     <PresentationWorkspace
@@ -2815,14 +2815,14 @@ function LiveTeachingPage() {
     if (endingRef.current || stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) return
     setTeachingTrace(current => appendViewportSnapshot(current, key, geometry, ink, elapsed))
   }
-  const workspaceStrokes =
-    mode === 'resource'
-      ? currentStrokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-      : currentStrokes
-  const legacyContentStrokes =
-    mode === 'resource'
-      ? currentStrokes.filter((stroke) => !['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-      : []
+  // Stable derived lists let AnnotationLayer reuse completed geometry on
+  // clock/save-status renders. A real immutable ink edit invalidates both.
+  const workspaceStrokes = useMemo(() =>
+    mode === 'resource' ? editableAnnotationStrokes(currentStrokes, mode) : currentStrokes,
+  [mode, currentStrokes])
+  const legacyContentStrokes = useMemo(() =>
+    mode === 'resource' ? retainedAnnotationStrokes(currentStrokes, mode) : EMPTY_STROKES,
+  [mode, currentStrokes])
   function updateCurrentViewport(nextViewport) {
     if (!currentViewportKey) return
     setPresentationViewports((current) => ({
@@ -3258,7 +3258,8 @@ function LiveTeachingPage() {
     })
   }
 
-  function handleDocumentInfo(info) {
+  // Only functional state updates; no captured lesson or timer values.
+  const handleDocumentInfo = useCallback((info) => {
     const resourceId = String(info?.resourceId || '')
     const pageCount = Math.max(Number(info?.pageCount || 1), 1)
     if (!resourceId) return
@@ -3289,7 +3290,7 @@ function LiveTeachingPage() {
       if (currentPage === clamped) return current
       return { ...current, [resourceId]: clamped }
     })
-  }
+  }, [])
 
   function lowerHand(participantId) {
     setParticipants((current) =>
