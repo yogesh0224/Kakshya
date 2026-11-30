@@ -90,7 +90,7 @@ import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnota
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkDraftSamples, snapshotInkDraft, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
-import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, normalizeEraserRadius, eraseInkAlongSegment } from '../lib/annotationEraser'
+import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, normalizeEraserRadius, createInkEraserGesture } from '../lib/annotationEraser'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -915,7 +915,7 @@ export function AnnotationLayer({
 
   function advanceErasure(draft, points) {
     for (const point of points) {
-      const result = eraseInkAlongSegment(draft.edited, draft.last, point, {
+      const result = draft.erase(draft.edited, draft.last, point, {
         radius: draft.radius, mode: space ? 'resource' : 'whiteboard',
       })
       if (result.changed) {
@@ -943,6 +943,7 @@ export function AnnotationLayer({
       const draft = {
         pointerId: event.pointerId, pointerType: event.pointerType, rect,
         last: pt, edited: strokes, changed: false, radius: eraserRadius,
+        erase: createInkEraserGesture(),
       }
       eraserRef.current = draft
       advanceErasure(draft, [pt])

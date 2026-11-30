@@ -4759,12 +4759,103 @@ test('precise eraser respects slider bounds, single-point marks and long legacy 
   assert.ok(cut.strokes.reduce((count, stroke) => count + stroke.points.length, 0) < 200)
 })
 
+test('gesture eraser matches uncached cuts across successive mixed-space sweeps', async () => {
+  const { createInkEraserGesture, eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const source = Object.freeze(Array.from({ length: 24 }, (_, index) => Object.freeze({
+    id: 'stroke-' + index, width: [3, 8, 32, undefined][index % 4],
+    space: ['workspace-v2', 'workspace-v1', 'content', undefined][index % 4],
+    tool: index % 2 ? 'highlight' : 'pen',
+    color: '#155EEF',
+    points: Object.freeze(Array.from({ length: 40 }, (_, j) => Object.freeze({
+      x: -150 + j * 35, y: index * 36 + (j % 3) * 5,
+    }))),
+  })))
+  for (const mode of ['resource', 'whiteboard']) {
+    const erase = createInkEraserGesture()
+    let actual = source, expected = source
+    for (let i = 0; i < 30; i++) {
+      const start = { x: (i * 97) % 1100 - 100, y: (i * 61) % 900 }
+      const end = { x: start.x + 12, y: start.y + 80 }
+      const options = { mode, radius: [5, 8, 40][i % 3] }
+      const a = erase(actual, start, end, options)
+      const b = eraseInkAlongSegment(expected, start, end, options)
+      assert.deepEqual(a, b)
+      if (!a.changed) assert.equal(a.strokes, actual)
+      actual = a.strokes
+      expected = b.strokes
+    }
+    if (mode === 'resource') {
+      for (const stroke of source.filter((row) => row.space === 'content')) {
+        assert.ok(actual.includes(stroke))
+      }
+    }
+  }
+})
+
+test('gesture eraser skips rescanning distant immutable point arrays', async () => {
+  const { createInkEraserGesture } = await import('../src/lib/annotationEraser.js')
+  let reads = 0
+  const points = Object.freeze(Array.from({ length: 2000 }, (_, i) => Object.freeze({
+    get x() { reads++; return i / 3 },
+    get y() { reads++; return 800 },
+  })))
+  const source = [{ id: 'distant', width: 5, points }]
+  const erase = createInkEraserGesture()
+  for (let i = 0; i < 25; i++) {
+    const result = erase(source, { x: i, y: 10 }, { x: i + 1, y: 12 }, { mode: 'whiteboard' })
+    assert.equal(result.changed, false)
+    assert.equal(result.strokes, source)
+  }
+  assert.equal(reads, 4000, 'one normalization pass, not one pass per sweep')
+  const fresh = createInkEraserGesture()
+  fresh(source, { x: 0, y: 0 }, { x: 1, y: 1 }, { mode: 'whiteboard' })
+  assert.equal(reads, 8000, 'fresh gestures own fresh caches')
+})
+
+test('gesture eraser rechecks new point arrays and current brush width, including edge contacts', async () => {
+  const { createInkEraserGesture, eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const erase = createInkEraserGesture()
+  const options = { mode: 'whiteboard', radius: 5 }
+  const at = { x: 0, y: 0 }
+  const distant = { id: 'same-id', points: [{ x: 0, y: 100 }], width: 2 }
+  assert.equal(erase([distant], at, at, options).changed, false)
+  const boundary = { ...distant, points: [{ x: 0, y: 6 }] }
+  assert.deepEqual(erase([boundary], at, at, options), eraseInkAlongSegment([boundary], at, at, options))
+  assert.equal(erase([boundary], at, at, options).changed, true)
+  const thin = { ...boundary, points: [{ x: 0, y: 15 }] }
+  assert.equal(erase([thin], at, at, options).changed, false)
+  const thick = { ...thin, width: 20 }
+  assert.equal(erase([thick], at, at, options).changed, true)
+})
+
+test('gesture eraser preserves legacy numeric strings and malformed point behavior', async () => {
+  const { createInkEraserGesture, eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const erase = createInkEraserGesture()
+  const source = [
+    { id: 'legacy', points: [{ x: '-1000000', y: '0' }, { x: '1000000', y: '0' }] },
+    { id: 'bad', points: [{ x: 'bad', y: 0 }] },
+    { id: 'empty', points: [] },
+    { id: 'null', points: [null] },
+  ]
+  for (const y of [500, 0, 0]) {
+    const start = { x: 0, y }, end = { x: 0, y: y + 1 }
+    const options = { mode: 'whiteboard' }
+    const result = erase(source, start, end, options)
+    assert.deepEqual(result, eraseInkAlongSegment(source, start, end, options))
+    assert.ok(result.strokes.includes(source[1]))
+    assert.ok(result.strokes.includes(source[2]))
+    assert.ok(result.strokes.includes(source[3]))
+  }
+})
+
 test('classroom eraser commits only completed gestures into one undoable snapshot', () => {
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /useLayoutEffect\(\(\) => \{/)
   assert.match(live, /\[tool, space, targetKey, eraserRadius, writingFrame\?\.viewBox\]/)
   assert.match(live, /if \(shouldCommitInkStroke\(event\)\)/)
   assert.match(live, /if \(eraser\.changed\) onEraseCommit\(eraser\.edited\)/)
+  assert.match(live, /erase: createInkEraserGesture\(\)/)
+  assert.match(live, /draft\.erase\(draft\.edited, draft\.last, point,/)
   assert.match(live, /onPointerCancel=\{stopDrawing\}/)
   assert.match(live, /setEraserPreview\(null\)/)
   assert.match(live, /commitAnnotationEdit\(next\)/)

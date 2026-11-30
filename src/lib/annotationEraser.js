@@ -55,13 +55,42 @@ function candidateInterval(from, to, bounds) {
   return [enter, exit]
 }
 
-function cutStroke(stroke, start, end, radius) {
+// A rectangle containing every normalized point also contains every
+// straight segment between them. Strict separation is a safe rejection;
+// touching edges must reach the original precise cutting algorithm.
+function pointBounds(points) {
+  const bounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+  for (const point of points) {
+    bounds.minX = Math.min(bounds.minX, point.x)
+    bounds.maxX = Math.max(bounds.maxX, point.x)
+    bounds.minY = Math.min(bounds.minY, point.y)
+    bounds.maxY = Math.max(bounds.maxY, point.y)
+  }
+  return bounds
+}
+
+function outside(bounds, minX, maxX, minY, maxY) {
+  return bounds.maxX < minX || bounds.minX > maxX ||
+    bounds.maxY < minY || bounds.minY > maxY
+}
+
+function cutStroke(stroke, start, end, radius, boundsCache) {
   // Saved older documents may have numeric-string coordinates. Normalize
   // only while editing; an untouched stroke is returned byte-for-byte.
   const raw = stroke?.points
   if (!Array.isArray(raw) || !raw.length) return null
-  const points = raw.map(toPoint)
-  if (!points.every(finitePoint)) return null
+  // Uncached callers retain the original validation order. The gesture
+  // path may skip normalization only with known immutable-array bounds.
+  let points = null
+  const cached = boundsCache?.get(raw)
+  if (cached === null) return null
+  if (!cached) {
+    points = raw.map(toPoint)
+    if (!points.every(finitePoint)) {
+      boundsCache?.set(raw, null)
+      return null
+    }
+  }
   const width = Number(stroke.width)
   const effectiveRadius = radius + (Number.isFinite(width) && width > 0
     ? Math.min(width, 40) / 2 : 2)
@@ -70,6 +99,12 @@ function cutStroke(stroke, start, end, radius) {
   const maxX = Math.max(start.x, end.x) + effectiveRadius
   const minY = Math.min(start.y, end.y) - effectiveRadius
   const maxY = Math.max(start.y, end.y) + effectiveRadius
+  if (boundsCache) {
+    const bounds = cached || pointBounds(points)
+    if (!cached) boundsCache.set(raw, bounds)
+    if (outside(bounds, minX, maxX, minY, maxY)) return null
+    if (!points) points = raw.map(toPoint)
+  }
   // Quick bounding check skips almost all unrelated handwriting.
   if (!points.some((p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY)
     && !points.some((p, i) => i > 0 &&
@@ -137,7 +172,22 @@ function cutStroke(stroke, start, end, radius) {
   }))
 }
 
-export function eraseInkAlongSegment(strokes, start, end, { radius = PRECISE_ERASER_RADIUS, mode = 'resource' } = {}) {
+// Standalone calls remain uncached, including callers with mutable inputs.
+export function eraseInkAlongSegment(strokes, start, end, options = {}) {
+  return eraseSweep(strokes, start, end, options)
+}
+
+// One instance per unfinished eraser gesture. Committed annotation arrays
+// are immutable; splitting creates new arrays, so fragments cannot inherit
+// stale bounds, even when their stroke IDs are retained. Weak keys avoid
+// retaining removed point arrays. No normalized ink or auth state is cached.
+export function createInkEraserGesture() {
+  const boundsCache = new WeakMap()
+  return (strokes, start, end, options = {}) =>
+    eraseSweep(strokes, start, end, options, boundsCache)
+}
+
+function eraseSweep(strokes, start, end, { radius = PRECISE_ERASER_RADIUS, mode = 'resource' }, boundsCache) {
   if (!Array.isArray(strokes) || !finitePoint(start) || !finitePoint(end)) {
     return { strokes, changed: false }
   }
@@ -149,7 +199,7 @@ export function eraseInkAlongSegment(strokes, start, end, { radius = PRECISE_ERA
       next.push(stroke)
       continue
     }
-    const fragments = cutStroke(stroke, start, end, brush)
+    const fragments = cutStroke(stroke, start, end, brush, boundsCache)
     if (fragments === null) next.push(stroke)
     else {
       changed = true
