@@ -1,5 +1,6 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { getAuthSession } from '../lib/localAuth'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
+import { personalPdfOwner } from '../lib/protectedPdfCache'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import { fetchResourcePreview } from '../lib/resourcePreviewApi'
 import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
@@ -150,7 +151,7 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
     let active = true
     setDocument(null)
     setDocumentError('')
-    const userId = pdfOwnerKey || getAuthSession()?.userId
+    const userId = pdfOwnerKey
     import('../lib/pdfCanvasRenderer.js').then(async (renderer) => {
       if (!active) return null
       if (revision > 0) renderer.invalidateProtectedPdf(preview.fileUrl, userId)
@@ -290,7 +291,19 @@ function LinkSurface({ preview, name }) {
   )
 }
 
-export function ResourceDocumentSurface({
+export function ResourceDocumentSurface(props) {
+  const authRevision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  const ownerKey = props.pdfOwnerKey || personalPdfOwner(getAuthSession(), authRevision)
+  // Reset all manifest and rendered document state before painting a
+  // different personal verification, board turn, or resource. A page
+  // change within the same document deliberately keeps its state.
+  return <ScopedResourceDocumentSurface
+    key={JSON.stringify([ownerKey, props.resourceId])}
+    {...props} pdfOwnerKey={ownerKey}
+  />
+}
+
+function ScopedResourceDocumentSurface({
   resourceId,
   resourceName = 'Class resource',
   resourceKind = 'pdf',

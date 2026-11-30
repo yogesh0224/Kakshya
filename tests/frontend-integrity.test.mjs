@@ -5459,3 +5459,111 @@ test('runtime benchmark raster matrix includes bounded extreme dimensions', asyn
   assert.ok(rows.every(row => row.raster_width <= 2800 && row.raster_height <= 4096 &&
     row.pixels <= 8000000 && row.nominal_rgba_bytes <= 32000000))
 })
+
+test('personal PDF cache owner includes the verified auth revision, not just account ID', async () => {
+  const { personalPdfOwner } = await import('../src/lib/protectedPdfCache.js')
+  const session = { authSource: 'django', userId: 'same-account' }
+  assert.notEqual(personalPdfOwner(session, 2), personalPdfOwner(session, 3))
+  assert.equal(personalPdfOwner(null, 3), '')
+  assert.equal(personalPdfOwner({ ...session, authSource: 'demo' }, 3), '')
+  assert.equal(personalPdfOwner(session, -1), '')
+})
+
+test('personal PDF cache invalidation destroys pending tasks and rejects obsolete resolutions', async () => {
+  const { createProtectedPdfCache } = await import('../src/lib/protectedPdfCache.js')
+  let current = 'personal:1:same-account'
+  const tasks = []
+  const cache = createProtectedPdfCache({
+    ownerIsCurrent: owner => owner === current,
+    load: () => {
+      let resolve
+      const promise = new Promise(done => { resolve = done })
+      const task = { promise, resolve, destroyed: 0, destroy() { this.destroyed++ } }
+      tasks.push(task)
+      return task
+    },
+  })
+  const old = cache.open('file', current)
+  const rejected = assert.rejects(old, /verification changed/)
+  assert.equal(cache.open('file', current), old)
+  current = 'personal:2:same-account'
+  cache.invalidatePersonal()
+  assert.equal(tasks[0].destroyed, 1)
+  const fresh = cache.open('file', current)
+  await assert.rejects(cache.open('file', 'personal:1:same-account'), /verification changed/)
+  assert.equal(tasks.length, 2)
+  tasks[0].resolve({ old: true })
+  await rejected
+  tasks[1].resolve({ new: true })
+  assert.deepEqual(await fresh, { new: true })
+  assert.equal(cache.open('file', current), fresh)
+  assert.equal(tasks[1].destroyed, 0)
+})
+
+test('PDF cache retains three-document LRU and clears only the matching owner', async () => {
+  const { createProtectedPdfCache } = await import('../src/lib/protectedPdfCache.js')
+  const destroyed = []
+  const cache = createProtectedPdfCache({
+    ownerIsCurrent: () => true,
+    load: url => ({ promise: Promise.resolve({ url }), destroy: () => destroyed.push(url) }),
+  })
+  const owner = 'board:turn-a'
+  await cache.open('a', owner)
+  await cache.open('b', owner)
+  await cache.open('c', owner)
+  await cache.open('a', owner)
+  await cache.open('d', owner)
+  assert.deepEqual(destroyed, ['b'])
+  cache.invalidatePersonal()
+  cache.forget('board:turn-b')
+  assert.deepEqual(destroyed, ['b'])
+  cache.forget(owner)
+  assert.deepEqual(destroyed, ['b', 'c', 'a', 'd'])
+})
+
+test('PDF cache failed or explicitly invalidated task cannot remove a newer entry', async () => {
+  const { createProtectedPdfCache } = await import('../src/lib/protectedPdfCache.js')
+  const tasks = []
+  const cache = createProtectedPdfCache({
+    ownerIsCurrent: () => true,
+    load: () => {
+      let resolve, reject
+      const promise = new Promise((a, b) => { resolve = a; reject = b })
+      const task = { promise, resolve, reject, destroyed: 0, destroy() { this.destroyed++ } }
+      tasks.push(task)
+      return task
+    },
+  })
+  const owner = 'personal:1:account'
+  const old = cache.open('file', owner)
+  const oldFailure = assert.rejects(old, /failed/)
+  cache.invalidate('file', owner)
+  const fresh = cache.open('file', owner)
+  tasks[0].reject(new Error('failed'))
+  await oldFailure
+  tasks[1].resolve({ fresh: true })
+  assert.deepEqual(await fresh, { fresh: true })
+  assert.equal(cache.open('file', owner), fresh)
+  assert.equal(tasks[0].destroyed, 1)
+  assert.equal(tasks[1].destroyed, 0)
+  const bad = cache.open('another', owner)
+  const badFailure = assert.rejects(bad, /failed/)
+  tasks[2].reject(new Error('failed'))
+  await badFailure
+  assert.equal(tasks[2].destroyed, 1)
+  const retry = cache.open('another', owner)
+  tasks[3].resolve({ recovered: true })
+  assert.deepEqual(await retry, { recovered: true })
+})
+
+test('document surface resets by authenticated revision and resource, leaving page changes intact', () => {
+  const surface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const renderer = readFileSync(new URL('../src/lib/pdfCanvasRenderer.js', import.meta.url), 'utf8')
+  assert.match(surface, /useSyncExternalStore\(subscribeToAuthChanges, getAuthRevision, getAuthRevision\)/)
+  assert.match(surface, /props\.pdfOwnerKey \|\| personalPdfOwner\(getAuthSession\(\), authRevision\)/)
+  assert.match(surface, /key=\{JSON\.stringify\(\[ownerKey, props\.resourceId\]\)\}/)
+  assert.match(surface, /const userId = pdfOwnerKey/)
+  assert.match(renderer, /subscribeToAuthChanges\(\(\) => cache\.invalidatePersonal\(\)\)/)
+  assert.match(renderer, /ownerKey === personalPdfOwner\(getAuthSession\(\), getAuthRevision\(\)\)/)
+  assert.match(renderer, /boardFile !== userId\.startsWith\('board:'\)/)
+})

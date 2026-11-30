@@ -10,73 +10,43 @@
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/build/pdf.mjs'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { isAllowedProtectedPdfUrl } from './protectedPdfUrls'
+import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from './localAuth'
+import { createProtectedPdfCache, personalPdfOwner } from './protectedPdfCache'
 export { renderPdfPageRaster as renderProtectedPdfPage } from './pdfPageRaster'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 const MAX_CACHED_DOCUMENTS = 3
-const documentCache = new Map()
-let cacheOwner = null
+const cache = createProtectedPdfCache({
+  maxDocuments: MAX_CACHED_DOCUMENTS,
+  load: fileUrl => getDocument({ url: fileUrl, withCredentials: true }),
+  ownerIsCurrent: ownerKey => ownerKey.startsWith('board:') ||
+    ownerKey === personalPdfOwner(getAuthSession(), getAuthRevision()),
+})
 
-function discard(entry) {
-  Promise.resolve(entry.promise)
-    .then((document) => document.destroy())
-    .catch(() => {})
-}
+// Local personal auth events (including same-account verification changes)
+// clear personal documents and pending loading tasks. Do not conflate a
+// personal login with a restricted board's independent PIN turn.
+subscribeToAuthChanges(() => cache.invalidatePersonal())
 
-function ensureOwner(owner) {
-  if (cacheOwner === owner) return
-  for (const entry of documentCache.values()) discard(entry)
-  documentCache.clear()
-  cacheOwner = owner
-}
-
-// When a shared classroom changes teachers, discard any PDF bytes held in
-// memory for the previous PIN-authorized turn. This does not replace the
-// backend's authorization on every file request.
 export function forgetProtectedPdfOwner(ownerKey) {
-  if (cacheOwner === String(ownerKey)) ensureOwner(null)
+  cache.forget(String(ownerKey))
 }
 
 export function invalidateProtectedPdf(fileUrl, userId) {
-  const key = String(userId || '') + ':' + String(fileUrl || '')
-  const entry = documentCache.get(key)
-  if (entry) {
-    documentCache.delete(key)
-    discard(entry)
-  }
+  cache.invalidate(fileUrl, userId)
 }
 
 export function openProtectedPdf(fileUrl, userId) {
   if (!userId) return Promise.reject(new Error('Sign in to view this PDF.'))
-  // Never let an untrusted preview manifest load an arbitrary external URL.
   if (!isAllowedProtectedPdfUrl(fileUrl)) {
     return Promise.reject(new Error('Invalid class PDF URL.'))
   }
-  ensureOwner(String(userId))
-
-  const key = userId + ':' + fileUrl
-  const cached = documentCache.get(key)
-  if (cached) {
-    documentCache.delete(key)
-    documentCache.set(key, cached)
-    return cached.promise
+  // Board turn keys only open restricted board endpoints; personal keys
+  // only open personal/class/institution routes. Backend ACLs still apply.
+  const boardFile = fileUrl.startsWith('/api/classroom-access/')
+  if (boardFile !== userId.startsWith('board:')) {
+    return Promise.reject(new Error('Invalid document owner scope.'))
   }
-
-  const task = getDocument({ url: fileUrl, withCredentials: true })
-  const entry = {
-    promise: task.promise.catch((error) => {
-      if (documentCache.get(key) === entry) documentCache.delete(key)
-      throw error
-    }),
-  }
-  documentCache.set(key, entry)
-  while (documentCache.size > MAX_CACHED_DOCUMENTS) {
-    const oldestKey = documentCache.keys().next().value
-    const oldest = documentCache.get(oldestKey)
-    documentCache.delete(oldestKey)
-    discard(oldest)
-  }
-  return entry.promise
+  return cache.open(fileUrl, userId)
 }
-
