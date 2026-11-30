@@ -264,7 +264,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   useEffect(() => {
     if (session?.authSource !== 'django' || !session.userId) return undefined
     const refresh = () => { if (!document.hidden) void hydrateAccountNotifications() }
-    void hydrateAccountNotifications()
+    if (!document.hidden) void hydrateAccountNotifications({ passive: true })
     // No false "live" promise: ordinary event feed refreshes while visible.
     const timer = window.setInterval(refresh, 45000)
     document.addEventListener('visibilitychange', refresh)
@@ -272,7 +272,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [session?.userId, session?.authSource])
+  }, [session])
 
   useEffect(() => {
     if (!accountOpen) return undefined

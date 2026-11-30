@@ -419,3 +419,125 @@ test('teacher Home empty summary is a successful empty history, not a full-list 
     assert.equal(calls, 1)
   } finally { globalThis.fetch = originalFetch }
 })
+
+const { hydrateAccountNotifications, getNotifications, getNotificationLoadState,
+  markNotificationRead } = await import('../src/lib/localNotifications.js')
+
+function notificationFeed(id, unread = true) {
+  return { notifications: [{ id, kind: 'announcement', title: id, unread,
+    time: '2026-11-30T05:00:00Z', target: '/classes/class-a' }] }
+}
+
+test('notification navigation reuses only a recent verified feed; explicit refresh still reads', async () => {
+  seedSession()
+  let calls = 0
+  globalThis.fetch = async () => json(notificationFeed('notice-' + ++calls))
+  try {
+    assert.equal((await hydrateAccountNotifications({ passive: true })).ok, true)
+    assert.equal((await hydrateAccountNotifications({ passive: true })).reused, true)
+    assert.equal(calls, 1)
+    assert.equal((await hydrateAccountNotifications()).ok, true)
+    assert.equal(calls, 2)
+    assert.equal(getNotifications('account')[0].id, 'notice-2')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('notification passive reuse expires and failed reads cannot reuse old data', async () => {
+  seedSession()
+  let calls = 0
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance')
+  let now = 100
+  Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } })
+  globalThis.fetch = async () => ++calls === 1 ? json(notificationFeed('old')) : json({ detail: 'Denied' }, 403)
+  try {
+    assert.equal((await hydrateAccountNotifications()).ok, true)
+    now += 9999
+    assert.equal((await hydrateAccountNotifications({ passive: true })).reused, true)
+    now += 1
+    assert.equal((await hydrateAccountNotifications({ passive: true })).ok, false)
+    assert.deepEqual(getNotifications('account'), [])
+    assert.equal(getNotificationLoadState().status, 'error')
+    assert.equal((await hydrateAccountNotifications({ passive: true })).ok, false)
+    assert.equal(calls, 3)
+  } finally {
+    globalThis.fetch = originalFetch
+    if (descriptor) Object.defineProperty(globalThis, 'performance', descriptor)
+    else delete globalThis.performance
+  }
+})
+
+test('same-account notification reauthentication cannot share or clear an old pending read', async () => {
+  seedSession()
+  const old = deferred(), fresh = deferred(), firstStarted = deferred(), secondStarted = deferred()
+  let calls = 0
+  globalThis.fetch = () => {
+    if (++calls === 1) { firstStarted.resolve(); return old.promise }
+    secondStarted.resolve()
+    return fresh.promise
+  }
+  try {
+    const first = hydrateAccountNotifications()
+    await firstStarted.promise
+    clearAuthenticatedSession()
+    acceptServerIdentity({ id: 'verified-user' })
+    assert.deepEqual(getNotifications('account'), [])
+    const second = hydrateAccountNotifications({ passive: true })
+    await secondStarted.promise
+    old.resolve(json(notificationFeed('old-private')))
+    assert.equal((await first).ok, false)
+    const third = hydrateAccountNotifications()
+    fresh.resolve(json(notificationFeed('new-private')))
+    assert.equal((await second).ok, true)
+    assert.equal((await third).ok, true)
+    assert.equal(calls, 2)
+    assert.equal(getNotifications('account')[0].id, 'new-private')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('notification read receipt cannot be overwritten by a delayed GET', async () => {
+  seedSession()
+  const old = deferred(), readStarted = deferred(), receipt = deferred(), writeStarted = deferred()
+  let gets = 0, patches = 0
+  globalThis.fetch = (path, options) => {
+    if (path === '/api/auth/csrf/') return Promise.resolve(json({ csrfToken: 'notice-csrf' }))
+    if (options?.method === 'PATCH') { patches++; writeStarted.resolve(); return receipt.promise }
+    gets++; readStarted.resolve(); return old.promise
+  }
+  try {
+    const read = hydrateAccountNotifications()
+    await readStarted.promise
+    const write = markNotificationRead('account', 'event-a')
+    await writeStarted.promise
+    const during = hydrateAccountNotifications()
+    receipt.resolve(json(notificationFeed('event-a', false)))
+    assert.equal((await write).ok, true)
+    assert.equal((await during).ok, true)
+    old.resolve(json(notificationFeed('event-a', true)))
+    assert.equal((await read).ok, false)
+    assert.equal(getNotifications('account')[0].unread, false)
+    assert.equal(gets, 1)
+    assert.equal(patches, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('notification write cannot retry across an account change', async () => {
+  seedSession()
+  const old = deferred(), dispatched = deferred()
+  let patches = 0
+  globalThis.fetch = (path, options) => {
+    if (path === '/api/auth/csrf/') return Promise.resolve(json({ csrfToken: 'notice-csrf' }))
+    if (options?.method === 'PATCH') { patches++; dispatched.resolve(); return old.promise }
+    return Promise.resolve(json(notificationFeed('new-user')))
+  }
+  try {
+    const write = markNotificationRead('account', 'event-a')
+    await dispatched.promise
+    acceptServerIdentity({ id: 'other-user' })
+    old.resolve(json({ detail: 'CSRF failed' }, 403))
+    assert.equal((await write).ok, false)
+    assert.equal(patches, 1)
+    assert.deepEqual(getNotifications('account'), [])
+    assert.equal((await hydrateAccountNotifications({ passive: true })).ok, true)
+    assert.equal(getNotifications('account')[0].id, 'new-user')
+  } finally { globalThis.fetch = originalFetch }
+})

@@ -3244,6 +3244,8 @@ test('real notifications page and bell use server-confirmed account events and r
   assert.match(page, /return\s*\}\s*\}\s*navigate\(item\.target\)/)
   assert.match(page, /await markAllNotificationsRead/)
   assert.match(shell, /hydrateAccountNotifications\(\)/)
+  assert.match(shell, /if \(!document.hidden\) void hydrateAccountNotifications\(\{ passive: true \}\)/)
+  assert.match(page, /useSyncExternalStore\(subscribeToAuthChanges, getAuthRevision, getAuthRevision\)/)
   assert.match(backend, /ClassNotificationRead\.objects\.get_or_create/)
   assert.match(backend, /ClassMembership\.objects\.filter/)
   assert.match(backend, /ClassAnnouncement\.objects\.filter/)

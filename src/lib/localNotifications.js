@@ -1,81 +1,140 @@
 import { requestKakshya } from './authenticateApi'
 import { notificationSeed } from '../data/notificationData'
 import { getPreferences } from './localSettings'
-import { getAuthSession } from './localAuth'
+import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from './localAuth'
 import { canStudentAccessClass, getTeachingClassIds } from './localMemberships'
 import { hasTeachingAccess } from './localTeachingAccess'
 
-let serverState = { userId: '', status: 'idle', error: '', items: [] }
+// Passive workspace navigation may reuse a very recent successful feed.
+// Never use this as a classroom permission grant or for explicit refresh.
+export const NOTIFICATION_NAV_FRESH_MS = 10000
+const emptyServerState = () => ({ userId: '', revision: -1, status: 'idle', error: '', items: [], verifiedAt: null })
+let serverState = emptyServerState()
 let pending = null
+let mutation = null
 
 function publishServer(state) {
   serverState = state
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVENT_NAME))
 }
 
-export function getNotificationLoadState() {
+function currentScope() {
   const session = getAuthSession()
-  if (session?.authSource !== 'django') return { status: 'idle', error: '' }
-  if (session.userId !== serverState.userId || serverState.status === 'idle') {
+  return session?.authSource === 'django' && session.userId
+    ? { userId: session.userId, revision: getAuthRevision() } : null
+}
+
+function sameScope(left, right) {
+  return Boolean(left && right && left.userId === right.userId && left.revision === right.revision)
+}
+
+function current(scope) {
+  return sameScope(scope, currentScope())
+}
+
+function clock() {
+  return performance.now()
+}
+
+function superseded() {
+  return { ok: false, error: 'Notification verification changed. Refresh your notifications.' }
+}
+
+export function getNotificationLoadState() {
+  const scope = currentScope()
+  if (!scope) return { status: 'idle', error: '' }
+  if (!sameScope(scope, serverState) || serverState.status === 'idle') {
     // An unverified initial notification fetch is not a confirmed empty list.
     return { status: 'loading', error: '' }
   }
   return { status: serverState.status, error: serverState.error }
 }
 
-export async function hydrateAccountNotifications() {
-  const session = getAuthSession()
-  if (session?.authSource !== 'django' || !session.userId) return { ok: true }
-  const userId = session.userId
-  if (pending?.userId === userId) return pending.promise
-  const previous = serverState.userId === userId ? serverState.items : []
-  publishServer({ userId, status: 'loading', error: '', items: previous })
-  const promise = (async () => {
+export async function hydrateAccountNotifications({ passive = false } = {}) {
+  const scope = currentScope()
+  if (!scope) return { ok: true }
+  // A PATCH returns a freshly authorized feed too. Do not race it with a GET.
+  if (sameScope(scope, mutation)) return mutation.promise
+  if (sameScope(scope, pending)) return pending.promise
+  const age = serverState.verifiedAt === null ? Infinity : clock() - serverState.verifiedAt
+  if (passive && sameScope(scope, serverState) && serverState.status === 'ready' &&
+      age >= 0 && age < NOTIFICATION_NAV_FRESH_MS) {
+    return { ok: true, reused: true }
+  }
+  const previous = sameScope(scope, serverState) ? serverState.items : []
+  const ticket = { ...scope, promise: null }
+  const started = clock()
+  pending = ticket
+  ticket.promise = Promise.resolve().then(async () => {
     try {
-      const { response, payload } = await requestKakshya('/api/notifications/', { timeoutMs: 12000 })
+      if (pending !== ticket || !current(scope)) return superseded()
+      const { response, payload } = await requestKakshya('/api/notifications/', {
+        timeoutMs: 12000, expectedAuthRevision: scope.revision,
+      })
+      if (pending !== ticket || !current(scope)) return superseded()
       if (!response.ok || !Array.isArray(payload?.notifications)) {
         throw new Error(payload?.detail || 'Could not load classroom notifications.')
       }
-      if (getAuthSession()?.userId === userId) {
-        publishServer({ userId, status: 'ready', error: '', items: payload.notifications })
-      }
+      publishServer({ ...scope, status: 'ready', error: '', items: payload.notifications, verifiedAt: started })
       return { ok: true }
     } catch (error) {
+      if (pending !== ticket || !current(scope)) return superseded()
       const message = error?.message || 'Could not reach the notification service.'
-      if (getAuthSession()?.userId === userId) {
-        publishServer({ userId, status: 'error', error: message, items: previous })
-      }
+      // Failed permission checks must not keep stale feed content visible.
+      publishServer({ ...scope, status: 'error', error: message, items: [], verifiedAt: null })
       return { ok: false, error: message }
     } finally {
-      if (pending?.userId === userId) pending = null
+      if (pending === ticket) pending = null
     }
-  })()
-  pending = { userId, promise }
-  return promise
+  })
+  publishServer({ ...scope, status: 'loading', error: '', items: previous, verifiedAt: null })
+  return ticket.promise
 }
 
 async function acknowledgeRealNotifications(ids) {
   if (!ids.length) return { ok: true }
-  const session = getAuthSession()
-  if (!session?.userId) return { ok: false, error: 'Sign in to manage notifications.' }
-  try {
-    const { response, payload } = await requestKakshya('/api/notifications/', {
-      method: 'PATCH', csrf: true, body: { ids },
-    })
-    if (!response.ok || !Array.isArray(payload?.notifications)) {
-      return { ok: false, error: payload?.detail || 'Read state could not be saved.' }
+  const scope = currentScope()
+  if (!scope) return { ok: false, error: 'Sign in to manage notifications.' }
+  if (sameScope(scope, mutation)) return { ok: false, error: 'Wait for the current read receipt to finish.' }
+
+  // Invalidate any older GET: it cannot undo a successful read receipt.
+  pending = null
+  const ticket = { ...scope, promise: null }
+  const started = clock()
+  mutation = ticket
+  ticket.promise = Promise.resolve().then(async () => {
+    try {
+      if (mutation !== ticket || !current(scope)) return superseded()
+      const { response, payload } = await requestKakshya('/api/notifications/', {
+        method: 'PATCH', csrf: true, body: { ids }, expectedAuthRevision: scope.revision,
+      })
+      if (mutation !== ticket || !current(scope)) return superseded()
+      if (!response.ok || !Array.isArray(payload?.notifications)) {
+        throw new Error(payload?.detail || 'Read state could not be saved.')
+      }
+      publishServer({ ...scope, status: 'ready', error: '', items: payload.notifications, verifiedAt: started })
+      return { ok: true }
+    } catch (error) {
+      if (mutation !== ticket || !current(scope)) return superseded()
+      const message = error?.message || 'Could not save your notification status. Refresh before retrying.'
+      publishServer({ ...scope, status: 'error', error: message, items: [], verifiedAt: null })
+      return { ok: false, error: message }
+    } finally {
+      if (mutation === ticket) mutation = null
     }
-    if (getAuthSession()?.userId === session.userId) {
-      publishServer({ userId: session.userId, status: 'ready', error: '', items: payload.notifications })
-    }
-    return { ok: true }
-  } catch {
-    return { ok: false, error: 'Could not save your notification status. Try again.' }
-  }
+  })
+  return ticket.promise
 }
 
 const STORAGE_KEY = 'kakshya:notifications:v1'
 const EVENT_NAME = 'kakshya:notifications-changed'
+
+// Reset memory and in-flight ownership even for a same-account re-login.
+subscribeToAuthChanges(() => {
+  pending = null
+  mutation = null
+  publishServer(emptyServerState())
+})
 
 function readState() {
   if (typeof window === 'undefined') return { teacher: [], student: [] }
@@ -115,7 +174,7 @@ export function getNotifications(role = 'account') {
   const state = readState()
   const session = getAuthSession()
   if (role === 'account' && session?.authSource === 'django') {
-    if (!session.userId || serverState.userId !== session.userId) return []
+    if (!sameScope(currentScope(), serverState)) return []
     const prefs = getPreferences('account').notifications
     return serverState.items.filter((item) => matchesPreferences(item, prefs)).map((item) => ({
       ...item,

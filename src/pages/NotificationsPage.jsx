@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   Bell,
   BookOpen,
@@ -18,6 +18,7 @@ import {
   subscribeToNotificationChanges,
 } from '../lib/localNotifications'
 import { subscribeToSettingsChanges } from '../lib/localSettings'
+import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 
 const iconMap = {
   students: UsersRound,
@@ -40,13 +41,13 @@ function NotificationsPage() {
       setItems(getNotifications('account'))
       setLoadState(getNotificationLoadState())
     }
-    refresh()
-    void hydrateAccountNotifications()
-
     const unsubscribeNotifications = subscribeToNotificationChanges(refresh)
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
       if (!event.detail?.role || event.detail.role === 'account') refresh()
     })
+
+    refresh()
+    void hydrateAccountNotifications()
 
     return () => {
       unsubscribeNotifications()
@@ -65,7 +66,9 @@ function NotificationsPage() {
     if (item.unread) {
       setBusy(true)
       setActionError('')
+      const revision = getAuthRevision()
       const result = await markNotificationRead('account', item.id)
+      if (revision !== getAuthRevision()) return
       setBusy(false)
       if (result?.ok === false) {
         // Keep the error on screen rather than navigating away and
@@ -81,7 +84,9 @@ function NotificationsPage() {
     if (busy || !unreadCount) return
     setBusy(true)
     setActionError('')
+    const revision = getAuthRevision()
     const result = await markAllNotificationsRead('account')
+    if (revision !== getAuthRevision()) return
     if (result?.ok === false) setActionError(result.error || 'Could not save notification status.')
     setBusy(false)
   }
@@ -240,4 +245,7 @@ function NotificationsPage() {
   )
 }
 
-export default NotificationsPage
+export default function AccountScopedNotifications() {
+  const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <NotificationsPage key={revision}/>
+}
