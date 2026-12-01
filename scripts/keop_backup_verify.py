@@ -139,7 +139,7 @@ def inspect_artifact(root, label, expected):
         return {"status": "UNSAFE_UNREADABLE_OR_CHANGED", "measured_bytes": None}
 
 
-def verify_bundle(root, expected_commit, now=None):
+def verify_bundle(root, expected_commit, now=None, *, inspect_media=False):
     now = now or datetime.now(timezone.utc)
     root = safe_dir(root)
     with ordinary_file(root / MANIFEST, MAX_MANIFEST) as (stream, size):
@@ -151,8 +151,16 @@ def verify_bundle(root, expected_commit, now=None):
     artifacts = {label: inspect_artifact(root, label, data["artifacts"][label])
                  for label in ARTIFACTS}
     matched = all(row["status"] == "MATCH" for row in artifacts.values())
+    media = {"status": "NOT_REQUESTED"}
+    if inspect_media:
+        if matched:
+            from scripts.keop_backup_media_inspect import inspect_media_artifact
+            media = inspect_media_artifact(root, data["artifacts"]["private_media"])
+        else:
+            media = {"status": "NOT_RUN_ARTIFACT_MISMATCH"}
     return {
         "status": "PASS_ARTIFACT_INTEGRITY_ONLY" if matched else "FAIL_ARTIFACT_INTEGRITY",
+        "media_structure": media,
         "scope": "offline_existing_local_paired_backup_bytes",
         "evaluated_at_utc": now.isoformat(),
         "backup_commit": expected_commit,
@@ -171,14 +179,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", required=True, help="Existing trusted local directory outside Git checkout")
     parser.add_argument("--expected-commit", required=True, help="Reviewed full backup source commit")
+    parser.add_argument("--inspect-media", action="store_true",
+                        help="Also inspect strict gzip/tar structure offline; no extraction.")
     args = parser.parse_args(argv)
     try:
-        report = verify_bundle(args.bundle, args.expected_commit)
+        report = verify_bundle(args.bundle, args.expected_commit, inspect_media=args.inspect_media)
     except (OSError, ValueError, TypeError, RecursionError, OverflowError, RuntimeError):
         print("Backup verification unavailable; review trusted bundle, manifest and expected commit.", file=sys.stderr)
         return 1
     print(json.dumps(report, indent=2, allow_nan=False))
-    return 0 if report["status"] == "PASS_ARTIFACT_INTEGRITY_ONLY" else 2
+    if report["status"] != "PASS_ARTIFACT_INTEGRITY_ONLY":
+        return 2
+    if args.inspect_media and report["media_structure"]["status"] != "PASS_MEDIA_STRUCTURE_ONLY":
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
