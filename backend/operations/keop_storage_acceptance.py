@@ -137,7 +137,12 @@ def compare_history(rows, read_resources, protected):
             continue
         malformed += invalid
         pairs.update((str(classroom), ref) for ref in refs)
-    limited = len(pairs) > REFERENCE_LIMIT
+    return compare_history_pairs(pairs, len(rows), skipped, malformed, read_resources, protected)
+
+
+def compare_history_pairs(pairs, sampled, skipped, malformed, read_resources, protected,
+                          *, reference_limit=REFERENCE_LIMIT, partial=False):
+    limited = len(pairs) > reference_limit
     missing = wrong_class = bad_provenance = unprotected = legacy_metadata_only = checked = 0
     if pairs and not limited:
         resources = read_resources(sorted({ref for _, ref in pairs}))
@@ -157,7 +162,7 @@ def compare_history(rows, read_resources, protected):
             if not protected(row):
                 unprotected += 1
     return {
-        "snapshots_sampled": len(rows), "snapshots_skipped": skipped,
+        "snapshots_sampled": sampled, "snapshots_skipped": skipped,
         "malformed_references_or_rows": malformed,
         "distinct_class_resource_pairs": len(pairs), "pairs_checked": checked,
         "reference_limit_exceeded": limited, "missing_resources": missing,
@@ -165,7 +170,7 @@ def compare_history(rows, read_resources, protected):
         "unguarded_references": unprotected, "legacy_metadata_only_resources": legacy_metadata_only,
         "status": section_status(
             failures=missing + wrong_class + bad_provenance + unprotected,
-            covered=bool(checked), partial=limited or skipped or malformed or legacy_metadata_only,
+            covered=bool(checked), partial=partial or limited or skipped or malformed or legacy_metadata_only,
         ),
     }
 
