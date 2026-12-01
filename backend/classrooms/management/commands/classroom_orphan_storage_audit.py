@@ -1,6 +1,4 @@
 """Read-only local Library candidate audit, not a cleanup or deletion tool."""
-import os
-import stat
 from datetime import timedelta
 from pathlib import Path
 
@@ -11,15 +9,27 @@ from django.utils import timezone
 
 from classrooms.models import Resource, ResourceAsset
 
-SCAN_PREFIXES = ("resource-assets", "private/pptx-rendered")
+from classrooms.orphan_reconciliation import scan_old_files
 
 
-def is_link_or_reparse(info):
-    # Windows junctions and other reparse points must not expand our scope.
-    return stat.S_ISLNK(info.st_mode) or bool(
-        getattr(info, "st_file_attributes", 0)
-        & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
-    )
+def find_direct_references(old_files):
+    # Chunk both sides of OR to stay below SQLite's parameter limit and
+    # avoid a huge IN expression. Include direct legacy resource keys.
+    asset_refs = set()
+    legacy_refs = set()
+    keys = list(old_files)
+    for offset in range(0, len(keys), 200):
+        batch = keys[offset:offset + 200]
+        batch_set = set(batch)
+        rows = ResourceAsset.objects.filter(
+            Q(file__in=batch) | Q(rendered_pdf__in=batch)
+        ).values_list("file", "rendered_pdf")
+        for original, rendered in rows.iterator(chunk_size=200):
+            asset_refs.update(batch_set.intersection((original, rendered)))
+        legacy_refs.update(Resource.objects.filter(storage_key__in=batch)
+                           .values_list("storage_key", flat=True).iterator(chunk_size=200))
+
+    return asset_refs, legacy_refs
 
 
 class Command(BaseCommand):
@@ -50,88 +60,10 @@ class Command(BaseCommand):
                                "use a reviewed provider-specific inventory for S3.")
         root = Path(storage.location).resolve()
         cutoff = (timezone.now() - timedelta(hours=hours)).timestamp()
-        inspected = entries = recent = errors = links = 0
-        old_files = {}
-        file_limit = entry_limit = False
-        pending = []
-
-        # Check every component of each fixed prefix. Checking only the
-        # final directory would miss a symlink/junction in its parent.
-        for prefix in reversed(SCAN_PREFIXES):
-            directory = root
-            try:
-                for component in Path(prefix).parts:
-                    directory = directory / component
-                    info = directory.lstat()
-                    if is_link_or_reparse(info):
-                        links += 1
-                        break
-                    if not stat.S_ISDIR(info.st_mode):
-                        break
-                else:
-                    pending.append(directory)
-            except FileNotFoundError:
-                continue
-            except OSError:
-                errors += 1
-
-        while pending and not (file_limit or entry_limit):
-            directory = pending.pop()
-            try:
-                info = directory.lstat()
-                if is_link_or_reparse(info):
-                    links += 1
-                    continue
-                if not stat.S_ISDIR(info.st_mode):
-                    errors += 1
-                    continue
-                with os.scandir(directory) as children:
-                    for child in children:
-                        if entries >= entries_limit:
-                            entry_limit = True
-                            break
-                        entries += 1
-                        try:
-                            info = child.stat(follow_symlinks=False)
-                        except OSError:
-                            errors += 1
-                            continue
-                        if is_link_or_reparse(info):
-                            links += 1
-                            continue
-                        if stat.S_ISDIR(info.st_mode):
-                            pending.append(Path(child.path))
-                            continue
-                        if not stat.S_ISREG(info.st_mode):
-                            continue
-                        if inspected >= limit:
-                            file_limit = True
-                            break
-                        inspected += 1
-                        if info.st_mtime > cutoff:
-                            recent += 1
-                            continue
-                        key = Path(child.path).relative_to(root).as_posix()
-                        old_files[key] = info.st_size
-            except OSError:
-                errors += 1
-
-        # Chunk both sides of OR to stay below SQLite's parameter limit and
-        # avoid a huge IN expression. Include direct legacy resource keys.
-        asset_refs = set()
-        legacy_refs = set()
-        keys = list(old_files)
-        for offset in range(0, len(keys), 200):
-            batch = keys[offset:offset + 200]
-            batch_set = set(batch)
-            rows = ResourceAsset.objects.filter(
-                Q(file__in=batch) | Q(rendered_pdf__in=batch)
-            ).values_list("file", "rendered_pdf")
-            for original, rendered in rows.iterator(chunk_size=200):
-                asset_refs.update(batch_set.intersection((original, rendered)))
-            legacy_refs.update(Resource.objects.filter(storage_key__in=batch)
-                               .values_list("storage_key", flat=True).iterator(chunk_size=200))
-
+        old_files, scan = scan_old_files(root, cutoff, limit, entries_limit)
+        inspected, entries, recent = (scan[k] for k in ("inspected", "entries", "recent"))
+        errors, links, file_limit, entry_limit = (scan[k] for k in ("errors", "links", "file_limit", "entry_limit"))
+        asset_refs, legacy_refs = find_direct_references(old_files)
         candidates = set(old_files) - asset_refs - legacy_refs
         self.stdout.write("Kakshya local Library reconciliation — READ ONLY")
         self.stdout.write(f"Inspected files: {inspected}")
