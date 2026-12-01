@@ -23,6 +23,8 @@ from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 
 from classroom_access.attempt_throttle import AttemptBudgetResponseMixin, count_attempt
+from kakshya.redis_policy import matches_redis_options, redis_options
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 
 class Probe(AttemptBudgetResponseMixin, APIView):
@@ -61,9 +63,29 @@ def main():
         "LOCATION": "redis://127.0.0.1:1/0",
         "KEY_PREFIX": "offline-prefix",
         "VERSION": 3,
+        "OPTIONS": redis_options(),
     }}):
         backend = caches["default"]
         key = backend.make_and_validate_key("offline-synthetic")
+        # Construct the real pool/connection without calling connect. This
+        # checks Django's OPTIONS propagation through pinned redis-py.
+        actual = backend._cache.get_client(key, write=True)
+        connection = actual.connection_pool.make_connection()
+        assert connection.socket_connect_timeout == 2
+        assert connection.socket_timeout == 2
+        assert connection.retry.get_retries() == 0
+        assert matches_redis_options(redis_options())
+        from unittest.mock import Mock
+        operation = Mock(side_effect=RedisTimeoutError("synthetic"))
+        try:
+            connection.retry.call_with_retry(operation, lambda _: None)
+        except RedisTimeoutError:
+            operation.assert_called_once_with()
+        else:
+            raise RuntimeError("Redis transport retried or swallowed an ambiguous failure.")
+        connection.disconnect()
+        actual.close()
+        print("PASS_OFFLINE_REDIS_CLIENT_POLICY")
         with patch.object(backend._cache, "get_client") as get_client:
             client = get_client.return_value
             client.eval.return_value = 1

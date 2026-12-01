@@ -13,6 +13,7 @@ from classroom_access.attempt_throttle import (
     AttemptBudgetThrottle, AttemptBudgetUnavailable, count_attempt,
 )
 from operations.keop_cache_report import REDIS_BACKEND, local_redis_url
+from kakshya.redis_policy import matches_redis_options, redis_options, supported_redis_url
 
 
 def attempt(key, maximum=5):
@@ -97,22 +98,17 @@ class Command(BaseCommand):
         if config.get("BACKEND") != REDIS_BACKEND:
             return finish("Existing default cache is not configured as Redis.")
         location = config.get("LOCATION")
-        if not local_redis_url(location) or config.get("OPTIONS"):
-            return finish("Require one explicit loopback Redis URL without query overrides or custom options.")
+        if (not local_redis_url(location) or not supported_redis_url(location)
+                or not matches_redis_options(config.get("OPTIONS"))):
+            return finish("Require one explicit loopback Redis URL and application client policy.")
         try:
-            from redis.backoff import NoBackoff
-            from redis.retry import Retry
-
             # Same local endpoint and Django RedisCache implementation, isolated
             # per-run key prefix and bounded network timeouts. No host config edits.
             with override_settings(
                 CACHES={"default": {
                     "BACKEND": REDIS_BACKEND, "LOCATION": location,
                     "KEY_PREFIX": "keop-atomic-probe-" + uuid4().hex,
-                    "OPTIONS": {
-                        "socket_connect_timeout": 2, "socket_timeout": 2,
-                        "retry": Retry(NoBackoff(), 0),
-                    },
+                    "OPTIONS": redis_options(),
                 }},
             ):
                 # No ORM or application records are accessed in this probe.

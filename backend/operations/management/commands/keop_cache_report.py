@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from kakshya.redis_policy import matches_redis_options, redis_options, supported_redis_url
+
 from operations.keop_cache_report import (
     REDIS_BACKEND, cache_configuration, collect_info, local_redis_url,
 )
@@ -30,6 +32,11 @@ class Command(BaseCommand):
             ),
             "redis": {"status": "NOT_REQUESTED"},
         }
+        report["configuration"]["bounded_client_policy_configured"] = (
+            backend == REDIS_BACKEND
+            and supported_redis_url(config.get("LOCATION"))
+            and matches_redis_options(config.get("OPTIONS"))
+        )
         if options["redis"]:
             if not options["confirm_local"] or not settings.DEBUG:
                 raise CommandError("Verify the intended local Redis target; require DEBUG and --confirm-local.")
@@ -37,19 +44,13 @@ class Command(BaseCommand):
                 report["redis"] = {"status": "NOT_CONFIGURED"}
             else:
                 location = config.get("LOCATION")
-                if not local_redis_url(location) or config.get("OPTIONS"):
-                    raise CommandError("Require one supported loopback Redis URL without query overrides or custom options.")
+                if (not local_redis_url(location) or not supported_redis_url(location)
+                        or not matches_redis_options(config.get("OPTIONS"))):
+                    raise CommandError("Require one supported loopback Redis URL and application client policy.")
                 client = None
                 try:
                     from redis import Redis
-                    from redis.backoff import NoBackoff
-                    from redis.retry import Retry
-
-                    client = Redis.from_url(
-                        location, socket_connect_timeout=2, socket_timeout=2,
-                        retry=Retry(NoBackoff(), 0), retry_on_timeout=False,
-                        decode_responses=True,
-                    )
+                    client = Redis.from_url(location, **redis_options(), decode_responses=True)
                     report["redis"] = collect_info(client)
                 except Exception:
                     report["redis"] = {"status": "UNAVAILABLE"}

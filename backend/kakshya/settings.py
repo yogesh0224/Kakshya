@@ -3,6 +3,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from .redis_policy import supported_redis_url, redis_options
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -143,10 +145,15 @@ else:
 # per-process local-memory cache, which is unsuitable for distributed limits.
 redis_url = os.environ.get("KAKSHYA_REDIS_URL", "").strip()
 if redis_url:
+    if not supported_redis_url(redis_url):
+        raise ImproperlyConfigured(
+            "KAKSHYA_REDIS_URL must be a single Redis TCP URL without query overrides."
+        )
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.redis.RedisCache",
             "LOCATION": redis_url,
+            "OPTIONS": redis_options(),
         },
     }
 
