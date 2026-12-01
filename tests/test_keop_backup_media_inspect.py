@@ -52,6 +52,13 @@ class MediaInspectTests(unittest.TestCase):
                 # USTAR supports UTF-8 names via tarfile's default encoding.
                 inspect_tar(io.BytesIO(archive([file(name) for name in names])))
 
+    def test_root_directory_is_only_explicit_relative_dot(self):
+        for name in (".", "./"):
+            self.assertEqual(canonical_name(name, True), ())
+        for name in ("", "/", "//", ".//", "././"):
+            with self.assertRaises(ValueError):
+                canonical_name(name, True)
+
     def test_links_and_special_members_refused(self):
         for kind in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.FIFOTYPE,
                      tarfile.XHDTYPE, tarfile.GNUTYPE_LONGNAME):

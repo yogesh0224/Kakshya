@@ -3,6 +3,7 @@ import gzip
 import hashlib
 import tarfile
 import unicodedata
+import zlib
 
 from scripts.keop_backup_verify import (
     ARTIFACTS, MAX_ARTIFACT_BYTES, CHUNK, ordinary_file,
@@ -24,12 +25,14 @@ class InspectionLimit(ValueError):
 def canonical_name(name, directory):
     # Support ordinary relative paths and the conventional tar -C root .
     # spelling, not archive-selected extraction destinations.
+    if directory and name in (".", "./"):
+        return ()
+    if not name or name.startswith("/"):
+        raise ValueError("Unsafe member path.")
     if name.startswith("./"):
         name = name[2:]
     if directory:
         name = name.removesuffix("/")
-        if name in ("", "."):
-            return ()
     if not name or len(name) > 500:
         raise ValueError("Unsupported member path.")
     parts = name.split("/")
@@ -163,5 +166,5 @@ def inspect_media_artifact(root, expected):
         return report
     except InspectionLimit:
         return {"status": "INCONCLUSIVE_INSPECTION_LIMIT", "restore_readiness": "UNVERIFIED"}
-    except (OSError, EOFError, ValueError, tarfile.TarError, UnicodeError, OverflowError):
+    except (OSError, EOFError, ValueError, tarfile.TarError, UnicodeError, OverflowError, zlib.error):
         return {"status": "FAIL_OR_UNSUPPORTED_MEDIA_STRUCTURE", "restore_readiness": "UNVERIFIED"}
