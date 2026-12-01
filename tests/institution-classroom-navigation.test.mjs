@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createMemoryRouter, matchRoutes } from 'react-router-dom'
+import { shouldBlockInstitutionHistory } from '../src/lib/institutionHistoryGuard.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -99,4 +101,82 @@ test('legacy hashes to schedule, room and teacher controls continue to work', ()
   assert.match(ui, /'board-section-title', 'shift-section-title', 'teacher-pins-section'/)
   assert.match(ui, /function openSetup\(section/)
   assert.match(ui, /document\.getElementById\(setupFocus\)\?\.scrollIntoView/)
+})
+
+// These tests exercise the installed router, not merely JSX source assertions.
+// Keep the same checks through the v6 -> v7 dependency migration.
+test('installed router resolves actual Kakshya deep-link paths before the catch-all', () => {
+  const app = read('src/App.jsx')
+  const paths = [...app.matchAll(/<Route path="([^"]+)"/g)].map(match => ({ path: match[1] }))
+  const cases = [
+    ['/classroom/pair?token=synthetic', '/classroom/pair'],
+    ['/classroom/activate?token=synthetic', '/classroom/activate'],
+    ['/classes/new', '/classes/new'],
+    ['/classes/sample/live/summary', '/classes/:classId/live/summary'],
+    ['/classes/sample/memory/lesson', '/classes/:classId/memory/:sessionId'],
+    ['/institution-workspace/sample', '/institution-workspace/:orgId'],
+    ['/institutions/sample/memories/lesson/read', '/institutions/:orgId/memories/:memoryId/read'],
+    ['/student/classes/sample/notebook', '/student/classes/:classId/notebook'],
+    ['/unknown-migration-probe', '*'],
+  ]
+  for (const [url, expected] of cases) {
+    assert.equal(matchRoutes(paths, url)?.at(-1)?.route.path, expected, url)
+  }
+})
+
+test('installed data router blocks dirty institution history and can cancel or proceed', async () => {
+  const previous = '/institutions?tab=classes'
+  const current = '/institutions?tab=classroom'
+  const router = createMemoryRouter([{ path: '*' }], {
+    initialEntries: [previous, current], initialIndex: 1,
+    future: { v7_relativeSplatPath: true },
+  })
+  try {
+    const guard = transition => shouldBlockInstitutionHistory(transition, true)
+    router.getBlocker('institution-migration', guard)
+    await router.navigate(-1)
+    let blocker = router.state.blockers.get('institution-migration')
+    assert.equal(blocker?.state, 'blocked')
+    assert.equal(router.state.location.search, '?tab=classroom')
+    blocker.reset()
+    assert.equal(router.state.blockers.get('institution-migration')?.state, 'unblocked')
+    assert.equal(router.state.location.search, '?tab=classroom')
+
+    await router.navigate(-1)
+    blocker = router.state.blockers.get('institution-migration')
+    assert.equal(blocker?.state, 'blocked')
+    const committed = new Promise(resolve => {
+      const unsubscribe = router.subscribe(state => {
+        if (state.location.search === '?tab=classes') {
+          unsubscribe()
+          resolve()
+        }
+      })
+    })
+    blocker.proceed()
+    await committed
+    assert.equal(router.state.location.search, '?tab=classes')
+  } finally {
+    router.dispose()
+  }
+})
+
+test('installed data router allows clean history and preserves query and hash on absolute navigation', async () => {
+  const router = createMemoryRouter([{ path: '*' }], {
+    initialEntries: ['/institutions?tab=classes', '/institutions?tab=classroom'],
+    initialIndex: 1,
+    future: { v7_relativeSplatPath: true },
+  })
+  try {
+    router.getBlocker('clean-migration', transition => shouldBlockInstitutionHistory(transition, false))
+    await router.navigate(-1)
+    assert.equal(router.state.location.search, '?tab=classes')
+    await router.navigate('/classroom/pair?token=synthetic#approval', { replace: true })
+    assert.equal(router.state.location.pathname, '/classroom/pair')
+    assert.equal(router.state.location.search, '?token=synthetic')
+    assert.equal(router.state.location.hash, '#approval')
+    assert.notEqual(router.state.blockers.get('clean-migration')?.state, 'blocked')
+  } finally {
+    router.dispose()
+  }
 })
