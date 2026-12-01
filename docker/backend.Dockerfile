@@ -4,7 +4,9 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 COPY backend/requirements.txt backend/requirements-production.txt backend/requirements-production.lock.txt ./
 COPY docker/dependency_inventory.py ./dependency_inventory.py
-RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements-production.txt -c requirements-production.lock.txt \
+# Remediate audited base-image pip before installing the application wheels.
+RUN python -m pip --isolated --disable-pip-version-check install --no-cache-dir --only-binary=:all: --index-url https://pypi.org/simple --upgrade pip==26.3
+RUN python -m pip --isolated --disable-pip-version-check install --no-cache-dir --only-binary=:all: --index-url https://pypi.org/simple -r requirements-production.txt -c requirements-production.lock.txt \
     && python -m pip check
 RUN --network=none python /app/dependency_inventory.py
 # Allowlist tracked code: no .env, media, local DB, or home directory.

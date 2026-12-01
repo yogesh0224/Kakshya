@@ -12,6 +12,7 @@ import venv
 BOOTSTRAP = frozenset({"pip", "setuptools", "wheel"})
 PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9_.-]*)==([0-9][A-Za-z0-9.!+_-]*)")
 AUDIT_TOOL = "pip-audit==2.10.1"
+REQUIRED_PIP = "26.3"
 
 
 def canonical(name):
@@ -54,8 +55,11 @@ def compare(expected, installed):
     unexpected = sorted(set(installed) - set(expected) - BOOTSTRAP)
     changed = sorted(name for name in expected.keys() & installed.keys()
                      if expected[name] != installed[name])
+    pip_matches = installed.get("pip") == REQUIRED_PIP
     return {
-        "status": "PASS_LOCK_PARITY_ONLY" if not (missing or unexpected or changed) else "HOLD",
+        "status": "PASS_LOCK_PARITY_ONLY" if not (missing or unexpected or changed) and pip_matches else "HOLD",
+        "required_pip_version": REQUIRED_PIP,
+        "pip_version_matches": pip_matches,
         "locked_package_count": len(expected),
         "installed_application_count": len(set(installed) - BOOTSTRAP),
         "missing": missing,
@@ -77,11 +81,14 @@ def audit(installed, output_format):
         pins.write_text("".join(f"{name}=={version}\n" for name, version in sorted(installed.items())),
                         encoding="utf-8")
         target = root / "scanner"
-        venv.EnvBuilder(with_pip=True).create(target)
+        # Use the verified installer to populate a pip-less venv instead of
+        # executing the older pip bundled in the base image's ensurepip.
+        venv.EnvBuilder(with_pip=False).create(target)
         python = str(target / "bin" / "python")
-        subprocess.run([python, "-m", "pip", "--isolated", "install",
+        subprocess.run([sys.executable, "-m", "pip", "--isolated",
+                        "--disable-pip-version-check", "--python", python, "install",
                         "--no-cache-dir", "--only-binary=:all:", "--index-url",
-                        "https://pypi.org/simple", AUDIT_TOOL],
+                        "https://pypi.org/simple", f"pip=={REQUIRED_PIP}", AUDIT_TOOL],
                        stdout=sys.stderr, check=True)
         return subprocess.run([python, "-m", "pip_audit", "--strict", "--disable-pip",
                                "--no-deps", "--vulnerability-service", "pypi",

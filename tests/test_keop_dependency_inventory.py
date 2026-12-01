@@ -23,9 +23,10 @@ class DependencyInventoryTests(unittest.TestCase):
                 parse(value)
 
     def test_exact_match_with_bootstrap(self):
-        result = compare({"django": "5"}, {"django": "5", "pip": "25"})
+        result = compare({"django": "5"}, {"django": "5", "pip": "26.3"})
         self.assertEqual(result["status"], "PASS_LOCK_PARITY_ONLY")
-        self.assertEqual(result["bootstrap_packages"], {"pip": "25"})
+        self.assertEqual(result["bootstrap_packages"], {"pip": "26.3"})
+        self.assertTrue(result["pip_version_matches"])
         self.assertEqual(result["release_status"], "HOLD")
 
     def test_drift_missing_and_unexpected_all_fail(self):
@@ -59,3 +60,18 @@ class DependencyInventoryTests(unittest.TestCase):
         self.assertIn("--only-binary=:all:", backend)
         self.assertLess(backend.index("RUN --network=none python /app/dependency_inventory.py"),
                         backend.index("python /app/backend_smoke.py"))
+
+    def test_old_or_missing_pip_blocks_parity(self):
+        for packages in ({"django": "5"}, {"django": "5", "pip": "25.0.1"}):
+            report = compare({"django": "5"}, packages)
+            self.assertEqual(report["status"], "HOLD")
+            self.assertFalse(report["pip_version_matches"])
+
+    def test_pip_upgrade_precedes_application_install_and_scanner_uses_it(self):
+        dockerfile = (ROOT / "docker/backend.Dockerfile").read_text()
+        scanner = (ROOT / "docker/dependency_inventory.py").read_text()
+        self.assertLess(dockerfile.index("--upgrade pip==26.3"),
+                        dockerfile.index("-r requirements-production.txt -c"))
+        self.assertIn("EnvBuilder(with_pip=False)", scanner)
+        self.assertIn('"--python", python, "install"', scanner)
+        self.assertIn('f"pip=={REQUIRED_PIP}"', scanner)
