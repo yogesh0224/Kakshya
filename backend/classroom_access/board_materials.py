@@ -137,16 +137,46 @@ def _file_headers(response):
     return response
 
 
+def _material_identity(resource):
+    # Exact stored registration, not a hash of provider bytes. No storage
+    # reads or extra queries for the already select_related asset.
+    asset = resource.asset if resource.asset_id else None
+    return (
+        resource.pk, resource.kind, resource.asset_id,
+        asset.file.name if asset else None,
+        asset.rendered_pdf.name if asset else None,
+        asset.rendered_pdf_source_sha256 if asset else None,
+        resource.source_url if resource.kind == Resource.Kind.LINK else None,
+    )
+
+
 class BoardMaterialAPIView(ClassOnlyAPIView):
-    def authorized(self, request, shift_id):
-        return current_board_material_owner(
-            shift_id=shift_id,
-            board=_board_session(request),
-        )
+    def finalize_response(self, request, response, *args, **kwargs):
+        # Include DRF-generated 403/404/405 and other error responses.
+        return _file_headers(super().finalize_response(request, response, *args, **kwargs))
 
     def material(self, request, shift_id, resource_id):
-        shift, teacher = self.authorized(request, shift_id)
-        return shift, _resource_or_denied(shift, teacher, resource_id)
+        shift, teacher, state = current_board_material_owner(
+            shift_id=shift_id, board=_board_session(request), include_state=True,
+        )
+        resource = _resource_or_denied(shift, teacher, resource_id)
+        return shift, teacher, state, resource
+
+    def material_recheck(self, request, shift_id, resource_id, teacher, state, resource):
+        # Capture the initial turn and storage registration before I/O.
+        expected = (teacher.pk, state.started_at, _material_identity(resource))
+
+        def verify():
+            _, current_teacher, current_state, current_resource = self.material(
+                request, shift_id, resource_id,
+            )
+            current = (
+                current_teacher.pk, current_state.started_at,
+                _material_identity(current_resource),
+            )
+            if current != expected:
+                raise PermissionDenied("This material belongs to a previous turn or has changed.")
+        return verify
 
 
 class BoardTeacherMaterialsView(BoardMaterialAPIView):
@@ -172,10 +202,8 @@ class BoardTeacherMaterialsView(BoardMaterialAPIView):
 
 class BoardMaterialPreviewView(BoardMaterialAPIView):
     def get(self, request, shift_id, resource_id):
-        shift, teacher, state = current_board_material_owner(
-            shift_id=shift_id, board=_board_session(request), include_state=True,
-        )
-        resource = _resource_or_denied(shift, teacher, resource_id)
+        shift, teacher, state, resource = self.material(request, shift_id, resource_id)
+        verify = self.material_recheck(request, shift_id, resource_id, teacher, state, resource)
         receipt = {
             "shift_id": str(shift.pk),
             "teacher_id": str(teacher.pk),
@@ -183,6 +211,7 @@ class BoardMaterialPreviewView(BoardMaterialAPIView):
             "resource_id": str(resource.pk),
         }
         if resource.kind == Resource.Kind.LINK:
+            verify()
             return no_store_response({
                 **receipt, "name": resource.name,
                 "kind": "link", "page_count": 1,
@@ -224,21 +253,15 @@ class BoardMaterialPreviewView(BoardMaterialAPIView):
                         )
         # Parsing may take time. Recheck the board and the resource before
         # returning a manifest; never rebind a stale preview to a new turn.
-        current_shift, current_teacher, current_state = current_board_material_owner(
-            shift_id=shift_id, board=_board_session(request), include_state=True,
-        )
-        if (current_teacher.pk != teacher.pk or current_state.started_at != state.started_at):
-            raise PermissionDenied("This material preview belongs to a previous teaching turn.")
-        current_resource = _resource_or_denied(current_shift, current_teacher, resource_id)
-        if current_resource.asset_id != resource.asset_id or current_resource.kind != resource.kind:
-            raise PermissionDenied("This material has changed. Reopen the document.")
+        verify()
         payload.update(receipt)
         return no_store_response(payload)
 
 
 class BoardMaterialFileView(BoardMaterialAPIView):
     def get(self, request, shift_id, resource_id):
-        _, resource = self.material(request, shift_id, resource_id)
+        _, teacher, state, resource = self.material(request, shift_id, resource_id)
+        verify = self.material_recheck(request, shift_id, resource_id, teacher, state, resource)
         if (resource.kind not in (Resource.Kind.PDF, Resource.Kind.IMAGE)
                 or not resource.asset_id or not resource.asset.file):
             return no_store_response({"detail": "File unavailable."}, status.HTTP_404_NOT_FOUND)
@@ -246,7 +269,7 @@ class BoardMaterialFileView(BoardMaterialAPIView):
         try:
             response = open_file_response(
                 resource.asset.file, content_type=mime or "application/octet-stream",
-                as_attachment=False, filename=resource.asset.original_name,
+                as_attachment=False, filename=resource.asset.original_name, verify=verify,
             )
         except STORAGE_READ_ERRORS as exc:
             status_code, payload = storage_read_failure(exc)
@@ -258,13 +281,15 @@ class BoardMaterialFileView(BoardMaterialAPIView):
 
 class BoardMaterialRenderedView(BoardMaterialAPIView):
     def get(self, request, shift_id, resource_id):
-        _, resource = self.material(request, shift_id, resource_id)
+        _, teacher, state, resource = self.material(request, shift_id, resource_id)
+        verify = self.material_recheck(request, shift_id, resource_id, teacher, state, resource)
         if (resource.kind != Resource.Kind.PPTX or not resource.asset_id
                 or not resource.asset.rendered_pdf
                 or not resource.asset.rendered_pdf_source_sha256):
             return no_store_response({"detail": "Rendered file unavailable."}, status.HTTP_404_NOT_FOUND)
         try:
-            response = open_file_response(resource.asset.rendered_pdf, content_type="application/pdf")
+            response = open_file_response(resource.asset.rendered_pdf, content_type="application/pdf",
+                                          verify=verify)
         except STORAGE_READ_ERRORS as exc:
             status_code, payload = storage_read_failure(exc)
             return no_store_response(payload, status_code)
@@ -275,7 +300,8 @@ class BoardMaterialRenderedView(BoardMaterialAPIView):
 
 class BoardMaterialMediaView(BoardMaterialAPIView):
     def get(self, request, shift_id, resource_id):
-        _, resource = self.material(request, shift_id, resource_id)
+        _, teacher, state, resource = self.material(request, shift_id, resource_id)
+        verify = self.material_recheck(request, shift_id, resource_id, teacher, state, resource)
         if resource.kind != Resource.Kind.PPTX:
             return no_store_response({"detail": "Media unavailable."}, status.HTTP_404_NOT_FOUND)
         try:
@@ -287,4 +313,5 @@ class BoardMaterialMediaView(BoardMaterialAPIView):
             return no_store_response({"detail": "Media unavailable."}, status.HTTP_404_NOT_FOUND)
         except ValueError:
             return no_store_response({"detail": "Invalid presentation media."}, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        verify()
         return _file_headers(HttpResponse(payload, content_type=mime))

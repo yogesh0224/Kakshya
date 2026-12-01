@@ -27,16 +27,22 @@ def storage_read_failure(exc):
     }
 
 
-def open_file_response(field, **kwargs):
+def open_file_response(field, *, verify=None, **kwargs):
     """Open after authorization and close if header construction fails.
 
     FileResponse may seek/read size while constructing headers; S3 files may
-    fetch lazily at this stage. Errors after streaming starts cannot be
-    converted to a different HTTP status.
+    fetch lazily at this stage. If optional verification fails, close the
+    handle without emitting request_finished for a discarded response.
+    Errors after streaming starts cannot be converted to another HTTP status.
     """
     handle = field.open("rb")
     try:
-        return FileResponse(handle, **kwargs)
+        response = FileResponse(handle, **kwargs)
+        if verify is not None:
+            # Before handing the response to Django, allow a second access
+            # check after potentially slow storage/header preparation.
+            verify()
+        return response
     except Exception:
         try:
             handle.close()

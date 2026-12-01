@@ -59,6 +59,33 @@ def main():
         else:
             raise RuntimeError("Header construction failure suppressed.")
 
+    # Revalidation happens after FileResponse construction, before handoff
+    # to the server. A rejected response must release its storage handle.
+    from django.core.exceptions import PermissionDenied
+    from django.core.signals import request_finished
+    stream = BytesIO(b"synthetic")
+    field.open.return_value = stream
+    def reject():
+        assert not stream.closed
+        raise PermissionDenied("synthetic revoked")
+    with patch.object(request_finished, "send") as finished:
+        try:
+            open_file_response(field, verify=reject)
+        except PermissionDenied:
+            assert stream.closed
+        else:
+            raise RuntimeError("Post-open authorization failure suppressed.")
+        finished.assert_not_called()
+    stream = BytesIO(b"synthetic")
+    field.open.return_value = stream
+    verify = Mock()
+    response = open_file_response(field, verify=verify)
+    verify.assert_called_once_with()
+    assert not stream.closed
+    response.close()
+    assert stream.closed
+    print("PASS_OFFLINE_POST_OPEN_AUTHORIZATION")
+
     resource = SimpleNamespace(
         id="synthetic-resource", name="Synthetic", kind="pptx", asset_id="synthetic-asset",
         Kind=SimpleNamespace(PPTX="pptx", PDF="pdf", IMAGE="image"),

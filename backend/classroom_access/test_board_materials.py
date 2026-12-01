@@ -217,6 +217,60 @@ class BoardTeacherMaterialTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertNotIn("file_url", response.data)
 
+    def test_media_revocation_during_read_denies_buffered_bytes(self):
+        mine = self.material(kind="pptx")
+        self.activate()
+
+        def revoke_during_read(*args):
+            TeacherDailyPin.objects.filter(
+                institution=self.org, teacher=self.teacher,
+                local_date=self.shift.local_date,
+            ).update(revoked_at=self.now)
+            return b"private-media-sentinel", "image/png"
+
+        with patch("classroom_access.board_materials.pptx_media_bytes", side_effect=revoke_during_read):
+            response = self.board_get(self.url(mine, "pptx-media") + "?path=ppt/media/image1.png")
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(b"private-media-sentinel", response.content)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_original_stream_revocation_during_header_preparation_closes_handle(self):
+        from io import BytesIO
+        from django.http import FileResponse
+
+        mine = self.material()
+        self.activate()
+        stream = BytesIO(b"private-file-sentinel")
+
+        def revoke_after_open(handle, **kwargs):
+            TeacherDailyPin.objects.filter(
+                institution=self.org, teacher=self.teacher,
+                local_date=self.shift.local_date,
+            ).update(revoked_at=self.now)
+            return FileResponse(handle, **kwargs)
+
+        with patch("django.db.models.fields.files.FieldFile.open", return_value=stream), \
+                patch("classrooms.private_storage.FileResponse", side_effect=revoke_after_open):
+            response = self.board_get(self.url(mine, "file"))
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(response.streaming)
+        self.assertTrue(stream.closed)
+        self.assertNotIn(b"private-file-sentinel", response.content)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_media_registration_changed_during_read_denies_old_bytes(self):
+        mine = self.material(kind="pptx")
+        self.activate()
+
+        def replace_registration(*args):
+            ResourceAsset.objects.filter(pk=mine.asset_id).update(file="resource-assets/replaced.pptx")
+            return b"old-media-sentinel", "image/png"
+
+        with patch("classroom_access.board_materials.pptx_media_bytes", side_effect=replace_registration):
+            response = self.board_get(self.url(mine, "pptx-media") + "?path=ppt/media/image1.png")
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn(b"old-media-sentinel", response.content)
+
     def test_pin_revocation_immediately_revokes_material_read(self):
         mine = self.material()
         self.activate()
