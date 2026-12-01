@@ -105,6 +105,35 @@ def main():
                 raise RuntimeError("Attempt adapter leaked exception text.")
     print("PASS_OFFLINE_ATTEMPT_ADAPTER: local, namespace/primary Redis mock, 429/503/no-store; no database or live Redis.")
 
+    # Real Django HttpResponse and request factory, no URLconf/ORM needed.
+    from django.http import HttpResponse
+    from kakshya.api_timing import ApiTimingMiddleware
+    with override_settings(KAKSHYA_API_TIMING_LOG_ENABLED=True,
+                           KAKSHYA_API_BENCHMARK_SQL_ENABLED=False):
+        req = APIRequestFactory().post("/api/synthetic/", {})
+        expected = HttpResponse(b"unchanged")
+        with patch("kakshya.api_timing.route_template", return_value="/api/auth/login/"), \
+                patch("kakshya.api_timing.logger.info", side_effect=OSError("synthetic sink")):
+            if ApiTimingMiddleware(lambda _: expected)(req) is not expected:
+                raise RuntimeError("Telemetry changed the response.")
+            def fail(_):
+                raise RuntimeError("original-synthetic-error")
+            try:
+                ApiTimingMiddleware(fail)(req)
+            except RuntimeError as exc:
+                if str(exc) != "original-synthetic-error":
+                    raise
+            else:
+                raise RuntimeError("Telemetry masked the application exception.")
+        with patch("kakshya.api_timing.route_template", return_value="/api/classroom-access/shifts/<uuid:shift_id>/teaching/memory/"), \
+                patch("kakshya.api_timing.logger.info") as log:
+            ApiTimingMiddleware(lambda _: expected)(req)
+            import json
+            event = json.loads(log.call_args.args[1])
+            if event["workload"] != "board_checkpoint" or event["status"] != 200:
+                raise RuntimeError("Core telemetry classification failed.")
+    print("PASS_OFFLINE_API_TIMING_ISOLATION")
+
 
 if __name__ == "__main__":
     main()

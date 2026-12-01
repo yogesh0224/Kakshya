@@ -75,6 +75,17 @@ class ApiTimingMiddlewareTests(SimpleTestCase):
         self.assertEqual(event["route"], "/api/auth/me/")
         self.assertNotIn("sensitive customer detail", logs.output[0])
 
+    @override_settings(KAKSHYA_API_TIMING_LOG_ENABLED=True, KAKSHYA_API_BENCHMARK_SQL_ENABLED=False)
+    def test_logger_failure_never_changes_response_or_original_exception(self):
+        request = self.factory.get("/api/auth/me/")
+        response = HttpResponse(b"unchanged", status=200)
+        with patch("kakshya.api_timing.logger.info", side_effect=OSError("private sink")):
+            self.assertIs(ApiTimingMiddleware(lambda _: response)(request), response)
+            def fails(_):
+                raise RuntimeError("original application error")
+            with self.assertRaisesRegex(RuntimeError, "original application error"):
+                ApiTimingMiddleware(fails)(request)
+
     def test_disabled_and_non_api_routes_do_not_log(self):
         with patch("kakshya.api_timing.logger.info") as log:
             with override_settings(KAKSHYA_API_TIMING_LOG_ENABLED=False):

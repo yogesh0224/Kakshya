@@ -30,6 +30,43 @@ MEDIA_READ_ROUTES = {
     "/api/classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/rendered/": "board_rendered_pdf",
     "/api/classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/pptx-media/": "board_pptx_media",
 }
+READ_ROUTES.update({
+    "/api/classroom-access/rooms/lobby/": "board_lobby",
+    "/api/classroom-access/lobby/": "class_lobby",
+    "/api/classroom-access/shifts/<uuid:shift_id>/teaching/memory/": "board_memory_restore",
+    "/api/classroom-access/shifts/<uuid:shift_id>/teaching/materials/": "board_materials",
+    "/api/classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/preview/": "board_material_preview",
+    "/api/teaching-sessions/<uuid:session_id>/state/": "personal_stage_read",
+    "/api/teaching-sessions/<uuid:session_id>/annotations/": "personal_annotations_read",
+    "/api/teaching-sessions/<uuid:session_id>/moments/": "personal_moments_read",
+    "/api/library/assets/": "library_assets",
+    "/api/institutions/<uuid:org_id>/classroom-day/launch/": "institution_day_launch_read",
+    "/api/institutions/<uuid:org_id>/room-devices/": "institution_room_directory",
+    "/api/institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/preview/": "institution_material_preview",
+})
+# Exact method/template pairs, not raw paths, request bodies or PIN values.
+WRITE_ROUTES = {
+    ("POST", "/api/auth/login/"): "account_login",
+    ("POST", "/api/classroom-access/login/"): "class_login",
+    ("POST", "/api/classroom-access/rooms/pair/"): "board_pair",
+    ("POST", "/api/classroom-access/rooms/connect/start/"): "board_connect_start",
+    ("POST", "/api/classroom-access/rooms/connect/status/"): "board_connect_poll",
+    ("POST", "/api/classroom-access/rooms/connect/claim/"): "board_connect_claim",
+    ("POST", "/api/classroom-access/rooms/heartbeat/"): "board_heartbeat",
+    ("POST", "/api/classroom-access/rooms/renew/"): "board_renew",
+    ("POST", "/api/classroom-access/shifts/<uuid:shift_id>/teaching/start/"): "board_teacher_start",
+    ("POST", "/api/classroom-access/shifts/<uuid:shift_id>/teaching/memory/"): "board_checkpoint",
+    ("POST", "/api/classroom-access/shifts/<uuid:shift_id>/teaching/memory/finish/"): "board_memory_finish",
+    ("POST", "/api/classroom-access/shifts/<uuid:shift_id>/teaching/end/"): "board_teacher_end",
+    ("POST", "/api/classes/<uuid:class_id>/teaching-sessions/"): "personal_session_start",
+    ("PATCH", "/api/teaching-sessions/<uuid:session_id>/state/"): "personal_stage_write",
+    ("PUT", "/api/teaching-sessions/<uuid:session_id>/annotations/"): "personal_annotations_write",
+    ("POST", "/api/teaching-sessions/<uuid:session_id>/moments/"): "personal_moment_write",
+    ("POST", "/api/teaching-sessions/<uuid:session_id>/end/"): "personal_session_finish",
+    ("POST", "/api/library/assets/"): "library_upload",
+    ("POST", "/api/classes/<uuid:class_id>/resources/"): "class_material_attach",
+    ("POST", "/api/institutions/<uuid:org_id>/classroom-day/launch/"): "institution_day_launch_write",
+}
 READ_ROUTES.update(MEDIA_READ_ROUTES)
 READ_ROUTES["/api/library/storage-usage/"] = "library_original_usage"
 
@@ -49,7 +86,7 @@ MEMORY_WORKLOADS = frozenset({
     "memory_full", "teacher_summary_one", "teacher_summary_page",
     "student_index_latest", "student_index_all", "memory_other",
 })
-WORKLOADS = frozenset(READ_ROUTES.values()) | MEMORY_WORKLOADS | {
+WORKLOADS = frozenset(READ_ROUTES.values()) | frozenset(WRITE_ROUTES.values()) | MEMORY_WORKLOADS | {
     "notification_receipt", "other_read", "other_write",
 }
 
@@ -59,7 +96,7 @@ def workload_label(method, route, params=None):
     if method == "PATCH" and route == "/api/notifications/":
         return "notification_receipt"
     if method != "GET":
-        return "other_write"
+        return WRITE_ROUTES.get((method, route), "other_write")
     if route != MEMORY_ROUTE:
         return READ_ROUTES.get(route, "other_read")
     if params is None:

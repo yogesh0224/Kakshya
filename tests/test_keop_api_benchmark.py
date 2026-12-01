@@ -1,10 +1,11 @@
 """Standalone benchmark tests; no Django or DB imports."""
+import io
 import json
 import unittest
 from unittest.mock import patch
 
 from backend.kakshya.api_benchmark import MEMORY_ROUTE, SQLCounter, workload_label, MEDIA_READ_ROUTES, declared_stream_length
-from backend.kakshya.api_benchmark_summary import MARKER, parse_event, summarize
+from backend.kakshya.api_benchmark_summary import MARKER, parse_event, summarize, bounded_lines
 
 
 def line(**overrides):
@@ -127,3 +128,24 @@ class ApiBenchmarkTests(unittest.TestCase):
             {"workload": "class_original_file", "response_body_bytes": None, "declared_stream_bytes": 100, "status": 403},
         ):
             self.assertIsNone(parse_event(line(**changes)))
+
+    def test_core_workload_method_and_template_separation(self):
+        memory = "/api/classroom-access/shifts/<uuid:shift_id>/teaching/memory/"
+        self.assertEqual(workload_label("GET", memory), "board_memory_restore")
+        self.assertEqual(workload_label("POST", memory), "board_checkpoint")
+        self.assertEqual(workload_label("PUT", memory), "other_write")
+        self.assertEqual(workload_label("POST", memory.replace("<uuid:shift_id>", "private-id")), "other_write")
+        self.assertEqual(workload_label("POST", "/api/classroom-access/rooms/heartbeat/"), "board_heartbeat")
+        self.assertEqual(workload_label("POST", "/api/library/assets/"), "library_upload")
+        self.assertEqual(workload_label("GET", "/api/library/assets/"), "library_assets")
+        report = summarize([line(method="POST", workload="board_checkpoint"),
+                            line(method="POST", workload="board_heartbeat"),
+                            line(method="POST", workload="board_memory_finish")])
+        self.assertEqual(len(report["workloads"]), 3)
+        self.assertNotIn("private-id", json.dumps(report))
+
+    def test_cli_line_reader_is_bounded_and_never_emits_truncated_event(self):
+        with patch("backend.kakshya.api_benchmark_summary.MAX_LINE_CHARS", 8):
+            self.assertEqual(list(bounded_lines(io.StringIO("1234567\nshort"))), ["1234567\n", "short"])
+            with self.assertRaises(ValueError):
+                list(bounded_lines(io.StringIO("x" * 100000 + "\n")))

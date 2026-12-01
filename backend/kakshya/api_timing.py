@@ -59,31 +59,41 @@ class ApiTimingMiddleware:
             status_code = response.status_code
             return response
         finally:
-            method = request.method.upper()
-            route = route_template(request)
-            params = None
-            if method == "GET" and route == MEMORY_ROUTE:
-                try:
-                    params = request.GET
-                except SuspiciousOperation:
-                    pass  # Malformed query strings are not telemetry labels.
-            body_bytes = None
-            if (response is not None and not response.streaming
-                    and getattr(response, "is_rendered", True)):
-                body_bytes = len(response.content)
-            event = {
-                "event": "api_request",
-                "method": method if method in SAFE_METHODS else "OTHER",
-                "route": route,
-                "workload": workload_label(method, route, params),
-                "response_body_bytes": body_bytes,
-                "declared_stream_bytes": declared_stream_length(
-                    method, route, status_code, response is not None and response.streaming,
-                    response.get("Content-Length") if response is not None else None,
-                ),
-                "sql_execute_calls": counter.calls if counter is not None else None,
-                "sql_execute_ms": round(counter.elapsed_ms, 3) if counter is not None else None,
-                "status": status_code,
-                "duration_ms": round(max(0.0, (time.perf_counter() - started) * 1000), 2),
-            }
-            logger.info("kakshya_api_request %s", json.dumps(event, separators=(",", ":"), sort_keys=True))
+            # Optional telemetry must never replace a valid response or mask
+            # the original application exception. Do not echo logger errors,
+            # which can contain request or sink configuration details.
+            try:
+                record_event(request, response, status_code, counter, started)
+            except Exception:
+                pass
+
+
+def record_event(request, response, status_code, counter, started):
+    method = request.method.upper()
+    route = route_template(request)
+    params = None
+    if method == "GET" and route == MEMORY_ROUTE:
+        try:
+            params = request.GET
+        except SuspiciousOperation:
+            pass  # Malformed query strings are not telemetry labels.
+    body_bytes = None
+    if (response is not None and not response.streaming
+            and getattr(response, "is_rendered", True)):
+        body_bytes = len(response.content)
+    event = {
+        "event": "api_request",
+        "method": method if method in SAFE_METHODS else "OTHER",
+        "route": route,
+        "workload": workload_label(method, route, params),
+        "response_body_bytes": body_bytes,
+        "declared_stream_bytes": declared_stream_length(
+            method, route, status_code, response is not None and response.streaming,
+            response.get("Content-Length") if response is not None else None,
+        ),
+        "sql_execute_calls": counter.calls if counter is not None else None,
+        "sql_execute_ms": round(counter.elapsed_ms, 3) if counter is not None else None,
+        "status": status_code,
+        "duration_ms": round(max(0.0, (time.perf_counter() - started) * 1000), 2),
+    }
+    logger.info("kakshya_api_request %s", json.dumps(event, separators=(",", ":"), sort_keys=True))

@@ -129,9 +129,24 @@ def summarize(lines):
     }
 
 
+def bounded_lines(stream):
+    """Read a capped physical line without allocating an unlimited log record.
+
+    Oversized lines fail the window rather than admitting a partial record
+    or silently dropping a possible error sample.
+    """
+    while True:
+        line = stream.readline(MAX_LINE_CHARS + 1)
+        if not line:
+            return
+        if len(line) > MAX_LINE_CHARS:
+            raise ValueError("Log line exceeds observation bound.")
+        yield line
+
+
 def main():
     try:
-        report = summarize(sys.stdin)
+        report = summarize(bounded_lines(sys.stdin))
     except (ValueError, OSError, UnicodeError):
         print("Benchmark summary unavailable; use a smaller readable log window.", file=sys.stderr)
         return 1
