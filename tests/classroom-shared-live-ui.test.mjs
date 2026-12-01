@@ -95,7 +95,7 @@ test('shared board truthfully labels unsaved annotations and loads only its teac
   assert.match(board, /loadBoardTeacherMaterials\(shift\.id, signal\)/)
   assert.match(board, /<BoardTeacherResourceStage/)
   assert.match(board, /Finish & hand over/)
-  assert.match(resource, /loadBoardTeacherMaterialPreview\(shift\.id, resourceId\)/)
+  assert.match(resource, /loadBoardTeacherMaterialPreview\(\{\s*id: shift\.id, current_teacher_id: shift\.current_teacher_id,\s*teaching_started_at: shift\.teaching_started_at,\s*\}, resourceId\)/)
   assert.match(resource, /<PresentationWorkspace/)
   assert.match(resource, /<ResourceDocumentSurface/)
   assert.match(resource, /<AnnotationLayer/)
