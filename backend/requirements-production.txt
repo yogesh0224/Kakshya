@@ -1,0 +1,4 @@
+# Linux deployment image only; leave Windows development requirements unchanged.
+-r requirements.txt
+gunicorn==27.0.1
+whitenoise==6.12.0

@@ -56,6 +56,7 @@ TEST_PATTERNS = (
     "test_keop_teacher_memory_projection.py",
     "test_keop_local_acceptance.py",
     "test_keop_deployment_config.py",
+    "test_keop_backend_package.py",
 )
 
 
