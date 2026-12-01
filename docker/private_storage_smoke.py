@@ -15,7 +15,7 @@ django.setup()
 
 from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeoutError
 from classrooms.private_storage import (
-    STORAGE_READ_ERRORS, open_file_response, storage_read_failure,
+    STORAGE_READ_ERRORS, open_file_response, storage_read_failure, material_registration,
 )
 from classrooms.previews import resource_preview_manifest
 
@@ -85,6 +85,28 @@ def main():
     response.close()
     assert stream.closed
     print("PASS_OFFLINE_POST_OPEN_AUTHORIZATION")
+
+    # Compare the shared registration without opening storage or importing ORM.
+    registration = SimpleNamespace(
+        pk="synthetic-resource", classroom_id="synthetic-class",
+        uploaded_by_id="synthetic-owner", kind="pptx", name="Synthetic",
+        Kind=SimpleNamespace(LINK="link"), asset_id="synthetic-asset",
+        asset=SimpleNamespace(
+            uploaded_by_id="synthetic-owner", kind="pptx", original_name="synthetic.pptx",
+            size_bytes=9, file=SimpleNamespace(name="resource-assets/synthetic.pptx"),
+            rendered_pdf=SimpleNamespace(name="private/pptx-rendered/synthetic.pdf"),
+            rendered_pdf_source_sha256="a" * 64,
+        ),
+    )
+    baseline = material_registration(registration)
+    assert material_registration(registration) == baseline
+    registration.asset.rendered_pdf.name = "private/pptx-rendered/replacement.pdf"
+    assert material_registration(registration) != baseline
+    registration.asset.rendered_pdf.name = "private/pptx-rendered/synthetic.pdf"
+    assert material_registration(registration) == baseline
+    registration.classroom_id = "different-class"
+    assert material_registration(registration) != baseline
+    print("PASS_OFFLINE_MATERIAL_REGISTRATION")
 
     resource = SimpleNamespace(
         id="synthetic-resource", name="Synthetic", kind="pptx", asset_id="synthetic-asset",

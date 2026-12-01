@@ -33,7 +33,10 @@ from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
 from .previews import resource_preview_manifest, pptx_media_bytes
 from .private_responses import PrivateClassroomResponseMixin
-from .private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure
+from .private_storage import (
+    STORAGE_READ_ERRORS, open_file_response, storage_read_failure,
+    material_registration as _institution_material_registration,
+)
 from .access import institution_role_allows_class_role, valid_resource_asset_provenance
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 
@@ -871,19 +874,6 @@ class InstitutionMemoryReplayView(PrivateClassroomResponseMixin, APIView):
         payload["subject"] = memory.classroom.subject
         payload["teacher_name"] = memory.session.started_by.display_name or memory.session.started_by.username
         return Response(payload)
-
-
-def _institution_material_registration(resource):
-    """Compare registered identities, not the mutable provider bytes."""
-    asset = resource.asset if resource.asset_id else None
-    return (
-        resource.pk, resource.classroom_id, resource.uploaded_by_id,
-        resource.kind, resource.name, resource.asset_id,
-        resource.source_url if resource.kind == Resource.Kind.LINK else None,
-        (asset.uploaded_by_id, asset.kind, asset.original_name, asset.size_bytes,
-         asset.file.name, asset.rendered_pdf.name,
-         asset.rendered_pdf_source_sha256) if asset else None,
-    )
 
 
 def institution_material_recheck(request, org_id, memory_id, resource_id, resource):

@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -23,7 +24,7 @@ from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembers
 from .external_links import safe_external_http_url
 from .memory_references import resource_in_committed_snapshot
 from .private_responses import PrivateClassroomResponseMixin
-from .private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure
+from .private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure, material_registration
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .storage_usage import create_asset_with_budget, original_upload_usage
 from .serializers import (
@@ -55,6 +56,8 @@ def resource_read_allowed(membership, resource, *, allow_live_present_only=False
             resource.asset_id
             and resource.asset.uploaded_by_id == membership.user_id
         )
+    if membership.role != ClassMembership.Role.STUDENT:
+        return False
     if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
         return True
     if (
@@ -931,17 +934,10 @@ class ResourceStorageUsageView(PrivateClassroomResponseMixin, APIView):
 
 class ResourceFileView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, resource_id):
-        resource = get_object_or_404(
-            Resource.objects.select_related("classroom", "asset"),
-            id=resource_id,
-        )
-        membership = active_membership(request.user, resource.classroom)
-        if not resource_read_allowed(
-            membership,
-            resource,
-            allow_live_present_only=True,
-        ):
-            return Response(status=status.HTTP_403_FORBIDDEN)
+        resource, denied = resource_for_member_or_403(request, resource_id)
+        if denied:
+            return denied
+        verify = member_material_recheck(request, resource_id, resource)
         if not resource.asset_id or not resource.asset.file:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
@@ -952,6 +948,7 @@ class ResourceFileView(PrivateClassroomResponseMixin, APIView):
                 as_attachment=request.query_params.get("download") == "1",
                 filename=resource.asset.original_name,
                 content_type=content_type or "application/octet-stream",
+                verify=verify,
             )
         except STORAGE_READ_ERRORS as exc:
             status_code, payload = storage_read_failure(exc)
@@ -972,7 +969,9 @@ def resource_for_member_or_403(request, resource_id):
         id=resource_id,
     )
     membership = active_membership(request.user, resource.classroom)
-    if not resource_read_allowed(
+    # The joined membership user reflects the current account state rather
+    # than the user object cached by authentication at request start.
+    if not membership or not membership.user.is_active or not resource_read_allowed(
         membership,
         resource,
         allow_live_present_only=True,
@@ -981,12 +980,28 @@ def resource_for_member_or_403(request, resource_id):
     return resource, None
 
 
+def member_material_recheck(request, resource_id, resource):
+    expected = material_registration(resource)
+    expected_org = resource.classroom.organization_id
+
+    def verify():
+        current, denied = resource_for_member_or_403(request, resource_id)
+        if denied is not None:
+            raise PermissionDenied("Material access is no longer available.")
+        if (current.classroom.organization_id != expected_org
+                or material_registration(current) != expected):
+            raise NotFound("Teaching material changed. Reopen the document.")
+    return verify
+
+
 class ResourcePreviewView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, resource_id):
         resource, denied = resource_for_member_or_403(request, resource_id)
         if denied:
             return denied
+        verify = member_material_recheck(request, resource_id, resource)
         if resource.kind == Resource.Kind.LINK:
+            verify()
             return Response(
                 {
                     "resource_id": str(resource.id),
@@ -1015,6 +1030,7 @@ class ResourcePreviewView(PrivateClassroomResponseMixin, APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
+        verify()
         return Response(payload)
 
 
@@ -1029,8 +1045,10 @@ class ResourceRenderedPdfView(PrivateClassroomResponseMixin, APIView):
                 or not resource.asset.rendered_pdf
                 or not resource.asset.rendered_pdf_source_sha256):
             return Response(status=status.HTTP_404_NOT_FOUND)
+        verify = member_material_recheck(request, resource_id, resource)
         try:
-            response = open_file_response(resource.asset.rendered_pdf, content_type="application/pdf")
+            response = open_file_response(resource.asset.rendered_pdf, content_type="application/pdf",
+                                          verify=verify)
         except STORAGE_READ_ERRORS as exc:
             status_code, payload = storage_read_failure(exc)
             return Response(payload, status=status_code)
@@ -1049,6 +1067,7 @@ class ResourcePptxMediaView(PrivateClassroomResponseMixin, APIView):
         if resource.kind != Resource.Kind.PPTX:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
+        verify = member_material_recheck(request, resource_id, resource)
         try:
             payload, content_type = pptx_media_bytes(
                 resource,
@@ -1065,6 +1084,7 @@ class ResourcePptxMediaView(PrivateClassroomResponseMixin, APIView):
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
 
+        verify()
         response = HttpResponse(payload, content_type=content_type)
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"

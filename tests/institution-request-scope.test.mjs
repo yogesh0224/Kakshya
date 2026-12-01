@@ -98,3 +98,23 @@ test('institution material endpoints recheck exact lesson authorization after pr
   assert.ok(media.indexOf('verify()') < media.indexOf('HttpResponse(data'))
   assert.match(source, /status_code, payload = storage_read_failure\(exc\)/)
 })
+
+
+test('member material responses recheck current ACL and registration after preparation', () => {
+  const source = readFileSync(new URL('../backend/classrooms/views.py', import.meta.url), 'utf8')
+  const file = source.slice(source.indexOf('class ResourceFileView'), source.indexOf('def resource_for_member_or_403'))
+  assert.match(file, /resource_for_member_or_403\(request, resource_id\)/)
+  assert.match(file, /open_file_response\([\s\S]*?verify=verify/)
+  const helper = source.slice(source.indexOf('def resource_for_member_or_403'), source.indexOf('class ResourcePreviewView'))
+  assert.match(helper, /not membership.user.is_active/)
+  assert.match(helper, /allow_live_present_only=True/)
+  assert.match(helper, /material_registration\(current\) != expected/)
+  assert.match(helper, /current.classroom.organization_id != expected_org/)
+  const preview = source.slice(source.indexOf('class ResourcePreviewView'), source.indexOf('class ResourceRenderedPdfView'))
+  assert.ok(preview.lastIndexOf('verify()') > preview.indexOf('resource_preview_manifest(resource)'))
+  const rendered = source.slice(source.indexOf('class ResourceRenderedPdfView'), source.indexOf('class ResourcePptxMediaView'))
+  assert.match(rendered, /open_file_response\([\s\S]*?verify=verify/)
+  const media = source.slice(source.indexOf('class ResourcePptxMediaView'))
+  assert.ok(media.indexOf('pptx_media_bytes(') < media.indexOf('verify()'))
+  assert.ok(media.indexOf('verify()') < media.indexOf('HttpResponse(payload'))
+})

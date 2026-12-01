@@ -49,3 +49,16 @@ def open_file_response(field, *, verify=None, **kwargs):
         except Exception:
             pass
         raise
+
+
+def material_registration(resource):
+    """Compare registered identities, not the mutable provider bytes."""
+    asset = resource.asset if resource.asset_id else None
+    return (
+        resource.pk, resource.classroom_id, resource.uploaded_by_id,
+        resource.kind, resource.name, resource.asset_id,
+        resource.source_url if resource.kind == resource.Kind.LINK else None,
+        (asset.uploaded_by_id, asset.kind, asset.original_name, asset.size_bytes,
+         asset.file.name, asset.rendered_pdf.name,
+         asset.rendered_pdf_source_sha256) if asset else None,
+    )

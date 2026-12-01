@@ -148,3 +148,83 @@ class LibraryAttackMatrixTests(APITestCase):
                 with self.subTest(client=type(person).__name__, suffix=suffix):
                     denied = person.get(f"/api/resources/{resource_id}/{suffix}")
                     self.assertIn(denied.status_code, (401, 403))
+
+
+    def test_visibility_revoked_during_preview_denies_manifest(self):
+        from unittest.mock import patch
+        rid = self.resources[Resource.Visibility.CLASS_VISIBLE]
+
+        def revoke(_):
+            Resource.objects.filter(pk=rid).update(visibility=Resource.Visibility.TEACHER_PRIVATE)
+            return {"kind": "pdf", "name": "private-sentinel"}
+
+        with patch("classrooms.views.resource_preview_manifest", side_effect=revoke):
+            denied = self.api_student.get(f"/api/resources/{rid}/preview/")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied["Cache-Control"], "private, no-store")
+        self.assertNotIn(b"private-sentinel", denied.content)
+
+    def test_membership_paused_during_stream_preparation_closes_handle(self):
+        from io import BytesIO
+        from unittest.mock import patch
+        from django.http import FileResponse
+        rid = self.resources[Resource.Visibility.CLASS_VISIBLE]
+        stream = BytesIO(b"private-sentinel")
+
+        def revoke(handle, **kwargs):
+            ClassMembership.objects.filter(
+                classroom=self.classroom, user=self.student,
+            ).update(status=ClassMembership.Status.PAUSED)
+            return FileResponse(handle, **kwargs)
+
+        with patch("django.db.models.fields.files.FieldFile.open", return_value=stream), \
+                patch("classrooms.private_storage.FileResponse", side_effect=revoke):
+            denied = self.api_student.get(f"/api/resources/{rid}/file/")
+        self.assertEqual(denied.status_code, 403)
+        self.assertFalse(denied.streaming)
+        self.assertTrue(stream.closed)
+        self.assertNotIn(b"private-sentinel", denied.content)
+
+    def test_live_only_preview_denied_when_presentation_ends(self):
+        from unittest.mock import patch
+        from teaching.models import TeachingSession
+        rid = self.resources[Resource.Visibility.PRESENT_ONLY]
+        lesson = TeachingSession.objects.create(
+            classroom=self.classroom, started_by=self.owner,
+            mode=TeachingSession.Mode.CLASSROOM,
+            current_stage={"mode": "resource", "resource_id": rid},
+        )
+
+        def end(_):
+            TeachingSession.objects.filter(pk=lesson.pk).update(status=TeachingSession.Status.ENDED)
+            return {"kind": "pdf", "name": "private-sentinel"}
+
+        with patch("classrooms.views.resource_preview_manifest", side_effect=end) as prepare:
+            denied = self.api_student.get(f"/api/resources/{rid}/preview/")
+        prepare.assert_called_once()
+        self.assertEqual(denied.status_code, 403)
+        self.assertNotIn(b"private-sentinel", denied.content)
+
+    def test_preview_rejects_replaced_registration_and_disabled_account(self):
+        from unittest.mock import patch
+        from classrooms.models import ResourceAsset
+        rid = self.resources[Resource.Visibility.CLASS_VISIBLE]
+        resource = Resource.objects.get(pk=rid)
+
+        def replace(_):
+            ResourceAsset.objects.filter(pk=resource.asset_id).update(file="resource-assets/replaced.pdf")
+            return {"kind": "pdf", "name": "private-sentinel"}
+
+        with patch("classrooms.views.resource_preview_manifest", side_effect=replace):
+            denied = self.api_student.get(f"/api/resources/{rid}/preview/")
+        self.assertEqual(denied.status_code, 404)
+        self.assertNotIn(b"private-sentinel", denied.content)
+
+        def disable(_):
+            User.objects.filter(pk=self.student.pk).update(is_active=False)
+            return {"kind": "pdf", "name": "private-sentinel"}
+
+        with patch("classrooms.views.resource_preview_manifest", side_effect=disable):
+            denied = self.api_student.get(f"/api/resources/{rid}/preview/")
+        self.assertEqual(denied.status_code, 403)
+        self.assertNotIn(b"private-sentinel", denied.content)
