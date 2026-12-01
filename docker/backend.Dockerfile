@@ -1,9 +1,12 @@
 # Exact committed archive context only. Build is not a deployment.
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
-COPY backend/requirements.txt backend/requirements-production.txt ./
-RUN pip install --no-cache-dir -r requirements-production.txt && pip check
+COPY backend/requirements.txt backend/requirements-production.txt backend/requirements-production.lock.txt ./
+COPY docker/dependency_inventory.py ./dependency_inventory.py
+RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements-production.txt -c requirements-production.lock.txt \
+    && python -m pip check
+RUN --network=none python /app/dependency_inventory.py
 # Allowlist tracked code: no .env, media, local DB, or home directory.
 COPY backend/manage.py ./
 COPY backend/authenticate ./authenticate
