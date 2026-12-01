@@ -1,7 +1,7 @@
 """Offline verification of an existing paired local backup.
 
-No archive extraction, SQL execution, subprocesses, database, network,
-backup creation, deletion or restore. Only trusted, quiet local directories.
+No archive extraction, SQL execution, database, network, backup creation,
+deletion or restore. Optional trusted pg_restore TOC listing only. Only trusted, quiet local directories.
 """
 import argparse
 from contextlib import contextmanager
@@ -139,7 +139,8 @@ def inspect_artifact(root, label, expected):
         return {"status": "UNSAFE_UNREADABLE_OR_CHANGED", "measured_bytes": None}
 
 
-def verify_bundle(root, expected_commit, now=None, *, inspect_media=False):
+def verify_bundle(root, expected_commit, now=None, *, inspect_media=False,
+                  pg_restore=None, inventory_sha256=None):
     now = now or datetime.now(timezone.utc)
     root = safe_dir(root)
     with ordinary_file(root / MANIFEST, MAX_MANIFEST) as (stream, size):
@@ -152,15 +153,28 @@ def verify_bundle(root, expected_commit, now=None, *, inspect_media=False):
                  for label in ARTIFACTS}
     matched = all(row["status"] == "MATCH" for row in artifacts.values())
     media = {"status": "NOT_REQUESTED"}
-    if inspect_media:
+    dump = {"status": "NOT_REQUESTED"}
+    if inspect_media or inventory_sha256 is not None:
         if matched:
             from scripts.keop_backup_media_inspect import inspect_media_artifact
-            media = inspect_media_artifact(root, data["artifacts"]["private_media"])
+            inventory = None
+            if inventory_sha256 is not None:
+                from scripts.keop_backup_inventory import read_inventory
+                inventory = read_inventory(root, inventory_sha256, data)
+            media = inspect_media_artifact(root, data["artifacts"]["private_media"],
+                                           expected_inventory=inventory)
         else:
             media = {"status": "NOT_RUN_ARTIFACT_MISMATCH"}
+    if pg_restore is not None:
+        if matched:
+            from scripts.keop_backup_dump_inspect import inspect_dump
+            dump = inspect_dump(root, data["artifacts"]["database"], pg_restore)
+        else:
+            dump = {"status": "NOT_RUN_ARTIFACT_MISMATCH"}
     return {
         "status": "PASS_ARTIFACT_INTEGRITY_ONLY" if matched else "FAIL_ARTIFACT_INTEGRITY",
         "media_structure": media,
+        "database_toc": dump,
         "scope": "offline_existing_local_paired_backup_bytes",
         "evaluated_at_utc": now.isoformat(),
         "backup_commit": expected_commit,
@@ -181,16 +195,23 @@ def main(argv=None):
     parser.add_argument("--expected-commit", required=True, help="Reviewed full backup source commit")
     parser.add_argument("--inspect-media", action="store_true",
                         help="Also inspect strict gzip/tar structure offline; no extraction.")
+    parser.add_argument("--pg-restore", help="Absolute path to trusted installed pg_restore; TOC listing only.")
+    parser.add_argument("--inventory-sha256", help="Independently recorded SHA-256 of capture-time media-inventory.json.")
     args = parser.parse_args(argv)
     try:
-        report = verify_bundle(args.bundle, args.expected_commit, inspect_media=args.inspect_media)
+        report = verify_bundle(args.bundle, args.expected_commit, inspect_media=args.inspect_media,
+                               pg_restore=args.pg_restore, inventory_sha256=args.inventory_sha256)
     except (OSError, ValueError, TypeError, RecursionError, OverflowError, RuntimeError):
         print("Backup verification unavailable; review trusted bundle, manifest and expected commit.", file=sys.stderr)
         return 1
     print(json.dumps(report, indent=2, allow_nan=False))
     if report["status"] != "PASS_ARTIFACT_INTEGRITY_ONLY":
         return 2
-    if args.inspect_media and report["media_structure"]["status"] != "PASS_MEDIA_STRUCTURE_ONLY":
+    if (args.inspect_media or args.inventory_sha256 is not None) and report["media_structure"]["status"] != "PASS_MEDIA_STRUCTURE_ONLY":
+        return 2
+    if args.inventory_sha256 is not None and report["media_structure"].get("inventory_comparison", {}).get("status") != "PASS_CAPTURE_INVENTORY_ONLY":
+        return 2
+    if args.pg_restore is not None and report["database_toc"]["status"] != "PASS_DUMP_TOC_ONLY":
         return 2
     return 0
 

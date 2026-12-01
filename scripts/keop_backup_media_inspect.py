@@ -68,7 +68,8 @@ class BoundedReader:
         return data
 
 
-def inspect_tar(stream, *, max_members=MAX_MEMBERS, max_expanded=MAX_EXPANDED_BYTES):
+def inspect_tar(stream, *, max_members=MAX_MEMBERS, max_expanded=MAX_EXPANDED_BYTES,
+                expected_inventory=None):
     if (type(max_members) is not int or not 1 <= max_members <= MAX_MEMBERS
             or type(max_expanded) is not int or not 1024 <= max_expanded <= MAX_EXPANDED_BYTES):
         raise ValueError("Invalid archive limits.")
@@ -77,6 +78,8 @@ def inspect_tar(stream, *, max_members=MAX_MEMBERS, max_expanded=MAX_EXPANDED_BY
     directories = set()
     files = set()
     members = regular = dirs = empty = payload_bytes = 0
+    matched = mismatched = unexpected = 0
+    seen_inventory = set()
     groups = {key: {"files": 0, "bytes": 0} for key in ("originals", "derivatives", "other")}
     zero = bytes(BLOCK)
     while True:
@@ -123,14 +126,37 @@ def inspect_tar(stream, *, max_members=MAX_MEMBERS, max_expanded=MAX_EXPANDED_BY
         groups[group]["files"] += 1
         groups[group]["bytes"] += info.size
         remaining = info.size
+        digest = hashlib.sha256() if expected_inventory is not None else None
         while remaining:
             count = min(CHUNK, remaining)
-            reader.exact(count)
+            block = reader.exact(count)
+            if digest is not None:
+                digest.update(block)
             remaining -= count
+        if expected_inventory is not None:
+            key = info.name.removeprefix("./")
+            if key not in expected_inventory:
+                unexpected += 1
+            else:
+                seen_inventory.add(key)
+                if expected_inventory[key] == (info.size, digest.hexdigest()):
+                    matched += 1
+                else:
+                    mismatched += 1
         padding = (-info.size) % BLOCK
         if padding and any(reader.exact(padding)):
             raise ValueError("Invalid tar member padding.")
+    inventory = {"status": "NOT_REQUESTED"}
+    if expected_inventory is not None:
+        missing = len(expected_inventory) - len(seen_inventory)
+        inventory = {
+            "status": "PASS_CAPTURE_INVENTORY_ONLY" if not (missing or mismatched or unexpected)
+                      else "FAIL_CAPTURE_INVENTORY",
+            "expected_files": len(expected_inventory), "matched_files": matched,
+            "missing_files": missing, "mismatched_files": mismatched, "unexpected_files": unexpected,
+        }
     return {
+        "inventory_comparison": inventory,
         "status": "PASS_MEDIA_STRUCTURE_ONLY" if regular else "INCONCLUSIVE_EMPTY_MEDIA",
         "members": members, "regular_files": regular, "directories": dirs,
         "zero_byte_files": empty, "payload_bytes": payload_bytes,
@@ -140,7 +166,7 @@ def inspect_tar(stream, *, max_members=MAX_MEMBERS, max_expanded=MAX_EXPANDED_BY
     }
 
 
-def inspect_media_artifact(root, expected):
+def inspect_media_artifact(root, expected, *, expected_inventory=None):
     """Check exact bytes on the same open handle before parsing; no writes."""
     filename, magic = ARTIFACTS["private_media"]
     try:
@@ -162,7 +188,7 @@ def inspect_media_artifact(root, expected):
                 raise ValueError("Artifact header changed.")
             stream.seek(0)
             with gzip.GzipFile(fileobj=stream, mode="rb") as expanded:
-                report = inspect_tar(expanded)
+                report = inspect_tar(expanded, expected_inventory=expected_inventory)
         return report
     except InspectionLimit:
         return {"status": "INCONCLUSIVE_INSPECTION_LIMIT", "restore_readiness": "UNVERIFIED"}
