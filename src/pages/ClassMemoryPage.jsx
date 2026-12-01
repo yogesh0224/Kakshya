@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, NotebookTabs, PencilLine, Repeat2, RefreshCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -15,6 +15,8 @@ import {
   subscribeToClassMemories,
 } from '../lib/localSessions'
 import { fetchServerMemory } from '../lib/teachingApi'
+import { fetchResourcePreview } from '../lib/resourcePreviewApi'
+import { createInstitutionRequestScope, institutionAccessRequiresRecheck } from '../lib/institutionRequestScope'
 import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import {
   listTeacherMemoryBookmarks,
@@ -34,7 +36,7 @@ function formatSessionDate(value) {
   })
 }
 
-function ClassMemoryPage({ audience = 'student' }) {
+function ClassMemoryPage({ audience = 'student', authRevision }) {
   const { classId, sessionId } = useParams()
   const teacherView = audience === 'teacher'
   const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
@@ -47,16 +49,31 @@ function ClassMemoryPage({ audience = 'student' }) {
   // privacy mode or a concurrent write) even when the API response is valid.
   const [verifiedServerMemory, setVerifiedServerMemory] = useState(null)
   const memoryKey = classId + ':' + sessionId
-  // Async bookmark writes may settle after React Router switches to another
-  // lesson without remounting this component. Never apply their stale result.
-  const currentMemoryKeyRef = useRef(memoryKey)
-  currentMemoryKeyRef.current = memoryKey
+  const [verificationRevision, setVerificationRevision] = useState(0)
+  const scopeRef = useRef(null)
 
-  useEffect(() => {
+  const isCurrentScope = useCallback(scope => Boolean(scope &&
+    scopeRef.current === scope && scope.isActive(getAuthRevision(), memoryKey)), [memoryKey])
+
+  const clearVerifiedMemory = useCallback((error = '') => {
+    scopeRef.current?.invalidate()
+    setVerifiedMemoryKey('')
+    setVerifiedServerMemory(null)
+    setLoadError(error)
+    setLoading(!error)
+  }, [])
+
+  const retryLoading = useCallback(() => {
+    clearVerifiedMemory()
+    setVerificationRevision(value => value + 1)
+  }, [clearVerifiedMemory])
+
+  useLayoutEffect(() => {
     if (!classItem?.serverBacked) return undefined
-    let active = true
+    const scope = createInstitutionRequestScope(authRevision, memoryKey)
+    scopeRef.current = scope
     const unsubscribe = subscribeToClassMemories(() => {
-      if (active) setMemoryRevision((value) => value + 1)
+      if (isCurrentScope(scope)) setMemoryRevision(value => value + 1)
     })
     setLoading(true)
     setLoadError('')
@@ -64,15 +81,11 @@ function ClassMemoryPage({ audience = 'student' }) {
     setVerifiedServerMemory(null)
 
     async function verifySavedMemory() {
-      // Existing browser snapshots do not prove permission to read this
-      // lesson. Confirm the exact class + memory ID from Django first.
-      // Verify the exact saved lesson directly. Fetching every historical
-      // snapshot first scales linearly with class age and can fail under a
-      // slow network before the authorized detail is ever requested.
+      // Verify this exact lesson, not a second read from browser storage.
       const detail = await fetchServerMemory(sessionId)
       const authorizedMemory = detail?.ok && detail.memory?.id === sessionId &&
         detail.memory?.classId === classId ? detail.memory : null
-      if (!active) return
+      if (!isCurrentScope(scope)) return
       setVerifiedServerMemory(authorizedMemory || null)
       setVerifiedMemoryKey(authorizedMemory ? memoryKey : '')
       setLoadError(authorizedMemory ? '' : detail?.error ||
@@ -81,28 +94,33 @@ function ClassMemoryPage({ audience = 'student' }) {
     }
     void verifySavedMemory()
     return () => {
-      active = false
+      scope.invalidate()
       unsubscribe()
     }
-  }, [classId, sessionId, classItem?.serverBacked, memoryKey])
+  }, [classId, sessionId, classItem?.serverBacked, memoryKey, authRevision, verificationRevision, isCurrentScope])
 
-  async function retryLoading() {
-    setLoading(true)
-    setLoadError('')
-    setVerifiedMemoryKey('')
-    setVerifiedServerMemory(null)
-    const detail = await fetchServerMemory(sessionId)
-    const authorizedMemory = detail?.ok && detail.memory?.id === sessionId &&
-      detail.memory?.classId === classId ? detail.memory : null
-    // A retry can finish after route navigation. Its response must not
-    // authorize a different saved lesson in this mounted component.
-    if (currentMemoryKeyRef.current !== memoryKey) return
-    setVerifiedServerMemory(authorizedMemory || null)
-    setVerifiedMemoryKey(authorizedMemory ? memoryKey : '')
-    setLoadError(authorizedMemory ? '' : detail?.error ||
-      'This saved lesson is not accessible from your account.')
-    setLoading(false)
-  }
+  // Recheck on return to the tab, not on a continuous large-snapshot poll.
+  useEffect(() => {
+    if (!classItem?.serverBacked) return undefined
+    const recheck = () => {
+      if (document.visibilityState === 'visible') retryLoading()
+    }
+    document.addEventListener('visibilitychange', recheck)
+    return () => document.removeEventListener('visibilitychange', recheck)
+  }, [classItem?.serverBacked, retryLoading])
+
+  const previewLoader = useCallback(async resourceId => {
+    const scope = scopeRef.current
+    const stale = { ok: false, error: 'Lesson access changed. Reopen the lesson.' }
+    if (!isCurrentScope(scope)) return stale
+    // Do not attach to an in-flight request from an invalidated verification.
+    const result = await fetchResourcePreview(resourceId, { refresh: true })
+    if (!isCurrentScope(scope)) return stale
+    if (institutionAccessRequiresRecheck(result.status, { includeMissing: false })) {
+      clearVerifiedMemory('Lesson access could not be verified. Retry to check your current permissions.')
+    }
+    return result
+  }, [isCurrentScope, clearVerifiedMemory])
 
   const memory = classItem?.serverBacked && verifiedMemoryKey !== memoryKey
     ? null : classItem?.serverBacked ? verifiedServerMemory : getClassMemory(classId, sessionId)
@@ -123,9 +141,11 @@ function ClassMemoryPage({ audience = 'student' }) {
     // The editing draft and pending indicator belong to a particular memory,
     // not to this React component's lifetime.
     setTopicLabel('')
+    setTopicBookmarks([])
+    setBookmarkError('')
     setBookmarkBusy(false)
     setBookmarkLoading(false)
-  }, [memoryKey])
+  }, [memoryKey, verificationRevision, verifiedMemoryKey])
 
   useEffect(() => {
     if (!teacherView || !classItem?.serverBacked || verifiedMemoryKey !== memoryKey) {
@@ -134,23 +154,25 @@ function ClassMemoryPage({ audience = 'student' }) {
       return undefined
     }
     let active = true
+    const scope = scopeRef.current
     setBookmarkLoading(true)
     void listTeacherMemoryBookmarks(sessionId).then((result) => {
-      if (!active) return
+      if (!active || !isCurrentScope(scope)) return
       setBookmarkLoading(false)
       setTopicBookmarks(result.ok ? result.bookmarks : [])
       setBookmarkError(result.ok ? '' : result.error)
     })
     return () => { active = false }
-  }, [teacherView, classItem?.serverBacked, verifiedMemoryKey, memoryKey, sessionId])
+  }, [teacherView, classItem?.serverBacked, verifiedMemoryKey, memoryKey, sessionId, verificationRevision, isCurrentScope])
 
   async function saveTopicMarker() {
     if (bookmarkBusy || !topicLabel.trim() || !trace.length || !memory?.serverBacked) return
     setBookmarkBusy(true)
     setBookmarkError('')
-    const requestedKey = memoryKey
+    const scope = scopeRef.current
+    if (!isCurrentScope(scope)) return
     const result = await saveTeacherMemoryBookmark(memory.id, activeMoment, topicLabel.trim())
-    if (currentMemoryKeyRef.current !== requestedKey) return
+    if (!isCurrentScope(scope)) return
     setBookmarkBusy(false)
     if (!result.ok) {
       setBookmarkError(result.error)
@@ -167,9 +189,10 @@ function ClassMemoryPage({ audience = 'student' }) {
     if (bookmarkBusy || !memory?.serverBacked) return
     setBookmarkBusy(true)
     setBookmarkError('')
-    const requestedKey = memoryKey
+    const scope = scopeRef.current
+    if (!isCurrentScope(scope)) return
     const result = await removeTeacherMemoryBookmark(memory.id, bookmark.id)
-    if (currentMemoryKeyRef.current !== requestedKey) return
+    if (!isCurrentScope(scope)) return
     setBookmarkBusy(false)
     if (result.ok) setTopicBookmarks((current) => current.filter((item) => item.id !== bookmark.id))
     else setBookmarkError(result.error)
@@ -342,6 +365,7 @@ function ClassMemoryPage({ audience = 'student' }) {
     backTo={memoryIndexPath}
     backLabel={teacherView ? 'Past lessons' : 'Class notebook'}
     rememberPosition={!teacherView}
+    previewLoader={classItem.serverBacked ? previewLoader : undefined}
     teacherTools={teacherTools}
   />
 
@@ -362,5 +386,7 @@ function ClassMemoryPage({ audience = 'student' }) {
 
 export default function AccountScopedMemory(props) {
   const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
-  return <ClassMemoryPage key={revision} {...props}/>
+  const { classId, sessionId } = useParams()
+  return <ClassMemoryPage key={JSON.stringify([revision, classId, sessionId, props.audience || 'student'])}
+    {...props} authRevision={revision}/>
 }

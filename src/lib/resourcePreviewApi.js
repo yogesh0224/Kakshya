@@ -51,6 +51,7 @@ export async function fetchResourcePreview(resourceId, { refresh = false } = {})
       if (!response.ok) {
         return {
           ok: false,
+          status: response.status,
           notFound: response.status === 404,
           forbidden: response.status === 403,
           error: previewError(payload, 'Could not load this document preview.'),
