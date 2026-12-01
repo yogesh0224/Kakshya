@@ -8,7 +8,7 @@ import {
   checkpointBoardTeachingMemory, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
-import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt, validBoardTurnReceipt } from '../lib/boardCheckpointScheduling'
+import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt, validBoardTurnReceipt, boardCheckpointAction } from '../lib/boardCheckpointScheduling'
 import { createBoundedReadPoll } from '../lib/boundedReadPoll'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
@@ -53,6 +53,7 @@ export default function SharedBoardTeachingDesk({
   const acknowledgedRef = useRef('')
   const latestCheckpointRef = useRef(null)
   const flushPromiseRef = useRef(null)
+  const uncertainWriteRef = useRef(false)
   const finishingRef = useRef(false)
   const [tool, setTool] = useState('pen')
   const [penColor, setPenColor] = useState('#155EEF')
@@ -170,6 +171,7 @@ export default function SharedBoardTeachingDesk({
       if (restored.resourceId) setResourceId(restored.resourceId)
       revisionRef.current = restored.revision
       lessonIdRef.current = result.data.session_id
+      uncertainWriteRef.current = false
       checkpointSchedule.reset()
       acknowledgedRef.current = JSON.stringify(assembleBoardMemory({
         sheets: restored.sheets,
@@ -238,13 +240,15 @@ export default function SharedBoardTeachingDesk({
     snapshotJson !== acknowledgedRef.current && saveState !== 'error'
     ? 'saving' : saveState
 
-  const flushCheckpoint = useCallback(async () => {
+  const flushCheckpoint = useCallback(async (explicitRetry = false) => {
     if (flushPromiseRef.current) return flushPromiseRef.current
     checkpointSchedule.reset()
     const attempt = (async () => {
       while (true) {
         const { snapshot: pending, encoded } = latestCheckpointRef.current
-        if (encoded === acknowledgedRef.current) {
+        const action = boardCheckpointAction(encoded, acknowledgedRef.current, uncertainWriteRef.current, explicitRetry)
+        if (action === 'blocked') return false
+        if (action === 'clean') {
           setSaveState('saved')
           setSaveError('')
           return true
@@ -252,9 +256,19 @@ export default function SharedBoardTeachingDesk({
         setSaveState('saving')
         const expectedRevision = revisionRef.current
         const expectedLessonId = lessonIdRef.current
-        const result = await checkpointBoardTeachingMemory(
-          shift.id, pending, expectedRevision, expectedLessonId,
-        )
+        // The write may commit even if its reply is lost. Latch uncertainty
+        // before dispatch; clear it only with a verified exact receipt.
+        uncertainWriteRef.current = true
+        let result
+        try {
+          result = await checkpointBoardTeachingMemory(
+            shift.id, pending, expectedRevision, expectedLessonId,
+          )
+        } catch {
+          setSaveState('error')
+          setSaveError('Checkpoint confirmation was lost. Keep this board open and use Retry save.')
+          return false
+        }
         if (!result.ok) {
           setSaveState('error')
           setSaveError(result.error || 'Could not save this lesson. Your ink remains on this board.')
@@ -267,6 +281,7 @@ export default function SharedBoardTeachingDesk({
         }
         revisionRef.current = result.data.revision
         acknowledgedRef.current = encoded
+        uncertainWriteRef.current = false
       }
     })()
     flushPromiseRef.current = attempt
@@ -274,7 +289,7 @@ export default function SharedBoardTeachingDesk({
   }, [shift.id, checkpointSchedule])
 
   useEffect(() => {
-    if (!memoryReady || finishingRef.current ||
+    if (!memoryReady || finishingRef.current || uncertainWriteRef.current ||
         snapshotJson === acknowledgedRef.current) {
       checkpointSchedule.reset()
       return undefined
@@ -303,17 +318,20 @@ export default function SharedBoardTeachingDesk({
         setSaveError('The teaching turn changed. Handoff is blocked.')
         return
       }
+      uncertainWriteRef.current = true
       const result = await finishBoardTeachingMemory(
         shift.id, latest, revisionRef.current, expectedLessonId,
       )
       if (!result.ok || !validBoardFinishReceipt(result.data, expectedLessonId)) {
         setSaveState('error')
-        setSaveError(result.error || 'Class Memory commit failed; the board has not been handed over.')
+        setSaveError(result.error || 'The final Class Memory save was not confirmed. Keep this board open and verify the lesson before handing over.')
         return
       }
+      uncertainWriteRef.current = false
       setSaveState('saved')
       await onFinish(shift, result.data)
     } catch {
+      uncertainWriteRef.current = true
       setSaveState('error')
       setSaveError('The final save could not be confirmed. Check the class memory before retrying or closing this board.')
     } finally {
@@ -497,7 +515,7 @@ export default function SharedBoardTeachingDesk({
       </div>}
       {memoryReady && visits.some(visit => visit.viewportCaptureLimited) && <div role="status" className="shrink-0 bg-attention-soft px-4 py-2 text-[12px] text-attention-strong">Recorded view history is full. Ordinary handwriting and lesson saving continue.</div>}
       {memoryReady && saveError && <div role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] text-danger">
-        {saveError} <button type="button" className="ml-2 underline" onClick={() => { void flushCheckpoint() }}>Retry save</button>
+        {saveError} <button type="button" className="ml-2 underline" onClick={() => { void flushCheckpoint(true) }}>Retry save</button>
       </div>}
       {memoryReady && !presentationFocus && <div className="shrink-0 border-b border-line bg-white px-4 py-1.5 text-[11px] text-muted">
         Class Memory checkpoint: {visibleSaveState === 'saved' ? 'All changes saved' : visibleSaveState === 'saving' ? 'Saving…' : visibleSaveState === 'error' ? 'Save failed — handoff blocked' : 'Restoring…'}

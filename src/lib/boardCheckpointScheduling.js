@@ -46,3 +46,13 @@ export function validBoardTurnReceipt(data, shift) {
     data?.shift_id === shift.id && data.teacher_id === shift.current_teacher_id &&
     data.teaching_started_at === shift.teaching_started_at
 }
+
+
+// Equality with the last acknowledged local snapshot is insufficient after
+// an ambiguous write. The server may have committed the unacknowledged ink.
+// An explicit retry must use the existing revision/session fence, never
+// silently rebase to a newly observed revision.
+export function boardCheckpointAction(encoded, acknowledged, uncertain, explicitRetry = false) {
+  if (uncertain) return explicitRetry ? 'send' : 'blocked'
+  return encoded === acknowledged ? 'clean' : 'send'
+}
