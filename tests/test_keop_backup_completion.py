@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -67,7 +68,10 @@ class BackupCompletionTests(unittest.TestCase):
             (root / "database.dump").write_bytes(raw)
             expected = {"bytes": len(raw), "sha256": identity(raw)[1]}
             with patch("scripts.keop_backup_dump_inspect.subprocess.run") as run:
-                run.return_value.returncode = 0
+                def check_stdin(*args, **kwargs):
+                    self.assertEqual(os.read(kwargs["stdin"].fileno(), 5), b"PGDMP")
+                    return subprocess.CompletedProcess(args[0], 0)
+                run.side_effect = check_stdin
                 report = inspect_dump(root, expected, str(tool))
                 self.assertEqual(report["status"], "PASS_DUMP_TOC_ONLY")
                 args, kwargs = run.call_args

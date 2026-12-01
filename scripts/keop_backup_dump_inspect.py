@@ -35,6 +35,9 @@ def inspect_dump(root, expected, executable):
             if stream.read(5) != b"PGDMP":
                 raise ValueError("Dump header changed.")
             stream.seek(0)
+            # A buffered seek may leave the underlying descriptor ahead of
+            # the Python read position. The child inherits the descriptor.
+            os.lseek(stream.fileno(), 0, os.SEEK_SET)
             env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "SYSTEMROOT")
                    if key in os.environ}
             env["LC_ALL"] = "C"
