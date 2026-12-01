@@ -11,6 +11,7 @@ from pypdf.errors import PdfReadError
 from django.conf import settings
 
 from .file_safety import ValidatedPptxReader, safe_pptx_member
+from .private_storage import STORAGE_READ_ERRORS
 
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -427,7 +428,7 @@ def resource_preview_manifest(resource):
                 "file_url": f"/api/resources/{resource.id}/rendered/",
             })
             return result
-        except (OSError, ValueError, PdfReadError):
+        except (*STORAGE_READ_ERRORS, ValueError, PdfReadError):
             # A missing derived artifact must not disable original previews.
             pass
 

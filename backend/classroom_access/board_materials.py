@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
-from django.http import FileResponse, HttpResponse
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from classrooms.access import classroom_accepts_changes
 from classrooms.models import Resource
 from classrooms.previews import pptx_media_bytes, resource_preview_manifest
+from classrooms.private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure
 
 from .lobby_views import ClassOnlyAPIView, no_store_response
 from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
@@ -189,8 +190,9 @@ class BoardMaterialPreviewView(BoardMaterialAPIView):
             })
         try:
             payload = resource_preview_manifest(resource)
-        except (FileNotFoundError, OSError):
-            return no_store_response({"detail": "Material file is unavailable."}, status.HTTP_404_NOT_FOUND)
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return no_store_response(payload, status_code)
         except (ValueError, zipfile.BadZipFile):
             return no_store_response({"detail": "Material preview is invalid."}, status.HTTP_422_UNPROCESSABLE_ENTITY)
         except Exception:
@@ -240,15 +242,15 @@ class BoardMaterialFileView(BoardMaterialAPIView):
         if (resource.kind not in (Resource.Kind.PDF, Resource.Kind.IMAGE)
                 or not resource.asset_id or not resource.asset.file):
             return no_store_response({"detail": "File unavailable."}, status.HTTP_404_NOT_FOUND)
-        try:
-            handle = resource.asset.file.open("rb")
-        except (OSError, FileNotFoundError):
-            return no_store_response({"detail": "File unavailable."}, status.HTTP_404_NOT_FOUND)
         mime, _ = mimetypes.guess_type(resource.asset.original_name)
-        response = FileResponse(
-            handle, content_type=mime or "application/octet-stream",
-            as_attachment=False, filename=resource.asset.original_name,
-        )
+        try:
+            response = open_file_response(
+                resource.asset.file, content_type=mime or "application/octet-stream",
+                as_attachment=False, filename=resource.asset.original_name,
+            )
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return no_store_response(payload, status_code)
         if resource.kind == Resource.Kind.PDF:
             response["X-Frame-Options"] = "SAMEORIGIN"
         return _file_headers(response)
@@ -262,10 +264,10 @@ class BoardMaterialRenderedView(BoardMaterialAPIView):
                 or not resource.asset.rendered_pdf_source_sha256):
             return no_store_response({"detail": "Rendered file unavailable."}, status.HTTP_404_NOT_FOUND)
         try:
-            handle = resource.asset.rendered_pdf.open("rb")
-        except (OSError, FileNotFoundError):
-            return no_store_response({"detail": "Rendered file unavailable."}, status.HTTP_404_NOT_FOUND)
-        response = FileResponse(handle, content_type="application/pdf")
+            response = open_file_response(resource.asset.rendered_pdf, content_type="application/pdf")
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return no_store_response(payload, status_code)
         response["Content-Disposition"] = 'inline; filename="presentation.pdf"'
         response["X-Frame-Options"] = "SAMEORIGIN"
         return _file_headers(response)
@@ -278,7 +280,10 @@ class BoardMaterialMediaView(BoardMaterialAPIView):
             return no_store_response({"detail": "Media unavailable."}, status.HTTP_404_NOT_FOUND)
         try:
             payload, mime = pptx_media_bytes(resource, request.query_params.get("path", ""))
-        except (FileNotFoundError, KeyError, OSError, zipfile.BadZipFile):
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return no_store_response(payload, status_code)
+        except (KeyError, zipfile.BadZipFile):
             return no_store_response({"detail": "Media unavailable."}, status.HTTP_404_NOT_FOUND)
         except ValueError:
             return no_store_response({"detail": "Invalid presentation media."}, status.HTTP_422_UNPROCESSABLE_ENTITY)

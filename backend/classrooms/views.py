@@ -6,7 +6,7 @@ import zipfile
 from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 from django.db.models.deletion import ProtectedError
-from django.http import FileResponse, HttpResponse
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -23,6 +23,7 @@ from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembers
 from .external_links import safe_external_http_url
 from .memory_references import resource_in_committed_snapshot
 from .private_responses import PrivateClassroomResponseMixin
+from .private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .storage_usage import create_asset_with_budget, original_upload_usage
 from .serializers import (
@@ -944,18 +945,17 @@ class ResourceFileView(PrivateClassroomResponseMixin, APIView):
         if not resource.asset_id or not resource.asset.file:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        try:
-            handle = resource.asset.file.open("rb")
-        except (FileNotFoundError, OSError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
-
         content_type, _ = mimetypes.guess_type(resource.asset.original_name)
-        response = FileResponse(
-            handle,
-            as_attachment=request.query_params.get("download") == "1",
-            filename=resource.asset.original_name,
-            content_type=content_type or "application/octet-stream",
-        )
+        try:
+            response = open_file_response(
+                resource.asset.file,
+                as_attachment=request.query_params.get("download") == "1",
+                filename=resource.asset.original_name,
+                content_type=content_type or "application/octet-stream",
+            )
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return Response(payload, status=status_code)
         response["Cache-Control"] = "private, no-store"
         # Django's XFrameOptionsMiddleware defaults to DENY. The teaching
         # desk embeds this authorized file URL in a same-origin PDF iframe;
@@ -999,11 +999,9 @@ class ResourcePreviewView(PrivateClassroomResponseMixin, APIView):
 
         try:
             payload = resource_preview_manifest(resource)
-        except (FileNotFoundError, OSError):
-            return Response(
-                {"detail": "The original resource file is unavailable."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return Response(payload, status=status_code)
         except (ValueError, zipfile.BadZipFile):
             detail = (
                 "This presentation cannot be previewed. Re-upload it as a .pptx file."
@@ -1032,10 +1030,10 @@ class ResourceRenderedPdfView(PrivateClassroomResponseMixin, APIView):
                 or not resource.asset.rendered_pdf_source_sha256):
             return Response(status=status.HTTP_404_NOT_FOUND)
         try:
-            handle = resource.asset.rendered_pdf.open("rb")
-        except (OSError, FileNotFoundError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
-        response = FileResponse(handle, content_type="application/pdf")
+            response = open_file_response(resource.asset.rendered_pdf, content_type="application/pdf")
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return Response(payload, status=status_code)
         response["Content-Disposition"] = 'inline; filename="presentation.pdf"'
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
@@ -1056,7 +1054,10 @@ class ResourcePptxMediaView(PrivateClassroomResponseMixin, APIView):
                 resource,
                 request.query_params.get("path", ""),
             )
-        except (FileNotFoundError, KeyError, OSError, zipfile.BadZipFile):
+        except STORAGE_READ_ERRORS as exc:
+            status_code, payload = storage_read_failure(exc)
+            return Response(payload, status=status_code)
+        except (KeyError, zipfile.BadZipFile):
             return Response(status=status.HTTP_404_NOT_FOUND)
         except ValueError:
             return Response(

@@ -21,6 +21,7 @@ COPY docker/backend_entrypoint.py ./backend_entrypoint.py
 COPY docker/gunicorn.conf.py ./gunicorn.conf.py
 COPY docker/backend_smoke.py ./backend_smoke.py
 COPY docker/attempt_adapter_smoke.py ./attempt_adapter_smoke.py
+COPY docker/private_storage_smoke.py ./private_storage_smoke.py
 # Build-time fake secret, not an ENV instruction or runtime default.
 RUN --network=none DJANGO_DEBUG=0 DJANGO_SECRET_KEY=static-build-only-not-a-runtime-secret-000000000000000 \
     python manage.py collectstatic --noinput --skip-checks --settings=kakshya.settings_static_build \
@@ -29,6 +30,7 @@ USER 10001:10001
 # Offline boot test with synthetic settings, no credentials/mounts or DB.
 ARG CANDIDATE_SHA
 RUN --network=none test -n "$CANDIDATE_SHA" && python /app/attempt_adapter_smoke.py \
+    && python /app/private_storage_smoke.py \
     && python /app/backend_smoke.py \
     && printf 'BACKEND_PACKAGE_PASS (not release approval): %s\n' "$CANDIDATE_SHA"
 LABEL org.opencontainers.image.revision=$CANDIDATE_SHA
