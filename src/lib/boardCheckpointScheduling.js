@@ -33,3 +33,16 @@ export function validBoardFinishReceipt(data, sessionId) {
     data?.session_id === sessionId && data.saved === true && data.ended === true &&
     typeof data.memory_id === 'string' && data.memory_id.length > 0
 }
+
+
+// The lobby, memory and material endpoints serialize the same server
+// datetime. Compare exact wire identity: Date.parse rounds away sub-ms
+// precision, which must not collapse distinct turns by the same teacher.
+export function validBoardTurnReceipt(data, shift) {
+  return typeof shift?.id === 'string' && shift.id.length > 0 &&
+    typeof shift.current_teacher_id === 'string' && shift.current_teacher_id.length > 0 &&
+    typeof shift.teaching_started_at === 'string' &&
+    Number.isFinite(Date.parse(shift.teaching_started_at)) &&
+    data?.shift_id === shift.id && data.teacher_id === shift.current_teacher_id &&
+    data.teaching_started_at === shift.teaching_started_at
+}

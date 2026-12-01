@@ -14,7 +14,7 @@ from authenticate.models import User, TeachingEntitlement
 from classrooms.models import ClassMembership, Resource, ResourceAsset
 from operations.models import InstitutionMembership
 
-from .models import TeacherDailyPin
+from .models import ShiftTeachingState, TeacherDailyPin
 from .test_room_pairing import RoomBoardPairingTests
 from .test_teaching_handoff import TeacherPinHandoffTests
 
@@ -112,6 +112,9 @@ class BoardTeacherMaterialTests(TestCase):
         self.assertEqual(self._claim(self.shift, self.teacher, pin).status_code, 200)
         allowed = self.board_get(self.list_url())
         self.assertEqual(allowed.status_code, 200, allowed.data)
+        self.assertEqual(allowed.data["shift_id"], str(self.shift.pk))
+        self.assertEqual(allowed.data["teacher_id"], str(self.teacher.pk))
+        self.assertEqual(allowed.data["teaching_started_at"], ShiftTeachingState.objects.get(shift=self.shift).started_at)
         ids = {item["id"] for item in allowed.data["materials"]}
         self.assertEqual(ids, {str(mine.pk), str(mine_link.pk)})
         self.assertNotIn(str(private.pk), str(allowed.data))

@@ -212,3 +212,36 @@ test('board session identity is required and checked before any teaching mutatio
   assert.equal((views.match(/expected_session_id=request.data.get\("expected_session_id"\)/g) || []).length, 2)
   assert.equal((views.match(/"code": "stale_board_memory_session"/g) || []).length, 2)
 })
+
+
+test('teaching reads must match the exact displayed shift, teacher and turn start', async () => {
+  const { validBoardTurnReceipt } = await import('../src/lib/boardCheckpointScheduling.js')
+  const shift = { id: 'shift-a', current_teacher_id: 'teacher-a', teaching_started_at: '2026-12-01T03:00:00.123456Z' }
+  const valid = { shift_id: shift.id, teacher_id: shift.current_teacher_id, teaching_started_at: shift.teaching_started_at }
+  assert.equal(validBoardTurnReceipt(valid, shift), true)
+  for (const data of [null, {}, { ...valid, shift_id: 'shift-b' },
+    { ...valid, teacher_id: 'teacher-b' }, { ...valid, teaching_started_at: '2026-12-01T03:00:00.123457Z' },
+    { ...valid, teaching_started_at: undefined }, { ...valid, teacher_id: null }]) {
+    assert.equal(validBoardTurnReceipt(data, shift), false)
+  }
+  assert.equal(validBoardTurnReceipt(valid, null), false)
+  assert.equal(validBoardTurnReceipt({ ...valid, teaching_started_at: 'invalid' }, { ...shift, teaching_started_at: 'invalid' }), false)
+  assert.equal(validBoardTurnReceipt({ ...valid, teacher_id: '' }, { ...shift, current_teacher_id: '' }), false)
+})
+
+test('shared desk checks read receipt before accepting restored session or material metadata', () => {
+  const ui = read('src/components/SharedBoardTeachingDesk.jsx')
+  const list = ui.slice(ui.indexOf('const materialPoll ='), ui.indexOf('// Restore acknowledged ink'))
+  assert.match(list, /const wrongTurn = result\.ok && !validBoardTurnReceipt\(result\.data, shift\)/)
+  assert.match(list, /if \(wrongTurn \|\| result\.status === 401 \|\| result\.status === 403\) \{[\s\S]*?setMaterials\(\[\]\)/)
+  assert.ok(list.indexOf('validBoardTurnReceipt(result.data, shift)') < list.indexOf('const incoming ='))
+  const restore = ui.slice(ui.indexOf('// Restore acknowledged ink'), ui.indexOf('const captureTargetKey'))
+  assert.ok(restore.indexOf('!validBoardTurnReceipt(result.data, shift)') >= 0)
+  assert.ok(restore.indexOf('!validBoardTurnReceipt(result.data, shift)') < restore.indexOf('hydrateBoardMemory(result.data)'))
+  assert.ok(restore.indexOf('!validBoardTurnReceipt(result.data, shift)') < restore.indexOf('lessonIdRef.current = result.data.session_id'))
+  const memory = read('backend/classroom_access/board_memory.py')
+  assert.match(memory, /"shift_id": str\(shift.pk\),\s*"teacher_id": str\(teacher.pk\),\s*"teaching_started_at": state.started_at,\s*"session_id": str\(session.pk\)/)
+  const materials = read('backend/classroom_access/board_materials.py')
+  assert.match(materials, /return \(shift, teacher, state\) if include_state else \(shift, teacher\)/)
+  assert.match(materials, /"teaching_started_at": state.started_at/)
+})

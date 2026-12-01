@@ -204,6 +204,10 @@ def read_board_memory(*, shift_id, board):
             "whiteboard", (boards[0]["id"] if boards else "board-1"), 1
         )
     return {
+        # Bind hydration to the same turn already verified by board_lesson.
+        "shift_id": str(shift.pk),
+        "teacher_id": str(teacher.pk),
+        "teaching_started_at": state.started_at,
         "session_id": str(session.pk),
         "revision": session.revision,
         "boards": boards or [{

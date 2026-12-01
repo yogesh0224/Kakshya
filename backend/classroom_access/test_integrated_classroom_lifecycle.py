@@ -156,6 +156,9 @@ class IntegratedClassroomLifecycleTests(TestCase):
             self.assertEqual(shift.periods.get(position=1).status, TeachingPeriod.Status.ACTIVE)
             restored = self.board.get(memory_url)
             self.assertEqual(restored.status_code, 200, restored.data)
+            self.assertEqual(restored.data["shift_id"], str(shift.pk))
+            self.assertEqual(restored.data["teacher_id"], str(self.teacher.pk))
+            self.assertEqual(restored.data["teaching_started_at"], ShiftTeachingState.objects.get(shift=shift).started_at)
             saved = self.board.post(memory_url,
                 {"snapshot": self.snapshot(self.ink()), "expected_revision": 0,
                  "expected_session_id": restored.data["session_id"]}, format="json")
@@ -181,6 +184,10 @@ class IntegratedClassroomLifecycleTests(TestCase):
             self.assertEqual(fresh.status_code, 200)
             self.assertEqual(fresh.data["revision"], 0)
             self.assertEqual(fresh.data["boards"][0]["strokes"], [])
+            self.assertEqual(fresh.data["shift_id"], str(shift.pk))
+            self.assertEqual(fresh.data["teacher_id"], str(self.outsider.pk))
+            self.assertEqual(fresh.data["teaching_started_at"], ShiftTeachingState.objects.get(shift=shift).started_at)
+            self.assertNotEqual(fresh.data["teaching_started_at"], restored.data["teaching_started_at"])
             # Both teaching turns began at revision zero. A delayed request
             # carrying the previous teacher's lesson must not affect this turn.
             self.assertNotEqual(restored.data["session_id"], fresh.data["session_id"])

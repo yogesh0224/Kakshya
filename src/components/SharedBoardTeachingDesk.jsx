@@ -8,7 +8,7 @@ import {
   checkpointBoardTeachingMemory, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
-import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt } from '../lib/boardCheckpointScheduling'
+import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt, validBoardTurnReceipt } from '../lib/boardCheckpointScheduling'
 import { createBoundedReadPoll } from '../lib/boundedReadPoll'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
@@ -90,12 +90,14 @@ export default function SharedBoardTeachingDesk({
       const result = await loadBoardTeacherMaterials(shift.id, signal)
       if (!mounted) return
       if (initial) setMaterialsBusy(false)
-      if (!result.ok || !Array.isArray(result.data?.materials)) {
-        setMaterialsError(result.error || 'Could not retrieve teacher class materials. Check the board session.')
+      const wrongTurn = result.ok && !validBoardTurnReceipt(result.data, shift)
+      if (!result.ok || wrongTurn || !Array.isArray(result.data?.materials)) {
+        setMaterialsError(wrongTurn ? 'These materials belong to a different teaching turn. Wait for the board to update.' :
+          result.error || 'Could not retrieve teacher class materials. Check the board session.')
         // An explicit permission denial revokes the presentation immediately.
         // A transient network failure leaves already rendered content visible
         // to the classroom; no new file bytes can be fetched until recovery.
-        if (result.status === 401 || result.status === 403) {
+        if (wrongTurn || result.status === 401 || result.status === 403) {
           setMaterials([])
           setResourceId('')
           setMode('whiteboard')
@@ -151,11 +153,11 @@ export default function SharedBoardTeachingDesk({
     setSaveError('')
     void loadBoardTeachingMemory(shift.id).then((result) => {
       if (!alive) return
-      if (!result.ok || !Number.isSafeInteger(result.data?.revision) ||
+      if (!result.ok || !validBoardTurnReceipt(result.data, shift) || !Number.isSafeInteger(result.data?.revision) ||
           result.data.revision < 0 || typeof result.data?.session_id !== 'string' ||
           !result.data.session_id) {
         setSaveState('error')
-        setSaveError(result.error || 'Could not restore the saved lesson. Retry without drawing.')
+        setSaveError(result.error || 'Could not verify the saved lesson for this teaching turn. Retry without drawing.')
         return
       }
       const restored = hydrateBoardMemory(result.data)

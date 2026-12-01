@@ -30,7 +30,7 @@ from .teaching_views import _board_session
 
 
 def current_board_material_owner(*, shift_id, board, now=None,
-                                 allow_finalization=False):
+                                 allow_finalization=False, include_state=False):
     """Authorize every read against the *current*, not a remembered, PIN turn."""
     now = now or timezone.now()
     shift = get_object_or_404(
@@ -85,7 +85,9 @@ def current_board_material_owner(*, shift_id, board, now=None,
     ).exists()
     if not proof:
         raise PermissionDenied("This teaching turn has no valid daily PIN claim.")
-    return shift, teacher
+    # The materials receipt uses the very same authorized state, rather
+    # than a second lookup that could see a subsequent teaching turn.
+    return (shift, teacher, state) if include_state else (shift, teacher)
 
 
 def board_owned_resources(shift, teacher):
@@ -148,11 +150,14 @@ class BoardMaterialAPIView(ClassOnlyAPIView):
 
 class BoardTeacherMaterialsView(BoardMaterialAPIView):
     def get(self, request, shift_id):
-        shift, teacher = self.authorized(request, shift_id)
+        shift, teacher, state = current_board_material_owner(
+            shift_id=shift_id, board=_board_session(request), include_state=True,
+        )
         return no_store_response({
             "shift_id": str(shift.pk),
             "class_id": str(shift.classroom_id),
             "teacher_id": str(teacher.pk),
+            "teaching_started_at": state.started_at,
             "materials": [{
                 "id": str(item.pk),
                 "name": item.name,
