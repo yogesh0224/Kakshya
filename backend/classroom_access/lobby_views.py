@@ -8,7 +8,6 @@ import uuid
 
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, logout as logout_personal_account
-from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
@@ -16,7 +15,7 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
-from rest_framework.exceptions import NotFound, Throttled
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -28,6 +27,7 @@ from .lobby_services import (
     issue_manual_activation_code, resolve_manual_activation_code,
 )
 from .models import ClassShift
+from .attempt_throttle import AttemptBudgetResponseMixin, count_attempt as _count_attempt
 
 CLASS_COOKIE = "kakshya_class_lobby"
 CLASS_COOKIE_PATH = "/api/classroom-access/"
@@ -55,22 +55,8 @@ def _clear_cookie(response):
     )
 
 
-def _count_attempt(key, maximum, seconds=900):
-    # A shared, atomically incrementing cache is mandatory for production.
-    # This layer is also useful in local dev, where LocMemCache is acceptable.
-    if cache.add(key, 1, timeout=seconds):
-        return
-    try:
-        count = cache.incr(key)
-    except ValueError:
-        cache.set(key, 1, timeout=seconds)
-        return
-    if count > maximum:
-        raise Throttled(detail="Try again later.")
-
-
 @method_decorator(csrf_protect, name="dispatch")
-class ClassOnlyAPIView(APIView):
+class ClassOnlyAPIView(AttemptBudgetResponseMixin, APIView):
     """Class lobby cookie is NOT a Django user session; enforce CSRF explicitly."""
 
     permission_classes = [AllowAny]
@@ -189,7 +175,7 @@ class ShiftChallengeCreateView(ClassOnlyAPIView):
 
 
 @method_decorator(csrf_protect, name="dispatch")
-class TeacherActivationAPIView(APIView):
+class TeacherActivationAPIView(AttemptBudgetResponseMixin, APIView):
     """Teacher approves QR through own personal session, not class cookie.
 
     Explicit CSRF protection is retained even if authentication backends

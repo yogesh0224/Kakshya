@@ -17,6 +17,7 @@ from authenticate.models import User
 from classrooms.models import Classroom
 from operations.models import Institution
 
+from .attempt_throttle import AttemptBudgetResponseMixin
 from .models import ClassShift, TeachingPeriod
 from .services import (
     update_shift, cancel_shift,
@@ -46,7 +47,7 @@ class ClassroomAccessStatusView(APIView):
         return response
 
 
-class CoordinatorAccessView(APIView):
+class CoordinatorAccessView(AttemptBudgetResponseMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def initial(self, request, *args, **kwargs):

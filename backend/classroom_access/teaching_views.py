@@ -4,7 +4,6 @@ import hashlib
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.core.cache import cache
 from rest_framework.permissions import IsAuthenticated
 
 from operations.models import Institution, InstitutionMembership
@@ -13,7 +12,6 @@ from authenticate.access import has_teaching_entitlement
 from .models import TeacherDailyPin
 from .services import issue_teacher_daily_pin, recover_teacher_daily_pin
 from rest_framework import status
-from rest_framework.exceptions import Throttled
 
 from .lobby_services import class_lobby_from_cookie
 from .lobby_views import (
