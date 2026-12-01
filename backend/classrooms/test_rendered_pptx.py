@@ -48,6 +48,16 @@ class RenderedPptxAccessTests(APITestCase):
             call_command("import_pptx_pdf", asset_id=str(asset.id), pdf=str(path))
             asset.refresh_from_db()
             self.assertEqual(asset.rendered_pdf.name, registered)
+            # Same source/geometry does not establish byte equality. A new
+            # export with different metadata must not replace the old object.
+            changed_path = Path(root) / "different-export.pdf"
+            writer.add_metadata({"/Title": "Different export"})
+            with changed_path.open("wb") as file:
+                writer.write(file)
+            with self.assertRaises(CommandError):
+                call_command("import_pptx_pdf", asset_id=str(asset.id), pdf=str(changed_path))
+            asset.refresh_from_db()
+            self.assertEqual(asset.rendered_pdf.name, registered)
             # A missing registered export must not silently become another
             # derivative, even when the source digest matches.
             with patch.object(

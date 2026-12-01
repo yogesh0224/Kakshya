@@ -3,6 +3,7 @@
 No database, storage backend or document parser imports. No conversion,
 automatic repair or deletion of existing derivative objects.
 """
+import hashlib
 import math
 from contextlib import contextmanager
 from tempfile import SpooledTemporaryFile
@@ -12,31 +13,68 @@ COPY_CHUNK_BYTES = 1024 * 1024
 SPOOL_MEMORY_BYTES = 4 * 1024 * 1024
 
 
-@contextmanager
-def stage_pdf_export(source, *, limit=MAX_EXPORT_BYTES):
-    """Copy once, enforce the actual byte limit, validate the same copy.
-
-    The caller owns the source stream. The bounded temporary export is
-    closed even on parser, validation or storage failure. Large exports
-    spill to the OS temporary directory instead of residing entirely in RAM.
-    """
+def _bounded_chunks(source, limit):
     if type(limit) is not int or not 1 <= limit <= MAX_EXPORT_BYTES:
-        raise ValueError("Invalid export limit.")
+        raise ValueError("Invalid import byte limit.")
+    size = 0
+    while True:
+        requested = min(COPY_CHUNK_BYTES, limit - size + 1)
+        chunk = source.read(requested)
+        if not isinstance(chunk, bytes) or len(chunk) > requested:
+            raise ValueError("Invalid import stream.")
+        if not chunk:
+            break
+        size += len(chunk)
+        if size > limit:
+            raise ValueError("Import exceeds the size limit.")
+        yield chunk
+    if size == 0:
+        raise ValueError("Import stream is empty.")
+
+
+def bounded_identity(source, *, limit=MAX_EXPORT_BYTES):
+    """Return (byte count, SHA-256) from the current stream position."""
+    digest = hashlib.sha256()
+    size = 0
+    for chunk in _bounded_chunks(source, limit):
+        digest.update(chunk)
+        size += len(chunk)
+    return size, digest.hexdigest()
+
+
+@contextmanager
+def stage_import_bytes(source, *, limit=MAX_EXPORT_BYTES):
+    """Detach one bounded copy for parsing and hashing the same bytes."""
     with SpooledTemporaryFile(max_size=SPOOL_MEMORY_BYTES, mode="w+b") as staged:
-        size = 0
-        while True:
-            chunk = source.read(min(COPY_CHUNK_BYTES, limit - size + 1))
-            if not chunk:
-                break
-            size += len(chunk)
-            if size > limit:
-                raise ValueError("PDF export exceeds the size limit.")
+        for chunk in _bounded_chunks(source, limit):
             staged.write(chunk)
         staged.seek(0)
+        yield staged
+
+
+@contextmanager
+def stage_pdf_export(source, *, limit=MAX_EXPORT_BYTES):
+    """Stage the trusted PDF export; caller owns the source stream."""
+    with stage_import_bytes(source, limit=limit) as staged:
         if staged.read(5) != b"%PDF-":
             raise ValueError("The export is not a PDF.")
         staged.seek(0)
         yield staged
+
+
+def stored_identity_matches(storage, name, expected):
+    """Reopen the actual saved key and compare length and digest.
+
+    No provider ETag or existence check is a byte-identity proof. Missing,
+    unreadable or oversized objects raise; callers must not publish/reuse.
+    """
+    size, digest = expected
+    if (type(size) is not int or not 1 <= size <= MAX_EXPORT_BYTES
+            or not isinstance(digest, str) or len(digest) != 64
+            or any(c not in "0123456789abcdef" for c in digest)):
+        raise ValueError("Invalid expected import identity.")
+    with storage.open(name, "rb") as stored:
+        return bounded_identity(stored, limit=size) == expected
 
 
 def _positive_finite(value):

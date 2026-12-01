@@ -1,13 +1,14 @@
 """Register a trusted PDF export of a PPTX asset; never run Office in Django."""
-import hashlib
 from pathlib import Path
+from uuid import uuid4
 
 from django.core.files import File
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from classrooms.derivative_import import (
-    MAX_EXPORT_BYTES, derivative_import_action, stage_pdf_export, validate_export_geometry,
+    MAX_EXPORT_BYTES, bounded_identity, derivative_import_action, stage_import_bytes,
+    stage_pdf_export, stored_identity_matches, validate_export_geometry,
 )
 from classrooms.models import ResourceAsset
 from classrooms.previews import pdf_manifest, pptx_manifest
@@ -38,27 +39,39 @@ class Command(BaseCommand):
                 except Exception:
                     raise CommandError("Cannot read the rendered PDF.") from None
 
-                digest = hashlib.sha256()
-                with asset.file.open("rb") as original:
-                    for chunk in iter(lambda: original.read(1024 * 1024), b""):
-                        digest.update(chunk)
-                    original.seek(0)
-                    source = pptx_manifest(original, str(asset.pk))
+                staged.seek(0)
+                export_identity = bounded_identity(staged)
+                with asset.file.storage.open(asset.file.name, "rb") as original, \
+                        stage_import_bytes(original) as source_copy:
+                    source_identity = bounded_identity(source_copy)
+                    if source_identity[0] != asset.size_bytes:
+                        raise CommandError("The source PPTX size does not match its registration.")
+                    source_copy.seek(0)
+                    source = pptx_manifest(source_copy, str(asset.pk))
                 validate_export_geometry(source, converted)
-                verified_digest = digest.hexdigest()
+                verified_digest = source_identity[1]
 
                 with transaction.atomic():
                     locked = ResourceAsset.objects.select_for_update().get(pk=asset.pk)
                     if (locked.kind != ResourceAsset.Kind.PPTX
                             or locked.file.name != asset.file.name
-                            or locked.uploaded_by_id != asset.uploaded_by_id):
+                            or locked.uploaded_by_id != asset.uploaded_by_id
+                            or locked.size_bytes != source_identity[0]):
                         raise CommandError("The source PPTX changed during verification.")
+                    # Re-read under the asset lock. Supported application
+                    # writes never replace original bytes in place; external
+                    # storage edits remain outside the SQL lock's authority.
+                    if not stored_identity_matches(locked.file.storage, locked.file.name, source_identity):
+                        raise CommandError("The source PPTX bytes changed during verification.")
                     action = derivative_import_action(
                         locked.rendered_pdf.name, locked.rendered_pdf_source_sha256,
                         verified_digest, locked.rendered_pdf.storage.exists,
                     )
                     if action == "reuse":
-                        self.stdout.write("Already imported for this source; existing reference retained.")
+                        if not stored_identity_matches(locked.rendered_pdf.storage,
+                                                       locked.rendered_pdf.name, export_identity):
+                            raise CommandError("Existing derivative bytes differ; reviewed repair required.")
+                        self.stdout.write("Already imported for this source; identical stored bytes verified.")
                         return
                     if action != "publish":
                         raise CommandError(
@@ -69,9 +82,14 @@ class Command(BaseCommand):
                     # failures may leave an orphan for read-only reconciliation.
                     staged.seek(0)
                     locked.rendered_pdf.save(
-                        str(asset.pk) + "/" + verified_digest + ".pdf",
+                        str(asset.pk) + "/" + verified_digest + "-" + uuid4().hex + ".pdf",
                         File(staged), save=False,
                     )
+                    # Read the returned storage key, not the requested name or
+                    # the staged file. Never register an unverified object.
+                    if not stored_identity_matches(locked.rendered_pdf.storage,
+                                                   locked.rendered_pdf.name, export_identity):
+                        raise CommandError("Published PDF bytes could not be verified; nothing registered.")
                     locked.rendered_pdf_source_sha256 = verified_digest
                     locked.save(update_fields=["rendered_pdf", "rendered_pdf_source_sha256"])
         except CommandError:

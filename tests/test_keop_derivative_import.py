@@ -4,7 +4,8 @@ import unittest
 from unittest.mock import Mock
 
 from backend.classrooms.derivative_import import (
-    derivative_import_action, stage_pdf_export, validate_export_geometry,
+    bounded_identity, derivative_import_action, stage_import_bytes, stage_pdf_export,
+    stored_identity_matches, validate_export_geometry,
 )
 
 
@@ -65,3 +66,52 @@ class DerivativeImportTests(unittest.TestCase):
         exists.assert_not_called()
         self.assertEqual(derivative_import_action("file", "digest", "digest", exists), "review")
         exists.assert_called_once_with("file")
+
+    def test_identity_checks_same_length_byte_mutation_and_closes_stored_stream(self):
+        expected = bounded_identity(io.BytesIO(b"%PDF-good"))
+        storage = Mock()
+        original = io.BytesIO(b"%PDF-good")
+        changed = io.BytesIO(b"%PDF-evil")
+        storage.open.side_effect = [original, changed]
+        self.assertTrue(stored_identity_matches(storage, "returned-key", expected))
+        self.assertFalse(stored_identity_matches(storage, "returned-key", expected))
+        self.assertTrue(original.closed and changed.closed)
+        self.assertEqual(storage.open.call_count, 2)
+
+    def test_readback_truncation_and_oversize_are_not_identity_matches(self):
+        expected = bounded_identity(io.BytesIO(b"abcd"))
+        storage = Mock()
+        short = io.BytesIO(b"abc")
+        long = io.BytesIO(b"abcde")
+        storage.open.side_effect = [short, long]
+        self.assertFalse(stored_identity_matches(storage, "key", expected))
+        with self.assertRaises(ValueError):
+            stored_identity_matches(storage, "key", expected)
+        self.assertTrue(short.closed and long.closed)
+
+    def test_unreadable_or_invalid_expected_identity_never_passes(self):
+        storage = Mock()
+        storage.open.side_effect = OSError("unavailable")
+        with self.assertRaises(OSError):
+            stored_identity_matches(storage, "key", bounded_identity(io.BytesIO(b"abc")))
+        storage.reset_mock()
+        with self.assertRaises(ValueError):
+            stored_identity_matches(storage, "key", (1, "bad"))
+        storage.open.assert_not_called()
+
+    def test_source_copy_hashes_same_bytes_as_parser(self):
+        source = io.BytesIO(b"pptx-data")
+        expected = bounded_identity(io.BytesIO(b"pptx-data"))
+        with stage_import_bytes(source, limit=9) as staged:
+            source.seek(0)
+            source.write(b"changed!!")
+            self.assertEqual(bounded_identity(staged), expected)
+            staged.seek(0)
+            self.assertEqual(staged.read(), b"pptx-data")
+        self.assertTrue(staged.closed)
+        self.assertFalse(source.closed)
+
+    def test_empty_nonbinary_and_overreading_streams_are_rejected(self):
+        for stream in (io.BytesIO(b""), io.StringIO("text"), Mock(read=Mock(return_value=b"123"))):
+            with self.assertRaises(ValueError):
+                bounded_identity(stream, limit=1)
