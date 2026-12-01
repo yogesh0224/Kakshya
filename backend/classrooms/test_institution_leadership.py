@@ -359,3 +359,62 @@ class InstitutionLeadershipTests(APITestCase):
         self.assertEqual(InstitutionInvitation.objects.filter(
             institution=self.school,
         ).count(), 0)
+
+
+    def test_imported_invitation_cannot_grant_owner_or_legacy_manager(self):
+        self.client.force_authenticate(self.owner)
+        invited = self.client.post(self.invite_url, {
+            "email": self.other.email, "role": "student",
+        }, format="json")
+        self.assertEqual(invited.status_code, 201)
+        target = f"/api/institutions/invitations/{invited.data['id']}/accept/"
+        self.client.force_authenticate(self.other)
+        for role in ("owner", "manager", "unknown"):
+            with self.subTest(role=role):
+                InstitutionInvitation.objects.filter(pk=invited.data["id"]).update(role=role)
+                denied = self.client.post(target, format="json")
+                self.assertEqual(denied.status_code, 409, denied.data)
+                self.assertEqual(denied["Cache-Control"], "private, no-store")
+                self.assertFalse(InstitutionMembership.objects.filter(
+                    institution=self.school, user=self.other,
+                ).exists())
+                self.assertFalse(TeachingEntitlement.objects.filter(user=self.other).exists())
+                self.assertEqual(InstitutionInvitation.objects.get(pk=invited.data["id"]).status,
+                                 InstitutionInvitation.Status.PENDING)
+
+    def test_acceptance_locks_institution_before_invitation_on_postgresql(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL row locking required.")
+        invited = self.invite()
+        self.assertEqual(invited.status_code, 201, invited.data)
+        self.client.force_authenticate(self.coordinator)
+        with CaptureQueriesContext(connection) as captured:
+            accepted = self.client.post(
+                f"/api/institutions/invitations/{invited.data['id']}/accept/", format="json",
+            )
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        locked = [q["sql"].lower() for q in captured.captured_queries if "FOR UPDATE" in q["sql"].upper()]
+        institution_table = '"' + Institution._meta.db_table.lower() + '"'
+        invite_table = '"' + InstitutionInvitation._meta.db_table.lower() + '"'
+        org_index = next(i for i, sql in enumerate(locked) if institution_table in sql)
+        invite_index = next(i for i, sql in enumerate(locked) if invite_table in sql)
+        self.assertLess(org_index, invite_index)
+        self.assertNotIn(invite_table, locked[org_index])
+        self.assertNotIn(institution_table, locked[invite_index])
+
+    def test_acceptance_rechecks_current_invitee_email_not_cached_identity(self):
+        invited = self.invite()
+        self.assertEqual(invited.status_code, 201, invited.data)
+        # force_authenticate holds the old instance; simulate a changed DB
+        # email without refreshing that request identity.
+        User.objects.filter(pk=self.coordinator.pk).update(email="new-coordinator@school.example")
+        self.client.force_authenticate(self.coordinator)
+        denied = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/", format="json",
+        )
+        self.assertEqual(denied.status_code, 409, denied.data)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).exists())

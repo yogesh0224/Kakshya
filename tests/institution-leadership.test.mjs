@@ -149,3 +149,23 @@ test('owner and coordinator use existing guarded setup actions', () => {
   assert.match(guide, /Room connection, schedule, PIN and saved lesson are not verified/)
   assert.doesNotMatch(guide, /createInstitutionClass\(|assignInstitutionMember\(/)
 })
+
+
+test('institution invitation acceptance locks the organization before the invite and validates stored role', () => {
+  const api = readFileSync(new URL('../backend/classrooms/institution_views.py', import.meta.url), 'utf8')
+  const answer = api.slice(api.indexOf('class InstitutionInvitationAnswerView'), api.indexOf('class InstitutionOverviewView'))
+  const locate = answer.indexOf('InstitutionInvitation.objects.only("institution_id")')
+  const lockOrg = answer.indexOf('Institution.objects.select_for_update()')
+  const lockInvite = answer.indexOf('InstitutionInvitation.objects.select_for_update()')
+  const role = answer.indexOf('if invitation.role not in INVITABLE_ROLES:')
+  const issuer = answer.indexOf('issuer_roles =')
+  const write = answer.indexOf('InstitutionMembership.objects.update_or_create(')
+  assert.ok(locate >= 0 && locate < lockOrg && lockOrg < lockInvite && lockInvite < role && role < issuer && issuer < write)
+  assert.match(answer, /id=invitation_id, user=request.user, institution=org/)
+  assert.match(answer, /not org\.active/)
+  assert.match(answer, /invitee = get_object_or_404\(User, pk=request.user.pk\)/)
+  assert.match(answer, /not verified_current_account_email\(invitee\)/)
+  assert.equal((answer.match(/Institution\.objects\.select_for_update\(\)/g) || []).length, 1)
+  const create = api.slice(api.indexOf('class InstitutionClassListCreateView'), api.indexOf('class InstitutionClassAssignmentView'))
+  assert.ok(create.indexOf('Institution.objects.select_for_update()') < create.indexOf('require_staff(request, org)'))
+})

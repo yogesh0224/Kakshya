@@ -36,6 +36,11 @@ from operations.models import Institution, InstitutionMembership, InstitutionInv
 
 
 STAFF = (InstitutionMembership.Role.OWNER, InstitutionMembership.Role.COORDINATOR, InstitutionMembership.Role.MANAGER)
+INVITABLE_ROLES = (
+    InstitutionMembership.Role.COORDINATOR,
+    InstitutionMembership.Role.TEACHER,
+    InstitutionMembership.Role.STUDENT,
+)
 
 
 def staff_membership(user, organization):
@@ -303,10 +308,7 @@ class InstitutionInviteExistingView(PrivateClassroomResponseMixin, APIView):
         if denied:
             return denied
         email, role = request.data.get("email"), request.data.get("role")
-        if role not in (
-            InstitutionMembership.Role.COORDINATOR,
-            InstitutionMembership.Role.TEACHER, InstitutionMembership.Role.STUDENT,
-        ):
+        if role not in INVITABLE_ROLES:
             return Response({"detail": "Choose coordinator, teacher or student."},
                             status=status.HTTP_400_BAD_REQUEST)
         if role == InstitutionMembership.Role.COORDINATOR and (
@@ -354,15 +356,36 @@ class InstitutionInviteExistingView(PrivateClassroomResponseMixin, APIView):
 class InstitutionInvitationAnswerView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, invitation_id, action):
-        invitation = get_object_or_404(
-            InstitutionInvitation.objects.select_for_update().select_related("institution"),
+        if action not in ("accept", "decline"):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        # Locate only the invitee's institution, without taking an invitation
+        # lock first. Creation/reissue and roster removal lock institution
+        # first; an implicit joined FOR UPDATE does not guarantee that order.
+        candidate = get_object_or_404(
+            InstitutionInvitation.objects.only("institution_id"),
             id=invitation_id, user=request.user,
         )
+        org = get_object_or_404(
+            Institution.objects.select_for_update(), id=candidate.institution_id,
+        )
+        invitation = get_object_or_404(
+            InstitutionInvitation.objects.select_for_update(),
+            id=invitation_id, user=request.user, institution=org,
+        )
         if (invitation.status != InstitutionInvitation.Status.PENDING or
-                invitation.expires_at <= timezone.now() or not invitation.institution.active):
+                invitation.expires_at <= timezone.now() or not org.active):
             return Response({"detail": "This invitation is no longer available."},
                             status=status.HTTP_409_CONFLICT)
         if action == "accept":
+            # TextChoices alone does not validate legacy/imported stored rows.
+            # Never turn a malformed invitation into an arbitrary roster role.
+            if invitation.role not in INVITABLE_ROLES:
+                return Response({"detail": "This invitation role is not available."},
+                                status=status.HTTP_409_CONFLICT)
+            invitee = get_object_or_404(User, pk=request.user.pk)
+            if not invitee.is_active:
+                return Response({"detail": "This account is inactive."},
+                                status=status.HTTP_403_FORBIDDEN)
             # An invitation is not a durable grant of the sender's authority.
             # Check the sender's CURRENT active institution role for every
             # invitation type, including teacher and student invitations.
@@ -385,7 +408,7 @@ class InstitutionInvitationAnswerView(PrivateClassroomResponseMixin, APIView):
             # A previously invited account might have been made an owner or
             # coordinator by another authorized path in the meantime.
             # Never silently downgrade/overwrite that active membership.
-            if invitation.role == InstitutionMembership.Role.COORDINATOR and not verified_current_account_email(request.user):
+            if invitation.role == InstitutionMembership.Role.COORDINATOR and not verified_current_account_email(invitee):
                 return Response({
                     "detail": "Verify your current Kakshya account email before accepting this coordinator invitation.",
                 }, status=status.HTTP_409_CONFLICT)
@@ -397,7 +420,6 @@ class InstitutionInvitationAnswerView(PrivateClassroomResponseMixin, APIView):
                     "detail": "You already belong to this institution. The pending invitation cannot replace your role.",
                 }, status=status.HTTP_409_CONFLICT)
             if invitation.role == InstitutionMembership.Role.TEACHER:
-                org = Institution.objects.select_for_update().get(id=invitation.institution_id)
                 subscription = org.subscriptions.filter(
                     status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
                 ).order_by("-updated_at").first()
@@ -412,7 +434,7 @@ class InstitutionInvitationAnswerView(PrivateClassroomResponseMixin, APIView):
                     return Response({"detail": "Teaching access is paused. Contact Kakshya support."},
                                     status=status.HTTP_409_CONFLICT)
             InstitutionMembership.objects.update_or_create(
-                institution=invitation.institution, user=request.user,
+                institution=org, user=request.user,
                 defaults={"role": invitation.role, "active": True},
             )
             if invitation.role == InstitutionMembership.Role.TEACHER:
@@ -666,7 +688,7 @@ class InstitutionMemberDetailView(PrivateClassroomResponseMixin, APIView):
 class InstitutionClassListCreateView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, org_id):
-        org = get_object_or_404(Institution, id=org_id, active=True)
+        org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
