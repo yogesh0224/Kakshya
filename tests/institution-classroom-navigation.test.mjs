@@ -129,7 +129,6 @@ test('installed data router blocks dirty institution history and can cancel or p
   const current = '/institutions?tab=classroom'
   const router = createMemoryRouter([{ path: '*' }], {
     initialEntries: [previous, current], initialIndex: 1,
-    future: { v7_relativeSplatPath: true },
   })
   try {
     const guard = transition => shouldBlockInstitutionHistory(transition, true)
@@ -165,7 +164,6 @@ test('installed data router allows clean history and preserves query and hash on
   const router = createMemoryRouter([{ path: '*' }], {
     initialEntries: ['/institutions?tab=classes', '/institutions?tab=classroom'],
     initialIndex: 1,
-    future: { v7_relativeSplatPath: true },
   })
   try {
     router.getBlocker('clean-migration', transition => shouldBlockInstitutionHistory(transition, false))

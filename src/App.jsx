@@ -454,12 +454,11 @@ function AppRouteContent() {
 
 const appRouter = createBrowserRouter(
   [{ path: '*', element: <AppRouteContent /> }],
-  { future: { v7_relativeSplatPath: true } },
 )
 
 function AppRoutes({ authSessionRevision }) {
   return <AuthRevisionContext.Provider value={authSessionRevision}>
-    <RouterProvider router={appRouter} future={{ v7_startTransition: true }} />
+    <RouterProvider router={appRouter} />
   </AuthRevisionContext.Provider>
 }
 
