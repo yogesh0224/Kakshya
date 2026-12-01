@@ -20,6 +20,7 @@ COPY backend/teaching ./teaching
 COPY docker/backend_entrypoint.py ./backend_entrypoint.py
 COPY docker/gunicorn.conf.py ./gunicorn.conf.py
 COPY docker/backend_smoke.py ./backend_smoke.py
+COPY docker/backend_worker_probe.py ./backend_worker_probe.py
 COPY docker/attempt_adapter_smoke.py ./attempt_adapter_smoke.py
 COPY docker/private_storage_smoke.py ./private_storage_smoke.py
 # Build-time fake secret, not an ENV instruction or runtime default.

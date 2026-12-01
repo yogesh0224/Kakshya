@@ -63,6 +63,7 @@ TEST_PATTERNS = (
     "test_keop_local_acceptance.py",
     "test_keop_deployment_config.py",
     "test_keop_backend_package.py",
+    "test_keop_backend_worker_probe.py",
     "test_keop_dependency_inventory.py",
     "test_keop_image_security.py",
 )

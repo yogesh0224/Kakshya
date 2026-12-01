@@ -20,12 +20,12 @@ def request(path, *, secure=False, method="GET"):
         connection.close()
 
 
-def main():
+def synthetic_environment():
     if os.getuid() == 0 or Path("/app/.env").exists():
         raise RuntimeError("Image must run unprivileged with no .env.")
     # Explicit environment, not inherited host credentials. Test-only unreachable
-    # database/cache/SMTP targets: network disabled during this build step.
-    env = {
+    # database/cache/SMTP targets: use only in network-isolated containers.
+    return {
         "PATH": os.environ["PATH"],
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1",
@@ -59,7 +59,11 @@ def main():
         "EMAIL_USE_SSL": "0",
         "PORT": "8000",
     }
-    process = subprocess.Popen([sys.executable, "/app/backend_entrypoint.py"], cwd="/app", env=env)
+
+
+def main():
+    process = subprocess.Popen([sys.executable, "/app/backend_entrypoint.py"], cwd="/app",
+                               env=synthetic_environment())
     try:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
