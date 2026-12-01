@@ -11,7 +11,7 @@ import {
   resolveManualShiftCode, loadInterruptedBoardLessons, finalizeInterruptedBoardLesson, nepalDate, nepalTime,
 } from '../lib/classroomAccessApi'
 
-import { verifiedTeacherWorkspace, verifiedDailyPin, teachingWindowLabel } from '../lib/teacherWorkspaceState'
+import { verifiedTeacherWorkspace, verifiedDailyPin, teachingWindowLabel, verifiedBoardRecoveryReceipt } from '../lib/teacherWorkspaceState'
 
 // Keep existing tab URLs valid without duplicating the main app navigation.
 const validTabs = ['home', 'classes', 'library', 'settings']
@@ -304,13 +304,15 @@ function TeacherWorkspace({ orgId }) {
     if (!isCurrent(startedEpoch, account)) return
     recoveryLock.current = false
     setRecoveryBusy('')
-    if (!result.ok) {
-      setRecoveryError(result.error || 'The interrupted lesson could not be finalized.')
+    if (!result.ok || !verifiedBoardRecoveryReceipt(result.data, lesson.session_id)) {
+      setRecoveryError(result.error || 'The recovery save was not confirmed. Retry this lesson to check its Class Memory.')
       return
     }
     setInterruptedLessons((current) => current.filter((item) =>
       item.session_id !== lesson.session_id))
-    setRecoveryNotice('Last acknowledged classroom checkpoint saved to Class Memory.')
+    setRecoveryNotice(result.data.already_finalized
+      ? 'This lesson already has a committed Class Memory. No additional lesson was created.'
+      : 'Last acknowledged classroom checkpoint saved to Class Memory.')
   }
 
   async function requestPrivatePin({ replace = false } = {}) {

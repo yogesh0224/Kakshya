@@ -15,7 +15,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from classrooms.access import active_teacher_membership
-from teaching.models import TeachingSession
+from classrooms.private_responses import PrivateClassroomResponseMixin
+from teaching.models import ClassMemory, TeachingSession
 from teaching.services import end_teaching_session
 
 from .lobby_views import no_store_response
@@ -80,7 +81,7 @@ def can_recover_board_lesson(session, shift, state, now=None):
     ).exists()
 
 
-class PersonalInterruptedBoardLessonsView(APIView):
+class PersonalInterruptedBoardLessonsView(PrivateClassroomResponseMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -109,7 +110,7 @@ class PersonalInterruptedBoardLessonsView(APIView):
         return no_store_response({"lessons": items})
 
 
-class PersonalInterruptedBoardLessonFinishView(APIView):
+class PersonalInterruptedBoardLessonFinishView(PrivateClassroomResponseMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     @transaction.atomic
@@ -143,9 +144,33 @@ class PersonalInterruptedBoardLessonFinishView(APIView):
         if session.started_by_id != request.user.pk or not active_teacher_membership(request.user, session.classroom):
             raise PermissionDenied("Only the original assigned teacher can recover this lesson.")
         turn = verified_turn(session)
-        if session.status != TeachingSession.Status.ACTIVE or turn is None:
+        if (turn is None or turn["shift_id"] != str(shift.pk)
+                or session.classroom_id != shift.classroom_id):
             return no_store_response({
-                "detail": "This lesson has already been finalized.",
+                "detail": "The original board lesson binding cannot be verified.",
+            }, status.HTTP_409_CONFLICT)
+        # A lost HTTP response does not undo a committed Class Memory.
+        # Read only the identity columns, not the historical snapshot. The
+        # original teacher and current membership have already been checked
+        # under the existing locks. Never touch a later board turn on replay.
+        existing = ClassMemory.objects.filter(session_id=session.pk).values(
+            "pk", "classroom_id", "committed_by_id",
+        ).first()
+        if session.status == TeachingSession.Status.ENDED:
+            if (session.ended_at is not None and existing is not None
+                    and existing["classroom_id"] == session.classroom_id
+                    and existing["committed_by_id"] == request.user.pk):
+                return no_store_response({
+                    "saved": True, "session_id": str(session.pk),
+                    "memory_id": str(existing["pk"]), "already_finalized": True,
+                    "detail": "This lesson already has a committed Class Memory.",
+                })
+            return no_store_response({
+                "detail": "The finalized lesson's Class Memory cannot be verified.",
+            }, status.HTTP_409_CONFLICT)
+        if session.status != TeachingSession.Status.ACTIVE or existing is not None:
+            return no_store_response({
+                "detail": "This lesson has inconsistent finalization state. Contact support.",
             }, status.HTTP_409_CONFLICT)
         if not can_recover_board_lesson(session, shift, state):
             return no_store_response({
@@ -175,6 +200,7 @@ class PersonalInterruptedBoardLessonFinishView(APIView):
             state.started_at = None
             state.save(update_fields=["current_teacher", "started_at"])
         return no_store_response({
-            "saved": True, "memory_id": str(memory.pk),
+            "saved": True, "session_id": str(session.pk),
+            "memory_id": str(memory.pk), "already_finalized": False,
             "detail": "Last acknowledged checkpoint committed to Class Memory.",
         }, status.HTTP_201_CREATED)

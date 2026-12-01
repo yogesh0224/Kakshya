@@ -38,3 +38,16 @@ test('private PIN and approval reject late responses and ambiguous outcomes',()=
  assert.match(approval, /result\.data\?\.teaching_unlocked !== false/)
  assert.match(approval, /approving \|\| expired \|\| attempted/)
 })
+
+
+test('interrupted lesson receipt must identify the exact committed session and memory', async () => {
+  const { verifiedBoardRecoveryReceipt } = await import('../src/lib/teacherWorkspaceState.js')
+  const session = '11111111-1111-4111-8111-111111111111'
+  const valid = { saved: true, session_id: session, memory_id: '22222222-2222-4222-8222-222222222222', already_finalized: false }
+  assert.equal(verifiedBoardRecoveryReceipt(valid, session), true)
+  assert.equal(verifiedBoardRecoveryReceipt({ ...valid, already_finalized: true }, session), true)
+  for (const value of [null, {}, { ...valid, saved: 1 }, { ...valid, session_id: valid.memory_id },
+    { ...valid, memory_id: '' }, { ...valid, already_finalized: undefined }]) {
+    assert.equal(verifiedBoardRecoveryReceipt(value, session), false)
+  }
+})

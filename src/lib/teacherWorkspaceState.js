@@ -20,3 +20,12 @@ export function approvalPreviewValid(value, now = Date.now()) {
 export function teachingWindowLabel(status) {
   return ({planned:'Scheduled',active:'Shift open',expired:'Ended',cancelled:'Cancelled',closed:'Closed'})[status] || 'Status unavailable'
 }
+
+// A successful HTTP status alone is not proof of this lesson's commit.
+export function verifiedBoardRecoveryReceipt(value, sessionId) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+  return typeof sessionId === 'string' && uuid.test(sessionId) &&
+    value?.saved === true && value.session_id === sessionId &&
+    typeof value.memory_id === 'string' && uuid.test(value.memory_id) &&
+    typeof value.already_finalized === 'boolean'
+}

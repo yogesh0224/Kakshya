@@ -567,6 +567,8 @@ class BoardMemoryTests(TestCase):
             self.assertTrue(recoverable.data["lessons"][0]["recoverable"])
             finalized = self.phone.post(finish_url, {}, format="json")
         self.assertEqual(finalized.status_code, 201, finalized.data)
+        self.assertEqual(finalized.data["session_id"], committed.data["session_id"])
+        self.assertIs(finalized.data["already_finalized"], False)
         memory = ClassMemory.objects.get(pk=finalized.data["memory_id"])
         self.assertEqual(memory.committed_by, self.teacher)
         self.assertEqual(memory.snapshot["annotations"][0]["strokes"], self.ink())
@@ -593,8 +595,19 @@ class BoardMemoryTests(TestCase):
             response = self.phone.post(target, {}, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(ClassMemory.objects.get(pk=response.data["memory_id"]).snapshot["annotations"][0]["strokes"], self.ink())
-        with patch("classroom_access.board_memory_recovery.timezone.now", return_value=self.now):
-            self.assertEqual(self.phone.post(target, {}, format="json").status_code, 409)
+        state.refresh_from_db()
+        previous_state = (state.current_teacher_id, state.started_at, state.room_session_id)
+        with patch("classroom_access.board_memory_recovery.timezone.now", return_value=self.now), \
+                patch("classroom_access.board_memory_recovery.end_teaching_session") as finalize:
+            replay = self.phone.post(target, {}, format="json")
+        finalize.assert_not_called()
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data["session_id"], str(lesson.pk))
+        self.assertEqual(replay.data["memory_id"], response.data["memory_id"])
+        self.assertIs(replay.data["already_finalized"], True)
+        self.assertEqual(ClassMemory.objects.filter(session=lesson).count(), 1)
+        state.refresh_from_db()
+        self.assertEqual((state.current_teacher_id, state.started_at, state.room_session_id), previous_state)
         self.assertEqual(self.manager.post(room_root + "pair-code/", {}, format="json").status_code, 201)
         self.board.cookies["kakshya_room_board"] = token
         self.assertEqual(self.board.get("/api/classroom-access/rooms/lobby/").status_code, 403)
@@ -613,6 +626,26 @@ class BoardMemoryTests(TestCase):
             with self.assertRaises(PermissionDenied):
                 checkpoint_board_memory(shift_id=self.shift.pk, board=board, payload=self.snapshot([]), expected_revision=1, expected_session_id=self.lesson_id)
         self.assertEqual(TeachingSession.objects.get(pk=saved.data["session_id"]).revision, 1)
+
+    def test_ended_recovery_receipt_requires_original_teacher_and_consistent_memory(self):
+        from rest_framework.test import APIClient
+        self.activate()
+        saved = self.post(self.snapshot(self.ink()))
+        self.assertEqual(saved.status_code, 200)
+        self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
+        target = f"/api/classroom-access/teaching/recovery/{saved.data['session_id']}/finish/"
+        with patch("classroom_access.board_memory_recovery.timezone.now", return_value=self.now):
+            finished = self.phone.post(target, {}, format="json")
+            self.assertEqual(finished.status_code, 201)
+            outsider = APIClient()
+            outsider.force_login(self.outsider)
+            denied = outsider.post(target, {}, format="json")
+            self.assertEqual(denied.status_code, 403)
+            self.assertEqual(denied["Cache-Control"], "private, no-store")
+            ClassMemory.objects.filter(pk=finished.data["memory_id"]).update(committed_by=self.outsider)
+            inconsistent = self.phone.post(target, {}, format="json")
+            self.assertEqual(inconsistent.status_code, 409)
+            self.assertNotIn("memory_id", inconsistent.data)
 
     def test_recovery_rejects_changed_turn_binding(self):
         self.activate()
