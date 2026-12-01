@@ -418,3 +418,73 @@ class InstitutionLeadershipTests(APITestCase):
         self.assertFalse(InstitutionMembership.objects.filter(
             institution=self.school, user=self.coordinator,
         ).exists())
+
+
+    def test_reissued_invitation_requires_fresh_acceptance_of_changed_role(self):
+        self.client.force_authenticate(self.owner)
+        first = self.client.post(self.invite_url, {
+            "email": self.coordinator.email, "role": "student",
+        }, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        self.client.force_authenticate(self.coordinator)
+        old = self.client.get("/api/institutions/").data["invitations"][0]
+        self.assertEqual(old["role"], "student")
+        self.client.force_authenticate(self.owner)
+        second = self.invite()
+        self.assertEqual(second.status_code, 201, second.data)
+        self.assertNotEqual(first.data["id"], second.data["id"])
+        self.assertEqual(InstitutionInvitation.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).count(), 1)
+        self.client.force_authenticate(self.coordinator)
+        for action in ("accept", "decline"):
+            response = self.client.post(
+                f"/api/institutions/invitations/{old['id']}/{action}/", format="json",
+            )
+            self.assertEqual(response.status_code, 404, response.data)
+            self.assertEqual(response["Cache-Control"], "private, no-store")
+            self.assertFalse(InstitutionMembership.objects.filter(
+                institution=self.school, user=self.coordinator,
+            ).exists())
+            self.assertEqual(InstitutionInvitation.objects.get(pk=second.data["id"]).status,
+                             InstitutionInvitation.Status.PENDING)
+        fresh = self.client.get("/api/institutions/").data["invitations"][0]
+        self.assertEqual(fresh["role"], "coordinator")
+        self.assertEqual(fresh["id"], second.data["id"])
+        accepted = self.client.post(
+            f"/api/institutions/invitations/{fresh['id']}/accept/", format="json",
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertTrue(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator,
+            role=InstitutionMembership.Role.COORDINATOR, active=True,
+        ).exists())
+
+    def test_reissue_rotates_identity_even_for_same_role_or_declined_offer(self):
+        first = self.invite()
+        self.assertEqual(first.status_code, 201)
+        self.client.force_authenticate(self.coordinator)
+        declined = self.client.post(
+            f"/api/institutions/invitations/{first.data['id']}/decline/", format="json",
+        )
+        self.assertEqual(declined.status_code, 200)
+        second = self.invite()
+        third = self.invite()
+        self.assertEqual(second.status_code, 201)
+        self.assertEqual(third.status_code, 201)
+        self.assertEqual(len({first.data["id"], second.data["id"], third.data["id"]}), 3)
+        self.assertEqual(InstitutionInvitation.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).count(), 1)
+        current = InstitutionInvitation.objects.get(pk=third.data["id"])
+        self.assertEqual(current.status, InstitutionInvitation.Status.PENDING)
+        self.assertIsNone(current.responded_at)
+        self.client.force_authenticate(self.coordinator)
+        for stale in (first.data["id"], second.data["id"]):
+            rejected = self.client.post(
+                f"/api/institutions/invitations/{stale}/accept/", format="json",
+            )
+            self.assertEqual(rejected.status_code, 404)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).exists())

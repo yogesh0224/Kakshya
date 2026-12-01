@@ -169,3 +169,19 @@ test('institution invitation acceptance locks the organization before the invite
   const create = api.slice(api.indexOf('class InstitutionClassListCreateView'), api.indexOf('class InstitutionClassAssignmentView'))
   assert.ok(create.indexOf('Institution.objects.select_for_update()') < create.indexOf('require_staff(request, org)'))
 })
+
+
+test('each invitation offer has a new ID and stale responses require a fresh explicit action', () => {
+  const api = read('backend/classrooms/institution_views.py')
+  const issue = api.slice(api.indexOf('class InstitutionInviteExistingView'), api.indexOf('class InstitutionInvitationAnswerView'))
+  assert.ok(issue.indexOf('Institution.objects.select_for_update()') < issue.indexOf('InstitutionInvitation.objects.select_for_update()'))
+  assert.match(issue, /invitation_id = uuid4\(\)/)
+  assert.match(issue, /\.create\(\s*id=invitation_id, institution=org, user=user, \*\*values/)
+  assert.match(issue, /\.update\(id=invitation_id, created_at=now, \*\*values\)/)
+  assert.doesNotMatch(issue, /InstitutionInvitation\.objects\.update_or_create/)
+  const page = read('src/pages/InstitutionPage.jsx')
+  const answer = page.slice(page.indexOf('async function respondToInvite('), page.indexOf('async function addClass('))
+  assert.match(answer, /if \(result.status === 404\)[\s\S]*?filter\(item => item.id !== id\)[\s\S]*?await listInstitutions\(\)/)
+  assert.match(answer, /Review any current invitation before responding/)
+  assert.equal((answer.match(/await answerInstitutionInvitation\(/g) || []).length, 1)
+})

@@ -257,10 +257,30 @@ function InstitutionWorkspace({ accountId }) {
     if (!isCurrent(scope) || !scope.beginWrite()) return
     setWorking(true)
     setError('')
+    setNotice('')
     try {
       const result = await answerInstitutionInvitation(id, action)
       if (!isCurrent(scope)) return
-      if (!result.ok) { setError(result.error); return }
+      if (!result.ok) {
+        if (result.status === 404) {
+          // Reissued/removed invitations cannot be answered using old IDs.
+          // Never auto-submit acceptance of the newly listed role.
+          setList(current => current ? {
+            ...current, invitations: (current.invitations || []).filter(item => item.id !== id),
+          } : current)
+          const updated = await listInstitutions()
+          if (!isCurrent(scope)) return
+          if (updated.ok) {
+            setList(updated.data)
+            setError('This invitation changed or is no longer available. Review any current invitation before responding.')
+          } else {
+            setError('Invitation updated. Could not refresh institutions; retry to see the current list.')
+          }
+          return
+        }
+        setError(result.error)
+        return
+      }
       // Remove a resolved invitation even if reloading the list fails.
       setList((current) => current ? {
         ...current, invitations: (current.invitations || []).filter((item) => item.id !== id),

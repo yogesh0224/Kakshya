@@ -7,6 +7,7 @@ import secrets
 import mimetypes
 import zipfile
 from datetime import timedelta
+from uuid import uuid4
 
 from django.conf import settings
 from django.core.validators import validate_email
@@ -339,16 +340,32 @@ class InstitutionInviteExistingView(PrivateClassroomResponseMixin, APIView):
         if existing and existing.active:
             return Response({"detail": "This account already belongs to the institution."},
                             status=status.HTTP_409_CONFLICT)
-        invitation, _ = InstitutionInvitation.objects.update_or_create(
+        now = timezone.now()
+        values = {
+            "role": role, "status": InstitutionInvitation.Status.PENDING,
+            "invited_by": request.user,
+            "expires_at": now + timedelta(days=14),
+            "responded_at": None,
+        }
+        # One row per institution/account, but one UUID per offer. The row
+        # has no modeled inbound foreign keys. Reissue invalidates even an
+        # old same-role offer. An old client cannot accept or decline the
+        # replacement using the previous UUID. Keep the institution-first
+        # lock order shared with acceptance, and never save a changed PK on
+        # a model instance (Django could insert rather than update).
+        previous = InstitutionInvitation.objects.select_for_update().filter(
             institution=org, user=user,
-            defaults={
-                "role": role, "status": InstitutionInvitation.Status.PENDING,
-                "invited_by": request.user,
-                "expires_at": timezone.now() + timedelta(days=14),
-                "responded_at": None,
-            },
-        )
-        return Response({"id": str(invitation.id), "role": invitation.role,
+        ).only("id").first()
+        invitation_id = uuid4()
+        if previous is None:
+            InstitutionInvitation.objects.create(
+                id=invitation_id, institution=org, user=user, **values,
+            )
+        else:
+            InstitutionInvitation.objects.filter(
+                pk=previous.pk, institution=org, user=user,
+            ).update(id=invitation_id, created_at=now, **values)
+        return Response({"id": str(invitation_id), "role": role,
                          "detail": "Invitation added to the existing user's Kakshya account."},
                         status=status.HTTP_201_CREATED)
 
