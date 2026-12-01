@@ -242,6 +242,128 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
                 self.client.get(base + f"resources/{shared.id}/preview/").status_code, 403
             )
 
+    def institution_material_fixture(self):
+        from classrooms.models import ResourceAsset
+
+        org_id = self.create_org()
+        classroom = Classroom.objects.create(
+            organization_id=org_id, name="Oversight test", created_by=self.owner,
+        )
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.owner, original_name="synthetic.pptx", kind=ResourceAsset.Kind.PPTX,
+            size_bytes=9, file="resource-assets/synthetic.pptx",
+            rendered_pdf="private/pptx-rendered/synthetic.pdf",
+            rendered_pdf_source_sha256="a" * 64,
+        )
+        resource = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.owner, asset=asset,
+            kind=Resource.Kind.PPTX, name="Synthetic",
+        )
+        lesson = TeachingSession.objects.create(
+            classroom=classroom, started_by=self.owner,
+            mode=TeachingSession.Mode.CLASSROOM, status=TeachingSession.Status.ENDED,
+            ended_at=timezone.now(),
+        )
+        memory = ClassMemory.objects.create(
+            classroom=classroom, session=lesson, committed_by=self.owner,
+            title="Recorded material", snapshot={"trace": [{
+                "kind": "resource", "resource": {"id": str(resource.pk), "kind": "pptx",
+                    "name": resource.name, "position": 1},
+            }]},
+        )
+        return org_id, asset, memory, f"/api/institutions/{org_id}/memories/{memory.pk}/resources/{resource.pk}/"
+
+    def test_oversight_revocation_during_preview_and_media_preparation(self):
+        from unittest.mock import patch
+        org_id, _, _, base = self.institution_material_fixture()
+
+        def revoke():
+            InstitutionMembership.objects.filter(
+                institution_id=org_id, user=self.owner,
+            ).update(active=False)
+
+        def preview(_):
+            revoke()
+            return {"kind": "pptx", "name": "private-sentinel", "slides": []}
+
+        def media(*args):
+            revoke()
+            return b"private-sentinel", "image/png"
+
+        for suffix, target, effect in (
+            ("preview/", "resource_preview_manifest", preview),
+            ("pptx-media/?path=ppt/media/image1.png", "pptx_media_bytes", media),
+        ):
+            with self.subTest(suffix=suffix):
+                InstitutionMembership.objects.filter(
+                    institution_id=org_id, user=self.owner,
+                ).update(active=True)
+                with patch("classrooms.institution_views." + target, side_effect=effect):
+                    denied = self.client.get(base + suffix)
+                self.assertEqual(denied.status_code, 403)
+                self.assertEqual(denied["Cache-Control"], "private, no-store")
+                self.assertNotIn(b"private-sentinel", denied.content)
+
+    def test_oversight_stream_rechecks_and_closes_on_revocation(self):
+        from io import BytesIO
+        from unittest.mock import patch
+        from django.http import FileResponse
+        org_id, _, _, base = self.institution_material_fixture()
+
+        for suffix in ("file/", "rendered/"):
+            with self.subTest(suffix=suffix):
+                InstitutionMembership.objects.filter(
+                    institution_id=org_id, user=self.owner,
+                ).update(active=True)
+                stream = BytesIO(b"private-sentinel")
+
+                def revoke_during_headers(handle, **kwargs):
+                    InstitutionMembership.objects.filter(
+                        institution_id=org_id, user=self.owner,
+                    ).update(active=False)
+                    return FileResponse(handle, **kwargs)
+
+                with patch("django.db.models.fields.files.FieldFile.open", return_value=stream), \
+                        patch("classrooms.private_storage.FileResponse", side_effect=revoke_during_headers):
+                    denied = self.client.get(base + suffix)
+                self.assertEqual(denied.status_code, 403)
+                self.assertFalse(denied.streaming)
+                self.assertTrue(stream.closed)
+                self.assertEqual(denied["Cache-Control"], "private, no-store")
+                self.assertNotIn(b"private-sentinel", denied.content)
+
+    def test_oversight_rechecks_registration_and_maps_storage_errors(self):
+        from unittest.mock import patch
+        from botocore.exceptions import ClientError
+        from classrooms.models import ResourceAsset
+        _, asset, _, base = self.institution_material_fixture()
+
+        def replace(*args):
+            ResourceAsset.objects.filter(pk=asset.pk).update(file="resource-assets/replaced.pptx")
+            return b"private-sentinel", "image/png"
+
+        with patch("classrooms.institution_views.pptx_media_bytes", side_effect=replace):
+            denied = self.client.get(base + "pptx-media/?path=ppt/media/image1.png")
+        self.assertEqual(denied.status_code, 404)
+        self.assertNotIn(b"private-sentinel", denied.content)
+
+        for code, expected in (("SlowDown", 503), ("AccessDenied", 503), ("NoSuchKey", 404)):
+            failure = ClientError({"Error": {"Code": code, "Message": "private-sentinel"}}, "GetObject")
+            for suffix, target in (
+                ("preview/", "resource_preview_manifest"),
+                ("file/", "open_file_response"),
+                ("rendered/", "open_file_response"),
+                ("pptx-media/?path=ppt/media/image1.png", "pptx_media_bytes"),
+            ):
+                with self.subTest(code=code, suffix=suffix):
+                    with patch("classrooms.institution_views." + target, side_effect=failure):
+                        response = self.client.get(base + suffix)
+                    self.assertEqual(response.status_code, expected)
+                    self.assertEqual(response["Cache-Control"], "private, no-store")
+                    self.assertNotIn(b"private-sentinel", response.content)
+                    if expected == 503:
+                        self.assertEqual(response.data["code"], "private_storage_unavailable")
+
     def test_principal_cannot_replay_file_belonging_to_unrelated_library_owner(self):
         # An institution member may inspect presented teaching, but a
         # corrupted Resource/Asset owner mismatch is not a valid file grant.

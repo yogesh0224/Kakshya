@@ -14,12 +14,13 @@ from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Exists, OuterRef, Q
-from django.http import FileResponse, HttpResponse
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import NotFound, PermissionDenied
 
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import EmailVerificationState, TeachingEntitlement, User
@@ -32,6 +33,7 @@ from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
 from .previews import resource_preview_manifest, pptx_media_bytes
 from .private_responses import PrivateClassroomResponseMixin
+from .private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure
 from .access import institution_role_allows_class_role, valid_resource_asset_provenance
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 
@@ -871,6 +873,40 @@ class InstitutionMemoryReplayView(PrivateClassroomResponseMixin, APIView):
         return Response(payload)
 
 
+def _institution_material_registration(resource):
+    """Compare registered identities, not the mutable provider bytes."""
+    asset = resource.asset if resource.asset_id else None
+    return (
+        resource.pk, resource.classroom_id, resource.uploaded_by_id,
+        resource.kind, resource.name, resource.asset_id,
+        resource.source_url if resource.kind == Resource.Kind.LINK else None,
+        (asset.uploaded_by_id, asset.kind, asset.original_name, asset.size_bytes,
+         asset.file.name, asset.rendered_pdf.name,
+         asset.rendered_pdf_source_sha256) if asset else None,
+    )
+
+
+def institution_material_recheck(request, org_id, memory_id, resource_id, resource):
+    expected = _institution_material_registration(resource)
+
+    def verify():
+        current, denied = institution_lesson_resource_or_403(
+            request, org_id, memory_id, resource_id,
+        )
+        if denied is not None:
+            if denied.status_code == status.HTTP_403_FORBIDDEN:
+                raise PermissionDenied("Institution access denied.")
+            raise NotFound("Teaching material unavailable.")
+        if _institution_material_registration(current) != expected:
+            raise NotFound("Teaching material changed. Reopen the lesson.")
+    return verify
+
+
+def institution_storage_failure(exc):
+    status_code, payload = storage_read_failure(exc)
+    return Response(payload, status=status_code)
+
+
 class InstitutionMemoryResourcePreviewView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, org_id, memory_id, resource_id):
         resource, denied = institution_lesson_resource_or_403(
@@ -878,15 +914,17 @@ class InstitutionMemoryResourcePreviewView(PrivateClassroomResponseMixin, APIVie
         )
         if denied is not None:
             return denied
+        verify = institution_material_recheck(request, org_id, memory_id, resource_id, resource)
         if resource.kind == Resource.Kind.LINK:
+            verify()
             return Response({
                 "resource_id": str(resource.id), "name": resource.name,
                 "kind": "link", "page_count": 1, "source_url": resource.source_url,
             })
         try:
             payload = resource_preview_manifest(resource)
-        except (FileNotFoundError, OSError):
-            return Response({"detail": "Teaching material unavailable."}, status=404)
+        except STORAGE_READ_ERRORS as exc:
+            return institution_storage_failure(exc)
         except (ValueError, zipfile.BadZipFile):
             return Response({"detail": "Teaching material could not be previewed."}, status=422)
         except Exception:
@@ -910,6 +948,7 @@ class InstitutionMemoryResourcePreviewView(PrivateClassroomResponseMixin, APIVie
                     params = parse_qs(urlsplit(element["src"]).query)
                     path = (params.get("path") or [""])[0]
                     element["src"] = base + "pptx-media/?" + urlencode({"path": path})
+        verify()
         return Response(payload)
 
 
@@ -922,15 +961,15 @@ class InstitutionMemoryResourceFileView(PrivateClassroomResponseMixin, APIView):
             return denied
         if not resource.asset_id or not resource.asset.file:
             return Response(status=404)
-        try:
-            handle = resource.asset.file.open("rb")
-        except (OSError, FileNotFoundError):
-            return Response(status=404)
+        verify = institution_material_recheck(request, org_id, memory_id, resource_id, resource)
         content_type, _ = mimetypes.guess_type(resource.asset.original_name)
-        response = FileResponse(
-            handle, as_attachment=False, filename=resource.asset.original_name,
-            content_type=content_type or "application/octet-stream",
-        )
+        try:
+            response = open_file_response(
+                resource.asset.file, as_attachment=False, filename=resource.asset.original_name,
+                content_type=content_type or "application/octet-stream", verify=verify,
+            )
+        except STORAGE_READ_ERRORS as exc:
+            return institution_storage_failure(exc)
         response["Cache-Control"] = "private, no-store"
         if resource.kind == Resource.Kind.PDF:
             response["X-Frame-Options"] = "SAMEORIGIN"
@@ -950,12 +989,14 @@ class InstitutionMemoryRenderedPdfView(PrivateClassroomResponseMixin, APIView):
                 or not resource.asset.rendered_pdf
                 or not resource.asset.rendered_pdf_source_sha256):
             return Response(status=404)
+        verify = institution_material_recheck(request, org_id, memory_id, resource_id, resource)
         try:
-            handle = resource.asset.rendered_pdf.open("rb")
-        except (OSError, FileNotFoundError):
-            return Response(status=404)
-        response = FileResponse(handle, as_attachment=False,
-                                filename="presentation.pdf", content_type="application/pdf")
+            response = open_file_response(
+                resource.asset.rendered_pdf, as_attachment=False,
+                filename="presentation.pdf", content_type="application/pdf", verify=verify,
+            )
+        except STORAGE_READ_ERRORS as exc:
+            return institution_storage_failure(exc)
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         response["X-Frame-Options"] = "SAMEORIGIN"
@@ -971,14 +1012,18 @@ class InstitutionMemoryPptxMediaView(PrivateClassroomResponseMixin, APIView):
             return denied
         if resource.kind != Resource.Kind.PPTX:
             return Response(status=404)
+        verify = institution_material_recheck(request, org_id, memory_id, resource_id, resource)
         try:
             data, content_type = pptx_media_bytes(
                 resource, request.query_params.get("path", ""),
             )
-        except (OSError, KeyError, FileNotFoundError, zipfile.BadZipFile):
+        except STORAGE_READ_ERRORS as exc:
+            return institution_storage_failure(exc)
+        except (KeyError, zipfile.BadZipFile):
             return Response(status=404)
         except ValueError:
             return Response({"detail": "Presentation media exceeds safety limits."}, status=422)
+        verify()
         response = HttpResponse(data, content_type=content_type)
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"

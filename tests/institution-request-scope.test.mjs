@@ -76,3 +76,25 @@ test('management rejection and institution reader bind private records to access
   assert.match(reader, /scope.invalidate\(\)[\s\S]*?setState\(\{ loading: false, data: null/)
   assert.match(reader, /addEventListener\('visibilitychange', recheck\)/)
 })
+
+
+test('institution material endpoints recheck exact lesson authorization after preparation', () => {
+  const source = readFileSync(new URL('../backend/classrooms/institution_views.py', import.meta.url), 'utf8')
+  const helper = source.slice(source.indexOf('def institution_material_recheck('), source.indexOf('def institution_storage_failure('))
+  assert.match(helper, /expected = _institution_material_registration\(resource\)/)
+  assert.match(helper, /institution_lesson_resource_or_403\(\s*request, org_id, memory_id, resource_id/)
+  assert.match(helper, /raise PermissionDenied/)
+  assert.match(helper, /_institution_material_registration\(current\) != expected/)
+  const preview = source.slice(source.indexOf('class InstitutionMemoryResourcePreviewView'), source.indexOf('class InstitutionMemoryResourceFileView'))
+  assert.ok(preview.lastIndexOf('verify()') > preview.indexOf('resource_preview_manifest(resource)'))
+  for (const [start, end] of [['InstitutionMemoryResourceFileView', 'InstitutionMemoryRenderedPdfView'], ['InstitutionMemoryRenderedPdfView', 'InstitutionMemoryPptxMediaView']]) {
+    const view = source.slice(source.indexOf('class ' + start), source.indexOf('class ' + end))
+    assert.match(view, /open_file_response\([\s\S]*?verify=verify/)
+    assert.match(view, /except STORAGE_READ_ERRORS as exc:/)
+    assert.doesNotMatch(view, /\.open\("rb"\)/)
+  }
+  const media = source.slice(source.indexOf('class InstitutionMemoryPptxMediaView'))
+  assert.ok(media.indexOf('pptx_media_bytes(') < media.indexOf('verify()'))
+  assert.ok(media.indexOf('verify()') < media.indexOf('HttpResponse(data'))
+  assert.match(source, /status_code, payload = storage_read_failure\(exc\)/)
+})
