@@ -1,6 +1,7 @@
 import { requestKakshya } from './authenticateApi'
 import { clearAuthenticatedSession } from './localAuth'
 import { classroomFailure } from './classroomAccessStatus'
+import { normalizeBoardMaterialPreview } from './boardMaterialPreview'
 
 // This API is intentionally split: coordinator/teacher requests use a normal
 // Django personal session; class-only lobby requests use a separate restricted
@@ -184,33 +185,14 @@ export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision, e
 
 export const loadBoardTeacherMaterials = (shiftId, signal) => board(boardMaterialRoot(shiftId), { signal })
 
-export async function loadBoardTeacherMaterialPreview(shiftId, resourceId) {
+export async function loadBoardTeacherMaterialPreview(shift, resourceId) {
   const response = await board(
-    boardMaterialRoot(shiftId) + encodeURIComponent(resourceId) + '/preview/',
+    boardMaterialRoot(shift.id) + encodeURIComponent(resourceId) + '/preview/',
   )
   if (!response.ok) return response
-  const payload = response.data || {}
-  if (!payload.resource_id || !payload.kind) {
-    return { ok: false, error: 'The classroom document preview is invalid.' }
-  }
-  // Shape matches normalizeResourcePreview but intentionally carries no
-  // personal API URLs or browser-stored private authentication.
-  return {
-    ok: true,
-    preview: {
-      resourceId: String(payload.resource_id),
-      name: payload.name || 'Class material',
-      kind: payload.kind,
-      pageCount: Math.max(1, Number(payload.page_count || 1)),
-      width: Number(payload.width || 0),
-      height: Number(payload.height || 0),
-      pages: Array.isArray(payload.pages) ? payload.pages : [],
-      slides: Array.isArray(payload.slides) ? payload.slides : [],
-      fileUrl: payload.file_url || '',
-      sourceUrl: payload.source_url || '',
-      rendered: payload.rendered === true,
-    },
-  }
+  const preview = normalizeBoardMaterialPreview(response.data, shift, resourceId)
+  return preview ? { ok: true, preview } :
+    { ok: false, error: 'The classroom document preview could not be verified for this teaching turn.' }
 }
 export const issueDailyTeacherPin = (orgId, teacherId, day) => personal(
   orgRoot(orgId) + 'classroom-pins/' + encodeURIComponent(teacherId) + '/',

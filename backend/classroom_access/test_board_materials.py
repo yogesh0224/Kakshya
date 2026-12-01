@@ -148,6 +148,10 @@ class BoardTeacherMaterialTests(TestCase):
                    }):
             response = self.board_get(self.url(mine, "preview"))
         self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["resource_id"], str(mine.pk))
+        self.assertEqual(response.data["shift_id"], str(self.shift.pk))
+        self.assertEqual(response.data["teacher_id"], str(self.teacher.pk))
+        self.assertEqual(response.data["teaching_started_at"], ShiftTeachingState.objects.get(shift=self.shift).started_at)
         self.assertEqual(
             response.data["file_url"], self.url(mine, "file"),
         )
@@ -195,6 +199,23 @@ class BoardTeacherMaterialTests(TestCase):
         self.assertNotIn("/api/resources/", str(response.data))
         # A raw PPTX download is *not* available to board-only identity.
         self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 404)
+
+    def test_preview_revocation_during_manifest_preparation_denies_receipt(self):
+        mine = self.material()
+        self.activate()
+
+        def revoke_during_parse(resource):
+            TeacherDailyPin.objects.filter(
+                institution=self.org, teacher=self.teacher,
+                local_date=self.shift.local_date,
+            ).update(revoked_at=self.now)
+            return {"kind": "image", "page_count": 1, "resource_id": str(resource.pk)}
+
+        with patch("classroom_access.board_materials.resource_preview_manifest",
+                   side_effect=revoke_during_parse):
+            response = self.board_get(self.url(mine, "preview"))
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("file_url", response.data)
 
     def test_pin_revocation_immediately_revokes_material_read(self):
         mine = self.material()

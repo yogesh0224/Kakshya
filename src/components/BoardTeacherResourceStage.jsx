@@ -58,8 +58,11 @@ export default function BoardTeacherResourceStage({
   }, [pdfOwnerKey])
 
   const previewLoader = useCallback(
-    (resourceId) => loadBoardTeacherMaterialPreview(shift.id, resourceId),
-    [shift.id],
+    (resourceId) => loadBoardTeacherMaterialPreview({
+      id: shift.id, current_teacher_id: shift.current_teacher_id,
+      teaching_started_at: shift.teaching_started_at,
+    }, resourceId),
+    [shift.id, shift.current_teacher_id, shift.teaching_started_at],
   )
   const onInfo = useCallback((info) => {
     const resourceId = String(info?.resourceId || '')

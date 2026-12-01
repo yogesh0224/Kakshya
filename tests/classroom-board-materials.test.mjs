@@ -78,3 +78,58 @@ test('board handoff still has no false Class Memory saving badge', () => {
   assert.match(teaching, /"personal_identity_verified": False/)
   assert.match(teaching, /"private_resources_unlocked": False/)
 })
+
+
+const shift = { id: uuid, current_teacher_id: 'teacher-a', teaching_started_at: '2026-12-01T03:00:00.123456Z' }
+const receipt = { shift_id: uuid, teacher_id: shift.current_teacher_id, teaching_started_at: shift.teaching_started_at, resource_id: resource }
+const pdf = { ...receipt, kind: 'pdf', page_count: 2, file_url: prefix + 'file/' }
+
+test('board preview rejects a different resource or teaching turn and unscoped file routes', async () => {
+  const { normalizeBoardMaterialPreview: normalize } = await import('../src/lib/boardMaterialPreview.js')
+  assert.equal(normalize(pdf, shift, resource).fileUrl, prefix + 'file/')
+  for (const payload of [null, {}, { ...pdf, resource_id: uuid },
+    { ...pdf, teacher_id: 'teacher-b' }, { ...pdf, shift_id: resource },
+    { ...pdf, teaching_started_at: '2026-12-01T03:00:00.123457Z' },
+    { ...pdf, file_url: '/api/resources/' + resource + '/file/' },
+    { ...pdf, file_url: prefix.replace(resource, uuid) + 'file/' },
+    { ...pdf, file_url: 'https://example.org' + prefix + 'file/' },
+    { ...pdf, file_url: prefix + 'file/?download=1' },
+    { ...pdf, file_url: prefix + 'rendered/' },
+    { ...pdf, page_count: '2' }, { ...pdf, kind: 'html' }]) {
+    assert.equal(normalize(payload, shift, resource), null)
+  }
+})
+
+test('board preview supports scoped image, rendered PowerPoint, original slides and safe links', async () => {
+  const { normalizeBoardMaterialPreview: normalize } = await import('../src/lib/boardMaterialPreview.js')
+  assert.equal(normalize({ ...pdf, kind: 'image', page_count: 1 }, shift, resource).kind, 'image')
+  assert.equal(normalize({ ...pdf, rendered: true, source_kind: 'pptx', file_url: prefix + 'rendered/' }, shift, resource).rendered, true)
+  assert.equal(normalize({ ...pdf, rendered: true, source_kind: 'image', file_url: prefix + 'rendered/' }, shift, resource), null)
+  const image = { type: 'image', mediaPath: "ppt/media/a b(1).png", src: prefix + 'pptx-media/?path=ppt/media/a%20b%281%29.png' }
+  const pptx = { ...receipt, kind: 'pptx', page_count: 1, file_url: '', slides: [{ elements: [image] }] }
+  assert.deepEqual(normalize(pptx, shift, resource).slides, pptx.slides)
+  for (const replacement of [
+    { ...image, src: '/api/resources/' + resource + '/pptx-media/?path=ppt/media/a.png' },
+    { ...image, src: prefix + 'pptx-media/?path=ppt/media/other.png' },
+    { ...image, src: 'https://example.org/a.png' },
+    { ...image, mediaPath: 'ppt/media/../a.png', src: prefix + 'pptx-media/?path=ppt/media/../a.png' },
+    { type: 'image', src: image.src },
+  ]) assert.equal(normalize({ ...pptx, slides: [{ elements: [replacement] }] }, shift, resource), null)
+  const link = { ...receipt, kind: 'link', page_count: 1, source_url: 'https://example.org/lesson' }
+  assert.equal(normalize(link, shift, resource).sourceUrl, 'https://example.org/lesson')
+  assert.equal(normalize({ ...link, source_url: 'javascript:alert(1)' }, shift, resource).sourceUrl, '')
+})
+
+test('preview checks turn identity before painting and rechecks authorization after parsing', () => {
+  const api = read('src/lib/classroomAccessApi.js')
+  const presenter = read('src/components/BoardTeacherResourceStage.jsx')
+  const backend = read('backend/classroom_access/board_materials.py')
+  const preview = backend.slice(backend.indexOf('class BoardMaterialPreviewView'), backend.indexOf('class BoardMaterialFileView'))
+  assert.match(api, /normalizeBoardMaterialPreview\(response.data, shift, resourceId\)/)
+  assert.match(presenter, /loadBoardTeacherMaterialPreview\(\{\s*id: shift.id, current_teacher_id: shift.current_teacher_id,\s*teaching_started_at: shift.teaching_started_at/)
+  assert.ok(preview.indexOf('current_board_material_owner(') < preview.indexOf('resource_preview_manifest(resource)'))
+  assert.ok(preview.indexOf('resource_preview_manifest(resource)') < preview.lastIndexOf('current_board_material_owner('))
+  assert.match(preview, /current_state.started_at != state.started_at/)
+  assert.match(preview, /current_resource = _resource_or_denied/)
+  assert.match(preview, /payload.update\(receipt\)/)
+})

@@ -171,10 +171,19 @@ class BoardTeacherMaterialsView(BoardMaterialAPIView):
 
 class BoardMaterialPreviewView(BoardMaterialAPIView):
     def get(self, request, shift_id, resource_id):
-        shift, resource = self.material(request, shift_id, resource_id)
+        shift, teacher, state = current_board_material_owner(
+            shift_id=shift_id, board=_board_session(request), include_state=True,
+        )
+        resource = _resource_or_denied(shift, teacher, resource_id)
+        receipt = {
+            "shift_id": str(shift.pk),
+            "teacher_id": str(teacher.pk),
+            "teaching_started_at": state.started_at,
+            "resource_id": str(resource.pk),
+        }
         if resource.kind == Resource.Kind.LINK:
             return no_store_response({
-                "resource_id": str(resource.pk), "name": resource.name,
+                **receipt, "name": resource.name,
                 "kind": "link", "page_count": 1,
                 "source_url": resource.source_url,
             })
@@ -200,11 +209,28 @@ class BoardMaterialPreviewView(BoardMaterialAPIView):
         if resource.kind == Resource.Kind.PPTX:
             for slide in payload.get("slides", []):
                 for element in slide.get("elements", []):
-                    if element.get("type") == "image" and element.get("mediaPath"):
+                    if element.get("type") == "image":
+                        media_path = element.get("mediaPath")
+                        if not isinstance(media_path, str) or not media_path.startswith("ppt/media/"):
+                            return no_store_response(
+                                {"detail": "Material preview contains invalid media."},
+                                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            )
                         element["src"] = (
                             base + "pptx-media/?path=" +
-                            quote(element["mediaPath"], safe="/")
+                            quote(media_path, safe="/")
                         )
+        # Parsing may take time. Recheck the board and the resource before
+        # returning a manifest; never rebind a stale preview to a new turn.
+        current_shift, current_teacher, current_state = current_board_material_owner(
+            shift_id=shift_id, board=_board_session(request), include_state=True,
+        )
+        if (current_teacher.pk != teacher.pk or current_state.started_at != state.started_at):
+            raise PermissionDenied("This material preview belongs to a previous teaching turn.")
+        current_resource = _resource_or_denied(current_shift, current_teacher, resource_id)
+        if current_resource.asset_id != resource.asset_id or current_resource.kind != resource.kind:
+            raise PermissionDenied("This material has changed. Reopen the document.")
+        payload.update(receipt)
         return no_store_response(payload)
 
 
