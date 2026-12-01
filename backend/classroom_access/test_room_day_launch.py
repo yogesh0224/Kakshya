@@ -236,6 +236,9 @@ class RoomDayLaunchTests(TestCase):
         pin = self._issue()
         started = self._pin_claim(self.shift, code=pin)
         self.assertEqual(started.status_code, 200, started.data)
+        with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+            restored = self.board.get(f"/api/classroom-access/shifts/{self.shift.pk}/teaching/memory/")
+        self.assertEqual(restored.status_code, 200, restored.data)
         self.shift.closes_at = self.now + timedelta(minutes=1)
         self.shift.save(update_fields=["closes_at"])
         overdue = self.now + timedelta(minutes=2)
@@ -262,7 +265,8 @@ class RoomDayLaunchTests(TestCase):
             finished = self.board.post(
                 f"/api/classroom-access/shifts/{self.shift.pk}/teaching/memory/finish/",
                 {
-                    "expected_revision": 0,
+                    "expected_revision": restored.data["revision"],
+                    "expected_session_id": restored.data["session_id"],
                     "snapshot": {
                         "boards": [{
                             "id": "board-1", "name": "Whiteboard 1",

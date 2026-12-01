@@ -51,11 +51,12 @@ class BoardMemoryTests(TestCase):
             "points": [{"x": 0.1, "y": 0.2}, {"x": 0.4, "y": 0.5}],
         }]
 
-    def post(self, snapshot, revision=0, finish=False):
+    def post(self, snapshot, revision=0, finish=False, session_id=None):
         path = self.url() + ("finish/" if finish else "")
         with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
             return self.board.post(path, {
                 "snapshot": snapshot, "expected_revision": revision,
+                "expected_session_id": self.lesson_id if session_id is None else session_id,
             }, format="json")
 
     def get(self):
@@ -67,6 +68,9 @@ class BoardMemoryTests(TestCase):
         code = self._issue()
         accepted = self._claim(self.shift, self.teacher, code)
         self.assertEqual(accepted.status_code, 200, accepted.data)
+        restored = self.get()
+        self.assertEqual(restored.status_code, 200, restored.data)
+        self.lesson_id = restored.data["session_id"]
         return accepted
 
     def test_claim_creates_native_session_and_restore_has_empty_checkpoint(self):
@@ -278,6 +282,40 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(stale.status_code, 409, stale.data)
         self.assertEqual(stale.data["code"], "stale_board_memory_revision")
         self.assertEqual(self.get().data["boards"][0]["strokes"], self.ink())
+
+    def test_missing_invalid_or_foreign_session_identity_never_mutates(self):
+        from uuid import uuid4
+        self.activate()
+        first = self.post(self.snapshot(self.ink()))
+        self.assertEqual(first.status_code, 200, first.data)
+        original = TeachingSession.objects.get(pk=self.lesson_id)
+        for finish in (False, True):
+            path = self.url() + ("finish/" if finish else "")
+            for fields, status in (
+                ({}, 400),
+                ({"expected_session_id": None}, 400),
+                ({"expected_session_id": 123}, 400),
+                ({"expected_session_id": "not-a-uuid"}, 400),
+                ({"expected_session_id": str(uuid4())}, 409),
+            ):
+                with self.subTest(finish=finish, fields=fields):
+                    with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+                        rejected = self.board.post(path, {
+                            "snapshot": self.snapshot([]), "expected_revision": 1,
+                            **fields,
+                        }, format="json")
+                    self.assertEqual(rejected.status_code, status, rejected.data)
+                    if status == 409:
+                        self.assertEqual(rejected.data["code"], "stale_board_memory_session")
+                        self.assertNotIn("current_revision", rejected.data)
+                    self.assertEqual(rejected["Cache-Control"], "private, no-store")
+                    fresh = TeachingSession.objects.get(pk=self.lesson_id)
+                    self.assertEqual(fresh.revision, original.revision)
+                    self.assertEqual(fresh.current_stage, original.current_stage)
+                    self.assertEqual(fresh.status, TeachingSession.Status.ACTIVE)
+                    self.assertEqual(self.get().data["boards"][0]["strokes"], self.ink())
+                    self.assertFalse(ClassMemory.objects.filter(session=fresh).exists())
+                    self.assertEqual(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id, self.teacher.pk)
 
     def test_failing_class_memory_commit_preserves_active_turn_and_checkpoint(self):
         self.activate()
@@ -573,7 +611,7 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(self.manager.post(room_root + "revoke/", {}, format="json").status_code, 200)
         with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
             with self.assertRaises(PermissionDenied):
-                checkpoint_board_memory(shift_id=self.shift.pk, board=board, payload=self.snapshot([]), expected_revision=1)
+                checkpoint_board_memory(shift_id=self.shift.pk, board=board, payload=self.snapshot([]), expected_revision=1, expected_session_id=self.lesson_id)
         self.assertEqual(TeachingSession.objects.get(pk=saved.data["session_id"]).revision, 1)
 
     def test_recovery_rejects_changed_turn_binding(self):

@@ -609,8 +609,12 @@ class WeeklyRoutineTests(TestCase):
                 )
 
         def finish(when):
+            with patch("classroom_access.board_materials.timezone.now", return_value=when):
+                restored = self.board.get(f"/api/classroom-access/shifts/{shift.pk}/teaching/memory/")
+            self.assertEqual(restored.status_code, 200, restored.data)
             payload = {
-                "expected_revision": 0,
+                "expected_revision": restored.data["revision"],
+                "expected_session_id": restored.data["session_id"],
                 "snapshot": {
                     "boards": [{"id": "board-1", "name": "Whiteboard 1",
                                 "backgroundStyle": "grid", "strokes": []}],

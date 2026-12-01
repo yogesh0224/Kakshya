@@ -58,10 +58,14 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         # The previous bare end endpoint is intentionally blocked: every
         # board handoff must commit a native ClassMemory first.
         with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+            root = f"/api/classroom-access/shifts/{shift.pk}/teaching/memory/"
+            restored = self.board.get(root)
+            self.assertEqual(restored.status_code, 200, restored.data)
             return self.board.post(
-                f"/api/classroom-access/shifts/{shift.pk}/teaching/memory/finish/",
+                root + "finish/",
                 {
-                    "expected_revision": 0,
+                    "expected_revision": restored.data["revision"],
+                    "expected_session_id": restored.data["session_id"],
                     "snapshot": {
                         "boards": [{
                             "id": "board-1", "name": "Whiteboard 1",

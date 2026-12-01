@@ -418,8 +418,10 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
             ],
             "stage": {"mode": "whiteboard", "id": "board-1", "page": 1},
         }
+        restored = self.require(board, "GET", teaching + "memory/", 200)
         done = self.require(board, "POST", teaching + "memory/finish/", 201,
-                            {"snapshot": snapshot, "expected_revision": 0})
+                            {"snapshot": snapshot, "expected_revision": restored["revision"],
+                             "expected_session_id": restored["session_id"]})
         self.assertTrue(done["saved"])
         memory = self.require(teacher, "GET", f"/api/memories/{done['memory_id']}/", 200)
         self.assertEqual(memory["classroom_id"], class_id)

@@ -173,13 +173,13 @@ export const finalizeInterruptedBoardLesson = (sessionId) => personal(
 export const loadBoardTeachingMemory = (shiftId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
 )
-export const checkpointBoardTeachingMemory = (shiftId, snapshot, expectedRevision) => board(
+export const checkpointBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
-  { method: 'POST', body: { snapshot, expected_revision: expectedRevision } },
+  { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId } },
 )
-export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision) => board(
+export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/finish/',
-  { method: 'POST', body: { snapshot, expected_revision: expectedRevision } },
+  { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId } },
 )
 
 export const loadBoardTeacherMaterials = (shiftId, signal) => board(boardMaterialRoot(shiftId), { signal })

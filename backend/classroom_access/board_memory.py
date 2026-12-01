@@ -9,6 +9,7 @@ out-of-order or stale autosave from overwriting an acknowledged checkpoint.
 """
 import json
 import re
+from uuid import UUID
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -34,6 +35,10 @@ MAX_PAGES = 160
 MAX_STROKES_PER_TARGET = 1600
 MAX_VISITS = 400
 VALID_BACKGROUNDS = {option[0] for option in WhiteboardSheet.BACKGROUND_STYLES}
+
+
+class BoardSessionConflict(Exception):
+    """A delayed mutation belongs to a different teaching session."""
 
 
 class BoardRevisionConflict(Exception):
@@ -217,7 +222,14 @@ def read_board_memory(*, shift_id, board):
 
 @transaction.atomic
 def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
-                            allow_finalization=False):
+                            expected_session_id, allow_finalization=False):
+    if not isinstance(expected_session_id, str) or len(expected_session_id) != 36:
+        raise ValidationError("Expected teaching session ID must be a canonical UUID.")
+    try:
+        if str(UUID(expected_session_id)) != expected_session_id:
+            raise ValueError
+    except ValueError:
+        raise ValidationError("Expected teaching session ID must be a canonical UUID.") from None
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError("Expected lesson revision must be a non-negative integer.")
     boards, pages, visits = validate_checkpoint(payload)
@@ -252,6 +264,11 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         allow_finalization=allow_finalization,
     )
     session = board_lesson(shift=authorized, teacher=teacher, state=state, for_update=True)
+    # A paired board cookie and revision are not unique to a teaching turn.
+    # Compare the request's immutable identity under the same locks, BEFORE
+    # creating whiteboards, changing ink, recording moments or finalizing.
+    if str(session.pk) != expected_session_id:
+        raise BoardSessionConflict()
     if session.revision != expected_revision:
         raise BoardRevisionConflict(session.revision)
 
@@ -414,13 +431,13 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
 
 
 @transaction.atomic
-def finish_board_memory(*, shift_id, board, payload, expected_revision):
+def finish_board_memory(*, shift_id, board, payload, expected_revision, expected_session_id):
     # Saving and Class Memory finalization are one transaction. A failed
     # commit leaves the PIN teaching turn active, with ink still on the board.
     saved = checkpoint_board_memory(
         shift_id=shift_id, board=board,
         payload=payload, expected_revision=expected_revision,
-        allow_finalization=True,
+        expected_session_id=expected_session_id, allow_finalization=True,
     )
     shift = ClassShift.objects.select_for_update().get(pk=shift_id)
     _, teacher = current_board_material_owner(
@@ -428,6 +445,9 @@ def finish_board_memory(*, shift_id, board, payload, expected_revision):
     )
     state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
     session = board_lesson(shift=shift, teacher=teacher, state=state, for_update=True)
+    if str(session.pk) != expected_session_id:
+        # Roll back the checkpoint if the finalization target ever differs.
+        raise BoardSessionConflict()
     period = TeachingPeriod.objects.filter(
         shift=shift, teaching_session=session,
     ).first()

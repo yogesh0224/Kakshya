@@ -251,7 +251,7 @@ export default function SharedBoardTeachingDesk({
         const expectedRevision = revisionRef.current
         const expectedLessonId = lessonIdRef.current
         const result = await checkpointBoardTeachingMemory(
-          shift.id, pending, expectedRevision,
+          shift.id, pending, expectedRevision, expectedLessonId,
         )
         if (!result.ok) {
           setSaveState('error')
@@ -290,15 +290,21 @@ export default function SharedBoardTeachingDesk({
   const finish = async () => {
     if (!memoryReady || finishingRef.current || busy) return
     if (!window.confirm('Save this teacher’s lesson to Class Memory and hand over the board?')) return
+    const expectedLessonId = lessonIdRef.current
     finishingRef.current = true
     setFinishing(true)
     try {
       if (!await flushCheckpoint()) return
       const latest = latestCheckpointRef.current.snapshot
+      if (lessonIdRef.current !== expectedLessonId) {
+        setSaveState('error')
+        setSaveError('The teaching turn changed. Handoff is blocked.')
+        return
+      }
       const result = await finishBoardTeachingMemory(
-        shift.id, latest, revisionRef.current,
+        shift.id, latest, revisionRef.current, expectedLessonId,
       )
-      if (!result.ok || !validBoardFinishReceipt(result.data, lessonIdRef.current)) {
+      if (!result.ok || !validBoardFinishReceipt(result.data, expectedLessonId)) {
         setSaveState('error')
         setSaveError(result.error || 'Class Memory commit failed; the board has not been handed over.')
         return

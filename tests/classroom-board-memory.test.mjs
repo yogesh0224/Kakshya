@@ -54,7 +54,8 @@ test('board-only handoff cannot bypass native Class Memory commit', () => {
   assert.doesNotMatch(page, /endBoardTeacher\(/)
   assert.match(views, /Save and hand over through the Class Memory finish action/)
   assert.match(urls, /BoardMemoryFinishView\.as_view\(\)/)
-  assert.match(api, /expected_revision: expectedRevision/)
+  assert.match(api, /expected_revision: expectedRevision, expected_session_id: expectedSessionId/)
+  assert.equal((api.match(/expected_session_id: expectedSessionId/g) || []).length, 2)
 })
 
 test('board writes use existing teaching persistence and room/PIN checks', () => {
@@ -91,13 +92,13 @@ test('checkpoint comparison reuses the encoded snapshot and acknowledges the sub
   assert.match(flush, /while \(true\) \{\s*const \{ snapshot: pending, encoded \} = latestCheckpointRef\.current/)
   assert.doesNotMatch(flush, /JSON\.stringify/)
   assert.match(flush, /if \(encoded === acknowledgedRef\.current\)/)
-  assert.match(flush, /await checkpointBoardTeachingMemory\(\s*shift\.id, pending, expectedRevision,/)
+  assert.match(flush, /await checkpointBoardTeachingMemory\(\s*shift\.id, pending, expectedRevision, expectedLessonId,/)
   assert.match(flush, /const expectedRevision = revisionRef\.current/)
   assert.match(flush, /const expectedLessonId = lessonIdRef\.current/)
   assert.match(flush, /if \(!result\.ok\) \{[\s\S]*?return false/)
   assert.match(flush, /if \(!validBoardCheckpointReceipt\(result\.data, expectedLessonId, expectedRevision\)\) \{[\s\S]*?return false\s*\}\s*revisionRef\.current = result\.data\.revision\s*acknowledgedRef\.current = encoded/)
   assert.match(ui, /if \(!await flushCheckpoint\(\)\) return\s*const latest = latestCheckpointRef\.current\.snapshot/)
-  assert.match(ui, /finishBoardTeachingMemory\(\s*shift\.id, latest, revisionRef\.current,/)
+  assert.match(ui, /finishBoardTeachingMemory\(\s*shift\.id, latest, revisionRef\.current, expectedLessonId,/)
 })
 
 
@@ -192,5 +193,22 @@ test('board autosave deadline and receipt checks are wired before acknowledgemen
   assert.match(ui, /if \(flushPromiseRef\.current\) return flushPromiseRef\.current\s*checkpointSchedule\.reset\(\)/)
   assert.match(ui, /snapshotJson === acknowledgedRef\.current\) \{\s*checkpointSchedule\.reset\(\)/)
   assert.match(ui, /if \(!finishingRef\.current\) void flushCheckpoint\(\)\s*\}, checkpointSchedule\.delay\(\)\)/)
-  assert.match(ui, /if \(!result\.ok \|\| !validBoardFinishReceipt\(result\.data, lessonIdRef\.current\)\) \{[\s\S]*?return[\s\S]*?await onFinish\(shift, result\.data\)/)
+  assert.match(ui, /if \(!result\.ok \|\| !validBoardFinishReceipt\(result\.data, expectedLessonId\)\) \{[\s\S]*?return[\s\S]*?await onFinish\(shift, result\.data\)/)
+})
+
+
+test('board session identity is required and checked before any teaching mutation', () => {
+  const source = read('backend/classroom_access/board_memory.py')
+  const checkpoint = source.slice(source.indexOf('def checkpoint_board_memory('), source.indexOf('def finish_board_memory('))
+  const locked = checkpoint.indexOf('board_lesson(shift=authorized, teacher=teacher, state=state, for_update=True)')
+  const fence = checkpoint.indexOf('if str(session.pk) != expected_session_id:')
+  const revision = checkpoint.indexOf('if session.revision != expected_revision:')
+  assert.ok(locked >= 0 && fence > locked && revision > fence)
+  assert.ok(revision < checkpoint.indexOf('existing_boards ='))
+  const finish = source.slice(source.indexOf('def finish_board_memory('))
+  assert.match(finish, /expected_session_id=expected_session_id, allow_finalization=True/)
+  assert.ok(finish.indexOf('if str(session.pk) != expected_session_id:') < finish.indexOf('end_teaching_session('))
+  const views = read('backend/classroom_access/board_memory_views.py')
+  assert.equal((views.match(/expected_session_id=request.data.get\("expected_session_id"\)/g) || []).length, 2)
+  assert.equal((views.match(/"code": "stale_board_memory_session"/g) || []).length, 2)
 })

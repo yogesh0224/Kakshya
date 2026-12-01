@@ -154,11 +154,15 @@ class IntegratedClassroomLifecycleTests(TestCase):
                 {"teacher_id": str(self.teacher.pk), "pin": pins[0]}, format="json")
             self.assertEqual(claimed.status_code, 200)
             self.assertEqual(shift.periods.get(position=1).status, TeachingPeriod.Status.ACTIVE)
+            restored = self.board.get(memory_url)
+            self.assertEqual(restored.status_code, 200, restored.data)
             saved = self.board.post(memory_url,
-                {"snapshot": self.snapshot(self.ink()), "expected_revision": 0}, format="json")
+                {"snapshot": self.snapshot(self.ink()), "expected_revision": 0,
+                 "expected_session_id": restored.data["session_id"]}, format="json")
             self.assertEqual(saved.status_code, 200)
             done = self.board.post(memory_url + "finish/",
-                {"snapshot": self.snapshot(self.ink()), "expected_revision": saved.data["revision"]},
+                {"snapshot": self.snapshot(self.ink()), "expected_revision": saved.data["revision"],
+                 "expected_session_id": saved.data["session_id"]},
                 format="json")
             self.assertEqual(done.status_code, 201)
             first = ClassMemory.objects.get(pk=done.data["memory_id"])
@@ -177,8 +181,24 @@ class IntegratedClassroomLifecycleTests(TestCase):
             self.assertEqual(fresh.status_code, 200)
             self.assertEqual(fresh.data["revision"], 0)
             self.assertEqual(fresh.data["boards"][0]["strokes"], [])
+            # Both teaching turns began at revision zero. A delayed request
+            # carrying the previous teacher's lesson must not affect this turn.
+            self.assertNotEqual(restored.data["session_id"], fresh.data["session_id"])
+            for path in (memory_url, memory_url + "finish/"):
+                stale = self.board.post(path, {
+                    "snapshot": self.snapshot(self.ink()),
+                    "expected_revision": restored.data["revision"],
+                    "expected_session_id": restored.data["session_id"],
+                }, format="json")
+                self.assertEqual(stale.status_code, 409, stale.data)
+                self.assertEqual(stale.data["code"], "stale_board_memory_session")
+                self.assertEqual(self.board.get(memory_url).data, fresh.data)
+                self.assertEqual(shift.periods.get(position=2).status, TeachingPeriod.Status.ACTIVE)
+                self.assertEqual(ShiftTeachingState.objects.get(shift=shift).current_teacher_id, self.outsider.pk)
+                self.assertEqual(ClassMemory.objects.filter(classroom=self.management).count(), 1)
             done = self.board.post(memory_url + "finish/",
-                {"snapshot": self.snapshot([]), "expected_revision": 0}, format="json")
+                {"snapshot": self.snapshot([]), "expected_revision": 0,
+                 "expected_session_id": fresh.data["session_id"]}, format="json")
             self.assertEqual(done.status_code, 201)
             second = ClassMemory.objects.get(pk=done.data["memory_id"])
             self.assertEqual(second.committed_by_id, self.outsider.pk)
