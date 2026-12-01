@@ -15,3 +15,7 @@ Expected standalone 157 Python / 646 frontend; six source tests authored. Separa
 ## Pending
 
 Target service mapping, production settings/secret transport, private media mount or bucket, actual shared Redis and TLS, role/schema/backup and restore, CI or approved isolated tests, actual native classroom and performance, rollout/rollback artifact and protection. No deploy, provider configuration, migrations, new database, worktree or main merge. Release HOLD.
+
+## Follow-up: direct shell execution failure
+
+Owner-provided Docker log for 97fb76ecdbee6b72d4e4fa39a6d12b67495ec50f: 616 source files, 157 standalone Python, 646 frontend, build/export PASS. Backend dependencies installed and pip check passed; collectstatic copied 154 files, post-processed 145. Offline boot failed with FileNotFoundError launching /app/backend-entrypoint.sh despite successful COPY and chmod. Exact interpreter/byte-level cause not established. Replace shell entrypoint with explicit Python invocation in both runtime ENTRYPOINT and smoke. Python validates PORT, forces production settings, runs configuration gate with check=True and uses os.execv to preserve server signal handling. No gate bypass or change to worker settings. Three added pure tests for startup refusal, port validation and identical invocation; prior gate test now exercises mocked execution order. Expected 160 standalone Python / 646 frontend. Exact-head Docker source and backend smoke still required. No DB or infrastructure changes.

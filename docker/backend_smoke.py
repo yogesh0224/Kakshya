@@ -3,6 +3,7 @@ import http.client
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 
@@ -58,7 +59,7 @@ def main():
         "EMAIL_USE_SSL": "0",
         "PORT": "8000",
     }
-    process = subprocess.Popen(["/app/backend-entrypoint.sh"], cwd="/app", env=env)
+    process = subprocess.Popen([sys.executable, "/app/backend_entrypoint.py"], cwd="/app", env=env)
     try:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:

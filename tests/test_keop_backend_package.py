@@ -1,6 +1,11 @@
 """Source-only checks; real backend image smoke is a separate Docker build."""
 from pathlib import Path
+import os
+import runpy
+import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
 from scripts.docker_backend_verify import build_command
 
@@ -32,10 +37,45 @@ class BackendPackageTests(unittest.TestCase):
         self.assertNotIn("manage.py migrate", text)
 
     def test_runtime_gate_precedes_exec(self):
-        text = (ROOT / "docker/backend-entrypoint.sh").read_text()
-        self.assertLess(text.index("manage.py keop_deployment_config"), text.index("exec python -m gunicorn"))
-        self.assertNotIn("runserver", text)
-        self.assertNotIn("manage.py migrate", text)
+        entrypoint = runpy.run_path(str(ROOT / "docker/backend_entrypoint.py"))["main"]
+        events = []
+        with patch.dict(os.environ, {"DJANGO_SETTINGS_MODULE": "wrong", "PORT": "8123"}, clear=True), \
+                patch("subprocess.run", side_effect=lambda *a, **kw: events.append(("gate", a, kw))), \
+                patch("os.chdir"), \
+                patch("os.execv", side_effect=lambda *a: events.append(("exec", a))):
+            entrypoint()
+            self.assertEqual(os.environ["DJANGO_SETTINGS_MODULE"], "kakshya.settings_production")
+        self.assertEqual([event[0] for event in events], ["gate", "exec"])
+        self.assertEqual(events[0][1][0], [sys.executable, "manage.py", "keop_deployment_config"])
+        self.assertEqual(events[0][2], {"cwd": "/app", "check": True})
+        self.assertIn("0.0.0.0:8123", events[1][1][1])
+
+    def test_failed_configuration_never_executes_server(self):
+        entrypoint = runpy.run_path(str(ROOT / "docker/backend_entrypoint.py"))["main"]
+        with patch.dict(os.environ, {"PORT": "8000"}, clear=True), \
+                patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "gate")), \
+                patch("os.chdir"), patch("os.execv") as launch:
+            with self.assertRaises(subprocess.CalledProcessError):
+                entrypoint()
+            launch.assert_not_called()
+
+    def test_invalid_port_never_runs_gate_or_server(self):
+        entrypoint = runpy.run_path(str(ROOT / "docker/backend_entrypoint.py"))["main"]
+        for value in ("-1", "0", "65536", "invalid", "8000;exit", "１２３"):
+            with patch.dict(os.environ, {"PORT": value}, clear=True), \
+                    patch("subprocess.run") as gate, patch("os.execv") as launch:
+                with self.assertRaises(SystemExit):
+                    entrypoint()
+                gate.assert_not_called()
+                launch.assert_not_called()
+
+    def test_image_and_smoke_use_same_python_entrypoint(self):
+        dockerfile = (ROOT / "docker/backend.Dockerfile").read_text()
+        smoke = (ROOT / "docker/backend_smoke.py").read_text()
+        self.assertIn('ENTRYPOINT ["python", "/app/backend_entrypoint.py"]', dockerfile)
+        self.assertIn('[sys.executable, "/app/backend_entrypoint.py"]', smoke)
+        self.assertNotIn("backend-entrypoint.sh", dockerfile)
+        self.assertNotIn("backend-entrypoint.sh", smoke)
 
     def test_production_settings_opt_in_and_private_media(self):
         text = (ROOT / "backend/kakshya/settings_production.py").read_text()
