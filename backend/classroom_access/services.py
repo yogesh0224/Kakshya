@@ -368,7 +368,10 @@ def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_
         raise ValidationError("Unknown institutional timezone.")
     if opens_at.astimezone(tz).date() != local_date:
         raise ValidationError("Shift start must be on the stated local date.")
-    Classroom.objects.select_for_update().get(pk=classroom.pk)
+    classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
+    require_class_coordinator(coordinator, classroom)
+    if not classroom_accepts_changes(classroom):
+        raise ValidationError("The class is not active.")
     if ClassShift.objects.filter(
         classroom=classroom, local_date=local_date, label=label,
     ).exists():
@@ -394,13 +397,13 @@ def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_
 def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
                  expected_revision, now=None):
     """Change only a future planned shift. Never move active or historic lessons."""
-    now = now or timezone.now()
     # Same lock order as create_shift: class first, shift second.
     classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
     require_class_coordinator(coordinator, classroom)
     if not classroom_accepts_changes(classroom):
         raise ValidationError("The class is not active.")
     shift = ClassShift.objects.select_for_update().get(pk=shift.pk, classroom=classroom)
+    now = now or timezone.now()
     if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
         raise ValidationError("Only planned shifts that have not started can be edited.")
     if type(expected_revision) is not int or expected_revision != shift.revision:
@@ -458,13 +461,13 @@ def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
 @transaction.atomic
 def cancel_shift(*, coordinator, shift, expected_revision, now=None):
     """Safely cancel an unopened future shift, without deleting any records."""
-    now = now or timezone.now()
     # Match the class -> shift lock ordering used by edits and QR approval.
     classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
     require_class_coordinator(coordinator, classroom)
     shift = ClassShift.objects.select_for_update().get(
         pk=shift.pk, classroom=classroom,
     )
+    now = now or timezone.now()
     if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
         raise ValidationError(
             "Only scheduled shifts that have not started may be cancelled."
@@ -490,10 +493,12 @@ def cancel_shift(*, coordinator, shift, expected_revision, now=None):
 @transaction.atomic
 def create_period(*, coordinator, shift, teacher, position, subject,
                   starts_at, ends_at):
-    # Lock only the shift row; the nullable Classroom.organization relation
-    # cannot be included in PostgreSQL FOR UPDATE.
-    shift = ClassShift.objects.select_for_update().get(pk=shift.pk)
-    require_class_coordinator(coordinator, shift.classroom)
+    # Class before shift, matching claims and timetable mutations. Creating
+    # the period's audit row also references this class, so do not wait on
+    # its FK while holding only the shift lock.
+    classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
+    shift = ClassShift.objects.select_for_update().get(pk=shift.pk, classroom=classroom)
+    require_class_coordinator(coordinator, classroom)
     if shift.status != ClassShift.Status.PLANNED:
         raise ValidationError("Only planned shifts can be edited.")
     if not eligible_teacher(teacher, shift.classroom):

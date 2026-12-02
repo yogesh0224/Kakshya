@@ -48,3 +48,22 @@ test('backend manual code cannot open teaching or private resources', () => {
   assert.match(room, /"manual_code": issue_manual_activation_code\(raw\)/)
   assert.match(views, /"manual_code": issue_manual_activation_code\(raw\)/)
 })
+
+
+test('legacy shift mutation decisions use class-first locks and the post-lock clock', () => {
+  const source = read('backend/classroom_access/services.py')
+  const create = source.slice(source.indexOf('def create_shift('), source.indexOf('def update_shift('))
+  const update = source.slice(source.indexOf('def update_shift('), source.indexOf('def cancel_shift('))
+  const cancel = source.slice(source.indexOf('def cancel_shift('), source.indexOf('def create_period('))
+  const period = source.slice(source.indexOf('def create_period('), source.indexOf('def borrow_next_period_minutes('))
+  const classLock = create.indexOf('Classroom.objects.select_for_update()')
+  assert.ok(classLock >= 0 && create.indexOf('require_class_coordinator(coordinator, classroom)', classLock) > classLock)
+  for (const mutation of [update, cancel]) {
+    const klass = mutation.indexOf('Classroom.objects.select_for_update()')
+    const shift = mutation.indexOf('ClassShift.objects.select_for_update()')
+    const clock = mutation.indexOf('now = now or timezone.now()')
+    assert.ok(klass >= 0 && klass < shift && shift < clock && clock < mutation.indexOf('now >= shift.opens_at'))
+  }
+  assert.ok(period.indexOf('Classroom.objects.select_for_update()') >= 0 &&
+    period.indexOf('Classroom.objects.select_for_update()') < period.indexOf('ClassShift.objects.select_for_update()'))
+})

@@ -340,3 +340,18 @@ test('restart receipt lookup never resends handwriting or releases a board on an
   assert.match(confirm, /return _confirmed_finished_board_receipt\(/)
   assert.doesNotMatch(confirm, /checkpoint_board_memory\(|end_teaching_session\(|\.save\(|\.update\(/)
 })
+
+
+test('personal recovery rechecks exact board PIN proof and legacy session under authority locks', () => {
+  const source = read('backend/classroom_access/board_memory_recovery.py')
+  const can = source.slice(source.indexOf('def can_recover_board_lesson('), source.indexOf('class PersonalInterruptedBoardLessonsView'))
+  const finish = source.slice(source.indexOf('class PersonalInterruptedBoardLessonFinishView'))
+  assert.match(can, /nepal_day\(now\) != shift.local_date/)
+  assert.match(can, /room_session.room.classrooms.filter\(pk=shift.classroom_id\).exists\(\)/)
+  assert.match(can, /"room_id": room_session.room_id/)
+  assert.match(can, /"room__isnull": True/)
+  assert.ok(finish.indexOf('ClassLobbySession.objects.select_for_update()') < finish.indexOf('Institution.objects.select_for_update()'))
+  assert.match(finish, /state.lobby_session.refresh_from_db\(\)/)
+  assert.ok(finish.indexOf('Institution.objects.select_for_update()') < finish.indexOf('request.user.refresh_from_db(fields=["is_active"])'))
+  assert.match(finish, /not institution.active or not request.user.is_active/)
+})

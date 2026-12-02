@@ -802,3 +802,24 @@ class BoardMemoryTests(TestCase):
             denied = other.post(self.url() + "finish-status/", fields, format="json")
         self.assertIn(denied.status_code, (401, 403))
         self.assertEqual(ClassMemory.objects.filter(session_id=self.lesson_id).count(), 1)
+
+
+    def test_personal_recovery_does_not_treat_another_room_pin_use_as_live_proof(self):
+        from .models import RoomDevice
+        from .board_memory_recovery import can_recover_board_lesson
+        self.activate()
+        saved = self.post(self.snapshot(self.ink()))
+        self.assertEqual(saved.status_code, 200, saved.data)
+        session = TeachingSession.objects.get(pk=self.lesson_id)
+        state = ShiftTeachingState.objects.get(shift=self.shift)
+        self.assertFalse(can_recover_board_lesson(session, self.shift, state, now=self.now))
+        wrong_room = RoomDevice.objects.create(institution=self.org, name="Other room")
+        wrong_room.classrooms.add(self.management)
+        ShiftTeacherPinUse.objects.filter(shift=self.shift, teacher=self.teacher).update(room=wrong_room)
+        self.assertTrue(can_recover_board_lesson(session, self.shift, state, now=self.now))
+        target = f"/api/classroom-access/teaching/recovery/{self.lesson_id}/finish/"
+        with patch("classroom_access.board_memory_recovery.timezone.now", return_value=self.now):
+            recovered = self.phone.post(target, {}, format="json")
+        self.assertEqual(recovered.status_code, 201, recovered.data)
+        self.assertEqual(ClassMemory.objects.get(session=session).snapshot["annotations"][0]["strokes"], self.ink())
+        self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)

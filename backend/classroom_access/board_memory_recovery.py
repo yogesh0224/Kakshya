@@ -21,6 +21,7 @@ from teaching.services import end_teaching_session
 
 from .lobby_views import no_store_response
 from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
+from .teaching_services import nepal_day
 
 
 def verified_turn(session):
@@ -53,17 +54,21 @@ def can_recover_board_lesson(session, shift, state, now=None):
         return False
     if state.current_teacher_id is None:
         return state.started_at is None
-    if shift.status != ClassShift.Status.ACTIVE or not (shift.opens_at <= now < shift.closes_at):
+    if (shift.status != ClassShift.Status.ACTIVE or nepal_day(now) != shift.local_date
+            or not (shift.opens_at <= now < shift.closes_at)):
         return True
     room_session = state.room_session
     lobby_session = state.lobby_session
     if room_session is not None:
         from .room_services import valid_room_session
-        if not valid_room_session(room_session, now=now):
+        if (not valid_room_session(room_session, now=now)
+                or room_session.room.institution_id != shift.classroom.organization_id
+                or not room_session.room.classrooms.filter(pk=shift.classroom_id).exists()):
             return True
     elif lobby_session is not None:
         from .lobby_services import _valid_lobby
-        if not _valid_lobby(lobby_session, now=now):
+        if (not _valid_lobby(lobby_session, now=now)
+                or lobby_session.class_account.classroom_id != shift.classroom_id):
             return True
     else:
         return True
@@ -78,6 +83,7 @@ def can_recover_board_lesson(session, shift, state, now=None):
         shift=shift, classroom_id=shift.classroom_id,
         teacher_id=state.current_teacher_id, local_date=shift.local_date,
         pin_generation=issued.generation,
+        **({"room_id": room_session.room_id} if room_session is not None else {"room__isnull": True}),
     ).exists()
 
 
@@ -138,10 +144,17 @@ class PersonalInterruptedBoardLessonFinishView(PrivateClassroomResponseMixin, AP
             from .models import RoomDevice
             RoomDevice.objects.select_for_update().get(pk=state.room_session.room_id)
             state.room_session.refresh_from_db()
+        elif state is not None and state.lobby_session_id:
+            from .models import ClassLobbySession
+            ClassLobbySession.objects.select_for_update().get(pk=state.lobby_session_id)
+            state.lobby_session.refresh_from_db()
         from operations.models import Institution
-        Institution.objects.select_for_update().get(pk=candidate.classroom.organization_id)
+        institution = Institution.objects.select_for_update().get(pk=candidate.classroom.organization_id)
         session = TeachingSession.objects.select_for_update().get(pk=candidate.pk)
-        if session.started_by_id != request.user.pk or not active_teacher_membership(request.user, session.classroom):
+        request.user.refresh_from_db(fields=["is_active"])
+        if (not institution.active or not request.user.is_active
+                or session.started_by_id != request.user.pk
+                or not active_teacher_membership(request.user, session.classroom)):
             raise PermissionDenied("Only the original assigned teacher can recover this lesson.")
         turn = verified_turn(session)
         if (turn is None or turn["shift_id"] != str(shift.pk)
