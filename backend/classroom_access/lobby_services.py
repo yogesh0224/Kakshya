@@ -210,16 +210,18 @@ def _activation_window_allowed(shift, *, now):
 @transaction.atomic
 def create_shift_activation_challenge(*, shift_id, session=None, room_session=None, now=None):
     """Issue a one-use QR only for this signed-in class or paired room board."""
-    now = now or timezone.now()
     if (session is None) == (room_session is None):
         raise PermissionDenied("A valid board session is required.")
     # Lock only the shift row. Classroom.organization is nullable.
     shift = ClassShift.objects.select_for_update().get(pk=shift_id)
+    now = now or timezone.now()
     if session is not None:
+        session.refresh_from_db()
         if not _valid_lobby(session, now=now) or shift.classroom_id != session.class_account.classroom_id:
             raise PermissionDenied("Class board may only open its own shift.")
         match = {"lobby_session": session}
     else:
+        room_session.refresh_from_db()
         if not valid_room_session(room_session, now=now):
             raise PermissionDenied("Room board is not paired.")
         room = room_session.room
@@ -227,6 +229,7 @@ def create_shift_activation_challenge(*, shift_id, session=None, room_session=No
                 or not room.classrooms.filter(pk=shift.classroom_id).exists()):
             raise PermissionDenied("This class is not assigned to this room.")
         match = {"room_session": room_session}
+        _require_planned_room_launch(shift, room_session=room_session, now=now)
     _activation_window_allowed(shift, now=now)
     if shift.status == ClassShift.Status.ACTIVE:
         from .models import ShiftTeachingState
@@ -245,6 +248,15 @@ def create_shift_activation_challenge(*, shift_id, session=None, room_session=No
         expires_at=now + CHALLENGE_MAX_AGE, **match,
     )
     return challenge, raw
+
+
+def _require_planned_room_launch(shift, *, room_session, now):
+    # Planned room openings must retain the exact current launch authority.
+    # An already-open idle shift uses the separate explicit transfer policy.
+    if shift.status == ClassShift.Status.PLANNED:
+        from .room_launch import paired_room_launch_ready
+        if not paired_room_launch_ready(shift=shift, room_session=room_session, now=now):
+            raise PermissionDenied("Waiting for the coordinator to launch this class in this room.")
 
 
 def _check_challenge(*, challenge_token, user, now):
@@ -266,6 +278,7 @@ def _check_challenge(*, challenge_token, user, now):
         if (shift.classroom.organization_id != room.institution_id or
                 not room.classrooms.filter(pk=shift.classroom_id).exists()):
             raise PermissionDenied("Activation challenge is invalid or expired.")
+        _require_planned_room_launch(shift, room_session=room_session, now=now)
     elif challenge.lobby_session_id is not None and challenge.room_session_id is None:
         if (shift.classroom_id != challenge.lobby_session.class_account.classroom_id
                 or not _valid_lobby(challenge.lobby_session, now=now)):

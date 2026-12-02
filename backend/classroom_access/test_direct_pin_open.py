@@ -174,3 +174,44 @@ class CoordinatorRoomLaunchTests(TestCase):
         self.assertEqual(expired.status_code, 400, expired.data)
         self.shift.refresh_from_db()
         self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+
+
+
+    def test_issued_qr_cannot_approve_after_exact_room_launch_is_removed(self):
+        from .models import RoomDeviceSession
+        from .room_launch import finish_room_launch
+
+        entry = self.create_room()
+        self.pair(entry["pairing_code"])
+        self.launch(room_id=entry["room"]["id"])
+        qr = self.qr()
+        self.assertEqual(qr.status_code, 201, qr.data)
+        session = RoomDeviceSession.objects.get(room_id=entry["room"]["id"])
+        finish_room_launch(shift=self.shift, room_session=session)
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            preview = self.phone.post(
+                "/api/classroom-access/activation/preview/",
+                {"challenge": qr.data["challenge"]}, format="json",
+            )
+        self.assertEqual(preview.status_code, 403, preview.data)
+        self.assertEqual(self.approve(qr.data["challenge"]).status_code, 403)
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+        self.assertFalse(ShiftTeachingState.objects.filter(shift=self.shift).exists())
+        self.assertFalse(ShiftActivationChallenge.objects.filter(
+            shift=self.shift, consumed_at__isnull=False,
+        ).exists())
+
+    def test_service_cannot_issue_planned_room_qr_without_launch(self):
+        from django.core.exceptions import PermissionDenied
+        from .lobby_services import create_shift_activation_challenge
+        from .models import RoomDeviceSession
+
+        entry = self.create_room()
+        self.pair(entry["pairing_code"])
+        session = RoomDeviceSession.objects.get(room_id=entry["room"]["id"])
+        with self.assertRaises(PermissionDenied):
+            create_shift_activation_challenge(
+                shift_id=self.shift.pk, room_session=session, now=self.now,
+            )
+        self.assertFalse(ShiftActivationChallenge.objects.filter(shift=self.shift).exists())

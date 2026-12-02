@@ -1167,3 +1167,56 @@ class WeeklyRoutineTests(TestCase):
         # cannot safely be narrowed just because weekly rules now can.
         self.assertTrue(_room_occupying_shifts(room).filter(pk=self.science_shift.pk).exists())
         self.assertTrue(_room_occupying_shifts(room).filter(pk=self.shift.pk).exists())
+
+
+
+    def test_period_end_while_waiting_for_authority_lock_denies_pin(self):
+        from django.core.exceptions import PermissionDenied
+        from operations.models import Institution
+        from teaching.models import TeachingSession
+        from .models import ShiftTeacherPinUse, ShiftTeachingState
+        from .services import issue_teacher_daily_pin
+        from .teaching_services import claim_shift_teacher
+
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make(teacher_id=None, label="Two periods", periods=[
+            {"teacher_id": str(self.teacher.pk), "subject": "Maths",
+             "weekdays": [6], "start_time": "07:00", "end_time": "07:25"},
+            {"teacher_id": str(self.outsider.pk), "subject": "Science",
+             "weekdays": [6], "start_time": "07:25", "end_time": "07:50"},
+        ])
+        self.assertEqual(made.status_code, 201, made.data)
+        ensure_weekly_day(institution=self.org, now=self.early)
+        shift = ClassShift.objects.get(weekly_routine_id=made.data["id"])
+        shift.status = ClassShift.Status.ACTIVE
+        shift.save(update_fields=["status"])
+        session = RoomDeviceSession.objects.get(room_id=self.room["room"]["id"])
+        state = ShiftTeachingState.objects.create(shift=shift, room_session=session)
+        code = issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org, teacher=self.teacher,
+            on_date=self.local_day, self_service=True,
+        )["pin"]
+        boundary = self.start + timedelta(minutes=25)
+        clock = [boundary - timedelta(seconds=1)]
+        original = Institution.objects.select_for_update
+
+        def at_lock(*args, **kwargs):
+            clock[0] = boundary
+            return original(*args, **kwargs)
+
+        with patch("classroom_access.teaching_services.timezone.now", side_effect=lambda: clock[0]):
+            with patch.object(Institution.objects, "select_for_update", side_effect=at_lock):
+                with self.assertRaisesMessage(PermissionDenied, "not scheduled for the current period"):
+                    claim_shift_teacher(
+                        shift=shift, teacher_id=str(self.teacher.pk), pin=code,
+                        room_session=session,
+                    )
+        state.refresh_from_db()
+        self.assertIsNone(state.current_teacher_id)
+        self.assertFalse(ShiftTeacherPinUse.objects.filter(shift=shift).exists())
+        self.assertFalse(TeachingSession.objects.filter(classroom=self.management).exists())
+        self.assertFalse(TeachingPeriod.objects.filter(shift=shift).exclude(
+            status=TeachingPeriod.Status.SCHEDULED, teaching_session__isnull=True,
+        ).exists())

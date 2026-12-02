@@ -171,3 +171,66 @@ class DailyPinRevocationLockOrderTests(TestCase):
             classroom=self.management, started_by=self.teacher,
             status=TeachingSession.Status.ACTIVE,
         ).exists())
+
+
+
+    def test_pin_waiting_on_institution_lock_cannot_start_after_shift_closes(self):
+        code = issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date, self_service=True,
+        )["pin"]
+        self.shift.status = ClassShift.Status.ACTIVE
+        self.shift.save(update_fields=["status"])
+        account = ClassAccount.objects.create(
+            classroom=self.management, login_name="decision-time-board",
+            password_hash="not-a-login-for-this-service-test",
+        )
+        lobby = ClassLobbySession.objects.create(
+            class_account=account, token_digest="d" * 64,
+            account_generation=account.generation,
+            expires_at=self.shift.closes_at + timedelta(hours=1),
+        )
+        state = ShiftTeachingState.objects.create(shift=self.shift, lobby_session=lobby)
+        clock = [self.shift.closes_at - timedelta(seconds=1)]
+        with patch("classroom_access.teaching_services.timezone.now", side_effect=lambda: clock[0]):
+            with self.at_institution_lock(lambda: clock.__setitem__(0, self.shift.closes_at)):
+                with self.assertRaisesMessage(PermissionDenied, "outside the class shift"):
+                    claim_shift_teacher(
+                        shift=self.shift, teacher_id=str(self.teacher.pk),
+                        pin=code, lobby_session=lobby,
+                    )
+        state.refresh_from_db()
+        self.assertIsNone(state.current_teacher_id)
+        self.assertEqual(state.failed_attempts, 0)
+        self.assertFalse(TeachingSession.objects.filter(classroom=self.management).exists())
+        from .models import ShiftTeacherPinUse
+        self.assertFalse(ShiftTeacherPinUse.objects.filter(shift=self.shift).exists())
+
+    def test_pin_waiting_on_institution_lock_cannot_use_expired_board_cookie(self):
+        code = issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date, self_service=True,
+        )["pin"]
+        self.shift.status = ClassShift.Status.ACTIVE
+        self.shift.save(update_fields=["status"])
+        account = ClassAccount.objects.create(
+            classroom=self.management, login_name="decision-time-expiry",
+            password_hash="not-a-login-for-this-service-test",
+        )
+        expires = self.now + timedelta(seconds=1)
+        lobby = ClassLobbySession.objects.create(
+            class_account=account, token_digest="e" * 64,
+            account_generation=account.generation, expires_at=expires,
+        )
+        state = ShiftTeachingState.objects.create(shift=self.shift, lobby_session=lobby)
+        clock = [self.now]
+        with patch("classroom_access.teaching_services.timezone.now", side_effect=lambda: clock[0]):
+            with self.at_institution_lock(lambda: clock.__setitem__(0, expires)):
+                with self.assertRaisesMessage(PermissionDenied, "session has expired"):
+                    claim_shift_teacher(
+                        shift=self.shift, teacher_id=str(self.teacher.pk),
+                        pin=code, lobby_session=lobby,
+                    )
+        state.refresh_from_db()
+        self.assertIsNone(state.current_teacher_id)
+        self.assertFalse(TeachingSession.objects.filter(classroom=self.management).exists())

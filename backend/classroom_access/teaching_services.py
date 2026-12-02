@@ -385,7 +385,6 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
 @transaction.atomic
 def claim_shift_teacher(*, shift, teacher_id, pin,
                         room_session=None, lobby_session=None, now=None):
-    now = now or timezone.now()
     # A planned shift can be edited by the coordinator until it begins.
     # Align with update_shift's lock order (class -> shift), and serialize
     # native TeachingSession starts on the classroom row.
@@ -399,9 +398,6 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         raise PermissionDenied(
             "The coordinator must launch this class and an assigned teacher must approve its opening code."
         )
-    if (now.astimezone(ZoneInfo(shift.timezone_name)).date() != shift.local_date
-            or not shift.opens_at <= now < shift.closes_at):
-        raise PermissionDenied("Teaching is outside the class shift.")
     # Do not SELECT FOR UPDATE across the nullable current_teacher FK:
     # PostgreSQL rejects a lock on the nullable side of an outer join.
     state = ShiftTeachingState.objects.select_for_update().filter(
@@ -409,12 +405,8 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     ).first()
     if state is None and not followup_open:
         raise PermissionDenied("This shift must be opened on a supported board.")
-    if state is not None:
-        if followup_open:
-            raise PermissionDenied("The shift must be opened through the existing board state.")
-        _require_board_binding(
-            state, room_session=room_session, lobby_session=lobby_session, now=now,
-        )
+    if state is not None and followup_open:
+        raise PermissionDenied("The shift must be opened through the existing board state.")
     if state is not None and state.current_teacher_id:
         raise ValidationError("End the current teacher's session before handing over.")
     try:
@@ -423,6 +415,35 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         teacher = None
     if teacher is None or not eligible_teacher(teacher, shift.classroom):
         raise PermissionDenied("Only assigned class teachers can teach.")
+    room = room_session.room if room_session else None
+    if room is not None:
+        from .models import RoomDevice
+        RoomDevice.objects.select_for_update().get(pk=room.pk)
+    if lobby_session is not None:
+        from .models import ClassLobbySession
+        ClassLobbySession.objects.select_for_update().get(pk=lobby_session.pk)
+
+    # The first teacher check is only a fast rejection. It happened before
+    # acquiring the institution lock, so an owner/staff revocation could have
+    # committed while this request waited for that lock. Never start a board
+    # lesson on that stale authorization decision.
+    from operations.models import Institution
+    locked_institution = Institution.objects.select_for_update().get(
+        pk=shift.classroom.organization_id,
+    )
+    teacher.refresh_from_db(fields=["is_active"])
+    if not locked_institution.active or not eligible_teacher(teacher, shift.classroom):
+        raise PermissionDenied("Only currently assigned class teachers can teach.")
+    # Time spent waiting for classroom, shift, state, board or institution
+    # locks must not extend the permission window. A supplied clock is for
+    # deterministic internal tests; HTTP callers never supply one.
+    now = now or timezone.now()
+    if (now.astimezone(ZoneInfo(shift.timezone_name)).date() != shift.local_date
+            or not shift.opens_at <= now < shift.closes_at):
+        raise PermissionDenied("Teaching is outside the class shift.")
+    if lobby_session is not None:
+        lobby_session.refresh_from_db()
+        _require_board_binding(state, lobby_session=lobby_session, now=now)
     if shift.weekly_routine_id:
         from .weekly_routines import _day_override
         special = _day_override(shift.weekly_routine, shift.local_date)
@@ -443,11 +464,8 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
             and (current_period.status != TeachingPeriod.Status.SCHEDULED
                  or current_period.teaching_session_id is not None)):
         raise PermissionDenied("This scheduled lesson has already been started.")
-    room = room_session.room if room_session else None
     if room is not None:
-        from .models import RoomDevice
-        RoomDevice.objects.select_for_update().get(pk=room.pk)
-        # Rotation/unpair also locks RoomDevice. Verify again after that lock.
+        # Refresh the session after all authority locks, not before waiting.
         room_session.refresh_from_db()
         room = room_session.room
         if followup_open:
@@ -508,23 +526,6 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         raise ValidationError("This teacher has already used their PIN for this shift on this board.")
     if state is not None and state.locked_until and now < state.locked_until:
         return {"ok": False, "locked": True}
-    if lobby_session is not None:
-        from .models import ClassLobbySession
-        ClassLobbySession.objects.select_for_update().get(pk=lobby_session.pk)
-        lobby_session.refresh_from_db()
-        _require_board_binding(state, lobby_session=lobby_session, now=now)
-
-    # The first teacher check is only a fast rejection. It happened before
-    # acquiring the institution lock, so an owner/staff revocation could have
-    # committed while this request waited for that lock. Never start a board
-    # lesson on that stale authorization decision.
-    from operations.models import Institution
-    locked_institution = Institution.objects.select_for_update().get(
-        pk=shift.classroom.organization_id,
-    )
-    teacher.refresh_from_db(fields=["is_active"])
-    if not locked_institution.active or not eligible_teacher(teacher, shift.classroom):
-        raise PermissionDenied("Only currently assigned class teachers can teach.")
     # A selected roster name is not authentication. Verify only that teacher's
     # institution-specific daily code after the same lock as PIN revocation.
     matches = check_teacher_daily_pin(
