@@ -1731,7 +1731,11 @@ test('teachers can browse all committed memories and recover from API failures',
   assert.match(history, /Retry/)
   assert.match(memory, /classHomePath \+ '\/memories'/)
   assert.match(memory, /Opening your saved lesson/)
-  assert.match(memory, /async function retryLoading\(\)/)
+  assert.match(memory, /const retryLoading = useCallback\(\(\) => \{\s*clearVerifiedMemory\(\)\s*setVerificationRevision\(value => value \+ 1\)/)
+  assert.match(memory, /onClick=\{retryLoading\}/)
+  assert.match(memory, /const scope = createInstitutionRequestScope\(authRevision, memoryKey\)/)
+  assert.match(memory, /void verifySavedMemory\(\)/)
+  assert.match(memory, /\}, \[classId, sessionId, classItem\?\.serverBacked, memoryKey, authRevision, verificationRevision, isCurrentScope\]\)/)
   assert.match(memory, /getReadableMemoryTitle\(memory, classSubject\)/)
   assert.match(memory, /Teach again with these materials/)
 })
@@ -3896,7 +3900,11 @@ test('student saved Class Memory never renders unverified cached Django snapshot
   assert.match(page, /setVerifiedMemoryKey\(authorizedMemory \? memoryKey : ''\)/)
   assert.match(page, /setVerifiedServerMemory\(authorizedMemory \|\| null\)/)
   assert.match(page, /classItem\?\.serverBacked \? verifiedServerMemory : getClassMemory\(classId, sessionId\)/)
-  assert.match(page, /currentMemoryKeyRef\.current !== memoryKey/)
+  assert.match(page, /scopeRef\.current === scope && scope\.isActive\(getAuthRevision\(\), memoryKey\)/)
+  assert.match(page, /if \(!isCurrentScope\(scope\)\) return\s*setVerifiedServerMemory\(authorizedMemory \|\| null\)/)
+  assert.match(page, /scope\.invalidate\(\)\s*unsubscribe\(\)/)
+  assert.match(page, /key=\{JSON\.stringify\(\[revision, classId, sessionId, props\.audience \|\| 'student'\]\)\}/)
+  assert.match(page, /scopeRef\.current\?\.invalidate\(\)[\s\S]*?setVerifiedMemoryKey\(''\)[\s\S]*?setVerifiedServerMemory\(null\)/)
   assert.match(page, /classItem\?\.serverBacked && verifiedMemoryKey !== memoryKey/)
   assert.match(page, /This saved lesson is not accessible from your account/)
   assert.match(page, /<StudentClassMemoryView/)
@@ -4358,14 +4366,20 @@ test('teacher-authored moment notes are separate from immutable Class Memory and
 
 test('bookmark writes do not update a different lesson after navigation', () => {
   const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
-  assert.match(page, /currentMemoryKeyRef\.current = memoryKey/)
-  assert.match(page, /const requestedKey = memoryKey/)
-  assert.equal(
-    (page.match(/if \(currentMemoryKeyRef\.current !== requestedKey\) return/g) || []).length,
-    2,
-    'save and delete must both disregard responses for a previous memory',
-  )
-  assert.match(page, /setTopicLabel\(''\)\s+setBookmarkBusy\(false\)\s+setBookmarkLoading\(false\)\s+\}, \[memoryKey\]/)
+  assert.match(page, /scopeRef\.current === scope && scope\.isActive\(getAuthRevision\(\), memoryKey\)/)
+  assert.match(page, /scope\.invalidate\(\)\s*unsubscribe\(\)/)
+  const save = page.slice(page.indexOf('async function saveTopicMarker()'), page.indexOf('async function deleteTopicMarker('))
+  const remove = page.slice(page.indexOf('async function deleteTopicMarker('), page.indexOf('const classSubject ='))
+  for (const [action, write] of [[save, 'await saveTeacherMemoryBookmark('], [remove, 'await removeTeacherMemoryBookmark(']]) {
+    const captured = action.indexOf('const scope = scopeRef.current')
+    const before = action.indexOf('if (!isCurrentScope(scope)) return')
+    const sent = action.indexOf(write)
+    const after = action.indexOf('if (!isCurrentScope(scope)) return', sent)
+    const applied = action.indexOf('setTopicBookmarks(')
+    assert.ok(captured >= 0 && captured < before && before < sent && sent < after && after < applied,
+      'each write must capture its verification scope and check it before dispatch and before applying the response')
+  }
+  assert.match(page, /setTopicLabel\(''\)\s+setTopicBookmarks\(\[\]\)\s+setBookmarkError\(''\)\s+setBookmarkBusy\(false\)\s+setBookmarkLoading\(false\)\s+\}, \[memoryKey, verificationRevision, verifiedMemoryKey\]/)
 })
 
 
@@ -5023,10 +5037,16 @@ test('learner class requests stay account-scoped and separate from joined classe
 test('Class Memory deep links fetch only the scoped lesson, not entire saved history', () => {
   const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
   const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
-  assert.equal((page.match(/await fetchServerMemory\(sessionId\)/g) || []).length, 2)
+  assert.equal((page.match(/await fetchServerMemory\(sessionId\)/g) || []).length, 1,
+    'initial load and explicit retry share the same scoped verification effect')
+  assert.match(page, /void verifySavedMemory\(\)/)
+  assert.match(page, /setVerificationRevision\(value => value \+ 1\)/)
+  assert.match(page, /if \(document\.visibilityState === 'visible'\) retryLoading\(\)/)
+  assert.match(page, /\}, \[classId, sessionId, classItem\?\.serverBacked, memoryKey, authRevision, verificationRevision, isCurrentScope\]\)/)
   assert.doesNotMatch(page, /hydrateClassMemories\(/)
   assert.match(page, /detail\.memory\?\.classId === classId/)
-  assert.match(page, /currentMemoryKeyRef\.current !== memoryKey/)
+  assert.match(page, /scopeRef\.current === scope && scope\.isActive\(getAuthRevision\(\), memoryKey\)/)
+  assert.match(page, /if \(!isCurrentScope\(scope\)\) return\s*setVerifiedServerMemory\(authorizedMemory \|\| null\)/)
   assert.match(api, /if \(memory\?\.classId\) upsertServerClassMemory/)
 })
 
