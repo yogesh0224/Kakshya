@@ -764,3 +764,41 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(denied.status_code, 403, denied.data)
         self.assertEqual(ClassMemory.objects.filter(session_id=self.lesson_id).count(), 1)
+
+
+    def test_restart_finish_status_requires_exact_committed_attempt(self):
+        self.activate()
+        attempt = "ab" * 16
+        snapshot = {**self.snapshot(self.ink()), "finish_attempt_id": attempt}
+        fields = {"session_id": self.lesson_id, "base_revision": 0, "finish_attempt_id": attempt}
+        def check(**changes):
+            with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+                return self.board.post(self.url() + "finish-status/", {**fields, **changes}, format="json")
+        self.assertEqual(check().status_code, 403)
+        self.assertFalse(ClassMemory.objects.filter(session_id=self.lesson_id).exists())
+        done = self.post(snapshot, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertEqual(done.data["finish_attempt_id"], attempt)
+        recovered = check()
+        self.assertEqual(recovered.status_code, 200, recovered.data)
+        self.assertEqual(recovered.data, done.data)
+        self.assertEqual(recovered["Cache-Control"], "private, no-store")
+        for changes in ({"finish_attempt_id": "cd" * 16}, {"base_revision": 1}, {"session_id": str(self.shift.pk)}):
+            self.assertEqual(check(**changes).status_code, 403)
+        self.assertEqual(check(finish_attempt_id="not-a-valid-attempt").status_code, 400)
+        self.assertEqual(ClassMemory.objects.filter(session_id=self.lesson_id).count(), 1)
+        self.assertEqual(TeachingSession.objects.get(pk=self.lesson_id).revision, 1)
+        self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+
+    def test_restart_finish_status_cannot_cross_board_cookie(self):
+        from rest_framework.test import APIClient
+        self.activate()
+        attempt = "ef" * 16
+        done = self.post({**self.snapshot(self.ink()), "finish_attempt_id": attempt}, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        fields = {"session_id": self.lesson_id, "base_revision": 0, "finish_attempt_id": attempt}
+        other = APIClient()
+        with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+            denied = other.post(self.url() + "finish-status/", fields, format="json")
+        self.assertIn(denied.status_code, (401, 403))
+        self.assertEqual(ClassMemory.objects.filter(session_id=self.lesson_id).count(), 1)

@@ -10,6 +10,7 @@ import {
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
 import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt, validBoardTurnReceipt, boardCheckpointAction, verifiedBoardMaterials } from '../lib/boardCheckpointScheduling'
 import { createBoundedReadPoll } from '../lib/boundedReadPoll'
+import { createBoardFinishMarker, writeBoardFinishMarker, verifiedFinishAttemptReceipt } from '../lib/boardFinishRecovery'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
   AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
@@ -337,19 +338,25 @@ export default function SharedBoardTeachingDesk({
     let finalAttempt = null
     try {
       if (!await flushCheckpoint()) return
-      const latest = latestCheckpointRef.current.snapshot
       if (lessonIdRef.current !== expectedLessonId) {
         setSaveState('error')
         setSaveError('The teaching turn changed. Handoff is blocked.')
         return
       }
+      const marker = createBoardFinishMarker(shift.id, expectedLessonId, revisionRef.current)
+      if (!marker || !writeBoardFinishMarker(marker)) {
+        setSaveError('Cannot retain a final save reference. Keep this board open; check browser storage or ask the original teacher to recover the synced lesson.')
+        return
+      }
+      const latest = { ...latestCheckpointRef.current.snapshot, finish_attempt_id: marker.attemptId }
       uncertainWriteRef.current = true
-      finalAttempt = { shift, snapshot: latest, revision: revisionRef.current, sessionId: expectedLessonId }
+      finalAttempt = { shift, snapshot: latest, revision: revisionRef.current, sessionId: expectedLessonId, marker }
       onFinishPending?.({ ...finalAttempt, inFlight: true })
       const result = await finishBoardTeachingMemory(
         shift.id, latest, finalAttempt.revision, expectedLessonId,
       )
-      if (!result.ok || !validBoardFinishReceipt(result.data, expectedLessonId)) {
+      if (!result.ok || !validBoardFinishReceipt(result.data, expectedLessonId) ||
+          !verifiedFinishAttemptReceipt(result.data, marker)) {
         setSaveState('error')
         const problem = result.error || 'The final Class Memory save was not confirmed. Keep this board open and verify the lesson before handing over.'
         setSaveError(problem)

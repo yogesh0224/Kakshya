@@ -12,10 +12,11 @@ import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import { readBoardEnrollmentMarker, clearBoardEnrollmentMarker, recoveryMayReset } from '../lib/boardEnrollmentRecovery'
 import { classroomApprovalQrPolicy, classroomOpeningQrUrl } from '../lib/classroomApprovalQr'
 import { validBoardFinishReceipt } from '../lib/boardCheckpointScheduling'
+import { readBoardFinishMarker, clearBoardFinishMarker, verifiedFinishAttemptReceipt } from '../lib/boardFinishRecovery'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
-  nepalTime, requestShiftChallenge, startBoardTeacher, finishBoardTeachingMemory,
+  nepalTime, requestShiftChallenge, startBoardTeacher, finishBoardTeachingMemory, confirmBoardFinish,
 } from '../lib/classroomAccessApi'
 
 const button = 'focus-ring inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[13px] bg-[#175DEB] px-5 text-[13px] font-bold text-white transition-colors hover:bg-[#104DCF] disabled:cursor-not-allowed disabled:opacity-50'
@@ -60,7 +61,11 @@ export default function ClassBoardPage() {
   const actionLock = useRef(false)
   const pollTicket = useRef(null)
   const [handoffNotice, setHandoffNotice] = useState('')
-  const [finishPending, setFinishPending] = useState(null)
+  const [finishPending, setFinishPending] = useState(() => {
+    const marker = readBoardFinishMarker()
+    return marker ? { marker, shift: { id: marker.shiftId }, revision: marker.revision,
+      sessionId: marker.sessionId, restored: true, inFlight: false } : null
+  })
   const finishRetryLock = useRef(false)
   useEffect(() => {
     if (!finishPending) return undefined
@@ -392,6 +397,12 @@ export default function ClassBoardPage() {
       setError('Class Memory was not confirmed; handoff is blocked.')
       return
     }
+    const marker = readBoardFinishMarker()
+    if (marker && (!verifiedFinishAttemptReceipt(receipt, marker) || !clearBoardFinishMarker(marker))) {
+      setFinishPending(old => old ? { ...old, inFlight: false, error: 'The save reference could not be cleared. Keep the board in recovery and check again.' } :
+        { marker, shift: { id: marker.shiftId }, sessionId: marker.sessionId, revision: marker.revision, restored: true, inFlight: false })
+      return
+    }
     setFinishPending(null)
     setError('')
     setHandoffNotice('Lesson saved to Class Memory.')
@@ -430,14 +441,14 @@ export default function ClassBoardPage() {
     if (autoQrShiftRef.current === key) return
     autoQrShiftRef.current = key
     void getChallenge(next.shift)
-  }, [lobby, Boolean(challenge), busy, clock, selectedShiftId, offline])
+  }, [lobby, Boolean(challenge), busy, clock, selectedShiftId, offline, Boolean(finishPending)])
 
   useEffect(() => {
     // Refresh an expired opening code without asking the coordinator
     // to relaunch. The underlying launch intent is short-lived; the server
     // refuses regeneration once it expires or the shift has opened.
     if (!lobby || lobby.board_mode !== 'room' ||
-        !challenge || busy || offline || actionLock.current || !challenge.shiftId || !challenge.expires_at ||
+        !challenge || busy || offline || actionLock.current || finishPending || !challenge.shiftId || !challenge.expires_at ||
         new Date(challenge.expires_at).getTime() > clock) return
     const shift = lobby.shifts?.find((item) => item.id === challenge.shiftId)
     if (!shift || shift.status !== 'planned' || !shift.coordinator_launch_ready) {
@@ -445,7 +456,7 @@ export default function ClassBoardPage() {
       return
     }
     void getChallenge(shift)
-  }, [lobby, challenge, busy, clock, offline])
+  }, [lobby, challenge, busy, clock, offline, Boolean(finishPending)])
 
   const boardView = selectBoardView(lobby?.shifts, clock, selectedShiftId)
   const entryAllowed = boardTeacherEntryAllowed(boardView, teacherEntry)
@@ -473,19 +484,34 @@ export default function ClassBoardPage() {
     finishRetryLock.current = true
     setFinishPending({ ...attempt, inFlight: true, error: '' })
     try {
-      const result = await finishBoardTeachingMemory(attempt.shift.id, attempt.snapshot, attempt.revision, attempt.sessionId)
-      if (result.ok && validBoardFinishReceipt(result.data, attempt.sessionId)) {
+      const result = attempt.restored ? await confirmBoardFinish(attempt.marker)
+        : await finishBoardTeachingMemory(attempt.shift.id, attempt.snapshot, attempt.revision, attempt.sessionId)
+      if (result.ok && validBoardFinishReceipt(result.data, attempt.sessionId) &&
+          verifiedFinishAttemptReceipt(result.data, attempt.marker)) {
         await finishTeacher(attempt.shift, result.data)
       } else setFinishPending({ ...attempt, inFlight: false, error: result.error || 'The original finish could not be verified.' })
     } catch { setFinishPending({ ...attempt, inFlight: false, error: 'The original finish could not be verified.' }) }
     finally { finishRetryLock.current = false }
   }
+  async function resetReviewedFinish() {
+    if (!finishPending?.restored || finishPending.inFlight || finishRetryLock.current) return
+    if (!window.confirm('Has the original teacher verified their Class Memory or completed personal recovery, and has the coordinator verified that the original lesson is no longer live? This does not recover unsaved ink or certify a save.')) return
+    if (!clearBoardFinishMarker(finishPending.marker)) {
+      setFinishPending(old => ({ ...old, error: 'Could not clear this exact recovery reference.' }))
+      return
+    }
+    setFinishPending(null); setHandoffNotice(''); setOffline(true)
+    await refresh()
+  }
   if (finishPending) return <Shell compact>
     <section className="space-y-4 rounded-panel border border-line bg-surface p-6" aria-label="Class Memory handoff recovery">
       <h1 className="text-[22px] font-bold text-ink">{finishPending.inFlight ? 'Confirming lesson save' : 'Lesson save not confirmed'}</h1>
-      <p className="text-[13px] text-muted">This board retains the exact submitted lesson in memory. No new teacher can start from this screen until the original finish is confirmed.</p>
+      <p className="text-[13px] text-muted">{finishPending.restored
+        ? 'The browser restarted. Only the original final save reference was retained, not handwriting or lesson files. Check whether that exact save committed.'
+        : 'This board retains the exact submitted lesson in memory. No new teacher can start from this screen until the original finish is confirmed.'}</p>
       {finishPending.error && <p role="alert" className="text-[13px] text-danger-strong">{finishPending.error}</p>}
-      <button type="button" className={button + ' w-full'} disabled={finishPending.inFlight} onClick={() => void retryFinalSave()}>{finishPending.inFlight ? 'Checking…' : 'Check or retry original finish'}</button>
+      <button type="button" className={button + ' w-full'} disabled={finishPending.inFlight} onClick={() => void retryFinalSave()}>{finishPending.inFlight ? 'Checking…' : finishPending.restored ? 'Check original save receipt' : 'Check or retry original finish'}</button>
+      {finishPending.restored && <button type="button" className={outline + ' w-full'} disabled={finishPending.inFlight} onClick={() => void resetReviewedFinish()}>Continue only after teacher and coordinator review</button>}
       <p className="text-[12px] text-muted">Keep this board open. If access was revoked or the school date changed, the original teacher should verify Class Memory or recover the last synced lesson from their personal workspace before restarting the board.</p>
     </section>
   </Shell>

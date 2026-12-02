@@ -86,6 +86,10 @@ def _checkpoint_identity(payload, expected_revision, kind):
     }
 
 
+def _valid_finish_attempt(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) is not None
+
+
 def validate_checkpoint(payload):
     if not isinstance(payload, dict):
         raise ValidationError("Teaching checkpoint must be an object.")
@@ -293,6 +297,9 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError("Expected lesson revision must be a non-negative integer.")
     boards, pages, visits = validate_checkpoint(payload)
+    attempt_id = payload.get("finish_attempt_id")
+    if "finish_attempt_id" in payload and (not allow_finalization or not _valid_finish_attempt(attempt_id)):
+        raise ValidationError("Invalid final save attempt identity.")
     checkpoint_identity = _checkpoint_identity(
         payload, expected_revision, "finish" if allow_finalization else "checkpoint",
     )
@@ -468,6 +475,8 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         }),
     }
     if allow_finalization:
+        if attempt_id is not None:
+            session.current_stage["board_finish_attempt_id"] = attempt_id
         # Bind a finish receipt to the PIN generation that actually authorized
         # this write, not a later claim by the same teacher in another period.
         session.current_stage["board_finish_pin_generation"] = TeacherDailyPin.objects.get(
@@ -480,7 +489,8 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
             "saved": True}
 
 
-def _confirmed_finished_board_receipt(*, shift_id, board, payload, expected_revision, expected_session_id):
+def _confirmed_finished_board_receipt(*, shift_id, board, expected_revision, expected_session_id,
+                                     payload=None, attempt_id=None):
     """Minimal idempotent confirmation of the exact previous final submission.
 
     No snapshot or resource data is returned, and no next turn is modified.
@@ -503,12 +513,17 @@ def _confirmed_finished_board_receipt(*, shift_id, board, payload, expected_revi
     if lesson is None or not eligible_teacher(lesson.started_by, shift.classroom):
         raise PermissionDenied("The original board finish could not be verified.")
     turn = lesson.current_stage.get("board_turn") or {}
+    checkpoint = lesson.current_stage.get("board_checkpoint") or {}
+    recorded_attempt = lesson.current_stage.get("board_finish_attempt_id")
+    if (checkpoint.get("kind") != "finish" or checkpoint.get("base_revision") != expected_revision
+            or (attempt_id is not None and recorded_attempt != attempt_id)):
+        raise PermissionDenied("The original board finish could not be verified.")
     if (turn.get("shift_id") != str(shift.pk)
             or turn.get("teacher_id") != str(lesson.started_by_id)
             or turn.get("room_session_id") != (str(state.room_session_id) if state.room_session_id else None)
             or turn.get("lobby_session_id") != (str(state.lobby_session_id) if state.lobby_session_id else None)
             or lesson.revision != expected_revision + 1
-            or lesson.current_stage.get("board_checkpoint") != _checkpoint_identity(payload, expected_revision, "finish")):
+            or (payload is not None and lesson.current_stage.get("board_checkpoint") != _checkpoint_identity(payload, expected_revision, "finish"))):
         raise PermissionDenied("The original board finish could not be verified.")
     daily = TeacherDailyPin.objects.filter(
         institution_id=shift.classroom.organization_id, teacher=lesson.started_by,
@@ -527,7 +542,25 @@ def _confirmed_finished_board_receipt(*, shift_id, board, payload, expected_revi
     if memory_id is None:
         raise PermissionDenied("The original board finish could not be verified.")
     return {"ended": True, "saved": True, "memory_id": str(memory_id),
-            "session_id": str(lesson.pk)}
+            "session_id": str(lesson.pk),
+            **({"finish_attempt_id": recorded_attempt} if _valid_finish_attempt(recorded_attempt) else {})}
+
+
+@transaction.atomic
+def confirm_board_finish(*, shift_id, board, session_id, base_revision, attempt_id):
+    """Receipt-only lookup after restart, with no ink and no teaching write."""
+    if (not isinstance(session_id, str) or type(base_revision) is not int
+            or not 0 <= base_revision < 9007199254740991 or not _valid_finish_attempt(attempt_id)):
+        raise ValidationError("Invalid final save receipt identity.")
+    try:
+        if str(UUID(session_id)) != session_id:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise ValidationError("Invalid final save receipt identity.") from None
+    return _confirmed_finished_board_receipt(
+        shift_id=shift_id, board=board, expected_session_id=session_id,
+        expected_revision=base_revision, attempt_id=attempt_id,
+    )
 
 
 @transaction.atomic
@@ -570,4 +603,5 @@ def finish_board_memory(*, shift_id, board, payload, expected_revision, expected
     result = end_shift_teacher(shift=shift, **board)
     return {"ended": result["ended"], "saved": True,
             "memory_id": str(memory.pk),
-            "session_id": saved["session_id"]}
+            "session_id": saved["session_id"],
+            **({"finish_attempt_id": payload["finish_attempt_id"]} if "finish_attempt_id" in payload else {})}

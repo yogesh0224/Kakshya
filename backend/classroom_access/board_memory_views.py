@@ -5,7 +5,7 @@ from rest_framework import status
 
 from .board_memory import (
     BoardRevisionConflict, BoardSessionConflict, checkpoint_board_memory,
-    finish_board_memory, read_board_memory,
+    finish_board_memory, read_board_memory, confirm_board_finish,
 )
 from .lobby_views import ClassOnlyAPIView, no_store_response
 from .teaching_views import _board_session
@@ -69,3 +69,19 @@ class BoardMemoryFinishView(ClassOnlyAPIView):
         except DjangoValidationError as exc:
             return _error(exc)
         return no_store_response(result, status.HTTP_201_CREATED)
+
+
+class BoardMemoryFinishStatusView(ClassOnlyAPIView):
+    def post(self, request, shift_id):
+        # A marker is only a correlation reference, not authorization.
+        # Do not accept or resend a snapshot on this read-only path.
+        try:
+            result = confirm_board_finish(
+                shift_id=shift_id, board=_board_session(request),
+                session_id=request.data.get("session_id"),
+                base_revision=request.data.get("base_revision"),
+                attempt_id=request.data.get("finish_attempt_id"),
+            )
+        except DjangoValidationError as exc:
+            return _error(exc)
+        return no_store_response(result)

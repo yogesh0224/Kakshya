@@ -194,7 +194,7 @@ test('board autosave deadline and receipt checks are wired before acknowledgemen
   assert.match(ui, /if \(flushPromiseRef\.current\) return flushPromiseRef\.current\s*checkpointSchedule\.reset\(\)/)
   assert.match(ui, /snapshotJson === acknowledgedRef\.current\) \{\s*checkpointSchedule\.reset\(\)/)
   assert.match(ui, /if \(!finishingRef\.current\) void flushCheckpoint\(\)\s*\}, checkpointSchedule\.delay\(\)\)/)
-  assert.match(ui, /if \(!result\.ok \|\| !validBoardFinishReceipt\(result\.data, expectedLessonId\)\) \{[\s\S]*?return[\s\S]*?await onFinish\(shift, result\.data\)/)
+  assert.match(ui, /if \(!result\.ok \|\| !validBoardFinishReceipt\(result\.data, expectedLessonId\) \|\|\s*!verifiedFinishAttemptReceipt\(result.data, marker\)\) \{[\s\S]*?return[\s\S]*?await onFinish\(shift, result\.data\)/)
 })
 
 
@@ -297,4 +297,46 @@ test('lost finish receipt reacquires authority locks and confirms the original P
   assert.match(replay, /lesson.current_stage.get\("board_finish_pin_generation"\) != daily.generation/)
   assert.match(replay, /values_list\("pk", flat=True\).first\(\)/)
   assert.doesNotMatch(replay, /\.save\(|\.update\(|\.delete\(|end_shift_teacher\(/)
+})
+
+
+test('restart finish recovery persists only correlation metadata and rejects mismatched receipts', async () => {
+  const { createBoardFinishMarker, readBoardFinishMarker, writeBoardFinishMarker, clearBoardFinishMarker, verifiedFinishAttemptReceipt } = await import('../src/lib/boardFinishRecovery.js')
+  const store = new Map()
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k) }
+  const shift = '12345678-1234-4123-8123-123456789abc', session = '12345678-1234-4123-8123-123456789def'
+  const marker = createBoardFinishMarker(shift, session, 4, { getRandomValues: bytes => bytes.fill(171) })
+  assert.equal(marker.attemptId, 'ab'.repeat(16))
+  assert.equal(writeBoardFinishMarker({ ...marker, snapshot: { ink: 'private' }, teacherId: 'teacher', pin: '1234' }, storage), true)
+  assert.deepEqual(readBoardFinishMarker(storage), marker)
+  assert.deepEqual(Object.keys(JSON.parse([...store.values()][0])).sort(), ['attemptId', 'revision', 'sessionId', 'shiftId'])
+  const different = { ...marker, attemptId: 'cd'.repeat(16) }
+  assert.equal(writeBoardFinishMarker(different, storage), false)
+  assert.equal(clearBoardFinishMarker(different, storage), false)
+  const receipt = { saved: true, ended: true, session_id: session, finish_attempt_id: marker.attemptId, memory_id: shift }
+  assert.equal(verifiedFinishAttemptReceipt(receipt, marker), true)
+  assert.equal(verifiedFinishAttemptReceipt(receipt, different), false)
+  assert.equal(verifiedFinishAttemptReceipt({ ...receipt, memory_id: '' }, marker), false)
+  assert.equal(clearBoardFinishMarker(marker, storage), true)
+  assert.equal(readBoardFinishMarker(storage), null)
+  assert.equal(writeBoardFinishMarker(marker, { getItem: () => null, setItem: () => { throw Error('disabled') } }), false)
+})
+
+test('restart receipt lookup never resends handwriting or releases a board on an unverified receipt', () => {
+  const desk = read('src/components/SharedBoardTeachingDesk.jsx')
+  const page = read('src/pages/ClassBoardPage.jsx')
+  const api = read('src/lib/classroomAccessApi.js')
+  const backend = read('backend/classroom_access/board_memory.py')
+  const finish = desk.slice(desk.indexOf('const finish = async'))
+  assert.ok(finish.indexOf('!writeBoardFinishMarker(marker)') < finish.indexOf('await finishBoardTeachingMemory('))
+  assert.match(page, /const marker = readBoardFinishMarker\(\)/)
+  assert.match(page, /attempt.restored \? await confirmBoardFinish\(attempt.marker\)/)
+  assert.match(page, /verifiedFinishAttemptReceipt\(result.data, attempt.marker\)/)
+  assert.match(page, /!verifiedFinishAttemptReceipt\(receipt, marker\) \|\| !clearBoardFinishMarker\(marker\)/)
+  const check = api.slice(api.indexOf('export const confirmBoardFinish'), api.indexOf('export const loadBoardTeacherMaterials'))
+  assert.match(check, /session_id: marker.sessionId, base_revision: marker.revision, finish_attempt_id: marker.attemptId/)
+  assert.doesNotMatch(check, /snapshot|ink|teacher_id/)
+  const confirm = backend.slice(backend.indexOf('def confirm_board_finish('), backend.indexOf('def finish_board_memory('))
+  assert.match(confirm, /return _confirmed_finished_board_receipt\(/)
+  assert.doesNotMatch(confirm, /checkpoint_board_memory\(|end_teaching_session\(|\.save\(|\.update\(/)
 })

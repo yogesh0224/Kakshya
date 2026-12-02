@@ -23,7 +23,7 @@ from .weekly_views import (
     WeeklyRoutineDateOverrideView,
 )
 
-from .board_memory_views import BoardMemoryView, BoardMemoryFinishView
+from .board_memory_views import BoardMemoryView, BoardMemoryFinishView, BoardMemoryFinishStatusView
 from .board_memory_recovery import (
     PersonalInterruptedBoardLessonsView, PersonalInterruptedBoardLessonFinishView,
 )
@@ -98,6 +98,10 @@ urlpatterns = [
     path(
         "classroom-access/shifts/<uuid:shift_id>/teaching/memory/finish/",
         BoardMemoryFinishView.as_view(), name="board-teaching-memory-finish",
+    ),
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/memory/finish-status/",
+        BoardMemoryFinishStatusView.as_view(), name="board-teaching-memory-finish-status",
     ),
     # PIN-verified, read-only teacher materials scoped to one active board turn.
     path(

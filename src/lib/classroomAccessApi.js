@@ -202,6 +202,11 @@ export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision, e
   { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId }, timeoutMs: BOARD_SAVE_TIMEOUT_MS },
 )
 
+export const confirmBoardFinish = (marker) => board(
+  '/api/classroom-access/shifts/' + encodeURIComponent(marker.shiftId) + '/teaching/memory/finish-status/',
+  { method: 'POST', body: { session_id: marker.sessionId, base_revision: marker.revision, finish_attempt_id: marker.attemptId } },
+)
+
 export const loadBoardTeacherMaterials = (shiftId, signal) => board(boardMaterialRoot(shiftId), { signal })
 
 export async function loadBoardTeacherMaterialPreview(shift, resourceId) {
