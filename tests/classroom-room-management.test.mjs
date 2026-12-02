@@ -96,3 +96,31 @@ test('room directory stays visible and advanced actions are inside the focused r
   assert.match(ui, /roomsWorkspace \|\| coordinatorMode === 'today'\) && <>/)
   assert.match(ui, /Retry rooms/)
 })
+
+
+test('room and roster association locks precede authority locks', () => {
+  const source = read('backend/classroom_access/room_services.py')
+  const validate = source.slice(source.indexOf('def _check_class_ids('), source.indexOf('def create_room('))
+  assert.match(validate, /Classroom.objects.select_for_update\(\).filter\([\s\S]*?\).order_by\("pk"\)/)
+  for (const [start, end, lock] of [
+    ['def create_room(', 'def lock_room_and_institution(', 'Institution.objects.select_for_update()'],
+    ['def update_room_classes(', 'def rename_room(', 'lock_room_and_institution('],
+    ['def rename_room(', 'def archive_room(', 'lock_room_and_institution('],
+  ]) {
+    const method = source.slice(source.indexOf(start), source.indexOf(end))
+    const classes = method.indexOf('_check_class_ids(')
+    const authority = method.indexOf(lock)
+    assert.ok(classes >= 0 && classes < authority && authority < method.indexOf('require_coordinator(coordinator, institution)', authority))
+  }
+  const roster = read('backend/classrooms/institution_views.py')
+  for (const [start,end] of [
+    ['class InstitutionClassAssignmentView', 'class InstitutionClassUnassignmentView'],
+    ['class InstitutionClassUnassignmentView', 'class InstitutionLessonDetailView'],
+  ]) {
+    const method = roster.slice(roster.indexOf(start), roster.indexOf(end))
+    const auth = method.indexOf('require_staff(request, org)')
+    const klass = method.indexOf('Classroom.objects.select_for_update()')
+    const org = method.indexOf('Institution.objects.select_for_update()')
+    assert.ok(auth >= 0 && auth < klass && klass < org && org < method.indexOf('require_staff(request, org)', org))
+  }
+})

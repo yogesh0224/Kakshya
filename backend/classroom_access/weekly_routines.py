@@ -347,10 +347,22 @@ def _lock_weekly_class(institution, class_id):
     return classroom
 
 
+def _lock_weekly_room(institution, room_id):
+    # New rules and successors reference a room FK. Room mutations acquire
+    # room before institution; use the same order for the referenced room.
+    room = RoomDevice.objects.select_for_update().filter(
+        pk=room_id, institution=institution,
+    ).first()
+    if room is None:
+        raise ValidationError("Choose a room in this institution.")
+    return room
+
+
 @transaction.atomic
 def create_weekly_routine(*, coordinator, institution, values):
     require_coordinator(coordinator, institution)
     _lock_weekly_class(institution, values.get("class_id"))
+    _lock_weekly_room(institution, values.get("room_id"))
     # Serialize competing creations in the same institution.
     from operations.models import Institution
     institution = Institution.objects.select_for_update().get(pk=institution.pk)
@@ -377,6 +389,7 @@ def create_weekly_routine(*, coordinator, institution, values):
 def update_weekly_routine(*, coordinator, institution, rule, values, expected_revision):
     require_coordinator(coordinator, institution)
     _lock_weekly_class(institution, rule.classroom_id)
+    _lock_weekly_room(institution, values.get("room_id"))
     from operations.models import Institution
     institution = Institution.objects.select_for_update().get(pk=institution.pk)
     require_coordinator(coordinator, institution)

@@ -89,9 +89,11 @@ def _check_class_ids(institution, class_ids):
     if len(ids) != len(class_ids):
         raise ValidationError("Each class can be selected only once.")
     try:
-        classes = list(Classroom.objects.filter(
+        # Association inserts require classroom FK locks. Acquire selected
+        # classes in stable order BEFORE room/institution locks.
+        classes = list(Classroom.objects.select_for_update().filter(
             id__in=ids, organization=institution,
-        ))
+        ).order_by("pk"))
     except (ValueError, TypeError):
         raise ValidationError("Invalid classroom selection.") from None
     if len(classes) != len(ids) or not all(classroom_accepts_changes(c) for c in classes):
@@ -104,9 +106,9 @@ def create_room(*, coordinator, institution, name, class_ids):
     require_coordinator(coordinator, institution)
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValidationError("Provide a room name (up to 80 characters).")
+    classes = _check_class_ids(institution, class_ids)
     institution = Institution.objects.select_for_update().get(pk=institution.pk)
     require_coordinator(coordinator, institution)
-    classes = _check_class_ids(institution, class_ids)
     name = name.strip()
     _assert_available_room_name(institution=institution, name=name)
     try:
@@ -136,10 +138,11 @@ def lock_room_and_institution(room_id, institution_id=None):
 @transaction.atomic
 def update_room_classes(*, coordinator, room, class_ids, now=None):
     """Coordinator changes the permitted class list, preserving board pairing."""
-    now = now or timezone.now()
+    require_coordinator(coordinator, room.institution)
+    classes = _check_class_ids(room.institution, class_ids)
     room, institution = lock_room_and_institution(room.pk, room.institution_id)
     require_coordinator(coordinator, institution)
-    classes = _check_class_ids(institution, class_ids)
+    now = now or timezone.now()
     if not room.enabled:
         raise ValidationError("This room is disabled.")
     from .models import ShiftTeachingState
@@ -162,13 +165,14 @@ def update_room_classes(*, coordinator, room, class_ids, now=None):
 def rename_room(*, coordinator, room, name, class_ids=None, now=None):
     """Edit room label and allowed classes atomically, preserving board pairing."""
     from .models import ShiftTeachingState
-    now = now or timezone.now()
+    require_coordinator(coordinator, room.institution)
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValidationError("Provide a room name (1–80 characters).")
+    classes = (_check_class_ids(room.institution, class_ids)
+               if class_ids is not None else None)
     room, institution = lock_room_and_institution(room.pk, room.institution_id)
     require_coordinator(coordinator, institution)
-    classes = (_check_class_ids(institution, class_ids)
-               if class_ids is not None else None)
+    now = now or timezone.now()
     if not room.enabled:
         raise ValidationError("Restore the room before editing it.")
     name = name.strip()

@@ -735,11 +735,19 @@ class InstitutionClassListCreateView(PrivateClassroomResponseMixin, APIView):
 class InstitutionClassAssignmentView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, org_id, class_id):
+        # Membership inserts reference a classroom FK. Preauthorize, then
+        # lock class before institution and recheck staff authority.
+        org = get_object_or_404(Institution, id=org_id, active=True)
+        denied = require_staff(request, org)
+        if denied:
+            return denied
+        classroom = get_object_or_404(
+            Classroom.objects.select_for_update(), id=class_id, organization=org,
+        )
         org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
-        classroom = get_object_or_404(Classroom, id=class_id, organization=org)
         if classroom.operational_status != Classroom.OperationalStatus.ACTIVE:
             return Response({"detail": "Classroom changes are unavailable."},
                             status=status.HTTP_409_CONFLICT)
@@ -769,13 +777,19 @@ class InstitutionClassAssignmentView(PrivateClassroomResponseMixin, APIView):
 class InstitutionClassUnassignmentView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def delete(self, request, org_id, class_id, member_id):
-        org = get_object_or_404(
-            Institution.objects.select_for_update(), id=org_id, active=True,
-        )
+        # Membership inserts reference a classroom FK. Preauthorize, then
+        # lock class before institution and recheck staff authority.
+        org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
-        classroom = get_object_or_404(Classroom, id=class_id, organization=org)
+        classroom = get_object_or_404(
+            Classroom.objects.select_for_update(), id=class_id, organization=org,
+        )
+        org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
+        denied = require_staff(request, org)
+        if denied:
+            return denied
         if classroom.operational_status != Classroom.OperationalStatus.ACTIVE:
             return Response({"detail": "Classroom changes are unavailable."},
                             status=status.HTTP_409_CONFLICT)

@@ -267,3 +267,20 @@ test('auto-prepare uses exact scheduled room occupancy rather than all allowed r
   assert.match(scope, /Q\(weekly_routine__isnull=True,/)
   assert.match(scope, /board_teaching__room_session__room_id=room.pk/)
 })
+
+
+test('weekly rule creation and successor edits lock the referenced room before institution', () => {
+  const source = read('backend/classroom_access/weekly_routines.py')
+  const room = source.slice(source.indexOf('def _lock_weekly_room('), source.indexOf('def create_weekly_routine('))
+  assert.match(room, /RoomDevice.objects.select_for_update\(\).filter\(/)
+  for (const [start, end] of [
+    ['def create_weekly_routine(', 'def update_weekly_routine('],
+    ['def update_weekly_routine(', 'def _room_occupying_shifts('],
+  ]) {
+    const method = source.slice(source.indexOf(start), source.indexOf(end))
+    const klass = method.indexOf('_lock_weekly_class(')
+    const room = method.indexOf('_lock_weekly_room(')
+    const org = method.indexOf('Institution.objects.select_for_update()')
+    assert.ok(klass >= 0 && klass < room && room < org && org < method.indexOf('require_coordinator(coordinator, institution)', org))
+  }
+})

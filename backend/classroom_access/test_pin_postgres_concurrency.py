@@ -18,13 +18,13 @@ from django.db import connection, connections, transaction
 from django.test import TransactionTestCase, override_settings
 
 from authenticate.models import User
-from classrooms.models import ClassMembership
+from classrooms.models import Classroom, ClassMembership
 from operations.models import Institution, InstitutionMembership
 from teaching.models import TeachingSession
 
 from .models import (
     ClassAccount, ClassLobbySession, ClassShift, ClassroomAccessAudit,
-    InstitutionDailyClassPin, ShiftTeachingState, TeacherDailyPin,
+    InstitutionDailyClassPin, ShiftTeachingState, TeacherDailyPin, RoomDevice,
 )
 from .services import (
     issue_teacher_daily_pin, recover_teacher_daily_pin,
@@ -372,3 +372,107 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
         self.shift.refresh_from_db()
         self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
         self.assertFalse(ShiftTeachingState.objects.filter(shift=self.shift).exists())
+
+
+    @staticmethod
+    def _configuration_worker(operation, org_id, issuer_id, classroom_id, room_id, member_id, ready):
+        """Execute production configuration code on an independent connection."""
+        connections["default"].close()
+        signalled = False
+        try:
+            institution = Institution.objects.get(pk=org_id)
+            issuer = User.objects.get(pk=issuer_id)
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '8000ms'")
+                cursor.execute("SELECT pg_backend_pid()")
+                worker_pid = cursor.fetchone()[0]
+            ready.put(("ready", worker_pid))
+            signalled = True
+            from .room_services import create_room, rename_room
+            if operation == "create_room":
+                return str(create_room(coordinator=issuer, institution=institution,
+                    name="Concurrent classroom", class_ids=[str(classroom_id)]).pk)
+            if operation == "rename_room":
+                return str(rename_room(coordinator=issuer, room=RoomDevice.objects.get(pk=room_id),
+                    name="Concurrent rename", class_ids=[str(classroom_id)]).pk)
+            if operation == "assign":
+                from rest_framework.test import APIRequestFactory, force_authenticate
+                from classrooms.institution_views import InstitutionClassAssignmentView
+                request = APIRequestFactory().post("/", {"membership_id": str(member_id)}, format="json")
+                force_authenticate(request, user=issuer)
+                return InstitutionClassAssignmentView.as_view()(
+                    request, org_id=org_id, class_id=classroom_id,
+                ).status_code
+            if operation == "weekly_create":
+                from .weekly_routines import create_weekly_routine
+                from django.utils import timezone
+                from zoneinfo import ZoneInfo
+                day = timezone.now().astimezone(ZoneInfo("Asia/Kathmandu")).date() + timedelta(days=7)
+                values = {
+                    "class_id": str(classroom_id), "room_id": str(room_id),
+                    "label": "Concurrent weekly lesson", "subject": "Science",
+                    "weekdays": [day.weekday()], "start_time": "10:00", "end_time": "11:00",
+                    "effective_from": day.isoformat(), "enabled": True, "auto_prepare": False,
+                }
+                return create_weekly_routine(coordinator=issuer, institution=institution, values=values)["id"]
+            raise AssertionError("Unknown configuration operation")
+        except Exception as exc:
+            if not signalled:
+                ready.put_nowait(("error", f"{type(exc).__name__}: {exc}"))
+            raise
+        finally:
+            connections["default"].close()
+
+    def _compete_configuration(self, operation, *, room=None, member=None, lock_room=False):
+        """Prove the wait, then acquire downstream authority locks in the holder."""
+        ready = Queue(maxsize=1)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL lock_timeout = '4000ms'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    holder_pid = cursor.fetchone()[0]
+                if lock_room:
+                    RoomDevice.objects.select_for_update().get(pk=room.pk)
+                else:
+                    Classroom.objects.select_for_update().get(pk=self.science.pk)
+                future = pool.submit(
+                    self._configuration_worker, operation, self.org.pk, self.coordinator.pk,
+                    self.science.pk, room.pk if room else None, member.pk if member else None, ready,
+                )
+                signal, worker_pid = ready.get(timeout=8)
+                self.assertEqual(signal, "ready", worker_pid)
+                self.assertNotEqual(worker_pid, holder_pid)
+                self.assertTrue(self._await_real_row_block(worker_pid, holder_pid),
+                                "Configuration worker did not wait on the intended holder.")
+                if room is not None and not lock_room:
+                    RoomDevice.objects.select_for_update().get(pk=room.pk)
+                Institution.objects.select_for_update().get(pk=self.org.pk)
+            return future.result(timeout=12)
+
+    def test_room_create_waits_for_class_before_institution(self):
+        room_id = self._compete_configuration("create_room")
+        self.assertEqual(list(RoomDevice.objects.get(pk=room_id).classrooms.values_list("pk", flat=True)),
+                         [self.science.pk])
+
+    def test_room_reassignment_waits_for_class_before_room_and_institution(self):
+        from .room_services import create_room
+        room = create_room(coordinator=self.coordinator, institution=self.org,
+                           name="Initial room", class_ids=[str(self.management.pk)])
+        self.assertEqual(self._compete_configuration("rename_room", room=room), str(room.pk))
+        self.assertEqual(list(room.classrooms.values_list("pk", flat=True)), [self.science.pk])
+
+    def test_class_assignment_waits_for_class_before_institution(self):
+        member = InstitutionMembership.objects.get(institution=self.org, user=self.outsider)
+        self.assertEqual(self._compete_configuration("assign", member=member), 201)
+        self.assertTrue(ClassMembership.objects.filter(
+            classroom=self.science, user=self.outsider, status=ClassMembership.Status.ACTIVE,
+        ).exists())
+
+    def test_weekly_creation_waits_for_room_before_institution(self):
+        from .room_services import create_room
+        from .models import WeeklyRoutine
+        room = create_room(coordinator=self.coordinator, institution=self.org,
+                           name="Weekly room", class_ids=[str(self.science.pk)])
+        routine_id = self._compete_configuration("weekly_create", room=room, lock_room=True)
+        self.assertTrue(WeeklyRoutine.objects.filter(pk=routine_id, room=room, classroom=self.science).exists())
