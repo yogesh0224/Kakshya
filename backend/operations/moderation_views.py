@@ -21,6 +21,10 @@ class AdminClassModerationView(APIView):
         if not classroom:
             return Response({"detail": "Classroom not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        request.user.refresh_from_db(fields=["is_active", "is_staff"])
+        if not request.user.is_active or not request.user.is_staff:
+            return Response({"detail": "Staff access required."}, status=status.HTTP_403_FORBIDDEN)
+
         next_status = str(request.data.get("operational_status", "")).strip().lower()
         reason = str(request.data.get("reason", "")).strip()
 
@@ -42,12 +46,22 @@ class AdminClassModerationView(APIView):
 
         previous = classroom.operational_status
         terminated_sessions = 0
+        preserved_board_sessions = 0
 
         if next_status != Classroom.OperationalStatus.ACTIVE:
             now = timezone.now()
-            terminated_sessions = TeachingSession.objects.filter(
+            active_sessions = TeachingSession.objects.filter(
                 classroom=classroom,
                 status=TeachingSession.Status.ACTIVE,
+            )
+            # Class status denies new board writes immediately. Never mark a
+            # board turn ended without its ClassMemory and clearing its exact
+            # teaching state. Keep the checkpoint eligible for recovery.
+            preserved_board_sessions = active_sessions.filter(
+                current_stage__has_key="board_turn",
+            ).count()
+            terminated_sessions = active_sessions.exclude(
+                current_stage__has_key="board_turn",
             ).update(
                 status=TeachingSession.Status.ENDED,
                 ended_at=now,
@@ -78,6 +92,7 @@ class AdminClassModerationView(APIView):
                     "to": next_status,
                     "reason": reason,
                     "terminated_live_sessions": terminated_sessions,
+                    "preserved_board_sessions": preserved_board_sessions,
                 },
             )
 

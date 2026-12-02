@@ -249,3 +249,17 @@ test('reload claim verifies expected room before exposing new enrollment', () =>
   assert.match(board, /verifiedBoardEnrollmentStatus\(result.data, request\)/)
   assert.match(board, /Date.now\(\) - verifiedAt > 10000/)
 })
+
+
+test('class moderation preserves board checkpoints and recovery retains authorization fences', () => {
+  const moderation = read('backend/operations/moderation_views.py')
+  const recovery = read('backend/classroom_access/board_memory_recovery.py')
+  const emergency = read('backend/operations/emergency_board_recovery.py')
+  assert.match(moderation, /active_sessions\.exclude\(\s*current_stage__has_key="board_turn",\s*\)\.update\(/)
+  assert.match(moderation, /"preserved_board_sessions": preserved_board_sessions/)
+  assert.ok(moderation.indexOf('Classroom.objects.select_for_update()') < moderation.indexOf('request.user.refresh_from_db'))
+  assert.match(recovery, /if \(not classroom_accepts_changes\(shift.classroom\)/)
+  assert.ok(emergency.indexOf('ClassLobbySession.objects.select_for_update()') < emergency.indexOf('Institution.objects.select_for_update()'))
+  assert.ok(emergency.indexOf('request.user.refresh_from_db') < emergency.indexOf('end_teaching_session('))
+  assert.match(emergency, /or ClassMemory.objects.filter\(session_id=session.pk\).exists\(\)/)
+})

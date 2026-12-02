@@ -403,6 +403,9 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
                 return InstitutionClassAssignmentView.as_view()(
                     request, org_id=org_id, class_id=classroom_id,
                 ).status_code
+            if operation == "materialize":
+                from .weekly_routines import ensure_weekly_day
+                return ensure_weekly_day(room=RoomDevice.objects.get(pk=room_id))
             if operation == "weekly_create":
                 from .weekly_routines import create_weekly_routine
                 from django.utils import timezone
@@ -476,3 +479,40 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
                            name="Weekly room", class_ids=[str(self.science.pk)])
         routine_id = self._compete_configuration("weekly_create", room=room, lock_room=True)
         self.assertTrue(WeeklyRoutine.objects.filter(pk=routine_id, room=room, classroom=self.science).exists())
+
+
+    def test_materializer_defers_busy_room_and_serializes_conflicting_cross_class_occurrences(self):
+        from datetime import time
+        from django.utils import timezone
+        from zoneinfo import ZoneInfo
+        from .models import WeeklyRoutine
+        from .room_services import create_room
+        from .weekly_routines import ensure_weekly_day
+        today = timezone.now().astimezone(ZoneInfo("Asia/Kathmandu")).date()
+        room = create_room(coordinator=self.coordinator, institution=self.org,
+                           name="Contended room", class_ids=[str(self.management.pk), str(self.science.pk)])
+        # Model legacy/imported overlapping rules directly. Coordinator API
+        # normally refuses these; the materializer must still fail safely.
+        for classroom, label in ((self.management, "A"), (self.science, "B")):
+            WeeklyRoutine.objects.create(classroom=classroom, room=room, label=label,
+                weekdays=[today.weekday()], start_time=time(10), end_time=time(11),
+                effective_from=today, created_by=self.coordinator)
+        # Keep unrelated fixture shifts from masking the room conflict.
+        ClassShift.objects.filter(classroom__in=[self.management, self.science]).update(status=ClassShift.Status.CANCELLED)
+        ready = Queue(maxsize=1)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                RoomDevice.objects.select_for_update().get(pk=room.pk)
+                future = pool.submit(self._configuration_worker, "materialize",
+                    self.org.pk, self.coordinator.pk, self.science.pk, room.pk, None, ready)
+                signal, worker_pid = ready.get(timeout=8)
+                self.assertEqual(signal, "ready", worker_pid)
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    self.assertNotEqual(worker_pid, cursor.fetchone()[0])
+                # NOWAIT must return without waiting for the holder to release.
+                self.assertEqual(future.result(timeout=6), 0)
+                self.assertFalse(ClassShift.objects.filter(weekly_routine__room=room).exists())
+        self.assertEqual(ensure_weekly_day(room=room), 1)
+        self.assertEqual(ensure_weekly_day(room=room), 0)
+        self.assertEqual(ClassShift.objects.filter(weekly_routine__room=room, local_date=today).count(), 1)

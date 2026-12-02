@@ -12,12 +12,12 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.views import APIView
 
 from authenticate.models import User
-from classroom_access.models import ClassShift, RoomDevice, ShiftTeachingState, TeachingPeriod
+from classroom_access.models import ClassLobbySession, ClassShift, RoomDevice, ShiftTeachingState, TeachingPeriod
 from classroom_access.board_memory_recovery import verified_turn
 from classrooms.models import Classroom
 from .models import Institution
 from classrooms.private_responses import PrivateClassroomResponseMixin
-from teaching.models import TeachingSession
+from teaching.models import ClassMemory, TeachingSession
 from teaching.services import end_teaching_session
 
 from .services import record_admin_action
@@ -97,13 +97,20 @@ class EmergencyBoardLessonFinishView(PrivateClassroomResponseMixin, APIView):
         ).first()
         if state is not None and state.room_session_id:
             RoomDevice.objects.select_for_update().get(pk=state.room_session.room_id)
+        elif state is not None and state.lobby_session_id:
+            ClassLobbySession.objects.select_for_update().get(pk=state.lobby_session_id)
         Institution.objects.select_for_update().get(pk=candidate.classroom.organization_id)
         session = TeachingSession.objects.select_for_update().get(pk=candidate.pk)
+        request.user.refresh_from_db(fields=["is_active", "is_staff"])
+        if not request.user.is_active or not request.user.is_staff:
+            return Response({"detail": "Staff access required."}, status=status.HTTP_403_FORBIDDEN)
         turn = verified_turn(session)
         if (
             session.status != TeachingSession.Status.ACTIVE
             or turn is None
             or turn.get("shift_id") != str(shift.pk)
+            or session.classroom_id != shift.classroom_id
+            or ClassMemory.objects.filter(session_id=session.pk).exists()
         ):
             return Response({
                 "detail": "The board lesson is no longer eligible for recovery.",

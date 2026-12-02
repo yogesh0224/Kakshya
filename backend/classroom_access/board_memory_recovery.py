@@ -14,7 +14,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from classrooms.access import active_teacher_membership
+from classrooms.access import active_teacher_membership, classroom_accepts_changes
 from classrooms.private_responses import PrivateClassroomResponseMixin
 from teaching.models import ClassMemory, TeachingSession
 from teaching.services import end_teaching_session
@@ -54,7 +54,8 @@ def can_recover_board_lesson(session, shift, state, now=None):
         return False
     if state.current_teacher_id is None:
         return state.started_at is None
-    if (shift.status != ClassShift.Status.ACTIVE or nepal_day(now) != shift.local_date
+    if (not classroom_accepts_changes(shift.classroom)
+            or shift.status != ClassShift.Status.ACTIVE or nepal_day(now) != shift.local_date
             or not (shift.opens_at <= now < shift.closes_at)):
         return True
     room_session = state.room_session

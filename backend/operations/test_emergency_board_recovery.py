@@ -297,3 +297,45 @@ class EmergencyBoardRecoveryTests(APITestCase):
         # A teaching entitlement toggle is not a full account suspension.
         # Staff cannot use the emergency route until the account is disabled.
         self.assertEqual(self.recover().status_code, status.HTTP_409_CONFLICT)
+
+
+    def test_class_suspension_preserves_acknowledged_board_turn_for_personal_recovery(self):
+        response = self.client.patch(
+            f"/api/admin/classes/{self.classroom.pk}/moderation/",
+            {"operational_status": "suspended", "reason": "Safety review"}, format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.session.refresh_from_db()
+        self.state.refresh_from_db()
+        self.assertEqual(self.session.status, TeachingSession.Status.ACTIVE)
+        self.assertEqual(self.state.current_teacher_id, self.teacher.pk)
+        self.assertFalse(ClassMemory.objects.filter(session=self.session).exists())
+        event = AdminAuditEvent.objects.get(action="classroom.moderated", target_id=str(self.classroom.pk))
+        self.assertEqual(event.metadata["preserved_board_sessions"], 1)
+        self.assertEqual(event.metadata["terminated_live_sessions"], 0)
+        phone = APIClient()
+        phone.force_login(self.teacher)
+        target = f"/api/classroom-access/teaching/recovery/{self.session.pk}/finish/"
+        finished = phone.post(target, {}, format="json")
+        self.assertEqual(finished.status_code, 201, finished.data)
+        self.assertEqual(ClassMemory.objects.get(session=self.session).snapshot["trace"][0]["strokes_snapshot"],
+                         [{"id": "acknowledged-ink"}])
+        self.state.refresh_from_db()
+        self.assertIsNone(self.state.current_teacher_id)
+
+    def test_class_archival_preserves_suspended_teachers_checkpoint_for_emergency_recovery(self):
+        self.suspend()
+        response = self.client.patch(
+            f"/api/admin/classes/{self.classroom.pk}/moderation/",
+            {"operational_status": "archived", "reason": "Retire class"}, format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, TeachingSession.Status.ACTIVE)
+        finished = self.recover()
+        self.assertEqual(finished.status_code, 201, finished.data)
+        self.assertEqual(ClassMemory.objects.filter(session=self.session).count(), 1)
+        self.state.refresh_from_db()
+        self.assertIsNone(self.state.current_teacher_id)
+        self.teacher.refresh_from_db()
+        self.assertFalse(self.teacher.is_active)

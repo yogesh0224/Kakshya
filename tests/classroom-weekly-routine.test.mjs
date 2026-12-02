@@ -284,3 +284,22 @@ test('weekly rule creation and successor edits lock the referenced room before i
     assert.ok(klass >= 0 && klass < room && room < org && org < method.indexOf('require_coordinator(coordinator, institution)', org))
   }
 })
+
+
+test('weekly materialization serializes physical room occupancy and defers busy authority rows', () => {
+  const source = read('backend/classroom_access/weekly_routines.py')
+  const ensure = source.slice(source.indexOf('def ensure_weekly_day('), source.indexOf('def missing_weekly_occurrences('))
+  const order = [
+    'Classroom.objects.select_for_update()',
+    'RoomDevice.objects.select_for_update(nowait=True)',
+    'Institution.objects.select_for_update(nowait=True)',
+    'WeeklyRoutine.objects.select_for_update(of=("self",), nowait=True)',
+    '_room_occupying_shifts(locked_room)',
+    'ClassShift.objects.create(',
+  ].map(token => ensure.indexOf(token))
+  assert.ok(order.every((value, i) => value >= 0 && (!i || value > order[i-1])))
+  assert.match(ensure, /rule.room_id != locked_room.pk/)
+  assert.match(ensure, /not locked_institution.active/)
+  assert.match(ensure, /not locked_room.classrooms.filter\(pk=klass.pk\).exists\(\)/)
+  assert.match(ensure, /getattr\(cause, "sqlstate", None\) == "55P03"/)
+})

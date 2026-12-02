@@ -921,12 +921,24 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
         try:
             with transaction.atomic():
                 klass = Classroom.objects.select_for_update().get(pk=rule.classroom_id)
+                # Different classes can target the same physical room. Lock
+                # that room before authority/rule checks and occupancy reads.
+                # Polls defer on busy room/institution/rule instead of waiting
+                # while holding a class lock. The next poll can retry.
+                from operations.models import Institution
+                locked_room = RoomDevice.objects.select_for_update(nowait=True).get(pk=rule.room_id)
+                if not klass.organization_id:
+                    continue
+                locked_institution = Institution.objects.select_for_update(nowait=True).get(pk=klass.organization_id)
+                if not locked_institution.active:
+                    continue
                 # Re-read the rule under a non-blocking row lock. Never wait
                 # for a busy rule while holding a classroom lock; retry later.
                 rule = WeeklyRoutine.objects.select_for_update(of=("self",), nowait=True).select_related(
                     "classroom__organization", "room", "teacher",
                 ).prefetch_related("period_templates__teacher").get(pk=rule.pk)
-                if (rule.classroom_id != klass.pk or not _on_date(rule, local_day)
+                if (rule.classroom_id != klass.pk or rule.room_id != locked_room.pk
+                        or not _on_date(rule, local_day)
                         or (room is not None and rule.room_id != room.pk)
                         or (institution is not None and klass.organization_id != institution.pk)
                         or WeeklyRoutineSkip.objects.filter(routine=rule, local_date=local_day).exists()):
@@ -937,9 +949,9 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
                     continue
                 if not classroom_accepts_changes(klass):
                     continue
-                if not rule.room.enabled or rule.room.institution_id != klass.organization_id:
+                if not locked_room.enabled or locked_room.institution_id != klass.organization_id:
                     continue
-                if not rule.room.classrooms.filter(pk=klass.pk).exists():
+                if not locked_room.classrooms.filter(pk=klass.pk).exists():
                     continue
                 override = _day_override(rule, local_day)
                 if rule.teacher_id and override is None and not eligible_teacher(rule.teacher, klass):
@@ -974,7 +986,7 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
                     opens_at__lt=end, closes_at__gt=start,
                 ).exists():
                     continue
-                if _room_occupying_shifts(rule.room).filter(
+                if _room_occupying_shifts(locked_room).filter(
                     local_date=local_day,
                     status__in=[
                         ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE,

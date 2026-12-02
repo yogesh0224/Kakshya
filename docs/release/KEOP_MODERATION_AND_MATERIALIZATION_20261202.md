@@ -1,0 +1,9 @@
+# Moderation, emergency recovery and materialization
+
+Owner reports Docker verification of 84cdbf6a8961b686c5cfc82eba9c096b764ea120 succeeded (raw pass log not supplied).
+
+Class moderation previously bulk-ended all active TeachingSessions without committing ClassMemory or releasing the exact board teaching state. Shared-board sessions now retain their acknowledged checkpoint and original turn for personal or staff emergency recovery; suspension/archive still blocks new board writes by the existing class status gate. Existing non-board termination is unchanged. Audit records preserved board session count. Emergency recovery adds legacy lobby lock, post-lock staff recheck and inconsistent active-session/existing-memory rejection. Personal interrupted recovery recognizes non-active classrooms as unusable after exact turn binding checks.
+
+Weekly materialization previously serialized only per class/rule. Two classes targeting the same room could read empty occupancy concurrently. New occurrences lock class -> exact room -> institution -> rule, defer on PostgreSQL NOWAIT contention, then validate fresh rule, room, assignment, teacher and occupancy before inserting. Existing prefiltered materialized-day reads still avoid new locks. This does not prove that all one-off edits or other transactions are globally deadlock-free.
+
+Two Django emergency/archives tests and one real PostgreSQL busy-room/materialization test definition added; two new frontend source tests (12 isolated assertions passed). Expected 702 frontend and 222 standalone Python, Vite. Django and PostgreSQL execution pending; no new database or worktree, no migration, dependency, hosted CI, main merge or deployment. Existing active board checkpoints stranded by historical moderation are not automatically repaired. Release HOLD pending runtime acceptance.
