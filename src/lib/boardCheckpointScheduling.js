@@ -56,3 +56,20 @@ export function boardCheckpointAction(encoded, acknowledged, uncertain, explicit
   if (uncertain) return explicitRetry ? 'send' : 'blocked'
   return encoded === acknowledged ? 'clean' : 'send'
 }
+
+
+// No unknown/private visibility, duplicate ID or foreign turn can enter the
+// shared material picker. Server authorization still applies per file.
+export function verifiedBoardMaterials(data, shift) {
+  if (!validBoardTurnReceipt(data, shift) || (shift.class_id && data.class_id !== shift.class_id) ||
+      !Array.isArray(data.materials)) return false
+  const ids = new Set()
+  return data.materials.every(item => {
+    if (!item || typeof item.id !== 'string' || !item.id || ids.has(item.id) ||
+        typeof item.name !== 'string' || !item.name.trim() ||
+        !['pdf', 'pptx', 'image', 'link'].includes(item.kind) ||
+        !['present-only', 'class-visible'].includes(item.visibility)) return false
+    ids.add(item.id)
+    return true
+  })
+}

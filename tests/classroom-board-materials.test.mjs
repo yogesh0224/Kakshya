@@ -142,3 +142,17 @@ test('preview checks turn identity before painting and rechecks authorization af
   assert.ok(parsed >= 0 && verified > parsed && verified < preview.indexOf('payload.update(receipt)'))
   assert.match(preview, /payload.update\(receipt\)/)
 })
+
+test('board material picker rejects private, foreign, duplicate and unknown records', async () => {
+  const { verifiedBoardMaterials } = await import('../src/lib/boardCheckpointScheduling.js')
+  const shift = { id: 's', class_id: 'c', current_teacher_id: 't', teaching_started_at: '2026-12-02T03:00:00Z' }
+  const item = { id: 'r', name: 'Maths', kind: 'pdf', visibility: 'present-only' }
+  const receipt = { shift_id: 's', class_id: 'c', teacher_id: 't', teaching_started_at: shift.teaching_started_at, materials: [item] }
+  assert.equal(verifiedBoardMaterials(receipt, shift), true)
+  assert.equal(verifiedBoardMaterials({ ...receipt, materials: [{ ...item, visibility: 'class-visible' }] }, shift), true)
+  for (const value of [{ ...receipt, class_id: 'other' }, { ...receipt, teacher_id: 'other' }, { ...receipt, materials: [item, item] },
+    ...['teacher-private', '', 'unknown'].map(visibility => ({ ...receipt, materials: [{ ...item, visibility }] }))]) {
+    assert.equal(verifiedBoardMaterials(value, shift), false)
+  }
+  assert.match(read('src/components/SharedBoardTeachingDesk.jsx'), /invalidMaterials = result.ok && !verifiedBoardMaterials/)
+})

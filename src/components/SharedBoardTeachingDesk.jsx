@@ -8,7 +8,7 @@ import {
   checkpointBoardTeachingMemory, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
-import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt, validBoardTurnReceipt, boardCheckpointAction } from '../lib/boardCheckpointScheduling'
+import { createBoardCheckpointSchedule, validBoardCheckpointReceipt, validBoardFinishReceipt, validBoardTurnReceipt, boardCheckpointAction, verifiedBoardMaterials } from '../lib/boardCheckpointScheduling'
 import { createBoundedReadPoll } from '../lib/boundedReadPoll'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
@@ -92,13 +92,14 @@ export default function SharedBoardTeachingDesk({
       if (!mounted) return
       if (initial) setMaterialsBusy(false)
       const wrongTurn = result.ok && !validBoardTurnReceipt(result.data, shift)
-      if (!result.ok || wrongTurn || !Array.isArray(result.data?.materials)) {
+      const invalidMaterials = result.ok && !verifiedBoardMaterials(result.data, shift)
+      if (!result.ok || wrongTurn || invalidMaterials) {
         setMaterialsError(wrongTurn ? 'These materials belong to a different teaching turn. Wait for the board to update.' :
           result.error || 'Could not retrieve teacher class materials. Check the board session.')
         // An explicit permission denial revokes the presentation immediately.
         // A transient network failure leaves already rendered content visible
         // to the classroom; no new file bytes can be fetched until recovery.
-        if (wrongTurn || result.status === 401 || result.status === 403) {
+        if (wrongTurn || invalidMaterials || result.status === 401 || result.status === 403) {
           setMaterials([])
           setResourceId('')
           setMode('whiteboard')
@@ -115,7 +116,7 @@ export default function SharedBoardTeachingDesk({
         id: String(item.id),
         name: item.name || 'Untitled material',
         kind: item.kind === 'pptx' ? 'slides' : item.kind,
-        visibility: item.visibility || 'teacher-private',
+        visibility: item.visibility,
       }))
       setMaterials((previous) => {
         const old = new Map(previous.map((item) => [item.id, item]))
@@ -128,8 +129,8 @@ export default function SharedBoardTeachingDesk({
           item.total === next[i].total
         ) ? previous : next
       })
-      setResourceId((current) => incoming.some((item) => item.id === current)
-        ? current : (incoming[0]?.id || ''))
+      // Never replace a revoked resource with an unrelated file.
+      setResourceId((current) => incoming.some((item) => item.id === current) ? current : '')
       if (!incoming.length) setMode('whiteboard')
       // Start with a full teaching canvas; materials remain one tap away.
     }, 30000)
@@ -304,6 +305,14 @@ export default function SharedBoardTeachingDesk({
   }, [snapshotJson, memoryReady, flushCheckpoint, checkpointSchedule])
 
   const selectedResource = materials.find((item) => item.id === resourceId) || null
+  useEffect(() => {
+    if (mode === 'resource' && !materialsBusy && !selectedResource) {
+      setMode('whiteboard')
+      void import('../lib/pdfCanvasRenderer.js').then(({ forgetProtectedPdfOwner }) =>
+        forgetProtectedPdfOwner(['board', shift.id, shift.current_teacher_id, shift.teaching_started_at].join(':'))
+      ).catch(() => {})
+    }
+  }, [mode, materialsBusy, selectedResource, shift.id, shift.current_teacher_id, shift.teaching_started_at])
   const finish = async () => {
     if (!memoryReady || finishingRef.current || busy) return
     if (!window.confirm('Save this teacher’s lesson to Class Memory and hand over the board?')) return
@@ -499,7 +508,7 @@ export default function SharedBoardTeachingDesk({
         onPresent={() => {
           if (!memoryReady) return
           if (!materials.length) setMessage('No materials uploaded by this teacher to this class are available.')
-          else setMode('resource')
+          else { setResourceId(selectedResource?.id || materials[0].id); setMode('resource') }
         }}
         onWhiteboard={() => { if (memoryReady) setMode('whiteboard') }}
         onShowShortcuts={() => setHelpOpen(true)}

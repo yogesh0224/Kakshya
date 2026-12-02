@@ -556,6 +556,7 @@ export function DeskRail({
                       </span>
                       <span className="mt-0.5 block text-[11px] leading-4 text-[#66758C]">
                         {kindLabel}
+                        {resource.visibility === 'present-only' ? ' · Present only' : resource.visibility === 'class-visible' ? ' · Shared with class' : ''}
                         {resource.total > 1 ? ' · ' + position + '/' + resource.total : ''}
                       </span>
                       {!isResourceEligibleForClassMemory(resource) ? (

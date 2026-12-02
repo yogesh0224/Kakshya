@@ -461,7 +461,7 @@ function TeacherWorkspace({ orgId }) {
           {privatePin && <p className="mt-2 text-[12px] text-muted">Hides after 30 seconds.</p>}
           <details className="mt-3 text-[12px] text-muted">
             <summary className="focus-ring cursor-pointer font-medium hover:text-ink">What can the board access?</summary>
-            <p className="mt-2">Only class-shared materials are available on the board. Your personal Library and teacher-private files stay locked.</p>
+            <p className="mt-2">Only class-shared materials are available on the board. Present-only files are for the authorized teaching turn; shared files are also available to students. Your personal Library and teacher-private files stay locked.</p>
           </details>
         </section>
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5">

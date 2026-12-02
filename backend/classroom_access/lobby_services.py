@@ -182,6 +182,7 @@ def today_class_shifts(*, session, now=None):
         )
         record = {
             "id": str(shift.pk),
+            "class_id": str(shift.classroom_id),
             "class_name": shift.classroom.name,
             "class_subject": shift.classroom.subject,
             "label": shift.label,
