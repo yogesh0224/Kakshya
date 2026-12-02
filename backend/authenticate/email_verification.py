@@ -5,6 +5,7 @@ database nonce. They are put in the URL fragment, not in the HTTP request
 path or query; the browser POSTS the token to the Django endpoint.
 """
 
+import logging
 import secrets
 from urllib.parse import quote
 
@@ -16,6 +17,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import EmailVerificationState, User
+
+logger = logging.getLogger(__name__)
 
 TOKEN_SALT = "kakshya.email-ownership.v1"
 GENERIC_MESSAGE = "If this address needs verification, check its inbox for a link."
@@ -72,18 +75,26 @@ def send_verification_link(user, state, purpose):
         f"{settings.FRONTEND_ORIGIN.rstrip('/')}/auth/verify-email"
         f"#token={quote(token, safe='')}"
     )
-    send_mail(
-        subject="Verify your Kakshya email",
-        message=(
-            "Confirm that you control this email address to use it with Kakshya.\n\n"
-            f"Open this verification link:\n{link}\n\n"
-            "The link expires in 30 minutes by default and works only once. "
-            "If you did not request it, ignore this message.\n"
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[destination],
-        fail_silently=False,
-    )
+    try:
+        accepted = send_mail(
+            subject="Verify your Kakshya email",
+            message=(
+                "Confirm that you control this email address to use it with Kakshya.\n\n"
+                f"Open this verification link:\n{link}\n\n"
+                "The link expires in 30 minutes by default and works only once. "
+                "If you did not request it, ignore this message.\n"
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[destination],
+            fail_silently=False,
+        )
+    except Exception as exc:
+        # Do not log SMTP exception text, recipient, URL, token or credentials.
+        logger.warning("Verification mail transport failed (%s)", type(exc).__name__)
+        raise
+    if accepted != 1:
+        logger.warning("Verification mail transport did not accept one message")
+        raise RuntimeError("Verification mail was not accepted by the configured backend.")
 
 
 def within_resend_cooldown(state):

@@ -184,3 +184,24 @@ test('successful email confirmation carries verified address for sign-in prefill
     globalThis.fetch = originalFetch
   }
 })
+
+test('verification actions reject proxy HTML, empty JSON and unexpected success status', async () => {
+  for (const reply of [
+    () => new Response('<html>SPA fallback</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
+    () => jsonResponse({}, 200),
+    () => jsonResponse({ detail: 'Unexpected' }, 201),
+  ]) {
+    globalThis.fetch = async (url) => {
+      if (url === '/api/auth/csrf/') return jsonResponse({ csrfToken: 'local-csrf' }, 200)
+      return reply()
+    }
+    try {
+      assert.equal((await registerWithKakshya({ name: 'Learner', email: 'learner@example.test', password: 'test' })).ok, false)
+      assert.equal((await resendKakshyaEmailVerification({ email: 'learner@example.test' })).ok, false)
+      assert.equal((await confirmKakshyaEmailVerification('test-token')).ok, false)
+      assert.equal(getAuthSession(), null)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  }
+})

@@ -168,6 +168,13 @@ export async function loginWithKakshya({ identifier, password }) {
   }
 }
 
+// Verification success requires a recognizable JSON receipt, not just 2xx.
+// A misrouted proxy/SPA can otherwise render a false "Email verified" screen.
+function verificationReceipt(response, payload, expectedStatus) {
+  return response.ok && response.status === expectedStatus &&
+    typeof payload?.detail === 'string' && Boolean(payload.detail.trim())
+}
+
 export async function registerWithKakshya({ name, email, password }) {
   try {
     const { response, payload } = await requestKakshya('/api/auth/register/', {
@@ -183,6 +190,9 @@ export async function registerWithKakshya({ name, email, password }) {
       }
     }
 
+    if (!verificationReceipt(response, payload, 202)) {
+      return { ok: false, error: 'Signup returned an unexpected response. Check the authentication service.' }
+    }
     // Signup intentionally does not establish a session. Email must be proven.
     return { ok: true, verificationRequired: true }
   } catch {
@@ -198,7 +208,8 @@ export async function resendKakshyaEmailVerification({ email = '' } = {}) {
     const { response, payload } = await requestKakshya('/api/auth/verification/resend/', {
       method: 'POST', csrf: true, body: { email },
     })
-    return { ok: response.ok, error: response.ok ? '' : errorMessage(payload, 'Could not send verification email.') }
+    const ok = verificationReceipt(response, payload, 200)
+    return { ok, error: ok ? '' : errorMessage(response.ok ? null : payload, 'Could not confirm the verification email request.') }
   } catch {
     return { ok: false, error: 'Cannot reach Django to request a verification link.' }
   }
@@ -209,10 +220,11 @@ export async function confirmKakshyaEmailVerification(token) {
     const { response, payload } = await requestKakshya('/api/auth/verification/confirm/', {
       method: 'POST', csrf: true, body: { token },
     })
+    const ok = verificationReceipt(response, payload, 200)
     return {
-      ok: response.ok,
-      error: response.ok ? '' : errorMessage(payload, 'Email verification failed.'),
-      ...(response.ok && typeof payload?.email === 'string' ? { email: payload.email } : {}),
+      ok,
+      error: ok ? '' : errorMessage(response.ok ? null : payload, 'Email verification could not be confirmed.'),
+      ...(ok && typeof payload?.email === 'string' ? { email: payload.email } : {}),
     }
   } catch {
     return { ok: false, error: 'Cannot reach Django. Please retry your verification link.' }

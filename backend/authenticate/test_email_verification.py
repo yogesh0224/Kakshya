@@ -349,3 +349,24 @@ class EmailVerificationSecurityTests(APITestCase):
         self.assertFalse(login.data["email_verified"])
         self.assertTrue(login.data["must_change_password"])
         self.assertFalse(EmailVerificationState.objects.filter(user=managed).exists())
+
+    def test_zero_message_acceptance_rolls_back_signup(self):
+        with patch("authenticate.email_verification.send_mail", return_value=0):
+            response = self.register("not-sent@example.test")
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(User.objects.filter(email="not-sent@example.test").exists())
+
+    def test_zero_message_acceptance_preserves_previous_resend_token(self):
+        self.assertEqual(self.register().status_code, 202)
+        token = latest_token()
+        user = User.objects.get(email="learner@example.test")
+        before = EmailVerificationState.objects.get(user=user)
+        with patch("authenticate.email_verification.send_mail", return_value=0):
+            result = self.client.post("/api/auth/verification/resend/",
+                {"email": user.email}, format="json")
+        self.assertEqual(result.status_code, 503)
+        after = EmailVerificationState.objects.get(user=user)
+        self.assertEqual(after.token_nonce, before.token_nonce)
+        self.assertEqual(after.last_sent_at, before.last_sent_at)
+        self.assertEqual(self.client.post("/api/auth/verification/confirm/",
+            {"token": token}, format="json").status_code, 200)
