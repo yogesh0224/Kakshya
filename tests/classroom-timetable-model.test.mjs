@@ -137,3 +137,22 @@ test('copy warns about retained lessons on inactive weekdays', () => {
   assert.equal(copyWouldReplaceLessons(draft, 0, [2]), false)
   assert.equal(copyWouldReplaceLessons(draft, 0, [0]), false)
 })
+
+
+test('weekly editing defaults to a future date and excludes historical predecessors', async () => {
+  const { futureTimetableDraft, editableWeeklyRules, verifiedWeeklySaveReceipt } = await import('../src/lib/timetableModel.js')
+  const today = '2026-11-08', tomorrow = '2026-11-09'
+  const original = { id: 'old', revision: 3, class_id: 'class-a', room_id: 'r1', label: 'Morning', weekdays: [6],
+    teacher_id: 't1', subject: 'Maths', start_time: '07:00', end_time: '07:50', effective_from: '2026-11-01', enabled: true }
+  const draft = futureTimetableDraft(original, { classroom: { id: 'class-a' }, selectedDate: today }, today)
+  assert.equal(draft.effective_from, tomorrow)
+  assert.equal(futureTimetableDraft({ ...original, effective_from: '2026-11-15' }, {}, today).effective_from, '2026-11-15')
+  assert.deepEqual(editableWeeklyRules([{ ...original, effective_until: today }, { ...original, id: 'next', effective_from: tomorrow }], today).map(r => r.id), ['next'])
+  const payload = { class_id: 'class-a', room_id: 'r1', label: 'Morning', effective_from: tomorrow, effective_until: null, enabled: true, auto_prepare: true }
+  const receipt = { ...payload, id: 'next', revision: 0, supersedes_id: 'old', previous_revision: 4, previous_effective_until: today }
+  assert.equal(verifiedWeeklySaveReceipt(receipt, draft, payload), true)
+  for (const wrong of [{ supersedes_id: 'other' }, { previous_effective_until: tomorrow }, { previous_revision: 3 }, { room_id: 'other' }, { effective_from: today }]) {
+    assert.equal(verifiedWeeklySaveReceipt({ ...receipt, ...wrong }, draft, payload), false)
+  }
+  assert.equal(verifiedWeeklySaveReceipt({ ...payload, id: 'old', revision: 4 }, draft, payload), true)
+})

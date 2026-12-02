@@ -12,7 +12,7 @@ import {
 import { scheduleForDate } from '../lib/classroomDaySchedule'
 import {
   WEEK_DAYS, weekDates, weekStart, addDays, shortDate, validIsoDay,
-  timetableDraft, timetablePayload, validateTimetable, clockMinutes,
+  futureTimetableDraft, editableWeeklyRules, verifiedWeeklySaveReceipt, timetablePayload, validateTimetable, clockMinutes,
 } from '../lib/timetableModel'
 import TimetableEditor from './TimetableEditor'
 import TimetableDatePage from './TimetableDatePage'
@@ -133,9 +133,10 @@ export default function TimetableWorkspace({
 
   const classRoutines = useMemo(() => routines.filter((rule) =>
     String(rule.class_id) === String(classroom?.id)), [routines, classroom?.id])
-  const activeRoutines = classRoutines.filter((r) => r.enabled !== false)
-  const selectedRule = classRoutines.find((rule) => rule.id === blockId)
-    || activeRoutines[0] || classRoutines[0] || null
+  const editableRoutines = editableWeeklyRules(classRoutines, nepalDate())
+  const activeRoutines = editableRoutines.filter((r) => r.enabled !== false)
+  const selectedRule = editableRoutines.find((rule) => rule.id === blockId)
+    || activeRoutines[0] || editableRoutines[0] || null
   const days = useMemo(() => weekDates(date).map((localDate) => ({
     date: localDate,
     rows: scheduleForDate({
@@ -204,7 +205,7 @@ export default function TimetableWorkspace({
     if (!routinesReady) { setError('Load the existing timetable before editing.'); return }
     if (!shiftsReady) { setError('Wait for classroom records to load before editing.'); return }
     if (!skipExtraGuard && extraDraft && !window.confirm('Discard the extra class form?')) return
-    const initial = timetableDraft(newBlock ? null : selectedRule, {
+    const initial = futureTimetableDraft(newBlock ? null : selectedRule, {
       classroom, rooms, selectedDate: targetDate,
     })
     if (newBlock && classRoutines.length) {
@@ -219,7 +220,7 @@ export default function TimetableWorkspace({
   }
   useEffect(() => {
     if (view !== 'weekly' || loading || !routinesReady || !classroom || draft) return
-    const initial = timetableDraft(selectedRule, { classroom, rooms, selectedDate: date })
+    const initial = futureTimetableDraft(selectedRule, { classroom, rooms, selectedDate: date })
     baselineRef.current = payloadDirty(initial)
     setDraft(initial)
   }, [view, loading, classroom?.id, routines])
@@ -254,6 +255,10 @@ export default function TimetableWorkspace({
     }
     const payload = timetablePayload(draft)
     if (payload.error) { setError(payload.error); return }
+    if (draft.id && payload.effective_from <= nepalDate()) {
+      setError('Choose tomorrow or a later date. Use Change this date for today.'); return
+    }
+    if (draft.id && !window.confirm('Apply recurring changes from ' + payload.effective_from + '? Earlier dates and recorded periods will be preserved.')) return
     if (saveLock.current) return
     saveLock.current = true
     setSaving(true); setError('')
@@ -261,14 +266,22 @@ export default function TimetableWorkspace({
       const result = draft.id
         ? await updateWeeklyRoutine(orgId, draft.id, { ...payload, revision: draft.revision })
         : await createWeeklyRoutine(orgId, payload)
-      if (!result.ok) { setError(result.error || 'Could not save timetable.'); return }
+      if (!result.ok || !verifiedWeeklySaveReceipt(result.data, draft, payload)) {
+        if (result.ok || result.uncertain) {
+          setRoutinesReady(false)
+          setError('Save not confirmed. Reload the timetable and check its effective dates before trying again.')
+        } else setError(result.error || 'Could not save timetable.')
+        return
+      }
       baselineRef.current = ''
       setDraft(null)
-      setNotice('Timetable saved.')
+      setBlockId(result.data.id)
+      setNotice('Timetable saved from ' + payload.effective_from + '.')
       setView('overview')
       await reloadAll()
     } catch {
-      setError('Could not save timetable. Check your connection and retry.')
+      setRoutinesReady(false)
+      setError('Save not confirmed. Reload the timetable and check its effective dates before trying again.')
     } finally { saveLock.current = false; setSaving(false) }
   }
 
@@ -491,10 +504,10 @@ export default function TimetableWorkspace({
           }}>
           {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>}
-        {classRoutines.length > 1 && <select aria-label="Choose teaching block" className={field}
+        {editableRoutines.length > 1 && <select aria-label="Choose teaching block" className={field}
           value={selectedRule?.id || ''} onChange={(event) => setBlockId(event.target.value)}>
-          {classRoutines.map((r) => <option key={r.id} value={r.id}>
-            {r.label}{r.enabled === false ? ' (paused)' : ''}
+          {editableRoutines.map((r) => <option key={r.id} value={r.id}>
+            {r.label} · from {r.effective_from}{r.effective_until ? ' to ' + r.effective_until : ''}{r.enabled === false ? ' (paused)' : ''}
           </option>)}
         </select>}
         {selectedRule?.room_name && <span className="text-[12px] text-muted">{selectedRule.room_name}</span>}

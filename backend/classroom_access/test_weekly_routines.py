@@ -1295,3 +1295,62 @@ class WeeklyRoutineTests(TestCase):
         with patch("classroom_access.teaching_services.timezone.now", return_value=self.early):
             self.assertEqual(self.phone.get(path).data["agenda"], [])
         self.assertFalse(ClassShift.objects.filter(weekly_routine_id=made.data["id"]).exists())
+
+
+    def test_future_edit_preserves_current_rule_and_materialized_periods(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 1)
+        original = WeeklyRoutine.objects.get(pk=made.data["id"])
+        shift = ClassShift.objects.get(weekly_routine=original)
+        period = TeachingPeriod.objects.get(shift=shift)
+        tomorrow = self.local_day + timedelta(days=1)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            changed = self.manager.patch(self.url + made.data["id"] + "/", {
+                **self.payload, "revision": 0, "effective_from": tomorrow.isoformat(),
+                "label": "Future lessons", "subject": "Future science", "auto_prepare": False,
+            }, format="json")
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertNotEqual(changed.data["id"], made.data["id"])
+        self.assertEqual(changed.data["supersedes_id"], made.data["id"])
+        self.assertEqual(changed.data["previous_revision"], 1)
+        self.assertEqual(changed.data["previous_effective_until"], self.local_day.isoformat())
+        original.refresh_from_db()
+        period.refresh_from_db()
+        shift.refresh_from_db()
+        self.assertEqual(original.effective_until, self.local_day)
+        self.assertEqual(original.room_id, shift.weekly_routine.room_id)
+        self.assertEqual(original.subject, "Mathematics")
+        self.assertTrue(original.auto_prepare)
+        self.assertEqual(period.subject, "Mathematics")
+        self.assertEqual(shift.weekly_routine_id, original.pk)
+        self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 0)
+        self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early + timedelta(days=7)), 1)
+        successor = ClassShift.objects.get(weekly_routine_id=changed.data["id"])
+        self.assertEqual(successor.periods.get().subject, "Future science")
+        self.assertFalse(ClassShift.objects.filter(weekly_routine=original, local_date__gt=self.local_day).exists())
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            stale = self.manager.patch(self.url + made.data["id"] + "/", {
+                **self.payload, "revision": 0, "effective_from": tomorrow.isoformat(),
+            }, format="json")
+        self.assertEqual(stale.status_code, 400, stale.data)
+
+    def test_future_edit_does_not_drop_date_exceptions(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        future = self.local_day + timedelta(days=7)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            skipped = self.manager.post(self.url + made.data["id"] + "/skip/", {
+                "local_date": future.isoformat(), "reason": "Holiday",
+            }, format="json")
+            self.assertEqual(skipped.status_code, 201, skipped.data)
+            blocked = self.manager.patch(self.url + made.data["id"] + "/", {
+                **self.payload, "revision": 0,
+                "effective_from": (self.local_day + timedelta(days=1)).isoformat(),
+            }, format="json")
+        self.assertEqual(blocked.status_code, 400, blocked.data)
+        self.assertEqual(WeeklyRoutine.objects.count(), 1)
+        self.assertTrue(WeeklyRoutineSkip.objects.filter(routine_id=made.data["id"], local_date=future).exists())
+        original = WeeklyRoutine.objects.get(pk=made.data["id"])
+        self.assertIsNone(original.effective_until)
+        self.assertEqual(original.revision, 0)

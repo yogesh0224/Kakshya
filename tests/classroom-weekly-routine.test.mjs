@@ -234,3 +234,23 @@ test('materialized timetable polls prefilter existing occurrences before taking 
   const diagnostics = source.slice(source.indexOf('def missing_weekly_occurrences('), source.indexOf('def routine_auto_ready('))
   assert.match(diagnostics, /_unmaterialized_weekly_rules\(rules, local_day\)/)
 })
+
+
+test('future recurring changes preserve the prior rule and fence stale materialization', () => {
+  const backend = read('backend/classroom_access/weekly_routines.py')
+  const workspace = read('src/components/TimetableWorkspace.jsx')
+  const editor = read('src/components/TimetableEditor.jsx')
+  const update = backend.slice(backend.indexOf('def update_weekly_routine('), backend.indexOf('def _periods_for_day('))
+  const split = update.slice(update.indexOf('    if split:'), update.indexOf('    for key, value in data.items():'))
+  assert.match(split, /rule.effective_until = effective_from - timedelta\(days=1\)/)
+  assert.match(split, /rule.save\(update_fields=\["effective_until", "revision"\]\)/)
+  assert.match(split, /successor = WeeklyRoutine.objects.create/)
+  assert.doesNotMatch(split, /rule.period_templates.all\(\).delete|ClassShift.objects.update/)
+  assert.match(update, /WeeklyRoutineSkip.objects.filter\(routine=rule, local_date__gte=affected_from\)/)
+  assert.match(update, /WeeklyRoutineDayOverride.objects.filter\(/)
+  assert.match(backend, /select_for_update\(of=\("self",\), nowait=True\)/)
+  assert.match(backend, /getattr\(cause, "sqlstate", None\) == "55P03"/)
+  assert.match(workspace, /editableWeeklyRules\(classRoutines, nepalDate\(\)\)/)
+  assert.match(workspace, /verifiedWeeklySaveReceipt\(result.data, draft, payload\)/)
+  assert.match(editor, /Apply changes from/)
+})

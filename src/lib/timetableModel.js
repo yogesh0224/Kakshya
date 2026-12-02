@@ -198,3 +198,30 @@ export function lessonEntryDefaults(rows) {
   const length = last ? clockMinutes(last.end_time) - clockMinutes(last.start_time) : NaN
   return Number.isInteger(length) && length >= 1 && length <= 180 ? length : 45
 }
+
+
+// Edit only a block that can still apply on or after tomorrow, not a
+// historical predecessor. The selected browsing date is deliberately separate.
+export function editableWeeklyRules(rules, today = nepalDate()) {
+  const tomorrow = addDays(today, 1)
+  return rules.filter(rule => !rule.effective_until || rule.effective_until >= tomorrow)
+}
+
+export function futureTimetableDraft(rule, options = {}, today = nepalDate()) {
+  const draft = timetableDraft(rule, options)
+  if (rule) draft.effective_from = [rule.effective_from, addDays(today, 1)].sort().at(-1)
+  return draft
+}
+
+export function verifiedWeeklySaveReceipt(value, draft, payload) {
+  if (!value || typeof value.id !== 'string' || !value.id ||
+      value.class_id !== payload.class_id || value.room_id !== payload.room_id ||
+      value.label !== payload.label || value.effective_from !== payload.effective_from ||
+      (value.effective_until || null) !== (payload.effective_until || null) ||
+      value.enabled !== payload.enabled || value.auto_prepare !== payload.auto_prepare) return false
+  if (!draft.id) return value.revision === 0 && !value.supersedes_id
+  if (value.id === draft.id) return value.revision === draft.revision + 1 && !value.supersedes_id
+  return value.supersedes_id === draft.id && value.revision === 0 &&
+    value.previous_revision === draft.revision + 1 &&
+    value.previous_effective_until === addDays(payload.effective_from, -1)
+}

@@ -4,12 +4,13 @@ import {
 } from 'lucide-react'
 import {
   WEEK_DAYS, SCHOOL_DAYS, addLessonToDay, clockMinutes, clockString,
-  copyLessonsBetweenDays, validateTimetable, copyWouldReplaceLessons, lessonEntryDefaults,
+  copyLessonsBetweenDays, validateTimetable, copyWouldReplaceLessons, lessonEntryDefaults, addDays,
 } from '../lib/timetableModel'
 
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#155EEF] px-4 text-[13px] font-semibold text-white hover:bg-[#0E4CC4] disabled:opacity-50'
 const outline = 'focus-ring inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#D9E3F0] bg-white px-3 text-[12px] font-semibold text-[#435570] hover:bg-[#F5F8FD] disabled:opacity-50'
 const field = 'focus-ring min-h-10 w-full min-w-0 rounded-lg border border-[#D9E3F0] bg-white px-2.5 text-[13px] text-ink focus:border-[#8AADF2]'
+const nepalToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kathmandu' })
 const duration = (from, to) => {
   const start = clockMinutes(from), end = clockMinutes(to)
   return Number.isFinite(start) && Number.isFinite(end) && end > start ? end - start : 40
@@ -130,7 +131,11 @@ export default function TimetableEditor({
           {draft.id ? 'Edit weekly timetable' : 'Set up weekly timetable'}
         </h2>
         <p className="text-[12px] text-muted">{classroom.name} · {day.name} · Repeats every week</p>
-        <p className="text-[12px] text-muted">Changes apply to the recurring timetable, not just one date.</p>
+        <p className="text-[12px] text-muted">{draft.id ? 'Future recurring changes preserve earlier dates and recorded periods.' : 'Changes apply to the recurring timetable, not just one date.'}</p>
+        {draft.id && <label className="block text-[12px] font-semibold text-[#52637D]">Apply changes from
+          <input aria-label="Apply changes from" className={field + ' mt-1'} type="date" min={addDays(nepalToday(), 1)}
+            disabled={saving} value={draft.effective_from} onChange={(e) => setDraft((p) => ({ ...p, effective_from: e.target.value }))}/>
+        </label>}
       </div>
       <label className="block w-full text-[12px] font-semibold text-[#52637D] sm:w-[230px]">
         Teaching room
@@ -287,9 +292,9 @@ export default function TimetableEditor({
             <label className="text-[12px] font-semibold text-[#62748D]">Timetable name
               <input className={field + ' mt-1'} maxLength={80} value={draft.label} onChange={(e) => setDraft((p) => ({ ...p, label: e.target.value }))}/>
             </label>
-            <label className="text-[12px] font-semibold text-[#62748D]">Starts on
-              <input className={field + ' mt-1'} type="date" value={draft.effective_from} onChange={(e) => setDraft((p) => ({ ...p, effective_from: e.target.value }))}/>
-            </label>
+            {!draft.id && <label className="text-[12px] font-semibold text-[#62748D]">Starts on
+              <input className={field + ' mt-1'} type="date" min={nepalToday()} value={draft.effective_from} onChange={(e) => setDraft((p) => ({ ...p, effective_from: e.target.value }))}/>
+            </label>}
             <label className="text-[12px] font-semibold text-[#62748D]">Ends on (optional)
               <input className={field + ' mt-1'} type="date" min={draft.effective_from} value={draft.effective_until}
                 onChange={(e) => setDraft((p) => ({ ...p, effective_until: e.target.value }))}/>
