@@ -541,3 +541,45 @@ test('notification write cannot retry across an account change', async () => {
     assert.equal(getNotifications('account')[0].id, 'new-user')
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('timed personal write cannot dispatch after stalled CSRF lookup resolves late', async () => {
+  seedSession()
+  fakeFetch(204)
+  await logoutFromKakshya()
+  seedSession()
+  const pending = deferred()
+  const calls = []
+  let signal
+  globalThis.fetch = (path, options) => {
+    calls.push(path); signal = options.signal
+    return pending.promise
+  }
+  try {
+    await assert.rejects(requestKakshya('/api/institutions/a/rooms/connect/', {
+      method: 'POST', csrf: true, body: {}, timeoutMs: 15, expectedAuthRevision: getAuthRevision(),
+    }), { name: 'TimeoutError' })
+    assert.equal(signal.aborted, true)
+    pending.resolve(json({ csrfToken: 'late-token' }))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(calls, ['/api/auth/csrf/'])
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('timed personal write with stalled response body never retries transport loss', async () => {
+  seedSession()
+  const pending = deferred()
+  const calls = []
+  globalThis.fetch = (path) => {
+    calls.push(path)
+    return path === '/api/auth/csrf/' ? Promise.resolve(json({ csrfToken: 'valid-token' }))
+      : Promise.resolve({ status: 403, ok: false, json: () => pending.promise })
+  }
+  try {
+    await assert.rejects(requestKakshya('/api/institutions/a/rooms/connect/', {
+      method: 'POST', csrf: true, body: {}, timeoutMs: 15, expectedAuthRevision: getAuthRevision(),
+    }), { name: 'TimeoutError' })
+    pending.resolve({ detail: 'CSRF failed' })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(calls.filter(path => path.includes('/connect/')).length, 1)
+  } finally { globalThis.fetch = originalFetch }
+})

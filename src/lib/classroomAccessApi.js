@@ -1,5 +1,5 @@
 import { requestKakshya } from './authenticateApi'
-import { clearAuthenticatedSession } from './localAuth'
+import { clearAuthenticatedSession, getAuthRevision } from './localAuth'
 import { classroomFailure } from './classroomAccessStatus'
 import { normalizeBoardMaterialPreview } from './boardMaterialPreview'
 import { withBoardRequestDeadline, BOARD_SAVE_TIMEOUT_MS } from './boardRequestDeadline'
@@ -34,26 +34,32 @@ async function payloadOf(response, assertActive) {
 }
 
 async function personal(path, options = {}) {
+  const write = options.method && options.method !== 'GET'
   try {
     const { response, payload } = await requestKakshya(path, {
-      timeoutMs: 15000, ...options,
+      timeoutMs: 15000, expectedAuthRevision: getAuthRevision(), ...options,
     })
     return response.ok ? { ok: true, data: payload } : {
       ok: false, status: response.status,
       ...classroomFailure(response.status, payload, 'The request could not be completed.'),
+      ...(write && response.status >= 500 ? { uncertain: true, error: 'The request was not confirmed. Check current state before retrying.' } : {}),
     }
-  } catch {
-    return { ok: false, error: 'Cannot reach the Kakshya server. Check your connection.' }
+  } catch (error) {
+    return { ok: false, uncertain: Boolean(write), error: error?.name === 'AuthRevisionChanged'
+      ? 'Account verification changed. Check current records before retrying.'
+      : write ? 'The request was not confirmed. It may have completed. Check current state before retrying.'
+        : 'Cannot reach the Kakshya server. Check your connection.' }
   }
 }
 
 const orgRoot = (id) => '/api/institutions/' + encodeURIComponent(id) + '/'
 const classRoot = (orgId, classId) => orgRoot(orgId) + 'classes/' + encodeURIComponent(classId) + '/'
 export async function loadClassShifts(orgId, classId) {
+  const expectedAuthRevision = getAuthRevision()
   // A disabled feature should not generate a known 404 on each visit.
   // This read-only preflight works without classroom migrations, and remains
   // available to normal authenticated accounts while the feature is off.
-  const capability = await personal('/api/classroom-access/status/')
+  const capability = await personal('/api/classroom-access/status/', { expectedAuthRevision })
   if (capability.ok && capability.data?.coordinator_setup_enabled === false) {
     return {
       ok: false, kind: 'disabled',
@@ -63,7 +69,7 @@ export async function loadClassShifts(orgId, classId) {
   // Compatibility: old Django branches may lack this new status endpoint.
   // Query the real coordinator API rather than treating every 404 as "off".
   if (!capability.ok && capability.status !== 404) return capability
-  return personal(classRoot(orgId, classId) + 'class-shifts/')
+  return personal(classRoot(orgId, classId) + 'class-shifts/', { expectedAuthRevision })
 }
 const routineRoot = (orgId) => orgRoot(orgId) + 'weekly-routines/'
 export const loadWeeklyRoutines = (orgId) => personal(routineRoot(orgId))
@@ -91,13 +97,13 @@ export const removeWeeklyDateChange = (orgId, routineId, localDate, revision) =>
   { method: 'DELETE', csrf: true, body: { local_date: localDate, revision } },
 )
 const roomRoot = (orgId) => orgRoot(orgId) + 'room-devices/'
-export const loadRoomDevices = (orgId) => personal(roomRoot(orgId))
+export const loadRoomDevices = (orgId, expectedAuthRevision = getAuthRevision()) => personal(roomRoot(orgId), { expectedAuthRevision })
 export const createRoomDevice = (orgId, name, classIds, pairingMode = 'legacy') => personal(roomRoot(orgId), {
   method: 'POST', csrf: true, body: { name, class_ids: classIds, pairing_mode: pairingMode },
 })
-export const approveBoardConnection = (orgId, roomId, code, requestId) => personal(
+export const approveBoardConnection = (orgId, roomId, code, requestId, expectedAuthRevision = getAuthRevision()) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/connect/',
-  { method: 'POST', csrf: true, body: requestId ? { code, request_id: requestId, confirm: true } : { code } },
+  { method: 'POST', csrf: true, expectedAuthRevision, body: requestId ? { code, request_id: requestId, confirm: true } : { code } },
 )
 export const issueRoomPairCode = (orgId, roomId) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/pair-code/',
@@ -314,11 +320,11 @@ export const resolveManualShiftCode = (code) => personal(
   '/api/classroom-access/activation/manual-code/',
   { method: 'POST', csrf: true, body: { code } },
 )
-export const previewShiftChallenge = (challenge) => personal('/api/classroom-access/activation/preview/', {
-  method: 'POST', csrf: true, body: { challenge },
+export const previewShiftChallenge = (challenge, expectedAuthRevision = getAuthRevision()) => personal('/api/classroom-access/activation/preview/', {
+  method: 'POST', csrf: true, expectedAuthRevision, body: { challenge },
 })
-export const approveShiftChallenge = (challenge) => personal('/api/classroom-access/activation/approve/', {
-  method: 'POST', csrf: true, body: { challenge, confirm: true },
+export const approveShiftChallenge = (challenge, expectedAuthRevision = getAuthRevision()) => personal('/api/classroom-access/activation/approve/', {
+  method: 'POST', csrf: true, expectedAuthRevision, body: { challenge, confirm: true },
 })
 
 // Presentation helpers: all scheduled times in this v1 coordinator UI are

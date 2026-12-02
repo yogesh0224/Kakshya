@@ -32,16 +32,17 @@ function assertAuthRevision(expected) {
   }
 }
 
-async function ensureCsrfToken(expectedAuthRevision) {
-  assertAuthRevision(expectedAuthRevision)
+async function ensureCsrfToken(expectedAuthRevision, signal, assertActive) {
+  assertActive(); assertAuthRevision(expectedAuthRevision)
   if (csrfToken) return csrfToken
 
   const response = await fetch(apiUrl('/api/auth/csrf/'), {
     method: 'GET',
     credentials: 'include',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}),
   })
   const payload = await readPayload(response)
+  assertActive()
 
   if (!response.ok || !payload?.csrfToken) {
     throw new Error(errorMessage(payload, 'Kakshya could not establish a secure session.'))
@@ -60,8 +61,8 @@ function isCsrfFailure(response, payload) {
   )
 }
 
-async function performKakshyaRequest(path, { method, body, csrf, timeoutMs, expectedAuthRevision }) {
-  assertAuthRevision(expectedAuthRevision)
+async function performKakshyaRequest(path, { method, body, csrf, expectedAuthRevision, signal, assertActive }) {
+  assertActive(); assertAuthRevision(expectedAuthRevision)
   const headers = { Accept: 'application/json' }
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
 
@@ -70,45 +71,47 @@ async function performKakshyaRequest(path, { method, body, csrf, timeoutMs, expe
   }
 
   if (csrf) {
-    headers['X-CSRFToken'] = await ensureCsrfToken(expectedAuthRevision)
+    headers['X-CSRFToken'] = await ensureCsrfToken(expectedAuthRevision, signal, assertActive)
   }
   // Cookies are attached at dispatch, not when the caller chose the action.
-  assertAuthRevision(expectedAuthRevision)
-
-  const controller = timeoutMs ? new AbortController() : null
-  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
-  try {
-    const response = await fetch(apiUrl(path), {
-      method,
-      credentials: 'include',
-      headers,
-      ...(controller ? { signal: controller.signal } : {}),
-      body:
-        body === undefined
-          ? undefined
-          : isFormData
-            ? body
-            : JSON.stringify(body),
-    })
-    const payload = await readPayload(response)
-    return { response, payload }
-  } finally {
-    if (timer !== null) clearTimeout(timer)
-  }
+  assertActive(); assertAuthRevision(expectedAuthRevision)
+  const response = await fetch(apiUrl(path), {
+    method, credentials: 'include', headers,
+    ...(signal ? { signal } : {}),
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+  })
+  const payload = await readPayload(response)
+  assertActive(); assertAuthRevision(expectedAuthRevision)
+  return { response, payload }
 }
 
 export async function requestKakshya(path, { method = 'GET', body, csrf = false, timeoutMs = 0, expectedAuthRevision } = {}) {
-  const options = { method, body, csrf, timeoutMs, expectedAuthRevision }
-  let result = await performKakshyaRequest(path, options)
-  assertAuthRevision(expectedAuthRevision)
-
-  if (csrf && isCsrfFailure(result.response, result.payload)) {
-    csrfToken = ''
-    result = await performKakshyaRequest(path, options)
-    assertAuthRevision(expectedAuthRevision)
+  // One budget for CSRF, response parsing and the sole confirmed CSRF
+  // rejection retry. A timeout never retries an uncertain write.
+  const controller = timeoutMs ? new AbortController() : null
+  const signal = controller?.signal
+  const timeoutError = () => Object.assign(new Error('Kakshya request timed out.'), { name: 'TimeoutError' })
+  const assertActive = () => { if (signal?.aborted) throw timeoutError() }
+  let timer
+  const deadline = controller ? new Promise((_, reject) => {
+    timer = setTimeout(() => { controller.abort(); reject(timeoutError()) }, timeoutMs)
+  }) : null
+  const options = { method, body, csrf, expectedAuthRevision, signal, assertActive }
+  const perform = async () => {
+    let result = await performKakshyaRequest(path, options)
+    assertActive(); assertAuthRevision(expectedAuthRevision)
+    if (csrf && isCsrfFailure(result.response, result.payload)) {
+      csrfToken = ''
+      result = await performKakshyaRequest(path, options)
+      assertActive(); assertAuthRevision(expectedAuthRevision)
+    }
+    return result
   }
-
-  return result
+  try {
+    return await (deadline ? Promise.race([perform(), deadline]) : perform())
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }
 
 export async function hydrateAuthentication() {

@@ -13,7 +13,7 @@ function message(payload, fallback) {
 async function read(path, options = {}) {
   try {
     const { response, payload } = await requestKakshya(path, {
-      timeoutMs: 15000, ...options, expectedAuthRevision: getAuthRevision(),
+      timeoutMs: 15000, ...options, expectedAuthRevision: options.expectedAuthRevision ?? getAuthRevision(),
     })
     return response.ok ? { ok: true, data: payload } : {
       ok: false,
@@ -39,7 +39,7 @@ async function read(path, options = {}) {
 const root = '/api/institutions/'
 const route = (id, suffix = '') => root + encodeURIComponent(id) + '/' + suffix
 
-export const listInstitutions = () => read(root)
+export const listInstitutions = (expectedAuthRevision = getAuthRevision()) => read(root, { expectedAuthRevision })
 
 export const listMyInstitutionAccessRequests = () => read('/api/institution-access/requests/')
 export const requestInstitutionAccess = (values) => read('/api/institution-access/requests/', {
