@@ -1,0 +1,9 @@
+# W07 — Board enrollment recovery and coordinator confirmation
+
+Base 9db932aa074d9cfdf30f80f368e8e01276eb1242 (owner reports Docker verified; rerun log not supplied).
+
+Enrollment start/status validate exact request identity and expiry; approved status includes institution and room, and rejects stale generation, name, revoked approver or disabled room. A stale/failed status pauses confirmation; no automatic claim or alternate enrollment. Manual coordinator dialog checks current authentication revision, exact institution/room/approver receipt and fresh directory; uncertain response hides the alternate long-code path in that dialog. QR approval and physical claim remain separate.
+
+Reload fence stores only phase, opaque public request ID, original expiry and expected room ID (claim phase), never device proof, six digits, session cookie or personal identity. Site storage is required for new short-code enrollment. A waiting/cancelled-uncertain reload must wait for expiry; an uncertain claim can recover only an exact verified room cookie, or after expiry and denied room-cookie read plus explicit coordinator review/reset. If the cookie was never delivered and the in-memory proof was lost, coordinator must check and explicitly disconnect any orphaned session. No secret recovery from storage, no automatic unpairing. Storage is advisory, not server authorization or a multi-tab lock; clearing it removes the UI fence. Server claim remains generation/room-bound and idempotent. This does not add full durable credential recovery, and legacy long-code/class-login/logout uncertainty is separate.
+
+Four new frontend regressions (expected 681 vs 677), Django status assertion strengthened. DB, browser and physical-board tests not executed; local Docker source/frontend gate pending. W08 onward and database lock-order audit remain pending. No new DB/worktree/migration/dependency, CI dispatch, main merge or deployment. Release HOLD.

@@ -64,7 +64,7 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
           setVerifiedAt(Date.now()); setError('')
           setApproval(result.data.status === 'approved' ? result.data : null)
         } else if (result.status === 403 || result.status === 401) {
-          clearBoardEnrollmentMarker(request.request_id)
+          if (readBoardEnrollmentMarker()?.phase === 'waiting') clearBoardEnrollmentMarker(request.request_id)
           setRequest(null); setApproval(null); setVerifiedAt(0); onRecoveryChange(false)
           setError('Connection expired or unavailable. Generate a new code.')
         } else {
@@ -118,7 +118,7 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
     try {
       const result = await cancelBoardConnection(token)
       if (result.ok && result.data?.status === 'cancelled') {
-        clearBoardEnrollmentMarker(request.request_id)
+        if (readBoardEnrollmentMarker()?.phase === 'waiting') clearBoardEnrollmentMarker(request.request_id)
         generation.current += 1; setRequest(null); setApproval(null); setVerifiedAt(0)
         setCancelPending(false); onRecoveryChange(false)
       } else {

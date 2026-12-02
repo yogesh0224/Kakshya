@@ -101,6 +101,8 @@ export default function ClassBoardPage() {
 
   const refresh = useCallback(async ({ silent = false, expectedRoomId = '' } = {}) => {
     if (silent && (pollTicket.current || actionLock.current)) return { ok: false, skipped: true }
+    const pendingEnrollment = readBoardEnrollmentMarker()
+    if (!expectedRoomId && pendingEnrollment?.phase === 'claim') expectedRoomId = pendingEnrollment.roomId
     const ticket = refreshFenceRef.current.beginRefresh()
     if (!ticket) return { ok: false, skipped: true }
     pollTicket.current = ticket

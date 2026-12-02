@@ -5,6 +5,8 @@ import { verifyTeacherReadiness, teacherReadinessDirectory } from '../lib/teache
 import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import { firstClassRoomStep } from '../lib/institutionFirstClass'
 import { resolveShiftLaunchRoom } from '../lib/classroomLaunchRoom'
+import { verifiedBoardApprovalReceipt } from '../lib/boardPairApproval'
+import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
@@ -205,6 +207,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
   const [connectRoom, setConnectRoom] = useState(null)
   const [connectCode, setConnectCode] = useState('')
   const [connectApproved, setConnectApproved] = useState(false)
+  const [connectUncertain, setConnectUncertain] = useState(false)
+  const connectionScope = useRef(null)
+  const connectionVersion = useRef(0)
+  useLayoutEffect(() => {
+    const clear = () => {
+      connectionVersion.current += 1; connectionScope.current = null
+      setConnectRoom(null); setConnectCode(''); setConnectApproved(false); setConnectUncertain(false)
+    }
+    clear()
+    const unsubscribe = subscribeToAuthChanges(clear)
+    return () => { connectionVersion.current += 1; connectionScope.current = null; unsubscribe() }
+  }, [orgId])
   const [editingRoomId, setEditingRoomId] = useState('')
   const [editingRoomName, setEditingRoomName] = useState('')
   const [roomSearch, setRoomSearch] = useState('')
@@ -606,21 +620,49 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     await refreshRooms()
   }
   function openConnection(room) {
-    setConnectRoom(room); setConnectCode(''); setConnectApproved(false); setRoomError('')
+    const session = getAuthSession()
+    if (!roomsReady || roomsLoading || roomWritesDisabled || session?.authSource !== 'django' ||
+        room.enabled !== true || room.paired !== false || !room.classes?.length) return
+    connectionVersion.current += 1
+    connectionScope.current = { orgId, roomId: room.id, userId: session.userId, revision: getAuthRevision() }
+    setConnectRoom(room); setConnectCode(''); setConnectApproved(false); setConnectUncertain(false); setRoomError('')
   }
   function closeConnection() {
     if (busy || roomActionRef.current) return false
-    setConnectRoom(null); setConnectCode(''); setConnectApproved(false); setRoomError('')
+    if (connectUncertain && !window.confirm('Have you checked the original physical board and resolved its pending request? Do not generate a replacement code before resolving it.')) return false
+    connectionVersion.current += 1; connectionScope.current = null
+    setConnectRoom(null); setConnectCode(''); setConnectApproved(false); setConnectUncertain(false); setRoomError('')
     return true
   }
   async function approveConnection(event) {
     event.preventDefault()
-    if (!connectRoom || !/^[0-9]{6}$/.test(connectCode) || busy || roomActionRef.current) return
-    if (!window.confirm('Approve the board showing this code for ' + roomLabel(connectRoom.name) + '? The board must confirm the room before it connects.')) return
-    const result = await act('room-connect', () => approveBoardConnection(orgId, connectRoom.id, connectCode))
-    if (result?.status === 'approved' && result.room_id === connectRoom.id) {
-      setConnectApproved(true); setConnectCode('')
-    } else if (result) setRoomError('Could not verify the approval. Refresh before trying again.')
+    const scope = connectionScope.current
+    const ticket = connectionVersion.current
+    const isCurrent = () => Boolean(scope && ticket === connectionVersion.current &&
+      scope.orgId === orgId && scope.roomId === connectRoom?.id && scope.revision === getAuthRevision() &&
+      getAuthSession()?.userId === scope.userId && getAuthSession()?.authSource === 'django')
+    const freshRoom = roomDevices.find(room => room.id === connectRoom?.id)
+    if (!isCurrent() || connectApproved || connectUncertain || !roomsReady || roomsLoading ||
+        freshRoom?.enabled !== true || freshRoom.paired !== false || !freshRoom.classes?.length ||
+        !/^[0-9]{6}$/.test(connectCode) || busy || roomActionRef.current) return
+    if (!window.confirm('Approve the board showing this code for ' + roomLabel(freshRoom.name) + '? The board must confirm the room before it connects.')) return
+    roomActionRef.current = true
+    setBusy('room-connect'); setRoomError('')
+    try {
+      const result = await approveBoardConnection(orgId, connectRoom.id, connectCode, undefined, scope.revision)
+      if (!isCurrent()) return
+      if (result.ok && verifiedBoardApprovalReceipt(result.data, scope)) {
+        setConnectApproved(true); setConnectCode('')
+      } else if (result.ok || result.uncertain) {
+        setConnectUncertain(true); setConnectCode('')
+        setRoomError('Approval not confirmed. Check the original board before issuing any replacement.')
+      } else setRoomError(result.error || 'Approval failed. Check the original board code.')
+    } catch {
+      if (isCurrent()) {
+        setConnectUncertain(true); setConnectCode('')
+        setRoomError('Approval not confirmed. Check the original board before issuing any replacement.')
+      }
+    } finally { roomActionRef.current = false; setBusy('') }
   }
   async function newPairCode(room) {
     if (!roomsReady || roomsLoading || busy || roomActionRef.current) return
@@ -1134,7 +1176,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
             <p role="status" className="text-[14px] font-semibold text-ink">Approved. Ask the person at the board to confirm the room name.</p>
             <p className="text-[13px] text-muted">Approval is not pairing yet. Once the board confirms, refresh the room list.</p>
             <button type="button" className={button} onClick={() => { if (closeConnection()) void refreshRooms() }}>Done &amp; refresh rooms</button>
-          </div> : <form onSubmit={approveConnection}>
+          </div> : connectUncertain ? <div className="space-y-3">
+             <p role="alert" className="text-[14px] font-semibold text-danger-strong">{roomError}</p>
+             <p className="text-[13px] text-muted">Approval is not pairing yet. Inspect the original board for the approved room or wait for its request to expire. If it already connected, verify the room directory before making changes.</p>
+             <button type="button" className={outline} onClick={() => void refreshRooms()}>Check room directory</button>
+             <p role="status" className="text-[13px] text-muted">{roomsReady && !roomsLoading ? (roomDevices.find(room => room.id === connectRoom.id)?.paired === true ? 'Room is paired. Verify the physical board.' : 'Pairing not confirmed in the room directory.') : 'Room directory not verified.'}</p>
+             <button type="button" className={button} onClick={closeConnection}>Close after checking original board</button>
+           </div> : <form onSubmit={approveConnection}>
             <p className="text-[13px] leading-5 text-muted">On the classroom device, open Kakshya’s board screen and select Get connection code. Enter the six digits displayed there.</p>
             <label className="mt-4 block text-[13px] font-semibold">Board connection code
               <input className={input + ' mt-1 font-mono text-lg tracking-widest'} inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} required value={connectCode} onChange={(event) => setConnectCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} disabled={Boolean(busy)} placeholder="000000"/>
@@ -1142,7 +1190,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
             {roomError && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button type="button" className={outline} disabled={Boolean(busy)} onClick={closeConnection}>Cancel</button>
-              <button type="submit" className={button} disabled={Boolean(busy) || connectCode.length !== 6}>{busy === 'room-connect' ? 'Approving…' : 'Approve connection'}</button>
+              <button type="submit" className={button} disabled={Boolean(busy) || !roomsReady || roomsLoading || connectCode.length !== 6}>{busy === 'room-connect' ? 'Approving…' : 'Approve connection'}</button>
             </div>
             <details className="mt-5 border-t border-line pt-3">
               <summary className="cursor-pointer text-[13px] text-muted">Use a long setup code instead</summary>

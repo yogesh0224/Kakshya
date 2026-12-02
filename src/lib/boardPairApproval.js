@@ -23,15 +23,15 @@ export function verifiedBoardConnectionReceipt(payload, roomId) {
 
 // Approval is distinct from the later physical board claim.
 export function verifiedBoardApprovalReceipt(value, { requestId, orgId, roomId, userId }) {
-  return Boolean(validBoardPairRequestId(requestId) && orgId && roomId && userId &&
-    value?.status === 'approved' && value.request_id === requestId &&
+  return Boolean(validBoardPairRequestId(value?.request_id) && (requestId === undefined || value.request_id === requestId) && orgId && roomId && userId &&
+    value?.status === 'approved' &&
     value.institution_id === orgId && value.room_id === roomId && value.approved_by_id === userId &&
     value.paired === false && typeof value.room_name === 'string' && value.room_name.trim() &&
     Number.isFinite(Date.parse(value.expires_at)))
 }
 
 export function verifiedBoardEnrollmentRequest(value, now = Date.now()) {
-  return Boolean(validBoardPairRequestId(value?.request_id) && /^[0-9]{6}$/.test(value.code || '') &&
+  return Boolean(validBoardPairRequestId(value?.request_id) && typeof value.code === 'string' && /^[0-9]{6}$/.test(value.code) &&
     typeof value.device_token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.device_token) &&
     Date.parse(value.expires_at) > now)
 }

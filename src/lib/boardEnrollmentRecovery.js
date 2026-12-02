@@ -6,8 +6,8 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function normalize(value) {
   if (!value || !['waiting', 'claim'].includes(value.phase) ||
-      !uuid.test(value.requestId || '') || !Number.isFinite(value.expiresAt) ||
-      value.expiresAt <= 0 || (value.phase === 'claim' && !uuid.test(value.roomId || ''))) return null
+      typeof value.requestId !== 'string' || !uuid.test(value.requestId) || !Number.isFinite(value.expiresAt) ||
+      value.expiresAt <= 0 || (value.phase === 'claim' && (typeof value.roomId !== 'string' || !uuid.test(value.roomId)))) return null
   return { phase: value.phase, requestId: value.requestId, expiresAt: value.expiresAt,
     roomId: value.phase === 'claim' ? value.roomId : '' }
 }

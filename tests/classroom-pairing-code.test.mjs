@@ -31,7 +31,7 @@ test('short code identifies a request, not the device credential', () => {
   assert.match(board, /Wrong room\? Start again/)
   assert.match(board, /cancelBoardConnection\(token\)/)
   assert.doesNotMatch(board, /localStorage|sessionStorage/)
-  assert.match(coordinator, /approveBoardConnection\(orgId, connectRoom\.id, connectCode\)/)
+  assert.match(coordinator, /approveBoardConnection\(orgId, connectRoom\.id, connectCode, undefined, scope.revision\)/)
   assert.match(coordinator, /Approval is not pairing yet/)
   assert.match(service, /secrets\.token_urlsafe\(32\)/)
   assert.match(service, /require_coordinator\(row\.approved_by, institution\)/)
@@ -187,4 +187,17 @@ test('connection status must match the original request and expiry and include t
     assert.equal(verifiedBoardEnrollmentStatus(bad, request, now), false)
   }
   assert.equal(verifiedBoardEnrollmentStatus(approved, request, now + 1000), false)
+})
+
+test('manual coordinator approval checks exact scope and fences uncertain outcomes', () => {
+  const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  const scope = { orgId: 'org-a', roomId: 'room-a', userId: 'user-a' }
+  const receipt = { request_id: 'ab012345-6789-4abc-8def-123456789abc', institution_id: scope.orgId, room_id: scope.roomId, approved_by_id: scope.userId, status: 'approved', paired: false, room_name: '101', expires_at: '2027-01-01T00:00:00Z' }
+  assert.equal(verifiedBoardApprovalReceipt(receipt, scope), true)
+  assert.equal(verifiedBoardApprovalReceipt({ ...receipt, request_id: '' }, scope), false)
+  assert.equal(verifiedBoardApprovalReceipt({ ...receipt, institution_id: 'wrong' }, scope), false)
+  assert.match(coordinator, /scope.revision === getAuthRevision\(\)/)
+  assert.match(coordinator, /verifiedBoardApprovalReceipt\(result.data, scope\)/)
+  assert.match(coordinator, /else if \(result.ok \|\| result.uncertain\)/)
+  assert.match(coordinator, /connectUncertain \? <div/)
 })

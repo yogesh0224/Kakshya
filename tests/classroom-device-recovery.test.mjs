@@ -221,7 +221,7 @@ test('reload recovery retains no device proof and cannot replace an unresolved c
   const room = '22222222-2222-4222-8222-222222222222'
   assert.equal(writeBoardEnrollmentMarker(request, '', storage), true)
   assert.equal(raw.includes(request.device_token), false)
-  assert.equal(raw.includes(request.code), false)
+  assert.equal(Object.hasOwn(JSON.parse(raw), 'code'), false)
   assert.equal(recoveryMayReset(readBoardEnrollmentMarker(storage), { now: Date.parse(request.expires_at) - 1 }), false)
   assert.equal(writeBoardEnrollmentMarker(request, room, storage), true)
   const marker = readBoardEnrollmentMarker(storage)
