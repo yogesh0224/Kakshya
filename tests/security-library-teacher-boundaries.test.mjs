@@ -35,7 +35,7 @@ test('teaching workspace invalidates PIN and stale QR responses on account chang
   assert.match(page, /disclosure === pinDisclosureVersion\.current && document\.visibilityState !== 'hidden'/)
   const approval = read('src/pages/ClassShiftApprovalPage.jsx')
   assert.match(approval, /subscribeToAuthChanges\(\(\) => \{/)
-  assert.match(approval, /const result = await approveShiftChallenge\(challenge\)\s*if \(ticket !== version\.current \|\| getAuthSession\(\)\?\.userId !== account\.current\) return/)
+  assert.match(approval, /const result = await approveShiftChallenge\(challenge, authRevision.current\)\s*if \(ticket !== version\.current \|\| !isCurrentAccount\(\)\) return/)
 })
 
 test('backend PIN revocation shares institution lock and is independently audited', () => {

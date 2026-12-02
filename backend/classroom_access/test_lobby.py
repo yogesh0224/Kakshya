@@ -195,6 +195,9 @@ class ClassLobbyActivationTests(TestCase):
         self.assertEqual(not_confirmed["Cache-Control"], "private, no-store")
         self.assertEqual(accepted.status_code, 200, accepted.data)
         self.assertEqual(accepted.data["teaching_unlocked"], False)
+        for key in ("shift_id", "class_id", "institution_id", "teacher_id"):
+            self.assertEqual(accepted.data[key], preview.data[key])
+        self.assertEqual(accepted.data["teacher_id"], str(self.teacher.pk))
         self.assertEqual(replay.status_code, 403)
         self.shift.refresh_from_db()
         self.assertEqual(self.shift.status, ClassShift.Status.ACTIVE)

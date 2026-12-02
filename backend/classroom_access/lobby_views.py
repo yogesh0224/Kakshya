@@ -253,6 +253,8 @@ class TeacherActivationApproveView(TeacherActivationAPIView):
         return no_store_response({
             "activated": True, "shift_id": str(shift.pk),
             "class_id": str(shift.classroom_id),
+            "institution_id": str(shift.classroom.organization_id),
+            "teacher_id": str(request.user.pk),
             "status": shift.status,
             # This confirmation DOES NOT open the teaching desk.
             "teaching_unlocked": False,

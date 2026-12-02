@@ -31,7 +31,7 @@ test('QR and manual code both require personal teacher approval', () => {
   assert.doesNotMatch(board, /shiftRevision: shift\.revision/)
   assert.match(teacher, /resolveManualShiftCode\(manualCode\)/)
   assert.match(teacher, /navigate\('\/classroom\/activate\?challenge='/)
-  assert.match(approval, /approveShiftChallenge\(challenge\)/)
+  assert.match(approval, /approveShiftChallenge\(challenge, authRevision.current\)/)
   assert.match(api, /\/api\/classroom-access\/activation\/manual-code\//)
   assert.doesNotMatch(teacher, /localStorage\.setItem\(.*manualCode/)
 })

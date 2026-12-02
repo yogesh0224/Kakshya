@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { verifiedTeacherWorkspace, verifiedDailyPin, approvalPreviewValid, teachingWindowLabel } from '../src/lib/teacherWorkspaceState.js'
+import { verifiedTeacherWorkspace, verifiedDailyPin, approvalPreviewValid, teachingWindowLabel, verifiedShiftApprovalReceipt } from '../src/lib/teacherWorkspaceState.js'
 const date='2026-11-28'
 test('workspace and PIN must match institution and Nepal date',()=>{
  const workspace={id:'org',local_date:date,display_name:'School',classes:[{id:'a',name:'Class'}],shifts:[{id:'s',classroom_id:'a'}],pin_status:'issued'}
@@ -17,7 +17,7 @@ test('workspace and PIN must match institution and Nepal date',()=>{
 })
 test('approval needs complete target identity, explicit confirmation and unexpired code',()=>{
  const now=Date.parse(date+'T03:00:00Z')
- const preview={class_name:'Class',institution_name:'School',shift_label:'Morning',teacher_name:'Teacher',target_board:'101',board_transfer:false,confirmation_required:true,shift_start:date+'T03:00:00Z',shift_end:date+'T04:00:00Z',expires_at:date+'T03:01:00Z'}
+ const preview={shift_id:'shift-a',class_id:'class-a',institution_id:'org-a',teacher_id:'user-a',class_name:'Class',institution_name:'School',shift_label:'Morning',teacher_name:'Teacher',target_board:'101',board_transfer:false,confirmation_required:true,shift_start:date+'T03:00:00Z',shift_end:date+'T04:00:00Z',expires_at:date+'T03:01:00Z'}
  assert.equal(approvalPreviewValid(preview,now),true)
  assert.equal(approvalPreviewValid(preview,now+60000),false)
  assert.equal(approvalPreviewValid({...preview,target_board:''},now),false)
@@ -34,8 +34,8 @@ test('private PIN and approval reject late responses and ambiguous outcomes',()=
  assert.match(teacher, /verifiedDailyPin\(result\.data, nepalDate\(\)\)/)
  assert.match(approval, /ticket !== version\.current/)
  assert.match(approval, /!approvalPreviewValid\(preview\)/)
- assert.match(approval, /result\.data\?\.activated !== true/)
- assert.match(approval, /result\.data\?\.teaching_unlocked !== false/)
+ assert.match(approval, /verifiedShiftApprovalReceipt\(result.data, preview, account.current\)/)
+ assert.match(approval, /getAuthRevision\(\) === authRevision.current/)
  assert.match(approval, /approving \|\| expired \|\| attempted/)
 })
 
@@ -50,4 +50,16 @@ test('interrupted lesson receipt must identify the exact committed session and m
     { ...valid, memory_id: '' }, { ...valid, already_finalized: undefined }]) {
     assert.equal(verifiedBoardRecoveryReceipt(value, session), false)
   }
+})
+
+test('opening approval receipt matches the previewed shift, class, institution and teacher', () => {
+  const preview = { shift_id: 's', class_id: 'c', institution_id: 'o', teacher_id: 't' }
+  const receipt = { ...preview, activated: true, teaching_unlocked: false, status: 'active' }
+  assert.equal(verifiedShiftApprovalReceipt(receipt, preview, 't'), true)
+  for (const key of Object.keys(preview)) {
+    assert.equal(verifiedShiftApprovalReceipt({ ...receipt, [key]: 'other' }, preview, 't'), false)
+  }
+  assert.equal(verifiedShiftApprovalReceipt(receipt, preview, 'other'), false)
+  assert.equal(verifiedShiftApprovalReceipt({ ...receipt, teaching_unlocked: true }, preview, 't'), false)
+  assert.equal(verifiedShiftApprovalReceipt({ ...receipt, status: 'planned' }, preview, 't'), false)
 })

@@ -6,8 +6,8 @@ import {
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
 import { approveShiftChallenge, nepalTime, previewShiftChallenge } from '../lib/classroomAccessApi'
-import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
-import { approvalPreviewValid } from '../lib/teacherWorkspaceState'
+import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
+import { approvalPreviewValid, verifiedShiftApprovalReceipt } from '../lib/teacherWorkspaceState'
 
 export default function ClassShiftApprovalPage() {
   // QR secrets are never persisted in localStorage, included in analytics, or
@@ -20,6 +20,8 @@ export default function ClassShiftApprovalPage() {
   const [approved, setApproved] = useState(false)
   const teacher = getAuthSession()
   const account = useRef(teacher?.userId || '')
+  const authRevision = useRef(getAuthRevision())
+  const isCurrentAccount = () => getAuthRevision() === authRevision.current && getAuthSession()?.userId === account.current && getAuthSession()?.authSource === 'django'
   const version = useRef(0)
   const lock = useRef(false)
   const [identityChanged, setIdentityChanged] = useState(false)
@@ -29,7 +31,7 @@ export default function ClassShiftApprovalPage() {
   const expired = Boolean(preview && Date.parse(preview.expires_at) <= clock)
   useLayoutEffect(() => {
     const unsubscribe = subscribeToAuthChanges(() => {
-      if (getAuthSession()?.userId === account.current && getAuthSession()?.authSource === 'django') return
+      if (isCurrentAccount()) return
       version.current += 1; lock.current = false
       setIdentityChanged(true); setPreview(null); setApproved(false); setPending(false); setApproving(false)
       setError('Account changed. Scan a fresh classroom QR with your own account.')
@@ -56,24 +58,24 @@ export default function ClassShiftApprovalPage() {
     let active = true
     const ticket = ++version.current
     setPreview(null); setPending(true); setError('')
-    previewShiftChallenge(challenge).then((result) => {
-      if (!active || ticket !== version.current || getAuthSession()?.userId !== account.current) return
+    previewShiftChallenge(challenge, authRevision.current).then((result) => {
+      if (!active || ticket !== version.current || !isCurrentAccount()) return
       setPending(false); setClock(Date.now())
-      if (result.ok && approvalPreviewValid(result.data)) setPreview(result.data)
+      if (result.ok && approvalPreviewValid(result.data) && result.data.teacher_id === account.current) setPreview(result.data)
       else setError(result.error || 'Opening code expired or could not be verified. Scan a fresh QR on the board.')
     })
     return () => { active = false }
   }, [challenge, teacher?.userId, teacher?.authSource, identityChanged, retry])
 
   async function approve() {
-    if (lock.current || approving || approved || attempted || identityChanged || !approvalPreviewValid(preview) || getAuthSession()?.userId !== account.current) return
+    if (lock.current || approving || approved || attempted || identityChanged || !approvalPreviewValid(preview) || preview.teacher_id !== account.current || !isCurrentAccount()) return
     lock.current = true
     const ticket = ++version.current
     setAttempted(true); setApproving(true); setError('')
-    const result = await approveShiftChallenge(challenge)
-    if (ticket !== version.current || getAuthSession()?.userId !== account.current) return
+    const result = await approveShiftChallenge(challenge, authRevision.current)
+    if (ticket !== version.current || !isCurrentAccount()) return
     lock.current = false; setApproving(false)
-    if (!result.ok || result.data?.activated !== true || result.data?.teaching_unlocked !== false) {
+    if (!result.ok || !verifiedShiftApprovalReceipt(result.data, preview, account.current)) {
       setError((result.error || 'Could not verify approval.') + ' Check the board before trying again. If it is still waiting, scan a fresh QR.'); return
     }
     setApproved(true)

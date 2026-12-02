@@ -321,6 +321,10 @@ def preview_shift_activation(*, challenge_token, teacher, now=None):
     )
     shift = challenge.shift
     return {
+        "shift_id": str(shift.pk),
+        "class_id": str(shift.classroom_id),
+        "institution_id": str(shift.classroom.organization_id),
+        "teacher_id": str(teacher.pk),
         "class_name": shift.classroom.name,
         "institution_name": shift.classroom.organization.name,
         "shift_label": shift.label,

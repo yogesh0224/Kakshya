@@ -13,6 +13,7 @@ export function verifiedDailyPin(value,date) {
 export function approvalPreviewValid(value, now = Date.now()) {
   return Boolean(value && value.confirmation_required === true
     && typeof value.board_transfer === 'boolean'
+    && ['shift_id','class_id','institution_id','teacher_id'].every(k => typeof value[k] === 'string' && value[k].trim())
     && ['class_name','institution_name','shift_label','teacher_name','target_board'].every(k => typeof value[k] === 'string' && value[k].trim())
     && Number.isFinite(Date.parse(value.shift_start)) && Date.parse(value.shift_end) > Date.parse(value.shift_start)
     && Date.parse(value.expires_at) > now)
@@ -28,4 +29,11 @@ export function verifiedBoardRecoveryReceipt(value, sessionId) {
     value?.saved === true && value.session_id === sessionId &&
     typeof value.memory_id === 'string' && uuid.test(value.memory_id) &&
     typeof value.already_finalized === 'boolean'
+}
+
+export function verifiedShiftApprovalReceipt(value, preview, teacherId) {
+  return Boolean(preview && teacherId && preview.teacher_id === teacherId &&
+    value?.activated === true && value.teaching_unlocked === false && value.status === 'active' &&
+    ['shift_id','class_id','institution_id','teacher_id'].every(key =>
+      typeof preview[key] === 'string' && preview[key] && value[key] === preview[key]))
 }
