@@ -1,5 +1,5 @@
 import test from 'node:test'
-import { boardPairApprovalUrl, validBoardPairRequestId, verifiedBoardConnectionReceipt } from '../src/lib/boardPairApproval.js'
+import { boardPairApprovalUrl, validBoardPairRequestId, verifiedBoardConnectionReceipt, verifiedBoardApprovalReceipt } from '../src/lib/boardPairApproval.js'
 import assert from 'node:assert/strict'
 import { roomSetupCodeError } from '../src/lib/classroomPairingCode.js'
 import { classroomApprovalQrPolicy, classroomOpeningQrUrl, classroomOpeningScanDestination } from '../src/lib/classroomApprovalQr.js'
@@ -54,7 +54,7 @@ test('QR approval shares the manual request and requires board confirmation', ()
   const board = read('src/components/BoardConnection.jsx')
   const backend = read('backend/classroom_access/board_connection.py')
   assert.match(read('src/App.jsx'), /path="\/classroom\/pair" element=\{<RequireAuth>/)
-  assert.match(page, /approveBoardConnection\(orgId, roomId, code, requestId\)/)
+  assert.match(page, /approveBoardConnection\(orgId, roomId, code, requestId, authRevision\)/)
   assert.match(page, /room\.enabled && !room\.paired/)
   assert.match(board, /<QRCodeSVG value=\{qrUrl\}/)
   assert.match(board, /boardPairApprovalUrl\(request\?\.request_id,/)
@@ -151,4 +151,26 @@ test('all board QR surfaces gate rendering while preserving manual codes', () =>
   assert.match(day, /openingQrLink && <div/)
   assert.match(day, /openingChallenge\.manual_code/)
   assert.doesNotMatch(page, /new URL\(approvalOrigin\)/)
+})
+
+test('QR approval receipt must match exact request, institution, room and approver', () => {
+  const scope = { requestId: 'ab012345-6789-4abc-8def-123456789abc', orgId: 'org-a', roomId: 'room-a', userId: 'user-a' }
+  const receipt = { request_id: scope.requestId, institution_id: scope.orgId, room_id: scope.roomId, approved_by_id: scope.userId, status: 'approved', paired: false, room_name: '101', expires_at: '2027-01-01T00:00:00Z' }
+  assert.equal(verifiedBoardApprovalReceipt(receipt, scope), true)
+  for (const wrong of [null, {}, { ...receipt, request_id: 'other' }, { ...receipt, institution_id: 'other' }, { ...receipt, room_id: 'other' }, { ...receipt, approved_by_id: 'other' }, { ...receipt, paired: true }, { ...receipt, expires_at: '' }]) {
+    assert.equal(verifiedBoardApprovalReceipt(wrong, scope), false)
+  }
+})
+
+test('QR approval directory and confirmation are fenced by authentication revision', () => {
+  const page = read('src/pages/BoardPairApprovalPage.jsx')
+  assert.match(page, /useSyncExternalStore\(subscribeToAuthChanges, getAuthRevision, getAuthRevision\)/)
+  assert.match(page, /key=\{requestId \+ '\/' \+ session.userId \+ '\/' \+ authRevision\}/)
+  assert.match(page, /getAuthRevision\(\) === authRevision/)
+  assert.match(page, /listInstitutions\(authRevision\)/)
+  assert.match(page, /loadRoomDevices\(orgId, authRevision\)/)
+  assert.match(page, /loadedOrg === orgId/)
+  assert.match(page, /if \(!isCurrent\(\)\) return/)
+  assert.match(page, /verifiedBoardApprovalReceipt\(result.data, \{ requestId, orgId, roomId, userId \}\)/)
+  assert.match(page, /if \(uncertain\) return/)
 })

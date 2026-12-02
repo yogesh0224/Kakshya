@@ -105,7 +105,7 @@ def approve_connection(*, coordinator, institution, room_id, code, request_id=No
         # An exact repeat after a lost approval response is not a new grant.
         if (row.room_id == room.pk and row.approved_by_id == coordinator.pk
                 and row.room_generation == room.generation and row.room_name == room.name):
-            return {"room_id": str(room.pk), "room_name": room.name, "status": "approved"}
+            return _approval_receipt(row, room, institution)
         raise ValidationError("This code was already approved. Generate a new code on the board.")
     row.room = room
     row.approved_by = coordinator
@@ -113,7 +113,14 @@ def approve_connection(*, coordinator, institution, room_id, code, request_id=No
     row.room_name = room.name
     row.save(update_fields=["room", "approved_by", "room_generation", "room_name"])
     audit(institution=institution, actor=coordinator, action="board_connection_approved", target_id=room.pk)
-    return {"room_id": str(room.pk), "room_name": room.name, "status": "approved"}
+    return _approval_receipt(row, room, institution)
+
+
+def _approval_receipt(row, room, institution):
+    return {"request_id": str(row.pk), "institution_id": str(institution.pk),
+            "room_id": str(room.pk), "room_name": room.name,
+            "approved_by_id": str(row.approved_by_id), "expires_at": row.expires_at,
+            "status": "approved", "paired": False}
 
 
 def connection_status(*, token, now=None):

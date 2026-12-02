@@ -20,3 +20,12 @@ export function verifiedBoardConnectionReceipt(payload, roomId) {
   return Boolean(typeof roomId === 'string' && roomId &&
     payload?.room_id === roomId && Number.isFinite(Date.parse(payload.expires_at)))
 }
+
+// Approval is distinct from the later physical board claim.
+export function verifiedBoardApprovalReceipt(value, { requestId, orgId, roomId, userId }) {
+  return Boolean(validBoardPairRequestId(requestId) && orgId && roomId && userId &&
+    value?.status === 'approved' && value.request_id === requestId &&
+    value.institution_id === orgId && value.room_id === roomId && value.approved_by_id === userId &&
+    value.paired === false && typeof value.room_name === 'string' && value.room_name.trim() &&
+    Number.isFinite(Date.parse(value.expires_at)))
+}

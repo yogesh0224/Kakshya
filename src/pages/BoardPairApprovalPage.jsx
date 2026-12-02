@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
-import { getAuthSession } from '../lib/localAuth'
+import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { listInstitutions } from '../lib/institutionApi'
 import { approveBoardConnection, loadRoomDevices } from '../lib/classroomAccessApi'
-import { validBoardPairRequestId } from '../lib/boardPairApproval'
+import { validBoardPairRequestId, verifiedBoardApprovalReceipt } from '../lib/boardPairApproval'
 
 const field = 'focus-ring min-h-12 w-full rounded-xl border border-line bg-white px-4 text-[14px] text-ink'
 const button = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 font-semibold text-white disabled:opacity-50'
@@ -12,6 +12,7 @@ const button = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 font-semibol
 export default function BoardPairApprovalPage() {
   const [params] = useSearchParams()
   const requestId = params.get('request') || ''
+  const authRevision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
   const session = getAuthSession()
   return <main className="mx-auto min-h-screen max-w-[480px] space-y-6 px-5 py-8">
     <Link to="/institutions" aria-label="Back to institutions"><BrandMark/></Link>
@@ -19,13 +20,13 @@ export default function BoardPairApprovalPage() {
       <h1 className="text-[22px] font-bold text-ink">Approve room board</h1>
       {!validBoardPairRequestId(requestId) ? <p role="alert" className="text-[13px] text-danger-strong">Invalid board request. Scan a fresh QR from the board.</p>
         : session?.authSource !== 'django' ? <p role="alert" className="text-[13px] text-danger-strong">Use your institution owner or coordinator account.</p>
-        : <PairForm key={requestId + '/' + session.userId} requestId={requestId}/>}
+        : <PairForm key={requestId + '/' + session.userId + '/' + authRevision} requestId={requestId} userId={session.userId} authRevision={authRevision}/>}
       <Link className="text-[13px] font-semibold text-brand underline" to="/institutions">Back to institutions</Link>
     </section>
   </main>
 }
 
-function PairForm({ requestId }) {
+function PairForm({ requestId, userId, authRevision }) {
   const [organizations, setOrganizations] = useState([])
   const [orgId, setOrgId] = useState('')
   const [rooms, setRooms] = useState([])
@@ -36,69 +37,93 @@ function PairForm({ requestId }) {
   const [roomsLoading, setRoomsLoading] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [approved, setApproved] = useState(false)
+  const [approved, setApproved] = useState(null)
+  const [uncertain, setUncertain] = useState(false)
+  const [directoryReady, setDirectoryReady] = useState(false)
+  const [loadedOrg, setLoadedOrg] = useState('')
   const [retry, setRetry] = useState(0)
   const lock = useRef(false)
+  const mounted = useRef(false)
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  const isCurrent = () => mounted.current && getAuthRevision() === authRevision && getAuthSession()?.userId === userId && getAuthSession()?.authSource === 'django'
   useEffect(() => {
     let active = true
-    setLoading(true); setError('')
-    listInstitutions().then((result) => {
-      if (!active) return
+    setLoading(true); setError(''); setDirectoryReady(false)
+    setOrganizations([]); setOrgId(''); setRooms([]); setLoadedOrg(''); setRoomId(''); setConfirmed(false); setCode('')
+    listInstitutions(authRevision).then((result) => {
+      if (!active || !isCurrent()) return
       setLoading(false)
-      if (!result.ok) { setError(result.error || 'Could not load institutions.'); return }
-      const allowed = (result.data?.institutions || []).filter((org) => ['owner', 'coordinator'].includes(org.role))
-      setOrganizations(allowed)
+      if (!result.ok || !Array.isArray(result.data?.institutions)) { setError(result.error || 'Could not verify institutions.'); return }
+      const allowed = result.data.institutions.filter((org) => org && typeof org.id === 'string' && org.id && typeof org.name === 'string' && ['owner', 'coordinator'].includes(org.role))
+      setOrganizations(allowed); setDirectoryReady(true)
       if (!allowed.length) setError('This account does not manage any institutions.')
     })
     return () => { active = false }
-  }, [retry])
+  }, [retry, authRevision])
   useEffect(() => {
-    if (!orgId) return undefined
+    if (!directoryReady || !orgId || !organizations.some(org => org.id === orgId)) { setRoomsLoading(false); return undefined }
     let active = true
-    setRoomsLoading(true)
-    loadRoomDevices(orgId).then((result) => {
-      if (!active) return
+    setRoomsLoading(true); setLoadedOrg(''); setRooms([]); setRoomId(''); setConfirmed(false)
+    loadRoomDevices(orgId, authRevision).then((result) => {
+      if (!active || !isCurrent()) return
       setRoomsLoading(false)
-      if (!result.ok) { setError(result.error || 'Could not load rooms.'); return }
-      setRooms((result.data?.rooms || []).filter((room) => room.enabled && !room.paired && room.classes?.length))
+      if (!result.ok || !Array.isArray(result.data?.rooms)) { setError(result.error || 'Could not verify rooms.'); return }
+      setRooms(result.data.rooms.filter((room) => room && typeof room.id === 'string' && room.id && typeof room.name === 'string' && room.enabled && !room.paired && room.enabled === true && room.paired === false && Array.isArray(room.classes) && room.classes.length))
+      setLoadedOrg(orgId)
     })
     return () => { active = false }
-  }, [orgId, retry])
-  const selected = rooms.find((room) => room.id === roomId)
+  }, [orgId, directoryReady, authRevision, organizations])
+  const selected = directoryReady && loadedOrg === orgId && organizations.some(org => org.id === orgId) && rooms.find((room) => room.id === roomId)
   async function approve(event) {
     event.preventDefault()
-    if (lock.current || approved || roomsLoading || !selected || !confirmed || !/^[0-9]{6}$/.test(code)) return
+    if (!isCurrent() || lock.current || approved || uncertain || loading || roomsLoading || !selected || !confirmed || !/^[0-9]{6}$/.test(code)) return
     lock.current = true
     setBusy(true); setError('')
     try {
-      const result = await approveBoardConnection(orgId, roomId, code, requestId)
-      if (result.ok) setApproved(true)
-      else setError(result.error || 'Approval failed. Check the code or scan a fresh QR.')
-    } catch { setError('Approval unavailable. Check your connection and retry.') }
-    finally { lock.current = false; setBusy(false) }
+      const result = await approveBoardConnection(orgId, roomId, code, requestId, authRevision)
+      if (!isCurrent()) return
+      if (result.ok && verifiedBoardApprovalReceipt(result.data, { requestId, orgId, roomId, userId })) {
+        setApproved(result.data); setCode(''); setConfirmed(false)
+      } else if (result.ok || result.uncertain) {
+        setUncertain(true); setCode(''); setConfirmed(false)
+        setError('Approval was not confirmed. Check the original physical board. Do not approve another room or generate a replacement until this request is resolved.')
+      } else {
+        setConfirmed(false)
+        setError(result.error || 'Approval failed. Check the code or scan a fresh QR.')
+      }
+    } catch {
+      if (isCurrent()) {
+        setUncertain(true); setCode(''); setConfirmed(false)
+        setError('Approval was not confirmed. Check the original physical board before trying again.')
+      }
+    } finally { lock.current = false; if (isCurrent()) setBusy(false) }
   }
   if (approved) return <div role="status" className="space-y-2 rounded-xl bg-subtle p-4">
-    <p className="font-semibold text-ink">Room approved: {selected?.name}</p>
+    <p className="font-semibold text-ink">Room approved: {approved.room_name}</p>
     <p className="text-[13px] text-muted">Return to the physical board. Check its institution and room name, then select Confirm and connect. Approval alone does not pair the board.</p>
+  </div>
+  if (uncertain) return <div role="alert" className="space-y-2 rounded-xl bg-subtle p-4">
+    <p className="font-semibold text-ink">Approval not confirmed</p>
+    <p className="text-[13px] text-muted">{error}</p>
   </div>
   return <form onSubmit={approve} className="space-y-4">
     <p className="text-[13px] text-muted">Choose the actual room, match the six digits on its screen, and confirm on the board afterward. The request expires after five minutes.</p>
     {loading && <p role="status" className="text-[13px] text-muted">Loading institutions…</p>}
     {error && <div role="alert" className="rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{error}
       <button type="button" className="ml-2 underline" disabled={busy} onClick={() => {
-        setRooms([]); setRoomId(''); setConfirmed(false); setRetry((n) => n + 1)
+        setDirectoryReady(false); setLoadedOrg(''); setRooms([]); setRoomId(''); setConfirmed(false); setRetry((n) => n + 1)
       }}>Refresh directory</button></div>}
     <label className="block space-y-1"><span className="text-[13px] font-semibold">Institution</span>
       <select className={field} value={orgId} required disabled={busy || loading}
         onChange={(event) => {
-          setRooms([]); setRoomId(''); setConfirmed(false); setError(''); setOrgId(event.target.value)
+          setRooms([]); setLoadedOrg(''); setRoomId(''); setConfirmed(false); setCode(''); setError(''); setOrgId(event.target.value)
         }}>
         <option value="">Select institution</option>
         {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
       </select>
     </label>
     <label className="block space-y-1"><span className="text-[13px] font-semibold">Physical room</span>
-      <select className={field} value={roomId} required disabled={busy || roomsLoading || !orgId}
+      <select className={field} value={roomId} required disabled={busy || loading || roomsLoading || !directoryReady || loadedOrg !== orgId}
         onChange={(event) => { setRoomId(event.target.value); setConfirmed(false) }}>
         <option value="">{roomsLoading ? 'Loading rooms…' : 'Select room'}</option>
         {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}

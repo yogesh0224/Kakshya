@@ -133,7 +133,13 @@ class BoardConnectionTests(TestCase):
         payload["confirm"] = False
         self.assertEqual(self.manager.post(self.approve_url, payload, format="json").status_code, 400)
         payload["confirm"] = True
-        self.assertEqual(self.manager.post(self.approve_url, payload, format="json").status_code, 200)
+        approved = self.manager.post(self.approve_url, payload, format="json")
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.data["request_id"], first["request_id"])
+        self.assertEqual(approved.data["institution_id"], str(self.org.pk))
+        self.assertEqual(approved.data["room_id"], str(self.room.pk))
+        self.assertFalse(approved.data["paired"])
+        self.assertEqual(approved.data["approved_by_id"], str(BoardConnectionRequest.objects.get(pk=first["request_id"]).approved_by_id))
         self.assertFalse(RoomDeviceSession.objects.exists())
         self.assertEqual(self.claim(dict(first, device_token=first["request_id"])).status_code, 403)
         self.assertEqual(self.claim(first).status_code, 200)
