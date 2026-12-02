@@ -255,3 +255,15 @@ test('future recurring changes preserve the prior rule and fence stale materiali
   assert.match(workspace, /verifiedWeeklySaveReceipt\(result.data, draft, payload, decisionDay\)/)
   assert.match(editor, /Apply changes from/)
 })
+
+
+test('auto-prepare uses exact scheduled room occupancy rather than all allowed rooms', () => {
+  const source = read('backend/classroom_access/weekly_routines.py')
+  const auto = source.slice(source.indexOf('def routine_auto_ready('))
+  assert.match(auto, /collision = _room_occupying_shifts\(room_session.room\).filter\(/)
+  assert.doesNotMatch(auto, /classroom__room_devices=room_session.room/)
+  const scope = source.slice(source.indexOf('def _room_occupying_shifts('), source.indexOf('def _other_room_conflicts('))
+  assert.match(scope, /Q\(weekly_routine__room_id=room.pk\)/)
+  assert.match(scope, /Q\(weekly_routine__isnull=True,/)
+  assert.match(scope, /board_teaching__room_session__room_id=room.pk/)
+})

@@ -715,3 +715,52 @@ class BoardMemoryTests(TestCase):
         changed = self.post(self.snapshot([]), finish=True)
         self.assertEqual(changed.status_code, 403, changed.data)
         self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+
+
+    def test_finish_replay_rejects_later_pin_generation_even_if_claim_row_matches(self):
+        from .models import TeacherDailyPin
+        self.activate()
+        original = self.snapshot(self.ink())
+        done = self.post(original, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        lesson = TeachingSession.objects.get(pk=self.lesson_id)
+        daily = TeacherDailyPin.objects.get(institution=self.org, teacher=self.teacher,
+                                            local_date=self.shift.local_date)
+        self.assertEqual(lesson.current_stage["board_finish_pin_generation"], daily.generation)
+        # Simulate a later authorized PIN generation and a subsequent claim
+        # updating the existing per-teacher/shift/room proof row.
+        daily.generation += 1
+        daily.save(update_fields=["generation"])
+        ShiftTeacherPinUse.objects.filter(shift=self.shift, teacher=self.teacher).update(
+            pin_generation=daily.generation,
+        )
+        denied = self.post(original, finish=True)
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertEqual(ClassMemory.objects.filter(session_id=self.lesson_id).count(), 1)
+        self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+
+    def test_finish_replay_rejects_revocation_during_recovery_lock(self):
+        from .models import TeacherDailyPin
+        from .board_memory import _lock_checkpoint_scope
+        self.activate()
+        original = self.snapshot(self.ink())
+        done = self.post(original, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        calls = []
+
+        def at_lock(**kwargs):
+            scope = _lock_checkpoint_scope(**kwargs)
+            calls.append(True)
+            if len(calls) == 2:
+                TeacherDailyPin.objects.filter(
+                    institution=self.org, teacher=self.teacher, local_date=self.shift.local_date,
+                ).update(revoked_at=self.now)
+            return scope
+
+        # The original failed live-save savepoint has rolled back; the
+        # confirmation path must independently acquire authority locks.
+        with patch("classroom_access.board_memory._lock_checkpoint_scope", side_effect=at_lock):
+            denied = self.post(original, finish=True)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertEqual(ClassMemory.objects.filter(session_id=self.lesson_id).count(), 1)

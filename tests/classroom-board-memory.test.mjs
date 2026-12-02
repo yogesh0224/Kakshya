@@ -284,3 +284,17 @@ test('ambiguous checkpoint and finish retries preserve the exact submitted paylo
   assert.match(page, /finishBoardTeachingMemory\(attempt.shift.id, attempt.snapshot, attempt.revision, attempt.sessionId\)/)
   assert.ok(page.indexOf('if (finishPending) return <Shell compact>') < page.indexOf("if (lobby && boardView.mode === 'teaching')"))
 })
+
+
+test('lost finish receipt reacquires authority locks and confirms the original PIN generation', () => {
+  const source = read('backend/classroom_access/board_memory.py')
+  const lock = source.slice(source.indexOf('def _lock_checkpoint_scope('), source.indexOf('def checkpoint_board_memory('))
+  const replay = source.slice(source.indexOf('def _confirmed_finished_board_receipt('), source.indexOf('def finish_board_memory('))
+  const order = ['Classroom.objects.select_for_update()', 'ClassShift.objects.select_for_update()', 'ShiftTeachingState.objects.select_for_update()', 'RoomDevice.objects.select_for_update()', 'Institution.objects.select_for_update()'].map(key => lock.indexOf(key))
+  assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i-1])))
+  assert.ok(replay.indexOf('_lock_checkpoint_scope(shift_id=shift_id, board=board)') < replay.indexOf('now = timezone.now()'))
+  assert.match(replay, /lesson = TeachingSession.objects.select_for_update\(\)/)
+  assert.match(replay, /lesson.current_stage.get\("board_finish_pin_generation"\) != daily.generation/)
+  assert.match(replay, /values_list\("pk", flat=True\).first\(\)/)
+  assert.doesNotMatch(replay, /\.save\(|\.update\(|\.delete\(|end_shift_teacher\(/)
+})

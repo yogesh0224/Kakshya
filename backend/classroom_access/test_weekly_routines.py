@@ -1142,6 +1142,11 @@ class WeeklyRoutineTests(TestCase):
             session = RoomDeviceSession.objects.get(room_id=room_id, revoked_at__isnull=True)
             self.assertEqual([row["id"] for row in room_shifts_today(
                 session=session, now=self.early)], [str(shift.pk)])
+            # Both classes are allowed in both rooms, but their respective
+            # scheduled rooms must not block one another's auto-prepare.
+            self.assertTrue(paired_room_launch_ready(
+                shift=shift, room_session=session, now=self.five_minutes,
+            ))
             with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
                 listing = self.manager.get(
                     f"/api/institutions/{self.org.pk}/classes/{classroom.pk}/class-shifts/",

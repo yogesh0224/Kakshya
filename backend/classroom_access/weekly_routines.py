@@ -1111,8 +1111,7 @@ def routine_auto_ready(*, shift, room_session, now):
     if shift.opens_at != expected_start or shift.closes_at != expected_end:
         return False
     # No automatic choice between two classes requiring the same physical room.
-    collision = ClassShift.objects.filter(
-        classroom__room_devices=room_session.room,
+    collision = _room_occupying_shifts(room_session.room).filter(
         local_date=shift.local_date,
         status__in=[
             ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE,

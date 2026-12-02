@@ -15,6 +15,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
+from classrooms.access import classroom_accepts_changes
 from teaching.writing_view import validate_writing_views
 from teaching.viewport_history import apply_viewport_updates, validate_viewport_snapshots, MAX_VIEWPORT_BYTES
 from teaching.models import (
@@ -239,29 +240,19 @@ def read_board_memory(*, shift_id, board):
     }
 
 
-@transaction.atomic
-def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
-                            expected_session_id, allow_finalization=False):
-    if not isinstance(expected_session_id, str) or len(expected_session_id) != 36:
-        raise ValidationError("Expected teaching session ID must be a canonical UUID.")
-    try:
-        if str(UUID(expected_session_id)) != expected_session_id:
-            raise ValueError
-    except ValueError:
-        raise ValidationError("Expected teaching session ID must be a canonical UUID.") from None
-    if type(expected_revision) is not int or expected_revision < 0:
-        raise ValidationError("Expected lesson revision must be a non-negative integer.")
-    boards, pages, visits = validate_checkpoint(payload)
-    checkpoint_identity = _checkpoint_identity(
-        payload, expected_revision, "finish" if allow_finalization else "checkpoint",
-    )
+def _lock_checkpoint_scope(*, shift_id, board):
+    """Acquire the same authority locks for live saves and receipt recovery."""
+    if (board.get("room_session") is None) == (board.get("lobby_session") is None):
+        raise PermissionDenied("Exactly one valid board session is required.")
     # Match native starts and finalization, which also lock the classroom.
     from classrooms.models import Classroom
     candidate = get_object_or_404(ClassShift.objects.only("classroom_id"), pk=shift_id)
     Classroom.objects.select_for_update().get(pk=candidate.classroom_id)
     shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id,
                               classroom_id=candidate.classroom_id)
-    state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
+    state = ShiftTeachingState.objects.select_for_update().filter(shift=shift).first()
+    if state is None:
+        raise PermissionDenied("No board teaching state exists for this shift.")
     # Match the PIN-claim lock ordering: shift -> state -> room -> institution.
     # A coordinator unpair/PIN rotation must not slip between authorization
     # and a Class Memory write.
@@ -278,9 +269,34 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         from .models import ClassLobbySession
         ClassLobbySession.objects.select_for_update().get(pk=board["lobby_session"].pk)
         board["lobby_session"].refresh_from_db()
-    Institution.objects.select_for_update().get(
+    if not shift.classroom.organization_id:
+        raise PermissionDenied("This class has no institution.")
+    institution = Institution.objects.select_for_update().get(
         pk=shift.classroom.organization_id,
     )
+    if not institution.active:
+        raise PermissionDenied("This institution is unavailable.")
+    return shift, state
+
+
+
+@transaction.atomic
+def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
+                            expected_session_id, allow_finalization=False):
+    if not isinstance(expected_session_id, str) or len(expected_session_id) != 36:
+        raise ValidationError("Expected teaching session ID must be a canonical UUID.")
+    try:
+        if str(UUID(expected_session_id)) != expected_session_id:
+            raise ValueError
+    except ValueError:
+        raise ValidationError("Expected teaching session ID must be a canonical UUID.") from None
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise ValidationError("Expected lesson revision must be a non-negative integer.")
+    boards, pages, visits = validate_checkpoint(payload)
+    checkpoint_identity = _checkpoint_identity(
+        payload, expected_revision, "finish" if allow_finalization else "checkpoint",
+    )
+    shift, state = _lock_checkpoint_scope(shift_id=shift_id, board=board)
     authorized, teacher = current_board_material_owner(
         shift_id=shift.pk, board=board,
         allow_finalization=allow_finalization,
@@ -451,6 +467,13 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
             },
         }),
     }
+    if allow_finalization:
+        # Bind a finish receipt to the PIN generation that actually authorized
+        # this write, not a later claim by the same teacher in another period.
+        session.current_stage["board_finish_pin_generation"] = TeacherDailyPin.objects.get(
+            institution_id=shift.classroom.organization_id, teacher=teacher,
+            local_date=shift.local_date, revoked_at__isnull=True,
+        ).generation
     session.revision += 1
     session.save(update_fields=["current_stage", "revision"])
     return {"session_id": str(session.pk), "revision": session.revision,
@@ -465,19 +488,18 @@ def _confirmed_finished_board_receipt(*, shift_id, board, payload, expected_revi
     teacher claim cannot use this recovery path.
     """
     from django.utils import timezone
+    # A failed nested checkpoint transaction releases locks acquired in its
+    # savepoint. Reacquire them in the established order before confirming.
+    shift, state = _lock_checkpoint_scope(shift_id=shift_id, board=board)
     now = timezone.now()
-    shift = ClassShift.objects.select_related("classroom__organization").filter(pk=shift_id).first()
-    if shift is None or shift.local_date != nepal_day(now):
-        raise PermissionDenied("The original board finish could not be verified.")
-    state = ShiftTeachingState.objects.filter(shift=shift, current_teacher__isnull=True,
-                                              started_at__isnull=True).first()
-    if state is None:
+    if (shift.local_date != nepal_day(now) or not classroom_accepts_changes(shift.classroom)
+            or state.current_teacher_id is not None or state.started_at is not None):
         raise PermissionDenied("The original board finish could not be verified.")
     _require_board_binding(state, now=now, **board)
-    lesson = TeachingSession.objects.filter(
+    lesson = TeachingSession.objects.select_for_update().filter(
         pk=expected_session_id, classroom=shift.classroom,
-        status=TeachingSession.Status.ENDED,
-    ).select_related("started_by").first()
+        status=TeachingSession.Status.ENDED, ended_at__isnull=False,
+    ).first()
     if lesson is None or not eligible_teacher(lesson.started_by, shift.classroom):
         raise PermissionDenied("The original board finish could not be verified.")
     turn = lesson.current_stage.get("board_turn") or {}
@@ -492,18 +514,19 @@ def _confirmed_finished_board_receipt(*, shift_id, board, payload, expected_revi
         institution_id=shift.classroom.organization_id, teacher=lesson.started_by,
         local_date=shift.local_date, revoked_at__isnull=True,
     ).first()
-    if daily is None or not ShiftTeacherPinUse.objects.filter(
+    if (daily is None or lesson.current_stage.get("board_finish_pin_generation") != daily.generation
+            or not ShiftTeacherPinUse.objects.filter(
         shift=shift, classroom=shift.classroom, teacher=lesson.started_by,
         local_date=shift.local_date, pin_generation=daily.generation,
         **({"room_id": board["room_session"].room_id}
            if board.get("room_session") is not None else {"room__isnull": True}),
-    ).exists():
+    ).exists()):
         raise PermissionDenied("The original board finish could not be verified.")
-    memory = ClassMemory.objects.filter(session=lesson, classroom=shift.classroom,
-                                        committed_by=lesson.started_by).first()
-    if memory is None:
+    memory_id = ClassMemory.objects.filter(session=lesson, classroom=shift.classroom,
+                                           committed_by=lesson.started_by).values_list("pk", flat=True).first()
+    if memory_id is None:
         raise PermissionDenied("The original board finish could not be verified.")
-    return {"ended": True, "saved": True, "memory_id": str(memory.pk),
+    return {"ended": True, "saved": True, "memory_id": str(memory_id),
             "session_id": str(lesson.pk)}
 
 
