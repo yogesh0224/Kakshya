@@ -12,3 +12,11 @@ export function boardPairApprovalUrl(requestId, origin) {
     return url.toString()
   } catch { return '' }
 }
+
+
+// A room cookie must be verified by the lobby, not inferred from a 2xx
+// claim body. The response itself still has to name the intended room.
+export function verifiedBoardConnectionReceipt(payload, roomId) {
+  return Boolean(typeof roomId === 'string' && roomId &&
+    payload?.room_id === roomId && Number.isFinite(Date.parse(payload.expires_at)))
+}

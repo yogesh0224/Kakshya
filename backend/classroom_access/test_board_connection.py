@@ -65,7 +65,10 @@ class BoardConnectionTests(TestCase):
         self.assertTrue(success.cookies["kakshya_room_board"]["httponly"])
         self.assertEqual(success.cookies["kakshya_room_board"]["path"], "/api/classroom-access/")
         self.assertNotIn("device_token", success.data)
-        self.assertEqual(self.claim(req).status_code, 403)
+        retry = self.claim(req, client=APIClient())
+        self.assertEqual(retry.status_code, 200, retry.data)
+        self.assertEqual(retry.cookies["kakshya_room_board"].value,
+                         success.cookies["kakshya_room_board"].value)
         self.assertEqual(RoomDeviceSession.objects.count(), 1)
 
     def test_teacher_anonymous_and_cross_tenant_denied(self):
@@ -101,7 +104,7 @@ class BoardConnectionTests(TestCase):
     def test_competing_requests_cannot_replace_existing_board(self):
         first, second = self.start(), self.start()
         self.assertEqual(self.approve(first).status_code, 200)
-        self.assertEqual(self.approve(first).status_code, 400)
+        self.assertEqual(self.approve(first).status_code, 200)
         self.assertEqual(self.approve(second).status_code, 200)
         self.assertEqual(self.claim(first).status_code, 200)
         self.assertEqual(self.claim(second).status_code, 403)
@@ -173,3 +176,54 @@ class BoardConnectionTests(TestCase):
             self.assertEqual(result.status_code, 400)
         self.assertEqual(self.approve(req).status_code, 429)
         self.assertFalse(RoomDeviceSession.objects.exists())
+
+
+    def test_recovery_does_not_revive_cancelled_expired_or_revoked_session(self):
+        req = self.start()
+        self.assertEqual(self.approve(req).status_code, 200)
+        self.assertEqual(self.board.post(self.root + "cancel/", {
+            "device_token": req["device_token"],
+        }, format="json").status_code, 200)
+        self.assertEqual(self.claim(req).status_code, 403)
+        self.assertFalse(RoomDeviceSession.objects.exists())
+
+        req = self.start()
+        self.assertEqual(self.approve(req).status_code, 200)
+        first = self.claim(req)
+        self.assertEqual(first.status_code, 200)
+        session = RoomDeviceSession.objects.get()
+        self.room.refresh_from_db()
+        generation = self.room.generation
+        consumed = BoardConnectionRequest.objects.get(pk=req["request_id"]).consumed_at
+        retry = self.claim(req, client=APIClient())
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.cookies["kakshya_room_board"].value, first.cookies["kakshya_room_board"].value)
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.generation, generation)
+        self.assertEqual(BoardConnectionRequest.objects.get(pk=req["request_id"]).consumed_at, consumed)
+        self.assertEqual(RoomDeviceSession.objects.get().expires_at, session.expires_at)
+        self.assertEqual(self.claim(req, self.other_room).status_code, 403)
+        self.membership.active = False
+        self.membership.save(update_fields=["active"])
+        self.assertEqual(self.claim(req).status_code, 403)
+        self.membership.active = True
+        self.membership.save(update_fields=["active"])
+        RoomDeviceSession.objects.filter(pk=session.pk).update(revoked_at=timezone.now())
+        self.assertEqual(self.claim(req).status_code, 403)
+        RoomDeviceSession.objects.filter(pk=session.pk).update(revoked_at=None)
+        BoardConnectionRequest.objects.filter(pk=req["request_id"]).update(
+            expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.claim(req).status_code, 403)
+        self.assertEqual(RoomDeviceSession.objects.count(), 1)
+
+    def test_recovery_cannot_replace_new_generation(self):
+        req = self.start()
+        self.assertEqual(self.approve(req).status_code, 200)
+        self.assertEqual(self.claim(req).status_code, 200)
+        from .room_services import revoke_room
+        revoke_room(coordinator=self.owner, room=self.room)
+        replacement = self.start()
+        self.assertEqual(self.approve(replacement).status_code, 200)
+        self.assertEqual(self.claim(replacement).status_code, 200)
+        self.assertEqual(self.claim(req, client=APIClient()).status_code, 403)
+        self.assertEqual(RoomDeviceSession.objects.count(), 2)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { boardPairApprovalUrl } from '../lib/boardPairApproval'
+import { boardPairApprovalUrl, verifiedBoardConnectionReceipt } from '../lib/boardPairApproval'
 import { startBoardConnection, checkBoardConnection, claimBoardConnection, cancelBoardConnection } from '../lib/classroomAccessApi'
 
 const primary = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-50'
@@ -11,6 +11,8 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
   const [approval, setApproval] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
+  const claimAttempted = useRef(false)
   const [clock, setClock] = useState(Date.now())
   const lock = useRef(false)
   const generation = useRef(0)
@@ -21,6 +23,8 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     if (lock.current || disabled) return
     lock.current = true
     const current = ++generation.current
+    claimAttempted.current = false
+    setUncertain(false)
     setBusy(true); onBusy(true); setError(''); setRequest(null); setApproval(null)
     try {
       const result = await startBoardConnection()
@@ -38,11 +42,11 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     let stopped = false
     let inFlight = false
     const poll = async () => {
-      if (stopped || inFlight || lock.current || Date.now() >= Date.parse(request.expires_at)) return
+      if (stopped || inFlight || lock.current || claimAttempted.current || Date.now() >= Date.parse(request.expires_at)) return
       inFlight = true
       try {
         const result = await checkBoardConnection(request.device_token)
-        if (stopped || generation.current !== current) return
+        if (stopped || generation.current !== current || claimAttempted.current) return
         if (result.ok && result.data?.status === 'approved') {
           setApproval(result.data); setError('')
         } else if (result.ok && result.data?.status === 'waiting') setError('')
@@ -57,20 +61,31 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     return () => { stopped = true; clearInterval(timer); clearInterval(ticker) }
   }, [request])
   async function confirm() {
-    if (lock.current || disabled || !request || !approval || seconds <= 0) return
+    if (lock.current || disabled || !request || !approval || (!uncertain && seconds <= 0)) return
     lock.current = true; setBusy(true); onBusy(true); setError('')
+    // Keep the original proof in memory. The server may have committed
+    // even if the claim response or cookie delivery failed.
+    claimAttempted.current = true
+    setUncertain(true)
     try {
-      const result = await claimBoardConnection(request.device_token, approval.room_id)
-      if (!result.ok) {
-        setError(result.error || 'Could not confirm this board. Generate a new code.')
-        generation.current += 1; setRequest(null); setApproval(null); return
+      if (seconds > 0) {
+        const result = await claimBoardConnection(request.device_token, approval.room_id)
+        if (!result.ok || !verifiedBoardConnectionReceipt(result.data, approval.room_id)) {
+          const checked = await onPaired(approval.room_id)
+          if (!checked?.ok) setError(result.error || 'Connection not confirmed. Retry this same room before the code expires.')
+          return
+        }
       }
-      generation.current += 1; setRequest(null); setApproval(null)
-      await onPaired()
+      const checked = await onPaired(approval.room_id)
+      if (!checked?.ok) setError(seconds > 0
+        ? 'Room connection not verified. Retry the same connection.'
+        : 'Connection request expired. Ask the coordinator to check whether this room is paired before disconnecting it.')
+    } catch {
+      setError('Connection not confirmed. Retry the same room; do not replace its pairing.')
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
   async function reset() {
-    if (lock.current) return
+    if (lock.current || uncertain) return
     lock.current = true
     const token = request?.device_token
     generation.current += 1; setRequest(null); setApproval(null); setError('')
@@ -83,7 +98,7 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
   return <section aria-label="Connect using a short code" className="mt-6 space-y-4">
-    {!request || seconds <= 0 ? <>
+    {!request || (seconds <= 0 && !uncertain) ? <>
       <p className="text-[14px] text-muted">Generate a connection code, then ask your school administrator to scan the QR or enter the six digits manually.</p>
       <button type="button" className={primary} disabled={busy || disabled} onClick={start}>{busy ? 'Generating…' : request ? 'Generate new code' : 'Get connection code'}</button>
       {request && <p role="status" className="text-[13px] text-muted">The previous code expired.</p>}
@@ -91,9 +106,12 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
       <p className="text-[13px] text-muted">Confirm this physical room</p>
       <h2 className="mt-2 break-words text-2xl font-bold text-ink">{approval.room_name}</h2>
       <p className="mt-1 break-words text-muted">{approval.institution_name}</p>
-      <p className="my-4 text-[13px] text-muted">Only confirm if this is the room you are in.</p>
-      <button type="button" className={primary} disabled={busy || disabled} onClick={confirm}>{busy ? 'Connecting…' : 'Confirm and connect'}</button>
-      <button type="button" className={secondary + ' mt-2 w-full'} disabled={busy} onClick={reset}>Wrong room? Start again</button>
+      <p className="my-4 text-[13px] text-muted">{uncertain
+        ? 'Connection is not yet verified. Retry the same room; do not generate a replacement code. After expiry, ask the coordinator to review the pairing.'
+        : 'Only confirm if this is the room you are in.'}</p>
+      <button type="button" className={primary} disabled={busy || disabled} onClick={confirm}>{busy ? 'Connecting…' : uncertain ? (seconds > 0 ? 'Retry same connection' : 'Check room connection') : 'Confirm and connect'}</button>
+      {!uncertain && <button type="button" className={secondary + ' mt-2 w-full'} disabled={busy} onClick={reset}>Wrong room? Start again</button>}
+      {uncertain && <p role="status" className="mt-2 text-[12px] text-muted">{seconds > 0 ? 'Retry available for ' + seconds + ' seconds.' : 'Original request expired. If the room was disconnected by the coordinator, reload this board to start over.'}</p>}
     </div> : <div className="rounded-xl border border-line bg-subtle p-5 text-center">
       {qrUrl && <div className="mb-4">
         <div className="mx-auto w-fit rounded-xl bg-white p-3"><QRCodeSVG value={qrUrl} size={184} level="M" title="Scan to approve this board"/></div>

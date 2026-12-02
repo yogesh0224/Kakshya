@@ -94,7 +94,7 @@ export default function ClassBoardPage() {
     }
   }, [Boolean(challenge), lobby?.board_mode, challenge?.board_transfer])
 
-  const refresh = useCallback(async ({ silent = false } = {}) => {
+  const refresh = useCallback(async ({ silent = false, expectedRoomId = '' } = {}) => {
     if (silent && (pollTicket.current || actionLock.current)) return { ok: false, skipped: true }
     const ticket = refreshFenceRef.current.beginRefresh()
     if (!ticket) return { ok: false, skipped: true }
@@ -102,13 +102,19 @@ export default function ClassBoardPage() {
     // Prefer room pairing. Legacy class login remains available as a fallback.
     let result = await loadRoomBoardLobby()
     let mode = 'room'
-    if (!result.ok && [401, 403, 404].includes(result.status)) {
+    if (!expectedRoomId && !result.ok && [401, 403, 404].includes(result.status)) {
       result = await loadBoardLobby()
       mode = 'class'
     }
     if (pollTicket.current === ticket) pollTicket.current = null
-    if (!refreshFenceRef.current.shouldApply(ticket)) return result
+    if (!refreshFenceRef.current.shouldApply(ticket)) return expectedRoomId ? { ok: false, skipped: true } : result
     if (result.ok && !verifiedBoardLobby(result.data, mode)) result = { ok: false, error: 'Classroom status could not be verified.' }
+    if (expectedRoomId && (!result.ok || mode !== 'room' || result.data?.room_id !== expectedRoomId)) {
+      // Keep the setup component mounted with its original device proof.
+      // A failed/foreign lobby must not complete pairing or fall back to class login.
+      setChecking(false)
+      return { ok: false, error: 'Expected room session could not be verified.' }
+    }
     if (result.ok) {
       setLobby({ ...result.data, board_mode: mode })
       setHandoffNotice(previous => previous.startsWith('PIN accepted.') ? '' : previous)
@@ -460,9 +466,9 @@ export default function ClassBoardPage() {
           <p className="text-[13px] text-muted">Connect the board to its classroom once.</p>
         </div>
       </div>
-      <BoardConnection disabled={Boolean(busy)} onBusy={setConnectionBusy} onPaired={async () => {
+      <BoardConnection disabled={Boolean(busy)} onBusy={setConnectionBusy} onPaired={async (expectedRoomId) => {
         nextRenewalAtRef.current = 0
-        await refresh()
+        return refresh({ expectedRoomId })
       }}/>
       <details className="mt-5 border-t border-line pt-4">
       <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a long setup code instead</summary>

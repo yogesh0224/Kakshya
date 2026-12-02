@@ -1,5 +1,5 @@
 import test from 'node:test'
-import { boardPairApprovalUrl, validBoardPairRequestId } from '../src/lib/boardPairApproval.js'
+import { boardPairApprovalUrl, validBoardPairRequestId, verifiedBoardConnectionReceipt } from '../src/lib/boardPairApproval.js'
 import assert from 'node:assert/strict'
 import { roomSetupCodeError } from '../src/lib/classroomPairingCode.js'
 
@@ -60,4 +60,33 @@ test('QR approval shares the manual request and requires board confirmation', ()
   assert.match(backend, /requests\.filter\(pk=identifier\)/)
   assert.match(backend, /require_finished_room_turn\(room\)/)
   assert.match(read('backend/classroom_access/room_services.py'), /room_session__room=room, current_teacher__isnull=False/)
+})
+
+
+test('claim receipt requires the exact room and a parseable expiry', () => {
+  const valid = { room_id: 'room-a', expires_at: '2027-01-01T00:00:00Z' }
+  assert.equal(verifiedBoardConnectionReceipt(valid, 'room-a'), true)
+  assert.equal(verifiedBoardConnectionReceipt(valid, 'room-b'), false)
+  assert.equal(verifiedBoardConnectionReceipt({ ...valid, expires_at: '' }, 'room-a'), false)
+  assert.equal(verifiedBoardConnectionReceipt(null, 'room-a'), false)
+})
+
+test('uncertain short-code claim retains proof and verifies the expected room without legacy fallback', () => {
+  const board = read('src/components/BoardConnection.jsx')
+  const confirm = board.slice(board.indexOf('async function confirm()'), board.indexOf('async function reset()'))
+  assert.match(confirm, /claimAttempted.current = true/)
+  assert.match(confirm, /setUncertain\(true\)/)
+  assert.match(confirm, /verifiedBoardConnectionReceipt\(result.data, approval.room_id\)/)
+  assert.match(confirm, /await onPaired\(approval.room_id\)/)
+  assert.doesNotMatch(confirm, /setRequest\(null\)|setApproval\(null\)/)
+  const page = read('src/pages/ClassBoardPage.jsx')
+  assert.match(page, /!expectedRoomId && !result.ok/)
+  assert.match(page, /result.data\?\.room_id !== expectedRoomId/)
+  assert.match(page, /return refresh\(\{ expectedRoomId \}\)/)
+  const service = read('backend/classroom_access/board_connection.py')
+  const claim = service.slice(service.indexOf('def claim_connection('), service.indexOf('def cancel_connection('))
+  assert.ok(claim.indexOf('select_for_update()') < claim.indexOf('now = now or timezone.now()'))
+  assert.match(claim, /room.generation != row.room_generation \+ 1/)
+  assert.match(claim, /token_digest=_digest\(session_token\)/)
+  assert.ok(claim.indexOf('return session, session_token') < claim.indexOf('RoomDeviceSession.objects.create('))
 })

@@ -1,4 +1,5 @@
 """Short-code device enrollment. A code never grants a room cookie."""
+import base64
 import hashlib
 import hmac
 import re
@@ -14,7 +15,8 @@ from operations.models import Institution
 
 from .models import (BoardConnectionRequest, RoomDevice, RoomDeviceSession,
                      RoomPairingCode, ClassShift, ShiftTeachingState)
-from .room_services import ROOM_SESSION_AGE, _digest, require_finished_room_turn, lock_room_and_institution
+from .room_services import (ROOM_SESSION_AGE, _digest, require_finished_room_turn,
+                            lock_room_and_institution, valid_room_session)
 from .services import audit, require_coordinator
 
 REQUEST_AGE = timedelta(minutes=5)
@@ -45,8 +47,8 @@ def create_connection(*, now=None):
     raise ValidationError("Could not allocate a connection code. Try again.")
 
 
-def _valid(row, now):
-    if row is None or row.consumed_at is not None or row.expires_at <= now:
+def _valid(row, now, *, allow_consumed=False):
+    if row is None or row.expires_at <= now or (row.consumed_at is not None and not allow_consumed):
         raise PermissionDenied("Connection request is invalid or expired.")
 
 
@@ -54,6 +56,15 @@ def _device_digest(token):
     if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
         raise PermissionDenied("Connection request is invalid or expired.")
     return _digest(token)
+
+
+def _claim_token(row, token):
+    # The original 256-bit device proof is never stored in plaintext. A
+    # domain-separated keyed derivation makes this exact claim recoverable
+    # without storing a room-cookie secret or granting a new room session.
+    message = f"board-claim-v1:{row.pk}:{row.room_id}:{row.room_generation}:{token}"
+    digest = hmac.new(settings.SECRET_KEY.encode(), message.encode(), hashlib.sha384).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii")
 
 
 def _assert_room_available(room, now):
@@ -70,13 +81,11 @@ def _assert_room_available(room, now):
 
 @transaction.atomic
 def approve_connection(*, coordinator, institution, room_id, code, request_id=None, now=None):
-    now = now or timezone.now()
     if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
         raise ValidationError("Enter the six-digit board connection code.")
     # Same lock order as checkpoint and revocation: room, institution, request.
     room, institution = lock_room_and_institution(room_id, institution.pk)
     require_coordinator(coordinator, institution)
-    _assert_room_available(room, now)
     requests = BoardConnectionRequest.objects.select_for_update().filter(code_digest=_code_digest(code))
     # QR is an opaque request selector, not approval or claim authority.
     # Manual entry uses the same code, locks, expiry and approval transaction.
@@ -89,8 +98,14 @@ def approve_connection(*, coordinator, institution, room_id, code, request_id=No
             raise PermissionDenied("Connection request is invalid or expired.")
         requests = requests.filter(pk=identifier)
     row = requests.first()
+    now = now or timezone.now()
     _valid(row, now)
+    _assert_room_available(room, now)
     if row.room_id is not None:
+        # An exact repeat after a lost approval response is not a new grant.
+        if (row.room_id == room.pk and row.approved_by_id == coordinator.pk
+                and row.room_generation == room.generation and row.room_name == room.name):
+            return {"room_id": str(room.pk), "room_name": room.name, "status": "approved"}
         raise ValidationError("This code was already approved. Generate a new code on the board.")
     row.room = room
     row.approved_by = coordinator
@@ -114,7 +129,6 @@ def connection_status(*, token, now=None):
 
 @transaction.atomic
 def claim_connection(*, token, room_id, now=None):
-    now = now or timezone.now()
     digest = _device_digest(token)
     candidate = BoardConnectionRequest.objects.filter(device_digest=digest).values(
         "room_id", "room__institution_id").first()
@@ -122,17 +136,34 @@ def claim_connection(*, token, room_id, now=None):
         raise PermissionDenied("Connection request is invalid or expired.")
     room, institution = lock_room_and_institution(candidate["room_id"], candidate["room__institution_id"])
     row = BoardConnectionRequest.objects.select_for_update().filter(device_digest=digest).first()
-    _valid(row, now)
-    if row.room_id != room.pk or row.room_generation != room.generation or row.room_name != room.name:
+    # A lock wait must not extend the original request lifetime.
+    now = now or timezone.now()
+    _valid(row, now, allow_consumed=True)
+    if row.room_id != room.pk or row.room_generation is None or row.room_name != room.name:
         raise PermissionDenied("Room changed. Generate a fresh board code.")
     require_coordinator(row.approved_by, institution)
+    session_token = _claim_token(row, token)
+    if row.consumed_at is not None:
+        # Cancelled or pre-upgrade requests have no matching derived session.
+        # Never create/rotate/revive a cookie on this branch. Exact original
+        # generation and token digest must match an existing valid session.
+        if room.generation != row.room_generation + 1:
+            raise PermissionDenied("Connection request is invalid or expired.")
+        session = RoomDeviceSession.objects.filter(
+            room=room, device_generation=room.generation,
+            token_digest=_digest(session_token),
+        ).first()
+        if session is None or not valid_room_session(session, now=now):
+            raise PermissionDenied("Connection request is invalid or expired.")
+        return session, session_token
+    if row.room_generation != room.generation:
+        raise PermissionDenied("Room changed. Generate a fresh board code.")
     _assert_room_available(room, now)
     # Commit pairing only here, never on code approval. Existing legacy codes become invalid.
     room.generation += 1
     room.paired_at = now
     room.save(update_fields=["generation", "paired_at"])
     RoomPairingCode.objects.filter(room=room, consumed_at__isnull=True).update(consumed_at=now)
-    session_token = secrets.token_urlsafe(48)
     session = RoomDeviceSession.objects.create(room=room, token_digest=_digest(session_token),
         device_generation=room.generation, expires_at=now + ROOM_SESSION_AGE)
     row.consumed_at = now
@@ -143,8 +174,8 @@ def claim_connection(*, token, room_id, now=None):
 
 @transaction.atomic
 def cancel_connection(*, token, now=None):
-    now = now or timezone.now()
     row = BoardConnectionRequest.objects.select_for_update().filter(device_digest=_device_digest(token)).first()
+    now = now or timezone.now()
     _valid(row, now)
     row.consumed_at = now
     row.save(update_fields=["consumed_at"])
