@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { verifiedTeacherWorkspace, verifiedDailyPin, approvalPreviewValid, teachingWindowLabel, verifiedShiftApprovalReceipt } from '../src/lib/teacherWorkspaceState.js'
+import { verifiedTeacherWorkspace, verifiedDailyPin, approvalPreviewValid, teachingWindowLabel, verifiedShiftApprovalReceipt, verifiedTeacherAgenda, teacherAgendaStatus } from '../src/lib/teacherWorkspaceState.js'
 const date='2026-11-28'
 test('workspace and PIN must match institution and Nepal date',()=>{
  const workspace={id:'org',local_date:date,display_name:'School',classes:[{id:'a',name:'Class'}],shifts:[{id:'s',classroom_id:'a'}],pin_status:'issued'}
@@ -62,4 +62,24 @@ test('opening approval receipt matches the previewed shift, class, institution a
   assert.equal(verifiedShiftApprovalReceipt(receipt, preview, 'other'), false)
   assert.equal(verifiedShiftApprovalReceipt({ ...receipt, teaching_unlocked: true }, preview, 't'), false)
   assert.equal(verifiedShiftApprovalReceipt({ ...receipt, status: 'planned' }, preview, 't'), false)
+})
+
+test('personal agenda verifies teacher, local date, class, room, provenance and period identity', () => {
+  const base = { id: 'org', teacher_id: 'teacher', local_date: date, display_name: 'School', classes: [{ id: 'a', name: 'Class', rooms: [{ id: 'r', name: '101' }] }], shifts: [], pin_status: 'not_issued' }
+  const period = { id: 'rule:1', classroom_id: 'a', teacher_id: 'teacher', local_date: date, label: 'Morning', subject: 'Maths', source: 'projected', routine_id: 'rule', shift_id: null, shift_status: null, status: 'scheduled', room_id: 'r', room_name: '101', room_source: 'scheduled', scheduled_start_at: date + 'T03:00:00Z', scheduled_end_at: date + 'T04:00:00Z', effective_start_at: date + 'T03:00:00Z', effective_end_at: date + 'T04:00:00Z' }
+  const check = agenda => verifiedTeacherAgenda({ ...base, agenda }, 'org', date, 'teacher')
+  assert.equal(check([period]), true)
+  assert.equal(check([]), true)
+  assert.equal(check([period, period]), false)
+  for (const wrong of [{ teacher_id: 'other' }, { local_date: '2026-11-29' }, { classroom_id: 'b' }, { room_id: 'wrong' }, { room_name: 'wrong' }, { room_source: 'bound' }, { shift_id: 's' }, { status: 'active' }, { effective_end_at: '' }, { scheduled_start_at: '2026-11-27T03:00:00Z' }]) {
+    assert.equal(check([{ ...period, ...wrong }]), false)
+  }
+  assert.equal(verifiedTeacherAgenda({ ...base, agenda: [period] }, 'org', date, 'other'), false)
+  assert.equal(verifiedTeacherAgenda(base, 'org', date, 'teacher'), false)
+  const recorded = { ...period, id: 'p', source: 'recorded', shift_id: 's', shift_status: 'active', status: 'completed', room_source: 'bound' }
+  assert.equal(check([recorded]), true)
+  assert.equal(check([{ ...recorded, room_id: null, room_name: null, room_source: 'unknown' }]), true)
+  assert.equal(check([{ ...recorded, shift_status: 'cancelled' }]), false)
+  assert.equal(teacherAgendaStatus(period), 'Scheduled · not yet recorded')
+  assert.equal(teacherAgendaStatus(recorded), 'Completed')
 })

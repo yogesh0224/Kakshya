@@ -1220,3 +1220,78 @@ class WeeklyRoutineTests(TestCase):
         self.assertFalse(TeachingPeriod.objects.filter(shift=shift).exclude(
             status=TeachingPeriod.Status.SCHEDULED, teaching_session__isnull=True,
         ).exists())
+
+
+    def test_personal_agenda_projects_only_own_periods_then_prefers_dated_rows(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make(teacher_id=None, label="Personal agenda", periods=[
+            {"teacher_id": str(self.teacher.pk), "subject": "My maths",
+             "weekdays": [6], "start_time": "07:00", "end_time": "07:25"},
+            {"teacher_id": str(self.outsider.pk), "subject": "Other science",
+             "weekdays": [6], "start_time": "07:25", "end_time": "07:50"},
+        ])
+        self.assertEqual(made.status_code, 201, made.data)
+        path = f"/api/institutions/{self.org.pk}/teacher-workspace/"
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.early):
+            response = self.phone.get(path)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["teacher_id"], str(self.teacher.pk))
+        self.assertEqual(len(response.data["agenda"]), 1)
+        item = response.data["agenda"][0]
+        self.assertEqual(item["subject"], "My maths")
+        self.assertEqual(item["source"], "projected")
+        self.assertEqual(item["room_id"], self.room["room"]["id"])
+        self.assertIsNone(item["shift_id"])
+        self.assertEqual(item["scheduled_start_at"], self.start)
+        self.assertFalse(ClassShift.objects.filter(weekly_routine_id=made.data["id"]).exists())
+        self.assertFalse(TeachingPeriod.objects.filter(shift__weekly_routine_id=made.data["id"]).exists())
+        ensure_weekly_day(institution=self.org, now=self.early)
+        shift = ClassShift.objects.get(weekly_routine_id=made.data["id"])
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.early):
+            recorded = self.phone.get(path)
+        self.assertEqual(recorded.status_code, 200, recorded.data)
+        self.assertEqual(len(recorded.data["agenda"]), 1)
+        self.assertEqual(recorded.data["agenda"][0]["source"], "recorded")
+        self.assertEqual(recorded.data["agenda"][0]["shift_id"], str(shift.pk))
+        self.assertEqual(recorded.data["agenda"][0]["subject"], "My maths")
+        shift.status = ClassShift.Status.CANCELLED
+        shift.save(update_fields=["status"])
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.early):
+            cancelled = self.phone.get(path)
+        self.assertEqual(len(cancelled.data["agenda"]), 1)
+        self.assertEqual(cancelled.data["agenda"][0]["status"], "cancelled")
+
+    def test_personal_agenda_respects_skip_and_date_substitution_without_writes(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        next_day = self.local_day + timedelta(days=7)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            saved = self.manager.post(self.url + made.data["id"] + "/date-change/", {
+                "local_date": next_day.isoformat(), "label": "Substitute Sunday",
+                "start_time": "08:00", "end_time": "09:00",
+                "periods": [{"teacher_id": str(self.outsider.pk), "subject": "Substitute science",
+                             "start_time": "08:10", "end_time": "08:50"}],
+            }, format="json")
+        self.assertEqual(saved.status_code, 200, saved.data)
+        path = f"/api/institutions/{self.org.pk}/teacher-workspace/"
+        substitute = APIClient()
+        substitute.force_login(self.outsider)
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.early + timedelta(days=7)):
+            self.assertEqual(self.phone.get(path).data["agenda"], [])
+            response = substitute.get(path)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([item["subject"] for item in response.data["agenda"]], ["Substitute science"])
+        self.assertEqual(response.data["agenda"][0]["source"], "projected")
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            skipped = self.manager.post(self.url + made.data["id"] + "/skip/", {
+                "local_date": self.local_day.isoformat(), "reason": "Holiday",
+            }, format="json")
+        self.assertEqual(skipped.status_code, 201, skipped.data)
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.early):
+            self.assertEqual(self.phone.get(path).data["agenda"], [])
+        self.assertFalse(ClassShift.objects.filter(weekly_routine_id=made.data["id"]).exists())

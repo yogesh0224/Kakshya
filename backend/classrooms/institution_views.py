@@ -249,6 +249,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, org_id):
         from classroom_access.models import TeacherDailyPin
         from classroom_access.teaching_services import nepal_day
+        from classroom_access.teacher_agenda import teacher_day_agenda
 
         org = get_object_or_404(Institution, id=org_id, active=True)
         membership = InstitutionMembership.objects.filter(
@@ -271,6 +272,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
                             status=status.HTTP_403_FORBIDDEN)
         day = nepal_day()
         from classroom_access.models import ClassShift
+        agenda = teacher_day_agenda(institution=org, teacher=request.user, classes=classes, day=day)
         shifts = list(ClassShift.objects.filter(
             classroom__in=classes, local_date=day,
         ).order_by("opens_at").values(
@@ -287,6 +289,8 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
             "display_name": org.name,
             "role": membership.role,
             "local_date": day.isoformat(),
+            "teacher_id": str(request.user.pk),
+            "agenda": agenda,
             "pin_status": "issued" if issued else "not_issued",
             "pin_delivery_available": False,
             "classes": [{

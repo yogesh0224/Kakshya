@@ -51,6 +51,8 @@ class InstitutionTeacherWorkspaceTests(APITestCase):
         self.assertEqual(response.data["display_name"], "Everest Academy")
         self.assertEqual([x["name"] for x in response.data["classes"]], ["SM87"])
         self.assertEqual(response.data["pin_status"], "not_issued")
+        self.assertEqual(response.data["teacher_id"], str(self.teacher.pk))
+        self.assertEqual(response.data["agenda"], [])
         self.assertEqual(response["Cache-Control"], "private, no-store")
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         self.assertEqual(listed["Cache-Control"], "private, no-store")

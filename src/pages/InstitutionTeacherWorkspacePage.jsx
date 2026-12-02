@@ -11,7 +11,7 @@ import {
   resolveManualShiftCode, loadInterruptedBoardLessons, finalizeInterruptedBoardLesson, nepalDate, nepalTime,
 } from '../lib/classroomAccessApi'
 
-import { verifiedTeacherWorkspace, verifiedDailyPin, teachingWindowLabel, verifiedBoardRecoveryReceipt } from '../lib/teacherWorkspaceState'
+import { verifiedTeacherAgenda, teacherAgendaStatus, verifiedDailyPin, teachingWindowLabel, verifiedBoardRecoveryReceipt } from '../lib/teacherWorkspaceState'
 import { classroomOpeningScanDestination } from '../lib/classroomApprovalQr'
 
 // Keep existing tab URLs valid without duplicating the main app navigation.
@@ -188,11 +188,11 @@ function TeacherWorkspace({ orgId }) {
     void getInstitutionTeacherWorkspace(orgId).then((result) => {
       if (!alive || !isCurrent(startedEpoch, account)) return
       setLoading(false)
-      if (result.ok && verifiedTeacherWorkspace(result.data, orgId, localDate) && localDate === nepalDate()) {
+      if (result.ok && verifiedTeacherAgenda(result.data, orgId, localDate, account) && localDate === nepalDate()) {
         setData(result.data)
         setPinIssued(result.data.pin_status === 'issued')
       }
-      else setError(result.error || 'Cannot load your institution workspace.')
+      else setError(result.error || 'Could not verify your institution workspace and daily timetable. Refresh and check your account.')
     })
     return () => { alive = false }
   }, [orgId, revision, authRevision, localDate])
@@ -386,6 +386,28 @@ function TeacherWorkspace({ orgId }) {
           <TeacherClassList classes={data.classes.slice(0, 4)}/>
         </section>
 
+        <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="teacher-daily-agenda">
+          <div className="flex items-center gap-2"><CalendarDays size={18} className="text-brand"/>
+            <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">My teaching agenda today</h2></div>
+          <p className="mt-2 text-[12px] text-muted">Your assigned periods · {localDate} · Nepal time. Scheduled periods are not board-opening permission.</p>
+          {!data.agenda.length ? <p className="mt-3 text-[13px] text-muted">No personal teaching periods are recorded or scheduled for you today. Class-wide windows are listed separately below.</p>
+            : <div className="mt-3 divide-y divide-line">
+              {data.agenda.map(period => <div key={period.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-ink">{period.subject}</p>
+                  <p className="mt-1 text-[13px] text-muted">{data.classes.find(item => item.id === period.classroom_id)?.name} · {period.label}</p>
+                  <p className="mt-1 text-[12px] text-muted">{period.room_source === 'unknown' ? 'Room not confirmed — check with coordinator' : (period.room_source === 'bound' ? 'Recorded board: ' : 'Scheduled room: ') + period.room_name}</p>
+                </div>
+                <div className="text-right text-[12px] text-muted">
+                  <p className="font-semibold text-ink">{nepalTime(period.effective_start_at)} – {nepalTime(period.effective_end_at)}</p>
+                  {(Date.parse(period.effective_start_at) !== Date.parse(period.scheduled_start_at) || Date.parse(period.effective_end_at) !== Date.parse(period.scheduled_end_at)) &&
+                    <p>Originally {nepalTime(period.scheduled_start_at)} – {nepalTime(period.scheduled_end_at)}</p>}
+                  <p>{teacherAgendaStatus(period)}</p>
+                </div>
+              </div>)}
+            </div>}
+        </section>
+
         {(recoveryLoading || interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
           <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-label="Interrupted teaching recovery">
             <h2 className="text-[17px] font-semibold text-ink">Recover interrupted teaching</h2>
@@ -480,7 +502,7 @@ function TeacherWorkspace({ orgId }) {
           </div>
         </section>
         )}
-        {!data.shifts?.length && <p className="rounded-xl border border-line bg-white p-4 text-[13px] text-muted">No classroom opening records for your assigned classes today. Confirm lesson times with your coordinator.</p>}
+        {!data.shifts?.length && <p className="rounded-xl border border-line bg-white p-4 text-[13px] text-muted">No classroom opening records for your assigned classes today. Scheduled lessons above can still be awaiting preparation.</p>}
       </div>}
 
       {data && activeTab === 'classes' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
