@@ -6,6 +6,7 @@ import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/c
 import { firstClassRoomStep } from '../lib/institutionFirstClass'
 import { resolveShiftLaunchRoom } from '../lib/classroomLaunchRoom'
 import { verifiedBoardApprovalReceipt } from '../lib/boardPairApproval'
+import { validBoardConnectionCode, classroomCredentialError } from '../lib/classroomPairingCode'
 import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
@@ -1198,15 +1199,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
            </div> : <form onSubmit={approveConnection}>
             <p className="text-[13px] leading-5 text-muted">On the classroom device, open Kakshya’s board screen and select Get connection code. Enter the six digits displayed there.</p>
             <label className="mt-4 block text-[13px] font-semibold">Board connection code
-              <input className={input + ' mt-1 font-mono text-lg tracking-widest'} inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} required value={connectCode} onChange={(event) => setConnectCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} disabled={Boolean(busy)} placeholder="000000"/>
+              <input className={input + ' mt-1 font-mono text-lg tracking-widest'} inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" required value={connectCode} onChange={(event) => setConnectCode(event.target.value)} disabled={Boolean(busy)} placeholder="000000"/>
             </label>
+            {classroomCredentialError(connectCode, 'connection') && <p role="status" className="mt-2 text-[12px] text-danger-strong">{classroomCredentialError(connectCode, 'connection')}</p>}
             {roomError && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button type="button" className={outline} disabled={Boolean(busy)} onClick={closeConnection}>Cancel</button>
-              <button type="submit" className={button} disabled={Boolean(busy) || !roomsReady || roomsLoading || connectCode.length !== 6}>{busy === 'room-connect' ? 'Approving…' : 'Approve connection'}</button>
+              <button type="submit" className={button} disabled={Boolean(busy) || !roomsReady || roomsLoading || !validBoardConnectionCode(connectCode)}>{busy === 'room-connect' ? 'Approving…' : 'Approve connection'}</button>
             </div>
             <details className="mt-5 border-t border-line pt-3">
-              <summary className="cursor-pointer text-[13px] text-muted">Use a long setup code instead</summary>
+              <summary className="cursor-pointer text-[13px] text-muted">Troubleshooting: long setup code</summary>
               <button type="button" className={outline + ' mt-2'} disabled={roomWritesDisabled} onClick={() => { if (closeConnection()) void newPairCode(connectRoom) }}>Generate long setup code</button>
             </details>
           </form>}

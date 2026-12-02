@@ -13,6 +13,7 @@ import {
 
 import { verifiedTeacherAgenda, teacherAgendaStatus, verifiedDailyPin, teachingWindowLabel, verifiedBoardRecoveryReceipt } from '../lib/teacherWorkspaceState'
 import { classroomOpeningScanDestination } from '../lib/classroomApprovalQr'
+import { validOpeningCode, classroomCredentialError } from '../lib/classroomPairingCode'
 
 // Keep existing tab URLs valid without duplicating the main app navigation.
 const validTabs = ['home', 'classes', 'library', 'settings']
@@ -263,7 +264,7 @@ function TeacherWorkspace({ orgId }) {
 
   async function submitManualCode(event) {
     event.preventDefault()
-    if (manualLock.current || pinLock.current || manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/gi, '').length !== 12) return
+    if (manualLock.current || pinLock.current || manualBusy || !validOpeningCode(manualCode)) return
     manualLock.current = true
     const ticket = ++manualVersion.current
     setScanner(false); setPrivatePin(''); setManualBusy(true); setManualError('')
@@ -476,10 +477,10 @@ function TeacherWorkspace({ orgId }) {
             <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Board opening code</label>
             <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
               className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
-              placeholder="XXXX-XXXX-XXXX" maxLength={14} disabled={manualBusy || pinBusy} value={manualCode}
-              onChange={(event) => { setManualCode(event.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z-]/g, '').slice(0, 14)); setManualError('') }}/>
-            {manualError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError}</p>}
-            <button type="submit" disabled={manualBusy || pinBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/g, '').length !== 12}
+              placeholder="XXXX-XXXX-XXXX" disabled={manualBusy || pinBusy} value={manualCode}
+              onChange={(event) => { setManualCode(event.target.value.toUpperCase()); setManualError('') }}/>
+            {(manualError || classroomCredentialError(manualCode, 'opening')) && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError || classroomCredentialError(manualCode, 'opening')}</p>}
+            <button type="submit" disabled={manualBusy || pinBusy || !validOpeningCode(manualCode)}
               className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
               {manualBusy ? 'Checking code…' : 'Review opening'}
             </button>

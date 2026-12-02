@@ -523,7 +523,7 @@ export default function ClassBoardPage() {
         return refresh({ expectedRoomId })
       }}/>
       <details className="mt-5 border-t border-line pt-4">
-      <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a long setup code instead</summary>
+      <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Troubleshooting: existing long setup code</summary>
       <form onSubmit={pairBoard} className="mt-4 space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room setup code</span>
@@ -542,7 +542,7 @@ export default function ClassBoardPage() {
       </form>
       </details>
       <details className="mt-5 border-t border-line pt-4">
-        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use an existing class login instead</summary>
+        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Troubleshooting: legacy class login</summary>
         <form onSubmit={logIn} className="mt-4 space-y-3">
           <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class login ID</span>
             <input autoComplete="username" required maxLength={80} className={field} value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>

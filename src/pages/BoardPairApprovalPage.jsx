@@ -5,6 +5,7 @@ import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/
 import { listInstitutions } from '../lib/institutionApi'
 import { approveBoardConnection, loadRoomDevices } from '../lib/classroomAccessApi'
 import { validBoardPairRequestId, verifiedBoardApprovalReceipt } from '../lib/boardPairApproval'
+import { classroomCredentialError } from '../lib/classroomPairingCode'
 
 const field = 'focus-ring min-h-12 w-full rounded-xl border border-line bg-white px-4 text-[14px] text-ink'
 const button = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 font-semibold text-white disabled:opacity-50'
@@ -131,9 +132,10 @@ function PairForm({ requestId, userId, authRevision }) {
     </label>
     {orgId && !roomsLoading && !rooms.length && <p className="text-[13px] text-muted">No unpaired assigned rooms available. Manage the room in Institutions first; disconnect an existing board explicitly.</p>}
     <label className="block space-y-1"><span className="text-[13px] font-semibold">Six-digit board code</span>
-      <input className={field + ' text-center font-mono text-xl tracking-widest'} inputMode="numeric" autoComplete="off" required pattern="[0-9]{6}" maxLength={6} value={code}
-        disabled={busy} onChange={(event) => { setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6)); setConfirmed(false) }}/>
+      <input className={field + ' text-center font-mono text-xl tracking-widest'} inputMode="numeric" autoComplete="off" required pattern="[0-9]{6}" value={code}
+        disabled={busy} onChange={(event) => { setCode(event.target.value); setConfirmed(false) }}/>
     </label>
+    {classroomCredentialError(code, 'connection') && <p role="status" className="text-[12px] text-danger-strong">{classroomCredentialError(code, 'connection')}</p>}
     <label className="flex items-start gap-2 text-[13px] text-ink"><input type="checkbox" className="mt-1" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)}/>
       I have checked that this is the physical room and the displayed code matches.</label>
     <button type="submit" className={button} disabled={busy || loading || roomsLoading || !selected || !confirmed || !/^[0-9]{6}$/.test(code)}>{busy ? 'Approving…' : 'Approve connection'}</button>

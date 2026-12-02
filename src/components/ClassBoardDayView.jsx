@@ -1,5 +1,6 @@
 import { CalendarDays, CheckCircle2, Clock3, LockKeyhole, Monitor, Users } from 'lucide-react'
 import SharedBoardTeachingDesk from './SharedBoardTeachingDesk'
+import { validTeacherPin, classroomCredentialError } from '../lib/classroomPairingCode'
 import { QRCodeSVG } from 'qrcode.react'
 
 const primary = 'focus-ring inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[15px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
@@ -107,19 +108,20 @@ export default function ClassBoardDayView({
             {selected.name} · Enter your PIN
           </label>
           <div className="mt-3 grid max-w-[360px] gap-3 mx-auto">
-            <input id="board-teacher-pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}
+            <input id="board-teacher-pin" type="password" inputMode="numeric" pattern="[0-9]{4}"
               autoComplete="off" autoFocus required disabled={Boolean(busy) || shift.pin_locked} aria-label="Your four-digit daily PIN"
               className="focus-ring min-h-[56px] w-full rounded-xl border border-line bg-white px-4 text-center font-mono text-[24px] tracking-[0.35em] text-ink"
               value={teacherEntry.pin} onChange={(event) => setTeacherEntry((old) => ({
-                ...old, pin: event.target.value.replace(/[^0-9]/g, '').slice(0, 4),
+                ...old, pin: event.target.value,
               }))}/>
+            {classroomCredentialError(teacherEntry.pin, 'pin') && <p role="status" className="text-[12px] text-danger-strong">{classroomCredentialError(teacherEntry.pin, 'pin')}</p>}
             <div className="grid grid-cols-3 gap-2" aria-label="PIN keypad">
-              {['1','2','3','4','5','6','7','8','9','Clear','0','Delete'].map(key => <button key={key} type="button" disabled={Boolean(busy) || shift.pin_locked || (/^[0-9]$/.test(key) && teacherEntry.pin.length === 4)}
+              {['1','2','3','4','5','6','7','8','9','Clear','0','Delete'].map(key => <button key={key} type="button" disabled={Boolean(busy) || shift.pin_locked || (/^[0-9]$/.test(key) && teacherEntry.pin.length >= 4)}
                 aria-label={key === 'Delete' ? 'Delete last PIN digit' : key === 'Clear' ? 'Clear PIN' : key}
-                onClick={() => setTeacherEntry(old => ({ ...old, pin: key === 'Clear' ? '' : key === 'Delete' ? old.pin.slice(0,-1) : (old.pin+key).slice(0,4) }))}
+                onClick={() => setTeacherEntry(old => ({ ...old, pin: key === 'Clear' ? '' : key === 'Delete' ? old.pin.slice(0,-1) : (old.pin.length < 4 ? old.pin+key : old.pin) }))}
                 className="focus-ring min-h-[58px] rounded-xl border border-line bg-white text-[20px] font-semibold text-ink hover:bg-subtle disabled:opacity-50">{key}</button>)}
             </div>
-            <button type="submit" disabled={Boolean(busy) || shift.pin_locked || teacherEntry.pin.length !== 4}
+            <button type="submit" disabled={Boolean(busy) || shift.pin_locked || !validTeacherPin(teacherEntry.pin)}
               className={primary}><LockKeyhole size={18}/>{busy === 'teacher-start' ? 'Checking…' : 'Start teaching'}</button>
           </div>
           <button type="button" className={secondary + ' mt-3 w-full'} disabled={Boolean(busy)} onClick={() => setTeacherEntry({shiftId:'',teacherId:'',pin:''})}>Cancel PIN entry</button>
