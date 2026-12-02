@@ -689,3 +689,29 @@ class BoardMemoryTests(TestCase):
         self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
         self.assertEqual(TeachingSession.objects.get(pk=session.pk).status,
                          TeachingSession.Status.ACTIVE)
+
+
+    def test_exact_checkpoint_replay_acknowledges_only_the_original_payload(self):
+        self.activate()
+        original = self.snapshot(self.ink())
+        first = self.post(original)
+        self.assertEqual(first.status_code, 200, first.data)
+        replay = self.post(original)
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data, first.data)
+        self.assertEqual(TeachingSession.objects.get(pk=self.lesson_id).revision, 1)
+        changed = self.post(self.snapshot([]))
+        self.assertEqual(changed.status_code, 409, changed.data)
+
+    def test_exact_finish_replay_confirms_without_creating_another_memory(self):
+        self.activate()
+        original = self.snapshot(self.ink())
+        done = self.post(original, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        again = self.post(original, finish=True)
+        self.assertEqual(again.status_code, 201, again.data)
+        self.assertEqual(again.data, done.data)
+        self.assertEqual(ClassMemory.objects.filter(session_id=self.lesson_id).count(), 1)
+        changed = self.post(self.snapshot([]), finish=True)
+        self.assertEqual(changed.status_code, 403, changed.data)
+        self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)

@@ -11,10 +11,11 @@ import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import { readBoardEnrollmentMarker, clearBoardEnrollmentMarker, recoveryMayReset } from '../lib/boardEnrollmentRecovery'
 import { classroomApprovalQrPolicy, classroomOpeningQrUrl } from '../lib/classroomApprovalQr'
+import { validBoardFinishReceipt } from '../lib/boardCheckpointScheduling'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
-  nepalTime, requestShiftChallenge, startBoardTeacher,
+  nepalTime, requestShiftChallenge, startBoardTeacher, finishBoardTeachingMemory,
 } from '../lib/classroomAccessApi'
 
 const button = 'focus-ring inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[13px] bg-[#175DEB] px-5 text-[13px] font-bold text-white transition-colors hover:bg-[#104DCF] disabled:cursor-not-allowed disabled:opacity-50'
@@ -59,6 +60,14 @@ export default function ClassBoardPage() {
   const actionLock = useRef(false)
   const pollTicket = useRef(null)
   const [handoffNotice, setHandoffNotice] = useState('')
+  const [finishPending, setFinishPending] = useState(null)
+  const finishRetryLock = useRef(false)
+  useEffect(() => {
+    if (!finishPending) return undefined
+    const warn = event => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [Boolean(finishPending)])
   const nextRenewalAtRef = useRef(0)
   const renewingRef = useRef(false)
   const [checking, setChecking] = useState(true)
@@ -383,6 +392,7 @@ export default function ClassBoardPage() {
       setError('Class Memory was not confirmed; handoff is blocked.')
       return
     }
+    setFinishPending(null)
     setError('')
     setHandoffNotice('Lesson saved to Class Memory.')
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
@@ -395,7 +405,8 @@ export default function ClassBoardPage() {
     // Never let an older polling response repaint the previous teacher.
     refreshFenceRef.current.invalidate()
     setLobby((old) => old ? ({
-      ...old, shifts: (old.shifts || []).map((item) => item.id === shift.id ? {
+      ...old, shifts: (old.shifts || []).map((item) => item.id === shift.id && item.current_teacher_id === shift.current_teacher_id &&
+        item.teaching_started_at === shift.teaching_started_at ? {
         ...item, current_teacher_id: null, current_teacher_name: null,
         teaching_started_at: null,
       } : item),
@@ -406,7 +417,7 @@ export default function ClassBoardPage() {
   }
 
   useEffect(() => {
-    if (!lobby || challenge || busy || offline || actionLock.current) return
+    if (!lobby || challenge || busy || offline || actionLock.current || finishPending) return
     // Coordinator launched this shift on the exact paired room session:
     // display its QR/code automatically. For overlapping classes, require
     // an explicit class selection before issuing any challenge.
@@ -456,9 +467,32 @@ export default function ClassBoardPage() {
 
   // The teaching screen must occupy the same full viewport as the existing
   // /classes/:classId/live workspace, without the lobby header or max-width.
+  async function retryFinalSave() {
+    if (!finishPending || finishPending.inFlight || finishRetryLock.current) return
+    const attempt = finishPending
+    finishRetryLock.current = true
+    setFinishPending({ ...attempt, inFlight: true, error: '' })
+    try {
+      const result = await finishBoardTeachingMemory(attempt.shift.id, attempt.snapshot, attempt.revision, attempt.sessionId)
+      if (result.ok && validBoardFinishReceipt(result.data, attempt.sessionId)) {
+        await finishTeacher(attempt.shift, result.data)
+      } else setFinishPending({ ...attempt, inFlight: false, error: result.error || 'The original finish could not be verified.' })
+    } catch { setFinishPending({ ...attempt, inFlight: false, error: 'The original finish could not be verified.' }) }
+    finally { finishRetryLock.current = false }
+  }
+  if (finishPending) return <Shell compact>
+    <section className="space-y-4 rounded-panel border border-line bg-surface p-6" aria-label="Class Memory handoff recovery">
+      <h1 className="text-[22px] font-bold text-ink">{finishPending.inFlight ? 'Confirming lesson save' : 'Lesson save not confirmed'}</h1>
+      <p className="text-[13px] text-muted">This board retains the exact submitted lesson in memory. No new teacher can start from this screen until the original finish is confirmed.</p>
+      {finishPending.error && <p role="alert" className="text-[13px] text-danger-strong">{finishPending.error}</p>}
+      <button type="button" className={button + ' w-full'} disabled={finishPending.inFlight} onClick={() => void retryFinalSave()}>{finishPending.inFlight ? 'Checking…' : 'Check or retry original finish'}</button>
+      <p className="text-[12px] text-muted">Keep this board open. If access was revoked or the school date changed, the original teacher should verify Class Memory or recover the last synced lesson from their personal workspace before restarting the board.</p>
+    </section>
+  </Shell>
+
   if (lobby && boardView.mode === 'teaching') {
     return <ClassBoardDayView
-      view={boardView} busy={busy} finishTeacher={finishTeacher}
+      view={boardView} busy={busy} finishTeacher={finishTeacher} onFinishPending={setFinishPending}
       error={error} offline={offline}
     />
   }

@@ -16,7 +16,7 @@ function ShiftHeading({ shift, timeLabel, compact = false }) {
 }
 
 export default function ClassBoardDayView({
-  view, busy, teacherEntry, setTeacherEntry, beginTeacher, finishTeacher,
+  view, busy, teacherEntry, setTeacherEntry, beginTeacher, finishTeacher, onFinishPending,
   getChallenge, chooseShift, clearChoice, timeLabel,
   openingChallenge = null, openingQrLink = '', openingRemaining = 0,
   openingQrNotice = '', assignedClasses = [],
@@ -27,7 +27,7 @@ export default function ClassBoardDayView({
 
   if (view.mode === 'teaching') return <SharedBoardTeachingDesk
     key={shift.id + ':' + shift.current_teacher_id + ':' + shift.teaching_started_at}
-    shift={shift} busy={busy} onFinish={finishTeacher}
+    shift={shift} busy={busy} onFinish={finishTeacher} onFinishPending={onFinishPending}
     error={error} offline={offline}
   />
 

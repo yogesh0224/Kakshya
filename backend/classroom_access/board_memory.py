@@ -7,6 +7,7 @@ PIN generation, assigned teacher and immutable turn binding.
 The browser sends FULL, bounded snapshots. A session revision prevents
 out-of-order or stale autosave from overwriting an acknowledged checkpoint.
 """
+import hashlib
 import json
 import re
 from uuid import UUID
@@ -17,7 +18,7 @@ from django.shortcuts import get_object_or_404
 from teaching.writing_view import validate_writing_views
 from teaching.viewport_history import apply_viewport_updates, validate_viewport_snapshots, MAX_VIEWPORT_BYTES
 from teaching.models import (
-    AnnotationDocument, TeachingMoment, TeachingSession, WhiteboardSheet,
+    AnnotationDocument, ClassMemory, TeachingMoment, TeachingSession, WhiteboardSheet,
 )
 from teaching.services import (
     append_moment, create_whiteboard, end_teaching_session,
@@ -26,8 +27,9 @@ from teaching.services import (
 from .board_materials import (
     _resource_or_denied, board_owned_resources, current_board_material_owner,
 )
-from .models import ClassShift, ShiftTeachingState, TeachingPeriod
-from .teaching_services import end_shift_teacher
+from .models import ClassShift, ShiftTeachingState, TeachingPeriod, TeacherDailyPin, ShiftTeacherPinUse
+from .teaching_services import end_shift_teacher, _require_board_binding, nepal_day
+from .services import eligible_teacher
 
 MAX_PAYLOAD_BYTES = 1_500_000
 MAX_BOARDS = 20
@@ -68,6 +70,19 @@ def board_lesson(*, shift, teacher, state, for_update=False):
     if not session or session.current_stage.get("board_turn") != _turn_for(shift, teacher, state):
         raise PermissionDenied("This board is no longer bound to the active teaching lesson.")
     return session
+
+
+def _checkpoint_identity(payload, expected_revision, kind):
+    # Stored inside the existing session stage, not a second snapshot store.
+    # Never treat a matching revision alone as proof of the submitted ink.
+    return {
+        "base_revision": expected_revision,
+        "kind": kind,
+        "digest": hashlib.sha256(json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")).hexdigest(),
+    }
 
 
 def validate_checkpoint(payload):
@@ -237,6 +252,9 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError("Expected lesson revision must be a non-negative integer.")
     boards, pages, visits = validate_checkpoint(payload)
+    checkpoint_identity = _checkpoint_identity(
+        payload, expected_revision, "finish" if allow_finalization else "checkpoint",
+    )
     # Match native starts and finalization, which also lock the classroom.
     from classrooms.models import Classroom
     candidate = get_object_or_404(ClassShift.objects.only("classroom_id"), pk=shift_id)
@@ -274,6 +292,10 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     if str(session.pk) != expected_session_id:
         raise BoardSessionConflict()
     if session.revision != expected_revision:
+        if (not allow_finalization and session.revision == expected_revision + 1
+                and session.current_stage.get("board_checkpoint") == checkpoint_identity):
+            # Exact previous submission, same authorized turn, no mutation.
+            return {"session_id": str(session.pk), "revision": session.revision, "saved": True}
         raise BoardRevisionConflict(session.revision)
 
     # The active TeachingSession row is already locked above. Existing
@@ -409,6 +431,7 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         selected_resource = _resource_or_denied(shift, teacher, stage.get("id"))
     session.current_stage = {
         "board_turn": session.current_stage["board_turn"],
+        "board_checkpoint": checkpoint_identity,
         "mode": stage["mode"],
         "id": stage.get("id"),
         "page": stage.get("page", 1),
@@ -434,15 +457,73 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
             "saved": True}
 
 
+def _confirmed_finished_board_receipt(*, shift_id, board, payload, expected_revision, expected_session_id):
+    """Minimal idempotent confirmation of the exact previous final submission.
+
+    No snapshot or resource data is returned, and no next turn is modified.
+    A different cookie, revoked PIN, different session/payload or subsequent
+    teacher claim cannot use this recovery path.
+    """
+    from django.utils import timezone
+    now = timezone.now()
+    shift = ClassShift.objects.select_related("classroom__organization").filter(pk=shift_id).first()
+    if shift is None or shift.local_date != nepal_day(now):
+        raise PermissionDenied("The original board finish could not be verified.")
+    state = ShiftTeachingState.objects.filter(shift=shift, current_teacher__isnull=True,
+                                              started_at__isnull=True).first()
+    if state is None:
+        raise PermissionDenied("The original board finish could not be verified.")
+    _require_board_binding(state, now=now, **board)
+    lesson = TeachingSession.objects.filter(
+        pk=expected_session_id, classroom=shift.classroom,
+        status=TeachingSession.Status.ENDED,
+    ).select_related("started_by").first()
+    if lesson is None or not eligible_teacher(lesson.started_by, shift.classroom):
+        raise PermissionDenied("The original board finish could not be verified.")
+    turn = lesson.current_stage.get("board_turn") or {}
+    if (turn.get("shift_id") != str(shift.pk)
+            or turn.get("teacher_id") != str(lesson.started_by_id)
+            or turn.get("room_session_id") != (str(state.room_session_id) if state.room_session_id else None)
+            or turn.get("lobby_session_id") != (str(state.lobby_session_id) if state.lobby_session_id else None)
+            or lesson.revision != expected_revision + 1
+            or lesson.current_stage.get("board_checkpoint") != _checkpoint_identity(payload, expected_revision, "finish")):
+        raise PermissionDenied("The original board finish could not be verified.")
+    daily = TeacherDailyPin.objects.filter(
+        institution_id=shift.classroom.organization_id, teacher=lesson.started_by,
+        local_date=shift.local_date, revoked_at__isnull=True,
+    ).first()
+    if daily is None or not ShiftTeacherPinUse.objects.filter(
+        shift=shift, classroom=shift.classroom, teacher=lesson.started_by,
+        local_date=shift.local_date, pin_generation=daily.generation,
+        **({"room_id": board["room_session"].room_id}
+           if board.get("room_session") is not None else {"room__isnull": True}),
+    ).exists():
+        raise PermissionDenied("The original board finish could not be verified.")
+    memory = ClassMemory.objects.filter(session=lesson, classroom=shift.classroom,
+                                        committed_by=lesson.started_by).first()
+    if memory is None:
+        raise PermissionDenied("The original board finish could not be verified.")
+    return {"ended": True, "saved": True, "memory_id": str(memory.pk),
+            "session_id": str(lesson.pk)}
+
+
 @transaction.atomic
 def finish_board_memory(*, shift_id, board, payload, expected_revision, expected_session_id):
     # Saving and Class Memory finalization are one transaction. A failed
     # commit leaves the PIN teaching turn active, with ink still on the board.
-    saved = checkpoint_board_memory(
-        shift_id=shift_id, board=board,
-        payload=payload, expected_revision=expected_revision,
-        expected_session_id=expected_session_id, allow_finalization=True,
-    )
+    try:
+        saved = checkpoint_board_memory(
+            shift_id=shift_id, board=board,
+            payload=payload, expected_revision=expected_revision,
+            expected_session_id=expected_session_id, allow_finalization=True,
+        )
+    except PermissionDenied:
+        # The previous request may have committed and cleared the teacher.
+        # Only an exact, already-ended receipt is permitted on this path.
+        return _confirmed_finished_board_receipt(
+            shift_id=shift_id, board=board, payload=payload,
+            expected_revision=expected_revision, expected_session_id=expected_session_id,
+        )
     shift = ClassShift.objects.select_for_update().get(pk=shift_id)
     _, teacher = current_board_material_owner(
         shift_id=shift_id, board=board, allow_finalization=True,

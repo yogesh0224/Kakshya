@@ -25,7 +25,7 @@ import {
 // from the board's four-digit PIN claim.
 
 export default function SharedBoardTeachingDesk({
-  shift, busy, onFinish, error = '', offline = false,
+  shift, busy, onFinish, onFinishPending, error = '', offline = false,
 }) {
   const rootRef = useRef(null)
   const [sheets, setSheets] = useState(() => [temporaryBoardSheet(1)])
@@ -54,6 +54,7 @@ export default function SharedBoardTeachingDesk({
   const latestCheckpointRef = useRef(null)
   const flushPromiseRef = useRef(null)
   const uncertainWriteRef = useRef(false)
+  const pendingCheckpointRef = useRef(null)
   const finishingRef = useRef(false)
   const [tool, setTool] = useState('pen')
   const [penColor, setPenColor] = useState('#155EEF')
@@ -235,6 +236,16 @@ export default function SharedBoardTeachingDesk({
   const checkpoint = useMemo(() => ({ snapshot, encoded: JSON.stringify(snapshot) }), [snapshot])
   const snapshotJson = checkpoint.encoded
   latestCheckpointRef.current = checkpoint
+  useEffect(() => {
+    if (!memoryReady) return undefined
+    const warn = event => {
+      if (uncertainWriteRef.current || latestCheckpointRef.current?.encoded !== acknowledgedRef.current) {
+        event.preventDefault(); event.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [memoryReady])
   // Render the Save indicator from the actual acknowledged snapshot, not
   // only a delayed effect. A newly drawn stroke must NEVER look saved.
   const visibleSaveState = memoryReady &&
@@ -246,7 +257,8 @@ export default function SharedBoardTeachingDesk({
     checkpointSchedule.reset()
     const attempt = (async () => {
       while (true) {
-        const { snapshot: pending, encoded } = latestCheckpointRef.current
+        const submitted = pendingCheckpointRef.current || latestCheckpointRef.current
+        const { snapshot: pending, encoded } = submitted
         const action = boardCheckpointAction(encoded, acknowledgedRef.current, uncertainWriteRef.current, explicitRetry)
         if (action === 'blocked') return false
         if (action === 'clean') {
@@ -255,8 +267,10 @@ export default function SharedBoardTeachingDesk({
           return true
         }
         setSaveState('saving')
-        const expectedRevision = revisionRef.current
-        const expectedLessonId = lessonIdRef.current
+        const expectedRevision = pendingCheckpointRef.current?.revision ?? revisionRef.current
+        const expectedLessonId = pendingCheckpointRef.current?.sessionId ?? lessonIdRef.current
+        if (expectedLessonId !== lessonIdRef.current || expectedRevision !== revisionRef.current) return false
+        pendingCheckpointRef.current = { snapshot: pending, encoded, revision: expectedRevision, sessionId: expectedLessonId }
         // The write may commit even if its reply is lost. Latch uncertainty
         // before dispatch; clear it only with a verified exact receipt.
         uncertainWriteRef.current = true
@@ -282,6 +296,7 @@ export default function SharedBoardTeachingDesk({
         }
         revisionRef.current = result.data.revision
         acknowledgedRef.current = encoded
+        pendingCheckpointRef.current = null
         uncertainWriteRef.current = false
       }
     })()
@@ -314,11 +329,12 @@ export default function SharedBoardTeachingDesk({
     }
   }, [mode, materialsBusy, selectedResource, shift.id, shift.current_teacher_id, shift.teaching_started_at])
   const finish = async () => {
-    if (!memoryReady || finishingRef.current || busy) return
+    if (!memoryReady || finishingRef.current || busy || offline || uncertainWriteRef.current) return
     if (!window.confirm('Save this teacher’s lesson to Class Memory and hand over the board?')) return
     const expectedLessonId = lessonIdRef.current
     finishingRef.current = true
     setFinishing(true)
+    let finalAttempt = null
     try {
       if (!await flushCheckpoint()) return
       const latest = latestCheckpointRef.current.snapshot
@@ -328,12 +344,16 @@ export default function SharedBoardTeachingDesk({
         return
       }
       uncertainWriteRef.current = true
+      finalAttempt = { shift, snapshot: latest, revision: revisionRef.current, sessionId: expectedLessonId }
+      onFinishPending?.({ ...finalAttempt, inFlight: true })
       const result = await finishBoardTeachingMemory(
-        shift.id, latest, revisionRef.current, expectedLessonId,
+        shift.id, latest, finalAttempt.revision, expectedLessonId,
       )
       if (!result.ok || !validBoardFinishReceipt(result.data, expectedLessonId)) {
         setSaveState('error')
-        setSaveError(result.error || 'The final Class Memory save was not confirmed. Keep this board open and verify the lesson before handing over.')
+        const problem = result.error || 'The final Class Memory save was not confirmed. Keep this board open and verify the lesson before handing over.'
+        setSaveError(problem)
+        onFinishPending?.({ ...finalAttempt, inFlight: false, error: problem })
         return
       }
       uncertainWriteRef.current = false
@@ -343,6 +363,7 @@ export default function SharedBoardTeachingDesk({
       uncertainWriteRef.current = true
       setSaveState('error')
       setSaveError('The final save could not be confirmed. Check the class memory before retrying or closing this board.')
+      if (finalAttempt) onFinishPending?.({ ...finalAttempt, inFlight: false, error: 'The final save was not confirmed.' })
     } finally {
       finishingRef.current = false
       setFinishing(false)
@@ -501,7 +522,7 @@ export default function SharedBoardTeachingDesk({
         memorySaveState={visibleSaveState}
         endLabel="Finish & hand over"
         onEnd={finish}
-        canEnd={!busy && memoryReady && !finishing}
+        canEnd={!busy && !offline && memoryReady && !finishing && saveState !== 'error'}
         materialsOpen={materialsOpen}
         materialsCount={materials.length}
         onToggleMaterials={() => setMaterialsOpen((old) => !old)}
