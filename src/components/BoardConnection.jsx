@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { boardPairApprovalUrl, verifiedBoardConnectionReceipt } from '../lib/boardPairApproval'
+import { classroomApprovalQrPolicy } from '../lib/classroomApprovalQr'
 import { startBoardConnection, checkBoardConnection, claimBoardConnection, cancelBoardConnection } from '../lib/classroomAccessApi'
 
 const primary = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-50'
@@ -18,7 +19,8 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
   const generation = useRef(0)
   useEffect(() => () => { generation.current += 1 }, [])
   const seconds = request ? Math.max(0, Math.ceil((Date.parse(request.expires_at) - clock) / 1000)) : 0
-  const qrUrl = boardPairApprovalUrl(request?.request_id, import.meta.env?.VITE_PUBLIC_SITE_URL || window.location.origin)
+  const qrPolicy = classroomApprovalQrPolicy(window.location.origin, import.meta.env?.VITE_PUBLIC_SITE_URL)
+  const qrUrl = boardPairApprovalUrl(request?.request_id, qrPolicy.origin)
   async function start() {
     if (lock.current || disabled) return
     lock.current = true
@@ -115,10 +117,11 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     </div> : <div className="rounded-xl border border-line bg-subtle p-5 text-center">
       {qrUrl && <div className="mb-4">
         <div className="mx-auto w-fit rounded-xl bg-white p-3"><QRCodeSVG value={qrUrl} size={184} level="M" title="Scan to approve this board"/></div>
-        <p className="mt-2 text-[13px] font-medium text-ink">Scan with the administrator’s phone, then enter these six digits.</p>
-        {/^(localhost|127\.0\.0\.1)$/i.test(new URL(qrUrl).hostname) &&
-          <p className="mt-1 text-[12px] text-muted">This local URL may not open on a phone. Use the manual code or a reachable development address.</p>}
+        <p className="mt-2 text-[13px] font-medium text-ink">Scan at the same site, then enter these six digits.</p>
       </div>}
+      {(qrPolicy.notice || !qrUrl) && <p role="status" className="mb-3 text-[12px] text-muted">
+        {qrPolicy.notice || 'QR unavailable. Ask the administrator to enter the six-digit code manually.'}
+      </p>}
       <p className="text-[13px] font-semibold text-muted">Board connection code</p>
       <p className="my-3 font-mono text-4xl font-bold tracking-widest text-ink">{request.code.slice(0,3)} {request.code.slice(3)}</p>
       <p className="text-[13px] text-muted">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>

@@ -45,8 +45,8 @@ test('teacher directory never gives an ordinary teacher admin overview access', 
 
 test('institution QR scanner accepts only the current site classroom approval challenge', () => {
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
-  assert.match(page, /url\.origin === window\.location\.origin/)
-  assert.match(page, /url\.pathname === '\/classroom\/activate'/)
+  assert.match(page, /classroomOpeningScanDestination\(item\.rawValue \|\| '', window\.location\.origin\)/)
+  assert.match(page, /This is not a valid opening QR for this site/)
   assert.match(page, /new window\.BarcodeDetector/)
   assert.match(page, /getUserMedia/)
   assert.match(page, /getTracks\(\)\.forEach\(\(track\) => track\.stop\(\)\)/)

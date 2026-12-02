@@ -12,28 +12,16 @@ import {
 } from '../lib/classroomAccessApi'
 
 import { verifiedTeacherWorkspace, verifiedDailyPin, teachingWindowLabel, verifiedBoardRecoveryReceipt } from '../lib/teacherWorkspaceState'
+import { classroomOpeningScanDestination } from '../lib/classroomApprovalQr'
 
 // Keep existing tab URLs valid without duplicating the main app navigation.
 const validTabs = ['home', 'classes', 'library', 'settings']
-
-function validActivationUrl(text) {
-  try {
-    const url = new URL(text)
-    const token = url.searchParams.get('challenge')
-    return url.origin === window.location.origin
-      && url.pathname === '/classroom/activate'
-      && typeof token === 'string' && token.length >= 32 && token.length <= 256
-      ? '/classroom/activate?challenge=' + encodeURIComponent(token)
-      : ''
-  } catch {
-    return ''
-  }
-}
 
 function ScanQr({ onClose }) {
   const videoRef = useRef(null)
   const navigate = useNavigate()
   const [problem, setProblem] = useState('')
+  const [scanNotice, setScanNotice] = useState('')
   const [working, setWorking] = useState(true)
   useEffect(() => {
     let running = true
@@ -61,7 +49,7 @@ function ScanQr({ onClose }) {
             try {
               const result = await detector.detect(videoRef.current)
               for (const item of result) {
-                const destination = validActivationUrl(item.rawValue || '')
+                const destination = classroomOpeningScanDestination(item.rawValue || '', window.location.origin)
                 if (destination && running) {
                   running = false
                   stream?.getTracks().forEach((track) => track.stop())
@@ -69,6 +57,7 @@ function ScanQr({ onClose }) {
                   return
                 }
               }
+              if (running && result.length) setScanNotice('This is not a valid opening QR for this site. Check the board address or use the manual opening code.')
             } catch { /* Unsupported frame: continue scanning. */ }
             busy = false
           }
@@ -96,6 +85,7 @@ function ScanQr({ onClose }) {
     </div>
     {working && <p role="status" className="mt-3 flex gap-2 text-[13px] text-muted"><Loader2 size={16} className="animate-spin"/> Starting camera…</p>}
     {problem ? <p role="status" className="mt-3 text-[13px] text-muted">{problem}</p> : null}
+    {!problem && scanNotice && <p role="status" className="mt-3 text-[13px] text-muted">{scanNotice}</p>}
     {!problem && <video ref={videoRef} playsInline muted autoPlay
       aria-label="Camera view for classroom QR scanning"
       className="mt-3 max-h-[320px] w-full rounded-lg bg-black object-contain"/>}

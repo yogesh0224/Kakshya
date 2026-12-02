@@ -2,6 +2,7 @@ import test from 'node:test'
 import { boardPairApprovalUrl, validBoardPairRequestId, verifiedBoardConnectionReceipt } from '../src/lib/boardPairApproval.js'
 import assert from 'node:assert/strict'
 import { roomSetupCodeError } from '../src/lib/classroomPairingCode.js'
+import { classroomApprovalQrPolicy, classroomOpeningQrUrl, classroomOpeningScanDestination } from '../src/lib/classroomApprovalQr.js'
 
 test('daily four-digit PIN is not accepted as a room setup code', () => {
   assert.match(roomSetupCodeError('5664'), /teaching PIN/)
@@ -89,4 +90,64 @@ test('uncertain short-code claim retains proof and verifies the expected room wi
   assert.match(claim, /room.generation != row.room_generation \+ 1/)
   assert.match(claim, /token_digest=_digest\(session_token\)/)
   assert.ok(claim.indexOf('return session, session_token') < claim.indexOf('RoomDeviceSession.objects.create('))
+})
+
+test('approval QR policy permits only the issuing frontend origin', () => {
+  const origin = 'https://school.example'
+  assert.deepEqual(classroomApprovalQrPolicy(origin), { origin, notice: '' })
+  assert.equal(classroomApprovalQrPolicy(origin, origin + '/').origin, origin)
+  for (const wrong of ['https://other.example', 'http://school.example', 'https://school.example:444',
+    'https://school.example/path', origin + '?x=1', origin + '#x', 'https://user@school.example',
+    'https://school.example\\evil', 'not a URL', '//school.example', 'javascript:alert(1)']) {
+    const policy = classroomApprovalQrPolicy(origin, wrong)
+    assert.equal(policy.origin, '', wrong)
+    assert.match(policy.notice, /configured public site/)
+    assert.equal(boardPairApprovalUrl('ab012345-6789-4abc-8def-123456789abc', policy.origin), '')
+    assert.equal(classroomOpeningQrUrl('a'.repeat(32), policy), '')
+  }
+  assert.equal(classroomApprovalQrPolicy('invalid').origin, '')
+})
+
+test('loopback QR is marked same-device only, including IPv6 and alternate loopback addresses', () => {
+  for (const site of ['http://localhost:5173', 'http://127.0.0.2:5173', 'http://[::1]:5173', 'http://dev.localhost:5173', 'http://0.0.0.0:5173']) {
+    const policy = classroomApprovalQrPolicy(site)
+    assert.equal(policy.origin, site)
+    assert.match(policy.notice, /same-device testing only/)
+  }
+  assert.equal(classroomApprovalQrPolicy('http://192.168.1.20:5173').notice, '')
+})
+
+test('opening QR and scanner share a strict same-origin challenge contract', () => {
+  const origin = 'https://school.example'
+  const challenge = 'a'.repeat(40)
+  const policy = classroomApprovalQrPolicy(origin)
+  const route = '/classroom/activate?challenge=' + challenge
+  assert.equal(classroomOpeningQrUrl(challenge, policy), origin + route)
+  assert.equal(classroomOpeningScanDestination(origin + route, origin), route)
+  for (const bad of ['https://other.example' + route, 'http://school.example' + route,
+    'https://user:pass@school.example' + route, origin + route + '#fragment',
+    origin + route + '&challenge=' + challenge, origin + route + '&next=elsewhere',
+    origin + '/classroom/pair?challenge=' + challenge, route, origin + '/classroom/activate?challenge=short',
+    origin + '/classroom/activate?challenge=' + 'a'.repeat(257), origin + route + '%0A']) {
+    assert.equal(classroomOpeningScanDestination(bad, origin), '', bad)
+  }
+  for (const bad of ['', 'a'.repeat(31), 'a'.repeat(257), 'a'.repeat(32) + '\n']) {
+    assert.equal(classroomOpeningQrUrl(bad, policy), '')
+  }
+})
+
+test('all board QR surfaces gate rendering while preserving manual codes', () => {
+  const board = read('src/components/BoardConnection.jsx')
+  const page = read('src/pages/ClassBoardPage.jsx')
+  const day = read('src/components/ClassBoardDayView.jsx')
+  assert.match(board, /classroomApprovalQrPolicy\(window\.location\.origin,/)
+  assert.match(board, /boardPairApprovalUrl\(request\?\.request_id, qrPolicy\.origin\)/)
+  assert.match(board, /qrUrl && <div/)
+  assert.match(board, /request\.code\.slice/)
+  assert.match(page, /classroomOpeningQrUrl\(challenge\?\.challenge, qrPolicy\)/)
+  assert.match(page, /remaining > 0 && qrLink/)
+  assert.match(page, /remaining > 0 && challenge\.manual_code/)
+  assert.match(day, /openingQrLink && <div/)
+  assert.match(day, /openingChallenge\.manual_code/)
+  assert.doesNotMatch(page, /new URL\(approvalOrigin\)/)
 })

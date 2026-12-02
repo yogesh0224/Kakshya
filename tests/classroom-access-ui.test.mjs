@@ -29,7 +29,9 @@ test('shared board and teacher QR approval have distinct routes and auth boundar
 test('QR payload stays on first-party browser and never goes to an external image service', () => {
   const ui = read('src/pages/ClassBoardPage.jsx')
   assert.match(ui, /window\.location\.origin/)
-  assert.match(ui, /VITE_PUBLIC_SITE_URL/)
+  assert.match(ui, /classroomApprovalQrPolicy\(window\.location\.origin, import\.meta\.env\?\.VITE_PUBLIC_SITE_URL\)/)
+  assert.match(ui, /remaining > 0 && qrLink/)
+  assert.match(read('src/components/ClassBoardDayView.jsx'), /openingQrLink && <div/)
   assert.doesNotMatch(ui, /qrserver|quickchart|googleapis|api\.qr/)
   assert.match(read('index.html'), /name="referrer" content="no-referrer"/)
   const lock = JSON.parse(read('package-lock.json'))

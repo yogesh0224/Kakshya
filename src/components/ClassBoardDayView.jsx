@@ -18,7 +18,7 @@ export default function ClassBoardDayView({
   view, busy, teacherEntry, setTeacherEntry, beginTeacher, finishTeacher,
   getChallenge, chooseShift, clearChoice, timeLabel,
   openingChallenge = null, openingQrLink = '', openingRemaining = 0,
-  openingLocalOnlyQr = false, assignedClasses = [],
+  openingQrNotice = '', assignedClasses = [],
   error = '', offline = false,
 }) {
   const shift = view.shift
@@ -175,19 +175,17 @@ export default function ClassBoardDayView({
       role="region" aria-label="Class opening QR and manual code"
       className="mx-auto mt-6 max-w-[460px] space-y-4 rounded-2xl border border-brand/20 bg-subtle p-5">
       <p className="text-[14px] font-semibold text-ink">1. Assigned teacher: approve this class opening</p>
-      <div className="inline-flex rounded-xl border border-line bg-white p-3">
+      {openingQrLink && <div className="inline-flex rounded-xl border border-line bg-white p-3">
         <QRCodeSVG value={openingQrLink} size={256} marginSize={4} level="M"
           title="Scan to approve class opening"/>
-      </div>
+      </div>}
       {openingChallenge.manual_code && <div className="rounded-xl bg-white px-3 py-3">
         <p className="text-[12px] text-muted">No camera? Use this code on your signed-in teacher device:</p>
         <p className="mt-2 select-all break-all font-mono text-[22px] font-bold tracking-[0.1em] text-ink"
           aria-label="Manual class opening code">{openingChallenge.manual_code}</p>
       </div>}
       <p className="text-[12px] text-muted">Expires in {openingRemaining} seconds. The code is only for opening the class; each teacher still uses their own daily PIN to teach.</p>
-      {openingLocalOnlyQr && <p role="status" className="rounded-lg bg-attention-soft p-2 text-[12px] text-attention-strong">
-        A phone cannot open a QR pointing to this computer's localhost. Use the manual code from Institution Home during local tests.
-      </p>}
+      {openingQrNotice && <p role="status" className="rounded-lg bg-attention-soft p-2 text-[12px] text-attention-strong">{openingQrNotice}</p>}
       <button type="button" className={secondary} disabled={Boolean(busy)}
         onClick={() => getChallenge(shift)}>New QR / code</button>
     </div> : <div className="mt-7">
