@@ -193,7 +193,8 @@ test('subject teacher and time are visible in the timetable without opening an e
   assert.match(workspace, /lesson\.start/)
   assert.match(workspace, /lesson\.end/)
   assert.match(workspace, /Break/)
-  assert.match(helper, /actual\?\.periods/)
+  assert.match(helper, /const committedPeriods = actual\s*\?\s*withTeacherNames\(Array\.isArray\(actual\.periods\) \? actual\.periods : \[\], new Map\(\)\)\s*:\s*null/)
+  assert.match(helper, /recorded: Boolean\(actual\)/)
   assert.match(helper, /const lessonPeriods = committedPeriods \|\| recurringPeriods/)
 })
 
