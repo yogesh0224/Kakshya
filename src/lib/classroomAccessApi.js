@@ -2,6 +2,7 @@ import { requestKakshya } from './authenticateApi'
 import { clearAuthenticatedSession } from './localAuth'
 import { classroomFailure } from './classroomAccessStatus'
 import { normalizeBoardMaterialPreview } from './boardMaterialPreview'
+import { withBoardRequestDeadline, BOARD_SAVE_TIMEOUT_MS } from './boardRequestDeadline'
 
 // This API is intentionally split: coordinator/teacher requests use a normal
 // Django personal session; class-only lobby requests use a separate restricted
@@ -16,8 +17,20 @@ function reason(payload, fallback) {
   return fallback
 }
 
-async function payloadOf(response) {
-  try { return await response.json() } catch { return null }
+async function payloadOf(response, assertActive) {
+  if (response.status === 204) return null
+  try {
+    const payload = await response.json()
+    assertActive()
+    if (response.ok && payload == null) throw new Error('Missing board receipt')
+    return payload
+  } catch (error) {
+    assertActive()
+    // A malformed success cannot confirm a write. A non-JSON error
+    // may provide an HTTP status but never qualifies for CSRF retry.
+    if (!response.ok && error instanceof SyntaxError) return null
+    throw error
+  }
 }
 
 async function personal(path, options = {}) {
@@ -176,11 +189,11 @@ export const loadBoardTeachingMemory = (shiftId) => board(
 )
 export const checkpointBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
-  { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId } },
+  { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId }, timeoutMs: BOARD_SAVE_TIMEOUT_MS },
 )
 export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/finish/',
-  { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId } },
+  { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId }, timeoutMs: BOARD_SAVE_TIMEOUT_MS },
 )
 
 export const loadBoardTeacherMaterials = (shiftId, signal) => board(boardMaterialRoot(shiftId), { signal })
@@ -203,50 +216,59 @@ export const revokeDailyTeacherPin = (orgId, teacherId, day) => personal(
   { method: 'DELETE', csrf: true, body: { local_date: day } },
 )
 
-async function csrf() {
+async function csrf({ signal, assertActive }) {
+  assertActive()
   if (boardCsrf) return boardCsrf
   const response = await fetch(url('/api/classroom-access/csrf/'), {
     method: 'GET', credentials: 'include',
-    cache: 'no-store', headers: { Accept: 'application/json' },
+    cache: 'no-store', headers: { Accept: 'application/json' }, signal,
   })
-  const data = await payloadOf(response)
-  if (!response.ok || !data?.csrfToken) {
-    throw new Error(classroomFailure(response.status, data, 'Could not establish a secure board session.').error)
-  }
+  const data = await payloadOf(response, assertActive)
+  assertActive()
+  if (!response.ok || !data?.csrfToken) throw new Error('Could not establish a secure board session.')
   boardCsrf = data.csrfToken
   return boardCsrf
 }
 
-async function board(path, { method = 'GET', body, retryCsrf = true, signal } = {}) {
-  try {
+async function board(path, { method = 'GET', body, retryCsrf = true, signal, timeoutMs, readOnly = false } = {}) {
+  const write = method !== 'GET' && !readOnly
+  return withBoardRequestDeadline(async (context) => {
+    const { assertActive } = context
     const headers = { Accept: 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
-    if (method !== 'GET') headers['X-CSRFToken'] = await csrf()
-    const response = await fetch(url(path), {
-      method, credentials: 'include', cache: 'no-store', headers,
-      ...(signal ? { signal } : {}),
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
-    const data = await payloadOf(response)
-    const csrfRejected = response.status === 403 && /csrf/i.test(reason(data, ''))
-    if (csrfRejected && retryCsrf) {
-      boardCsrf = ''
-      return board(path, { method, body, retryCsrf: false, signal })
+    for (let attempt = 0; attempt < (retryCsrf ? 2 : 1); attempt++) {
+      if (method !== 'GET') headers['X-CSRFToken'] = await csrf(context)
+      // Never dispatch a queued write after cancellation or a CSRF timeout.
+      assertActive()
+      context.markDispatched()
+      const response = await fetch(url(path), {
+        method, credentials: 'include', cache: 'no-store', headers,
+        signal: context.signal,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+      const data = await payloadOf(response, assertActive)
+      assertActive()
+      const csrfRejected = response.status === 403 && /csrf/i.test(reason(data, ''))
+      if (csrfRejected && retryCsrf && attempt === 0) {
+        context.markRejected()
+        boardCsrf = ''
+        continue
+      }
+      if (response.ok) return { ok: true, data }
+      if (response.status === 401) return {
+        ok: false, status: 401, kind: 'unauthorized',
+        error: reason(data, 'Board sign-in or pairing code was rejected.'),
+      }
+      if (write && response.status >= 500) return {
+        ok: false, status: response.status, kind: 'unavailable', uncertain: true,
+        error: 'The classroom request was not confirmed. Check the current state before retrying.',
+      }
+      return {
+        ok: false, status: response.status,
+        ...classroomFailure(response.status, data, 'This board session is no longer available.'),
+      }
     }
-    if (response.ok) return { ok: true, data }
-    // Class-only boards are NOT personal Django accounts. A 401 on board
-    // pairing/login must not be called an expired personal session.
-    if (response.status === 401) return {
-      ok: false, status: 401, kind: 'unauthorized',
-      error: reason(data, 'Board sign-in or pairing code was rejected.'),
-    }
-    return {
-      ok: false, status: response.status,
-      ...classroomFailure(response.status, data, 'This board session is no longer available.'),
-    }
-  } catch (error) {
-    return { ok: false, error: error?.message || 'Cannot reach the classroom service.' }
-  }
+  }, { signal, timeoutMs, write })
 }
 
 export async function loginClassBoard(values) {
@@ -319,7 +341,7 @@ export function nepalTime(value) {
 }
 
 export const startBoardConnection = () => board('/api/classroom-access/rooms/connect/start/', { method: 'POST', body: {} })
-export const checkBoardConnection = (deviceToken) => board('/api/classroom-access/rooms/connect/status/', { method: 'POST', body: { device_token: deviceToken } })
+export const checkBoardConnection = (deviceToken, signal) => board('/api/classroom-access/rooms/connect/status/', { method: 'POST', body: { device_token: deviceToken }, readOnly: true, signal })
 export async function claimBoardConnection(deviceToken, roomId) {
   const result = await board('/api/classroom-access/rooms/connect/claim/', { method: 'POST', body: { device_token: deviceToken, room_id: roomId } })
   if (result.ok) { boardCsrf = ''; clearAuthenticatedSession() }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { withBoardRequestDeadline, BOARD_REQUEST_TIMEOUT_MS, BOARD_SAVE_TIMEOUT_MS } from '../src/lib/boardRequestDeadline.js'
 
 const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 
@@ -9,7 +10,7 @@ test('board client renews the room-only cookie using CSRF and never exposes the 
   assert.match(api, /export const renewRoomBoardSession/)
   assert.match(api, /classroom-access\/rooms\/renew\//)
   assert.match(api, /method: 'POST', body: \{\}/)
-  assert.match(api, /if \(method !== 'GET'\) headers\['X-CSRFToken'\] = await csrf\(\)/)
+  assert.match(api, /if \(method !== 'GET'\) headers\['X-CSRFToken'\] = await csrf\(context\)/)
   assert.match(api, /credentials: 'include', cache: 'no-store'/)
 })
 
@@ -114,4 +115,100 @@ test('suspended teacher recovery is staff-only, explicit, audited and does not r
   assert.match(panel, /data\.account_disabled !== true/)
   assert.match(read('src/lib/adminApi.js'), /acknowledge_last_checkpoint: true/)
   assert.match(read('src/pages/AdminUserManagePage.jsx'), /<EmergencyBoardRecoveryPanel key=\{userId\}/)
+})
+
+test('board request deadline prevents dispatch after stalled CSRF and late continuation', async () => {
+  let resume, dispatched = false, signal
+  const pending = new Promise(resolve => { resume = resolve })
+  const result = await withBoardRequestDeadline(async context => {
+    signal = context.signal
+    await pending
+    context.markDispatched()
+    dispatched = true
+    return { ok: true }
+  }, { timeoutMs: 10, write: true })
+  assert.equal(result.kind, 'timeout')
+  assert.equal(result.uncertain, false)
+  assert.equal(signal.aborted, true)
+  resume()
+  await Promise.resolve()
+  assert.equal(dispatched, false)
+})
+
+test('lost response after dispatch reports uncertain write without replay', async () => {
+  let calls = 0
+  const result = await withBoardRequestDeadline(async context => {
+    context.markDispatched()
+    calls++
+    await new Promise(() => {})
+  }, { timeoutMs: 10, write: true })
+  assert.equal(result.ok, false)
+  assert.equal(result.kind, 'timeout')
+  assert.equal(result.uncertain, true)
+  assert.equal(calls, 1)
+})
+
+test('confirmed CSRF rejection clears uncertainty but does not restart deadline', async () => {
+  const result = await withBoardRequestDeadline(async context => {
+    context.markDispatched()
+    context.markRejected()
+    await new Promise(() => {})
+  }, { timeoutMs: 10, write: true })
+  assert.equal(result.kind, 'timeout')
+  assert.equal(result.uncertain, false)
+})
+
+test('caller abort fences even a late body and already-aborted calls never dispatch', async () => {
+  const controller = new AbortController()
+  let resume, applied = false
+  const pending = new Promise(resolve => { resume = resolve })
+  const task = withBoardRequestDeadline(async context => {
+    context.markDispatched()
+    await pending
+    context.assertActive()
+    applied = true
+    return { ok: true }
+  }, { signal: controller.signal, write: true })
+  await Promise.resolve()
+  controller.abort()
+  const result = await task
+  assert.equal(result.kind, 'cancelled')
+  assert.equal(result.uncertain, true)
+  resume()
+  await Promise.resolve()
+  assert.equal(applied, false)
+  const stopped = await withBoardRequestDeadline(() => { applied = true }, { signal: controller.signal })
+  assert.equal(stopped.kind, 'cancelled')
+  assert.equal(applied, false)
+})
+
+test('board request completes normally and uses distinct bounded save budget', async () => {
+  const receipt = { ok: true, data: { saved: true } }
+  assert.deepEqual(await withBoardRequestDeadline(context => {
+    context.markDispatched()
+    return receipt
+  }, { write: true }), receipt)
+  assert.equal(BOARD_REQUEST_TIMEOUT_MS, 15000)
+  assert.equal(BOARD_SAVE_TIMEOUT_MS, 45000)
+  const api = read('src/lib/classroomAccessApi.js')
+  assert.match(api, /signal: context\.signal/)
+  assert.match(api, /payloadOf\(response, assertActive\)/)
+  assert.match(api, /context\.markRejected\(\)/)
+  assert.equal((api.match(/timeoutMs: BOARD_SAVE_TIMEOUT_MS/g) || []).length, 2)
+  assert.match(api, /readOnly: true, signal/)
+  assert.doesNotMatch(api, /return board\(path,/)
+})
+
+test('uncertain cancellation retains original proof and prevents alternate enrollment', () => {
+  const board = read('src/components/BoardConnection.jsx')
+  const page = read('src/pages/ClassBoardPage.jsx')
+  const reset = board.slice(board.indexOf('async function reset()'), board.indexOf('return <section'))
+  assert.match(reset, /setCancelPending\(true\); onRecoveryChange\(true\)/)
+  assert.match(reset, /result\.ok && result\.data\?\.status === 'cancelled'/)
+  assert.ok(reset.indexOf("result.data?.status === 'cancelled'") < reset.indexOf('setRequest(null)'))
+  assert.match(board, /controller\.abort\(\)/)
+  assert.match(board, /if \(uncertain && seconds > 0\)/)
+  assert.match(board, /const existing = await onPaired\(approval\.room_id\)/)
+  assert.match(page, /onRecoveryChange=\{setConnectionRecovery\}/)
+  assert.equal((page.match(/if \(connectionRecovery\) return/g) || []).length, 2)
 })

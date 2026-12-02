@@ -77,6 +77,7 @@ test('uncertain short-code claim retains proof and verifies the expected room wi
   const confirm = board.slice(board.indexOf('async function confirm()'), board.indexOf('async function reset()'))
   assert.match(confirm, /claimAttempted.current = true/)
   assert.match(confirm, /setUncertain\(true\)/)
+  assert.ok(confirm.indexOf('const existing = await onPaired(approval.room_id)') < confirm.indexOf('await claimBoardConnection(request.device_token, approval.room_id)'))
   assert.match(confirm, /verifiedBoardConnectionReceipt\(result.data, approval.room_id\)/)
   assert.match(confirm, /await onPaired\(approval.room_id\)/)
   assert.doesNotMatch(confirm, /setRequest\(null\)|setApproval\(null\)/)

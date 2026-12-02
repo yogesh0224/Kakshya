@@ -7,17 +7,19 @@ import { startBoardConnection, checkBoardConnection, claimBoardConnection, cance
 const primary = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-50'
 const secondary = 'focus-ring min-h-11 rounded-xl border border-line px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-50'
 
-export default function BoardConnection({ onPaired, onBusy, disabled }) {
+export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, disabled }) {
   const [request, setRequest] = useState(null)
   const [approval, setApproval] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState(false)
+  const [cancelPending, setCancelPending] = useState(false)
   const claimAttempted = useRef(false)
   const [clock, setClock] = useState(Date.now())
   const lock = useRef(false)
   const generation = useRef(0)
   useEffect(() => () => { generation.current += 1 }, [])
+  useEffect(() => () => onRecoveryChange(false), [onRecoveryChange])
   const seconds = request ? Math.max(0, Math.ceil((Date.parse(request.expires_at) - clock) / 1000)) : 0
   const qrPolicy = classroomApprovalQrPolicy(window.location.origin, import.meta.env?.VITE_PUBLIC_SITE_URL)
   const qrUrl = boardPairApprovalUrl(request?.request_id, qrPolicy.origin)
@@ -26,29 +28,30 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     lock.current = true
     const current = ++generation.current
     claimAttempted.current = false
-    setUncertain(false)
+    setUncertain(false); setCancelPending(false); onRecoveryChange(false)
     setBusy(true); onBusy(true); setError(''); setRequest(null); setApproval(null)
     try {
       const result = await startBoardConnection()
       if (generation.current !== current) return
       if (!result.ok || !/^[0-9]{6}$/.test(result.data?.code || '') || !result.data?.device_token ||
           !Number.isFinite(Date.parse(result.data?.expires_at))) {
-        setError(result.error || 'Could not generate a board code. Try again.'); return
+        setError(result.uncertain ? 'No board code was confirmed. An unseen request may expire on the server; do not ask an administrator to approve it. Generate a new code when ready.' : result.error || 'Could not generate a board code. Try again.'); return
       }
       setClock(Date.now()); setRequest(result.data)
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
   useEffect(() => {
     if (!request) return undefined
+    const controller = new AbortController()
     const current = generation.current
     let stopped = false
     let inFlight = false
     const poll = async () => {
-      if (stopped || inFlight || lock.current || claimAttempted.current || Date.now() >= Date.parse(request.expires_at)) return
+      if (stopped || inFlight || lock.current || cancelPending || claimAttempted.current || Date.now() >= Date.parse(request.expires_at)) return
       inFlight = true
       try {
-        const result = await checkBoardConnection(request.device_token)
-        if (stopped || generation.current !== current || claimAttempted.current) return
+        const result = await checkBoardConnection(request.device_token, controller.signal)
+        if (stopped || generation.current !== current || lock.current || claimAttempted.current) return
         if (result.ok && result.data?.status === 'approved') {
           setApproval(result.data); setError('')
         } else if (result.ok && result.data?.status === 'waiting') setError('')
@@ -60,17 +63,21 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     const timer = setInterval(() => { setClock(Date.now()); void poll() }, 3000)
     const ticker = setInterval(() => setClock(Date.now()), 1000)
     void poll()
-    return () => { stopped = true; clearInterval(timer); clearInterval(ticker) }
-  }, [request])
+    return () => { stopped = true; controller.abort(); clearInterval(timer); clearInterval(ticker) }
+  }, [request, cancelPending])
   async function confirm() {
-    if (lock.current || disabled || !request || !approval || (!uncertain && seconds <= 0)) return
+    if (lock.current || disabled || cancelPending || !request || !approval || (!uncertain && seconds <= 0)) return
     lock.current = true; setBusy(true); onBusy(true); setError('')
     // Keep the original proof in memory. The server may have committed
     // even if the claim response or cookie delivery failed.
     claimAttempted.current = true
-    setUncertain(true)
+    setUncertain(true); onRecoveryChange(true)
     try {
-      if (seconds > 0) {
+      if (uncertain && seconds > 0) {
+        const existing = await onPaired(approval.room_id)
+        if (existing?.ok) return
+      }
+      if (Date.now() < Date.parse(request.expires_at)) {
         const result = await claimBoardConnection(request.device_token, approval.room_id)
         if (!result.ok || !verifiedBoardConnectionReceipt(result.data, approval.room_id)) {
           const checked = await onPaired(approval.room_id)
@@ -87,15 +94,18 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
   async function reset() {
-    if (lock.current || uncertain) return
+    if (lock.current || uncertain || !request) return
     lock.current = true
-    const token = request?.device_token
-    generation.current += 1; setRequest(null); setApproval(null); setError('')
-    setBusy(true); onBusy(true)
+    const token = request.device_token
+    setCancelPending(true); onRecoveryChange(true)
+    setBusy(true); onBusy(true); setError('')
     try {
-      if (token) {
-        const result = await cancelBoardConnection(token)
-        if (!result.ok && result.status !== 403) setError('Could not confirm cancellation. The previous request expires automatically; use a fresh code.')
+      const result = await cancelBoardConnection(token)
+      if (result.ok && result.data?.status === 'cancelled') {
+        generation.current += 1; setRequest(null); setApproval(null)
+        setCancelPending(false); onRecoveryChange(false)
+      } else {
+        setError('Cancellation was not confirmed. Retry cancellation for this same request or let the original code expire. Do not approve or replace it.')
       }
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
@@ -104,7 +114,10 @@ export default function BoardConnection({ onPaired, onBusy, disabled }) {
       <p className="text-[14px] text-muted">Generate a connection code, then ask your school administrator to scan the QR or enter the six digits manually.</p>
       <button type="button" className={primary} disabled={busy || disabled} onClick={start}>{busy ? 'Generating…' : request ? 'Generate new code' : 'Get connection code'}</button>
       {request && <p role="status" className="text-[13px] text-muted">The previous code expired.</p>}
-    </> : approval ? <div className="rounded-xl border border-line p-4 text-center">
+    </> : cancelPending ? <div className="rounded-xl border border-line p-4 text-center">
+      <p role="status" className="text-[13px] text-muted">Cancellation not yet confirmed. Do not approve this code. It expires in {seconds} seconds.</p>
+      <button type="button" className={primary + ' mt-3'} disabled={busy || disabled} onClick={reset}>{busy ? 'Cancelling…' : 'Retry cancellation'}</button>
+    </div> : approval ? <div className="rounded-xl border border-line p-4 text-center">
       <p className="text-[13px] text-muted">Confirm this physical room</p>
       <h2 className="mt-2 break-words text-2xl font-bold text-ink">{approval.room_name}</h2>
       <p className="mt-1 break-words text-muted">{approval.institution_name}</p>
