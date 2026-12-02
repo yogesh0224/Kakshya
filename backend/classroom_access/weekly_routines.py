@@ -1003,21 +1003,25 @@ def missing_weekly_occurrences(*, institution, now=None):
     for rule in rules:
         if not _on_date(rule, local_day):
             continue
+        repair_section = "schedule"
         if not classroom_accepts_changes(rule.classroom):
             reason = "This class is inactive or unavailable."
         elif not rule.room.enabled or not rule.room.classrooms.filter(
             pk=rule.classroom_id,
         ).exists():
             reason = "Assign the class to an active room."
+            repair_section = "rooms"
         elif (rule.teacher_id and not _day_override(rule, local_day)
               and not eligible_teacher(rule.teacher, rule.classroom)):
             reason = "The scheduled teacher is no longer eligible for this class."
+            repair_section = "teachers"
         elif any(
             not eligible_teacher(p.teacher, rule.classroom)
             for p in rule.period_templates.all()
             if local_day.weekday() in p.weekdays
         ) and not _day_override(rule, local_day):
             reason = "A scheduled period teacher is no longer eligible for this class."
+            repair_section = "teachers"
         elif _day_override(rule, local_day):
             from authenticate.models import User
             special = _day_override(rule, local_day)
@@ -1032,6 +1036,7 @@ def missing_weekly_occurrences(*, institution, now=None):
                 for item in special.periods
             ):
                 reason = "A one-date substitute teacher is no longer eligible for this class."
+                repair_section = "teachers"
             else:
                 reason = "One-date timetable conflict. Review the scheduled room and shift."
         else:
@@ -1048,6 +1053,7 @@ def missing_weekly_occurrences(*, institution, now=None):
             "closes_at": closes_at,
             "auto_prepare": rule.auto_prepare,
             "reason": reason,
+            "repair_section": repair_section,
         })
     return missing
 

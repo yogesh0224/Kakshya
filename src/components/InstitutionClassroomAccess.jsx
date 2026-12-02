@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
 import { verifyTeacherReadiness, teacherReadinessDirectory } from '../lib/teacherReadiness'
-import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
+import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan, coordinatorRepairSection } from '../lib/coordinatorDayPlan'
 import { firstClassRoomStep } from '../lib/institutionFirstClass'
 import { resolveShiftLaunchRoom } from '../lib/classroomLaunchRoom'
 import { verifiedBoardApprovalReceipt } from '../lib/boardPairApproval'
@@ -259,8 +259,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
   }, [fullSchedulePage, scheduleClass, classes, classId])
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const runnableDayShifts = dayShifts.filter((item) => item.status !== 'cancelled')
-  const classRooms = roomDevices.filter((room) =>
-    room.enabled && room.classes?.some((klass) => klass.id === selected?.id))
+  const roomDirectoryVerified = roomsReady && !roomsLoading && !roomsReadError && roomsOrgRef.current === orgId
+  const classRooms = roomDirectoryVerified ? roomDevices.filter((room) =>
+    room.enabled && room.classes?.some((klass) => klass.id === selected?.id)) : []
   const pairedClassRooms = classRooms.filter((room) => room.paired)
   const activeRooms = roomDevices.filter((room) => room.enabled)
   const connectedRooms = activeRooms.filter((room) => room.paired)
@@ -754,7 +755,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       name: 'Assign eligible teachers', ready: teacherLaunchAllowed,
       checking: teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading || teacherPinReadiness.localDate !== pinDate,
       error: Boolean(teacherPinReadiness.error), retry: refreshTeacherPins,
-      action: onOpenClasses, actionText: 'Manage teachers',
+      action: () => onOpenClasses?.(selected?.id), actionText: 'Manage teachers',
     },
     {
       name: 'Assign a room', ready: classRooms.length > 0,
@@ -785,8 +786,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
   function continueRoomGuide() {
     if (busy || !firstRoomStep) return
     if (firstRoomStep.next === 'unknown') { void refreshRooms(); return }
-    setClassId(firstRoomStep.classId)
-    selectWorkspaceSection(firstRoomStep.next === 'schedule' ? 'schedule' : 'rooms')
+    if (selectWorkspaceSection(firstRoomStep.next === 'schedule' ? 'schedule' : 'rooms') !== false) setClassId(firstRoomStep.classId)
   }
   const dayStatusSummary = [
     needsSetup.length > 0 ? needsSetup.length + ' need setup' : '',
@@ -814,9 +814,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
           </span>
         : <button type="button" className={outline}
             onClick={() => {
+              const section = coordinatorRepairSection(item)
+              if (selectWorkspaceSection(section) === false) return
               setClassId(item.class_id)
-              if (item.routine_id) selectWorkspaceSection('schedule')
-              else setClassToolsOpen(true)
+              if (section === 'schedule' && !item.routine_id) setClassToolsOpen(true)
             }}>
             Fix setup <ArrowRight size={14}/>
           </button>}
@@ -1254,7 +1255,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
           await refreshDayPlan()
         }}
         onOpenRooms={() => selectWorkspaceSection('rooms')}
-        onManageTeachers={onOpenClasses}
+        onManageTeachers={() => onOpenClasses?.(selected?.id)}
         openEditorToken={timetableOpenToken}
         onRegisterNavigationGuard={registerScheduleExitGuard}
       />}

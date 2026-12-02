@@ -104,7 +104,7 @@ test('coordinator Today reports missing recurring slots with direct timetable re
   assert.match(schedule, /Timetable conflict/)
   assert.match(launch, /skipped\.extend\(missing_weekly_occurrences/)
   assert.match(coordinator, /key=\{item\.shift_id \|\| item\.routine_id\}/)
-  assert.match(coordinator, /if \(item\.routine_id\) selectWorkspaceSection\('schedule'\)/)
+  assert.match(coordinator, /const section = coordinatorRepairSection\(item\)/)
   assert.match(coordinator, /classifyCoordinatorDayPlan\(dayPlan\)/)
   assert.match(coordinator, /needsSetup\.map\(\(item\) => renderDayStatusItem\(item, false\)\)/)
 })

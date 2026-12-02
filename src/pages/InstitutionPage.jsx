@@ -797,7 +797,7 @@ function InstitutionWorkspace({ accountId }) {
                     firstSetup={peopleWritesDisabled ? null : firstClassSetup(overview)}
                     initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
                     onRegisterExitGuard={registerClassroomExitGuard}
-                    onOpenClasses={() => showTab('classes')}
+                    onOpenClasses={(id) => { if (typeof id === 'string' && id) chooseClass(id); showTab('classes') }}
                     onOpenPeople={() => showTab('people')}/>
                 </> :
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>

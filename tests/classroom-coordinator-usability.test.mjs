@@ -114,3 +114,14 @@ test('PIN disclosure stays explicit and temporary on teacher account only', () =
   assert.match(view, /_count_attempt\(/)
   assert.match(view, /request\.user/)
 })
+
+test('setup repair preserves selected class and does not report stale room data ready', async () => {
+  const { coordinatorRepairSection } = await import('../src/lib/coordinatorDayPlan.js')
+  for (const section of ['rooms', 'teachers', 'schedule']) assert.equal(coordinatorRepairSection({ repair_section: section }), section)
+  assert.equal(coordinatorRepairSection({ repair_section: 'unknown' }), 'schedule')
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  const launch = read('backend/classroom_access/room_launch.py')
+  assert.match(ui, /roomDirectoryVerified \? roomDevices.filter/)
+  assert.match(ui, /if \(selectWorkspaceSection\(section\) === false\) return\s*setClassId\(item.class_id\)/)
+  assert.match(launch, /"repair_section": repair_section/)
+})

@@ -18,3 +18,7 @@ export function verifiedCoordinatorDayPlan(payload, expectedDate) {
   if (!payload.ready.every(valid) || !payload.skipped.every(valid)) return null
   return { ready: payload.ready, skipped: payload.skipped, localDate: payload.local_date, loading: false, error: '' }
 }
+
+export function coordinatorRepairSection(item) {
+  return ['rooms', 'teachers', 'schedule'].includes(item?.repair_section) ? item.repair_section : 'schedule'
+}

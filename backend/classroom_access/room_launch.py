@@ -180,6 +180,7 @@ def day_launch_preview(*, coordinator, institution, now=None):
             auto_ready_at = None
         entry = {
             "shift_id": str(shift.pk),
+            "routine_id": str(shift.weekly_routine_id) if shift.weekly_routine_id else None,
             "class_id": str(shift.classroom_id),
             "class_name": name,
             "label": shift.label,
@@ -194,6 +195,7 @@ def day_launch_preview(*, coordinator, institution, now=None):
                          or room.pk == shift.weekly_routine.room_id)]
         paired = [room for room in assigned if room.pk in sessions]
         reason = None
+        repair_section = "schedule"
         if not classroom_accepts_changes(shift.classroom):
             reason = "Class is unavailable."
         elif (automatic and shift.weekly_routine.period_templates.exists()
@@ -202,16 +204,20 @@ def day_launch_preview(*, coordinator, institution, now=None):
                   for period in shift.periods.select_related("teacher")
               )):
             reason = "One or more scheduled period teachers lost class access."
+            repair_section = "teachers"
         elif not roster_for_shift(shift):
             reason = "No eligible assigned teacher for this class."
+            repair_section = "teachers"
         elif not assigned:
             reason = "Assign the class to a room."
+            repair_section = "rooms"
         elif not paired:
             reason = "Pair the assigned room board."
+            repair_section = "rooms"
         elif len(assigned) != 1 or len(paired) != 1:
             reason = "Class belongs to multiple rooms. Select its room individually."
         if reason:
-            skipped.append({**entry, "reason": reason})
+            skipped.append({**entry, "reason": reason, "repair_section": repair_section})
             continue
         room = paired[0]
         entry.update({"room_id": str(room.pk), "room_name": room.name})
