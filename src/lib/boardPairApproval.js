@@ -29,3 +29,18 @@ export function verifiedBoardApprovalReceipt(value, { requestId, orgId, roomId, 
     value.paired === false && typeof value.room_name === 'string' && value.room_name.trim() &&
     Number.isFinite(Date.parse(value.expires_at)))
 }
+
+export function verifiedBoardEnrollmentRequest(value, now = Date.now()) {
+  return Boolean(validBoardPairRequestId(value?.request_id) && /^[0-9]{6}$/.test(value.code || '') &&
+    typeof value.device_token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.device_token) &&
+    Date.parse(value.expires_at) > now)
+}
+
+export function verifiedBoardEnrollmentStatus(value, request, now = Date.now()) {
+  if (!request || value?.request_id !== request.request_id ||
+      Date.parse(value.expires_at) !== Date.parse(request.expires_at) ||
+      !(Date.parse(value.expires_at) > now)) return false
+  if (value.status === 'waiting') return true
+  return value.status === 'approved' && ['room_id', 'institution_id', 'room_name', 'institution_name'].every(
+    key => typeof value[key] === 'string' && value[key].trim())
+}

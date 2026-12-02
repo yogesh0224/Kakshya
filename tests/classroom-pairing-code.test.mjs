@@ -1,5 +1,5 @@
 import test from 'node:test'
-import { boardPairApprovalUrl, validBoardPairRequestId, verifiedBoardConnectionReceipt, verifiedBoardApprovalReceipt } from '../src/lib/boardPairApproval.js'
+import { boardPairApprovalUrl, validBoardPairRequestId, verifiedBoardConnectionReceipt, verifiedBoardApprovalReceipt, verifiedBoardEnrollmentRequest, verifiedBoardEnrollmentStatus } from '../src/lib/boardPairApproval.js'
 import assert from 'node:assert/strict'
 import { roomSetupCodeError } from '../src/lib/classroomPairingCode.js'
 import { classroomApprovalQrPolicy, classroomOpeningQrUrl, classroomOpeningScanDestination } from '../src/lib/classroomApprovalQr.js'
@@ -173,4 +173,18 @@ test('QR approval directory and confirmation are fenced by authentication revisi
   assert.match(page, /if \(!isCurrent\(\)\) return/)
   assert.match(page, /verifiedBoardApprovalReceipt\(result.data, \{ requestId, orgId, roomId, userId \}\)/)
   assert.match(page, /if \(uncertain\) return/)
+})
+
+test('connection status must match the original request and expiry and include the approved room', () => {
+  const request = { request_id: 'ab012345-6789-4abc-8def-123456789abc', code: '012345', device_token: 'A'.repeat(43), expires_at: '2027-01-01T00:00:00Z' }
+  const now = Date.parse(request.expires_at) - 1000
+  const approved = { request_id: request.request_id, expires_at: request.expires_at, status: 'approved', room_id: 'room', institution_id: 'org', room_name: '101', institution_name: 'School' }
+  assert.equal(verifiedBoardEnrollmentRequest(request, now), true)
+  assert.equal(verifiedBoardEnrollmentRequest({ ...request, device_token: '012345' }, now), false)
+  assert.equal(verifiedBoardEnrollmentStatus(approved, request, now), true)
+  assert.equal(verifiedBoardEnrollmentStatus({ ...approved, status: 'waiting' }, request, now), true)
+  for (const bad of [{ ...approved, request_id: 'other' }, { ...approved, expires_at: '2027-01-02T00:00:00Z' }, { ...approved, institution_id: '' }, { ...approved, room_id: '' }, { ...approved, status: 'unknown' }]) {
+    assert.equal(verifiedBoardEnrollmentStatus(bad, request, now), false)
+  }
+  assert.equal(verifiedBoardEnrollmentStatus(approved, request, now + 1000), false)
 })

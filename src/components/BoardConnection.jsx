@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { boardPairApprovalUrl, verifiedBoardConnectionReceipt } from '../lib/boardPairApproval'
+import { boardPairApprovalUrl, verifiedBoardConnectionReceipt, verifiedBoardEnrollmentRequest, verifiedBoardEnrollmentStatus } from '../lib/boardPairApproval'
+import { readBoardEnrollmentMarker, writeBoardEnrollmentMarker, clearBoardEnrollmentMarker } from '../lib/boardEnrollmentRecovery'
 import { classroomApprovalQrPolicy } from '../lib/classroomApprovalQr'
 import { startBoardConnection, checkBoardConnection, claimBoardConnection, cancelBoardConnection } from '../lib/classroomAccessApi'
 
@@ -10,6 +11,7 @@ const secondary = 'focus-ring min-h-11 rounded-xl border border-line px-4 py-2 t
 export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, disabled }) {
   const [request, setRequest] = useState(null)
   const [approval, setApproval] = useState(null)
+  const [verifiedAt, setVerifiedAt] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [uncertain, setUncertain] = useState(false)
@@ -24,20 +26,26 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
   const qrPolicy = classroomApprovalQrPolicy(window.location.origin, import.meta.env?.VITE_PUBLIC_SITE_URL)
   const qrUrl = boardPairApprovalUrl(request?.request_id, qrPolicy.origin)
   async function start() {
-    if (lock.current || disabled) return
+    if (lock.current || disabled || uncertain || (request && Date.now() < Date.parse(request.expires_at))) return
+    const previous = readBoardEnrollmentMarker()
+    if (previous && (previous.phase === 'claim' || previous.expiresAt > Date.now() || !clearBoardEnrollmentMarker(previous.requestId))) {
+      setError('An earlier connection is unresolved. Reload this board to review that request.'); return
+    }
     lock.current = true
     const current = ++generation.current
     claimAttempted.current = false
     setUncertain(false); setCancelPending(false); onRecoveryChange(false)
-    setBusy(true); onBusy(true); setError(''); setRequest(null); setApproval(null)
+    setBusy(true); onBusy(true); setError(''); setRequest(null); setApproval(null); setVerifiedAt(0)
     try {
       const result = await startBoardConnection()
       if (generation.current !== current) return
-      if (!result.ok || !/^[0-9]{6}$/.test(result.data?.code || '') || !result.data?.device_token ||
-          !Number.isFinite(Date.parse(result.data?.expires_at))) {
+      if (!result.ok || !verifiedBoardEnrollmentRequest(result.data)) {
         setError(result.uncertain ? 'No board code was confirmed. An unseen request may expire on the server; do not ask an administrator to approve it. Generate a new code when ready.' : result.error || 'Could not generate a board code. Try again.'); return
       }
-      setClock(Date.now()); setRequest(result.data)
+      if (!writeBoardEnrollmentMarker(result.data)) {
+        setError('Cannot retain the non-secret recovery marker. Allow site storage before generating a new connection. Do not approve the unseen code.'); return
+      }
+      setClock(Date.now()); setRequest(result.data); onRecoveryChange(true)
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
   useEffect(() => {
@@ -52,12 +60,17 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
       try {
         const result = await checkBoardConnection(request.device_token, controller.signal)
         if (stopped || generation.current !== current || lock.current || claimAttempted.current) return
-        if (result.ok && result.data?.status === 'approved') {
-          setApproval(result.data); setError('')
-        } else if (result.ok && result.data?.status === 'waiting') setError('')
-        else if (result.status === 403 || result.status === 401) {
-          setRequest(null); setApproval(null); setError('Connection expired or unavailable. Generate a new code.')
-        } else setError(result.error || 'Connection status unavailable. Retrying…')
+        if (result.ok && verifiedBoardEnrollmentStatus(result.data, request)) {
+          setVerifiedAt(Date.now()); setError('')
+          setApproval(result.data.status === 'approved' ? result.data : null)
+        } else if (result.status === 403 || result.status === 401) {
+          clearBoardEnrollmentMarker(request.request_id)
+          setRequest(null); setApproval(null); setVerifiedAt(0); onRecoveryChange(false)
+          setError('Connection expired or unavailable. Generate a new code.')
+        } else {
+          setVerifiedAt(0)
+          setError(result.error || 'Connection status could not be verified. Retrying…')
+        }
       } finally { inFlight = false }
     }
     const timer = setInterval(() => { setClock(Date.now()); void poll() }, 3000)
@@ -66,7 +79,10 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
     return () => { stopped = true; controller.abort(); clearInterval(timer); clearInterval(ticker) }
   }, [request, cancelPending])
   async function confirm() {
-    if (lock.current || disabled || cancelPending || !request || !approval || (!uncertain && seconds <= 0)) return
+    if (lock.current || disabled || cancelPending || !request || !approval || (!uncertain && (seconds <= 0 || Date.now() - verifiedAt > 10000))) return
+    if (!writeBoardEnrollmentMarker(request, approval.room_id)) {
+      setError('Cannot retain the expected room for recovery. Check site storage and retry this request.'); return
+    }
     lock.current = true; setBusy(true); onBusy(true); setError('')
     // Keep the original proof in memory. The server may have committed
     // even if the claim response or cookie delivery failed.
@@ -102,7 +118,8 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
     try {
       const result = await cancelBoardConnection(token)
       if (result.ok && result.data?.status === 'cancelled') {
-        generation.current += 1; setRequest(null); setApproval(null)
+        clearBoardEnrollmentMarker(request.request_id)
+        generation.current += 1; setRequest(null); setApproval(null); setVerifiedAt(0)
         setCancelPending(false); onRecoveryChange(false)
       } else {
         setError('Cancellation was not confirmed. Retry cancellation for this same request or let the original code expire. Do not approve or replace it.')
@@ -123,10 +140,10 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
       <p className="mt-1 break-words text-muted">{approval.institution_name}</p>
       <p className="my-4 text-[13px] text-muted">{uncertain
         ? 'Connection is not yet verified. Retry the same room; do not generate a replacement code. After expiry, ask the coordinator to review the pairing.'
-        : 'Only confirm if this is the room you are in.'}</p>
-      <button type="button" className={primary} disabled={busy || disabled} onClick={confirm}>{busy ? 'Connecting…' : uncertain ? (seconds > 0 ? 'Retry same connection' : 'Check room connection') : 'Confirm and connect'}</button>
+        : clock - verifiedAt > 10000 ? 'Room approval is being rechecked. Do not confirm until verified.' : 'Only confirm if this is the room you are in.'}</p>
+      <button type="button" className={primary} disabled={busy || disabled || (!uncertain && clock - verifiedAt > 10000)} onClick={confirm}>{busy ? 'Connecting…' : uncertain ? (seconds > 0 ? 'Retry same connection' : 'Check room connection') : 'Confirm and connect'}</button>
       {!uncertain && <button type="button" className={secondary + ' mt-2 w-full'} disabled={busy} onClick={reset}>Wrong room? Start again</button>}
-      {uncertain && <p role="status" className="mt-2 text-[12px] text-muted">{seconds > 0 ? 'Retry available for ' + seconds + ' seconds.' : 'Original request expired. If the room was disconnected by the coordinator, reload this board to start over.'}</p>}
+      {uncertain && <p role="status" className="mt-2 text-[12px] text-muted">{seconds > 0 ? 'Retry available for ' + seconds + ' seconds.' : 'Original request expired. Ask the coordinator to review the room, then reload for connection recovery.'}</p>}
     </div> : <div className="rounded-xl border border-line bg-subtle p-5 text-center">
       {qrUrl && <div className="mb-4">
         <div className="mx-auto w-fit rounded-xl bg-white p-3"><QRCodeSVG value={qrUrl} size={184} level="M" title="Scan to approve this board"/></div>

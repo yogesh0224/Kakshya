@@ -54,6 +54,8 @@ class BoardConnectionTests(TestCase):
         self.assertEqual(self.approve(req).status_code, 200)
         self.assertFalse(RoomDeviceSession.objects.exists())
         status = self.board.post(self.root + "status/", {"device_token": req["device_token"]}, format="json")
+        self.assertEqual(status.data["request_id"], req["request_id"])
+        self.assertEqual(status.data["institution_id"], str(self.org.pk))
         self.assertEqual(status.data["room_id"], str(self.room.pk))
         self.assertEqual(status.data["institution_name"], self.org.name)
         self.assertNotIn("device_token", status.data)

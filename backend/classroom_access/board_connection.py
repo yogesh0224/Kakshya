@@ -129,9 +129,15 @@ def connection_status(*, token, now=None):
         device_digest=_device_digest(token)).first()
     _valid(row, now)
     if row.room_id is None:
-        return {"status": "waiting", "expires_at": row.expires_at}
-    return {"status": "approved", "room_id": str(row.room_id), "room_name": row.room_name,
-            "institution_name": row.room.institution.name, "expires_at": row.expires_at}
+        return {"status": "waiting", "request_id": str(row.pk), "expires_at": row.expires_at}
+    if (row.room_generation != row.room.generation or row.room_name != row.room.name
+            or not row.room.enabled or not row.room.institution.active):
+        raise PermissionDenied("Connection request is invalid or expired.")
+    require_coordinator(row.approved_by, row.room.institution)
+    return {"status": "approved", "request_id": str(row.pk),
+            "institution_id": str(row.room.institution_id), "room_id": str(row.room_id),
+            "room_name": row.room_name, "institution_name": row.room.institution.name,
+            "expires_at": row.expires_at}
 
 
 @transaction.atomic

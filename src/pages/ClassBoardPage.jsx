@@ -9,6 +9,7 @@ import BoardConnection from '../components/BoardConnection'
 import { selectBoardView, boardTeacherEntryAllowed, verifiedBoardStartReceipt, verifiedBoardLobby, verifiedOpeningChallenge } from '../lib/classroomBoardFlow'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
+import { readBoardEnrollmentMarker, clearBoardEnrollmentMarker, recoveryMayReset } from '../lib/boardEnrollmentRecovery'
 import { classroomApprovalQrPolicy, classroomOpeningQrUrl } from '../lib/classroomApprovalQr'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
@@ -43,6 +44,8 @@ export default function ClassBoardPage() {
   const [pairingCode, setPairingCode] = useState('')
   const [connectionBusy, setConnectionBusy] = useState(false)
   const [connectionRecovery, setConnectionRecovery] = useState(false)
+  const [reloadRecovery, setReloadRecovery] = useState(readBoardEnrollmentMarker)
+  const [recoveryChecking, setRecoveryChecking] = useState(false)
   const [pending, setPending] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -115,9 +118,14 @@ export default function ClassBoardPage() {
       // Keep the setup component mounted with its original device proof.
       // A failed/foreign lobby must not complete pairing or fall back to class login.
       setChecking(false)
-      return { ok: false, error: 'Expected room session could not be verified.' }
+      return { ok: false, status: result.status, error: 'Expected room session could not be verified.' }
     }
     if (result.ok) {
+      if (expectedRoomId) {
+        const marker = readBoardEnrollmentMarker()
+        if (marker?.phase === 'claim' && marker.roomId === expectedRoomId) clearBoardEnrollmentMarker(marker.requestId)
+        setReloadRecovery(null); setConnectionRecovery(false)
+      }
       setLobby({ ...result.data, board_mode: mode })
       setHandoffNotice(previous => previous.startsWith('PIN accepted.') ? '' : previous)
       if (result.data.shifts.some(shift => shift.status === 'active' && shift.teaching_ready === true && shift.current_teacher_id)) setError('')
@@ -149,7 +157,10 @@ export default function ClassBoardPage() {
   }, [])
 
   useEffect(() => {
-    void refresh()
+    const marker = readBoardEnrollmentMarker()
+    if (marker?.phase === 'claim') void refresh({ expectedRoomId: marker.roomId })
+    else if (marker) setChecking(false)
+    else void refresh()
     return () => refreshFenceRef.current.invalidate()
   }, [refresh])
   useEffect(() => {
@@ -224,6 +235,7 @@ export default function ClassBoardPage() {
     event.preventDefault()
     if (busy || connectionBusy || actionLock.current) return
     if (connectionRecovery) return
+    if (readBoardEnrollmentMarker()) { setError('Resolve the existing board connection first. Reload this board to review it.'); return }
     actionLock.current = true
     setBusy('login'); setError(''); setOffline(false)
     refreshFenceRef.current.beginSessionChange()
@@ -249,6 +261,7 @@ export default function ClassBoardPage() {
     event.preventDefault()
     if (busy || connectionBusy || actionLock.current) return
     if (connectionRecovery) return
+    if (readBoardEnrollmentMarker()) { setError('Resolve the existing board connection first. Reload this board to review it.'); return }
     const issue = roomSetupCodeError(pairingCode)
     if (issue) { setError(issue); return }
     actionLock.current = true
@@ -449,6 +462,39 @@ export default function ClassBoardPage() {
   }
 
   if (checking) return <Shell compact><div role="status" className="flex items-center justify-center gap-3 rounded-panel border border-line bg-surface p-12 text-[13px] text-muted"><Loader2 className="animate-spin" size={20}/> Opening class board…</div></Shell>
+
+  async function reviewReloadRecovery(reset = false) {
+    if (!reloadRecovery || recoveryChecking || actionLock.current) return
+    actionLock.current = true; setRecoveryChecking(true); setError('')
+    try {
+      if (reloadRecovery.phase === 'waiting') {
+        if (reset && recoveryMayReset(reloadRecovery) && clearBoardEnrollmentMarker(reloadRecovery.requestId)) {
+          setReloadRecovery(null); await refresh()
+        }
+        return
+      }
+      const checked = await refresh({ expectedRoomId: reloadRecovery.roomId })
+      if (checked.ok) return
+      const denied = [401, 403].includes(checked.status)
+      if (reset && recoveryMayReset(reloadRecovery, { roomDenied: denied, coordinatorConfirmed: true }) &&
+          window.confirm('Has the coordinator checked the original room and explicitly disconnected any orphaned pairing? Only continue after that check.') &&
+          clearBoardEnrollmentMarker(reloadRecovery.requestId)) {
+        setReloadRecovery(null); await refresh()
+      } else setError('Expected room not verified. Check the original room with the coordinator. Do not replace its pairing.')
+    } finally { actionLock.current = false; setRecoveryChecking(false) }
+  }
+  if (!lobby && reloadRecovery) return <Shell compact>
+    <section className="space-y-4 rounded-panel border border-line bg-surface p-6">
+      <h1 className="text-[22px] font-bold text-ink">Resume board connection</h1>
+      <p className="text-[13px] text-muted">{reloadRecovery.phase === 'claim'
+        ? 'The original claim may have completed. Check the expected room cookie. The device proof was intentionally not saved.'
+        : 'The previous code was not retained after reload. Do not approve it. Wait for the original request to expire before starting again.'}</p>
+      {clock < reloadRecovery.expiresAt && <p role="status" className="text-[13px] text-muted">Original request expires in {Math.max(0, Math.ceil((reloadRecovery.expiresAt - clock) / 1000))} seconds.</p>}
+      {reloadRecovery.phase === 'claim' && <button type="button" disabled={recoveryChecking} className={button + ' w-full'} onClick={() => void reviewReloadRecovery()}>Check expected room</button>}
+      {clock >= reloadRecovery.expiresAt && <button type="button" disabled={recoveryChecking} className={outline + ' w-full'} onClick={() => void reviewReloadRecovery(true)}>{reloadRecovery.phase === 'claim' ? 'Review with coordinator and reset' : 'Start again after expiry'}</button>}
+      {error && <p role="alert" className="text-[13px] text-danger-strong">{error}</p>}
+    </section>
+  </Shell>
 
   if (!lobby && offline) return <Shell compact>
     <div role="status" className="rounded-panel border border-line bg-surface p-8 text-center">

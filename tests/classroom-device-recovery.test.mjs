@@ -212,3 +212,40 @@ test('uncertain cancellation retains original proof and prevents alternate enrol
   assert.match(page, /onRecoveryChange=\{setConnectionRecovery\}/)
   assert.equal((page.match(/if \(connectionRecovery\) return/g) || []).length, 2)
 })
+
+test('reload recovery retains no device proof and cannot replace an unresolved claim', async () => {
+  const { readBoardEnrollmentMarker, writeBoardEnrollmentMarker, clearBoardEnrollmentMarker, recoveryMayReset } = await import('../src/lib/boardEnrollmentRecovery.js')
+  let raw = null
+  const storage = { getItem: () => raw, setItem: (_, value) => { raw = value }, removeItem: () => { raw = null } }
+  const request = { request_id: '11111111-1111-4111-8111-111111111111', expires_at: '2027-01-01T00:00:00Z', code: '012345', device_token: 'SECRET-PROOF' }
+  const room = '22222222-2222-4222-8222-222222222222'
+  assert.equal(writeBoardEnrollmentMarker(request, '', storage), true)
+  assert.equal(raw.includes(request.device_token), false)
+  assert.equal(raw.includes(request.code), false)
+  assert.equal(recoveryMayReset(readBoardEnrollmentMarker(storage), { now: Date.parse(request.expires_at) - 1 }), false)
+  assert.equal(writeBoardEnrollmentMarker(request, room, storage), true)
+  const marker = readBoardEnrollmentMarker(storage)
+  assert.equal(marker.phase, 'claim')
+  assert.equal(marker.roomId, room)
+  assert.equal(writeBoardEnrollmentMarker(request, '', storage), false)
+  assert.equal(writeBoardEnrollmentMarker({ ...request, request_id: room }, room, storage), false)
+  const now = Date.parse(request.expires_at)
+  assert.equal(recoveryMayReset(marker, { now, roomDenied: true }), false)
+  assert.equal(recoveryMayReset(marker, { now, coordinatorConfirmed: true }), false)
+  assert.equal(recoveryMayReset(marker, { now, roomDenied: true, coordinatorConfirmed: true }), true)
+  assert.equal(clearBoardEnrollmentMarker(room, storage), false)
+  assert.equal(clearBoardEnrollmentMarker(request.request_id, storage), true)
+  assert.equal(readBoardEnrollmentMarker(storage), null)
+})
+
+test('reload claim verifies expected room before exposing new enrollment', () => {
+  const page = read('src/pages/ClassBoardPage.jsx')
+  const board = read('src/components/BoardConnection.jsx')
+  assert.match(page, /useState\(readBoardEnrollmentMarker\)/)
+  assert.match(page, /if \(marker\?\.phase === 'claim'\) void refresh\(\{ expectedRoomId: marker.roomId \}\)/)
+  assert.ok(page.indexOf('if (!lobby && reloadRecovery)') < page.indexOf('if (!lobby) return <Shell compact>'))
+  assert.match(page, /roomDenied: denied, coordinatorConfirmed: true/)
+  assert.match(board, /writeBoardEnrollmentMarker\(request, approval.room_id\)/)
+  assert.match(board, /verifiedBoardEnrollmentStatus\(result.data, request\)/)
+  assert.match(board, /Date.now\(\) - verifiedAt > 10000/)
+})
