@@ -20,6 +20,9 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
     shift.teaching_ready && shift.current_teacher_id)
   if (teaching.length) return choose(teaching, 'teaching')
 
+  const recovery = entries.filter(shift => ['closing', 'recovery'].includes(shift.status))
+  if (recovery.length) return { mode: 'blocked', options: recovery }
+
   const opened = entries.filter((shift) => shift.status === 'active' && shift.teaching_ready)
   const inaccessible = entries.filter((shift) => shift.status === 'active' && !shift.teaching_ready)
   // If nothing on this board has been opened, do not bypass an active
@@ -102,7 +105,7 @@ export function verifiedBoardLobby(payload, mode) {
   return typeof id === 'string' && Boolean(id) && Array.isArray(payload.shifts)
     && new Set(payload.shifts.map(shift => shift?.id)).size === payload.shifts.length
     && payload.shifts.every(shift => shift && typeof shift.id === 'string' && Boolean(shift.id)
-      && ['planned','active','closed','cancelled','expired'].includes(shift.status)
+      && ['planned','active','closing','recovery','closed','cancelled','expired'].includes(shift.status)
       && (!shift.current_teacher_id || !shift.teaching_ready || (shift.status === 'active'
         && typeof shift.current_teacher_id === 'string' && Number.isFinite(Date.parse(shift.teaching_started_at))))
       && (!shift.teachers || (Array.isArray(shift.teachers) && shift.teachers.every(teacher => teacher && typeof teacher.id === 'string'))))

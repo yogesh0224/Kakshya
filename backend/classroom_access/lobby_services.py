@@ -163,10 +163,22 @@ def today_class_shifts(*, session, now=None):
             continue
         if shift.local_date != local_today:
             continue
-        if shift.status in (ClassShift.Status.CLOSED, ClassShift.Status.CANCELLED):
-            continue
+        unfinished_turn = False
+        if shift.status == ClassShift.Status.ACTIVE and now >= shift.closes_at:
+            from .board_memory import board_lesson
+            state = ShiftTeachingState.objects.filter(
+                shift=shift, current_teacher__isnull=False, lobby_session=session,
+            ).select_related("current_teacher").first()
+            if state is not None:
+                try:
+                    board_lesson(shift=shift, teacher=state.current_teacher, state=state)
+                except PermissionDenied:
+                    pass
+                else:
+                    unfinished_turn = True
         effective_status = (
-            "expired" if now >= shift.closes_at else shift.status
+            "expired" if shift.status in (ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE)
+            and now >= shift.closes_at and not unfinished_turn else shift.status
         )
         record = {
             "id": str(shift.pk),
@@ -178,7 +190,7 @@ def today_class_shifts(*, session, now=None):
             "status": effective_status,
             "revision": shift.revision,
         }
-        if shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
+        if shift.status == ClassShift.Status.ACTIVE and (now < shift.closes_at or unfinished_turn):
             from .teaching_services import shift_teaching_summary
             record.update(shift_teaching_summary(
                 shift, lobby_session=session, now=now,

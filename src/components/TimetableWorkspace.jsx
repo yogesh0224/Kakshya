@@ -20,7 +20,7 @@ import TimetableDatePage from './TimetableDatePage'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#155EEF] px-4 text-[13px] font-semibold text-white hover:bg-[#0E4EC5] disabled:opacity-45'
 const outline = 'focus-ring inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-[#DAE3EF] bg-white px-3 text-[12px] font-semibold text-[#465A76] hover:bg-[#F5F8FD] disabled:opacity-45'
 const field = 'focus-ring min-h-10 min-w-0 rounded-lg border border-[#DAE3EF] bg-white px-3 text-[13px] text-ink'
-const isEditable = (row, localDate) => row.status === 'planned'
+const isEditable = (row, localDate) => !row.ruleUnavailable && row.status === 'planned'
   && Date.parse(nepalIso(localDate, row.start)) > Date.now()
 const isRestorable = (row, localDate) => row.skipped
   && Date.parse(nepalIso(localDate, row.start)) > Date.now()
@@ -574,8 +574,9 @@ export default function TimetableWorkspace({
                 <span className="text-[12px] font-semibold tabular-nums text-[#4F627E]">{lesson.start}–{lesson.end}</span>
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-ink">{lesson.subject}</p>
+                  <p className="text-[11px] text-muted">{lesson.owner.recorded ? 'Recorded · ' + lesson.owner.status : 'Template projection · not recorded'}</p>
                   <p className="truncate text-[11px] text-muted sm:hidden">{lesson.teacher || 'Teacher unassigned'}</p>
-                  {(lesson.owner.room || lesson.owner.label) && <p className="break-words text-[11px] text-muted">{lesson.owner.room || lesson.owner.label}</p>}
+                  {(lesson.owner.room || lesson.owner.label) && <p className="break-words text-[11px] text-muted">{lesson.owner.roomSource === 'unknown' ? 'Room not historically verified' : lesson.owner.room || lesson.owner.label}</p>}
                 </div>
                 <span className="hidden truncate text-[12px] text-[#536985] sm:block">{lesson.teacher || 'Teacher unassigned'}</span>
               </div>

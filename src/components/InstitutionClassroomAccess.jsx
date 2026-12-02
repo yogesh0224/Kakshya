@@ -345,7 +345,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     const updateDate = () => setPinDate(nepalDate())
     const timer = window.setInterval(updateDate, 30000)
     window.addEventListener('focus', updateDate)
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', updateDate) }
+    document.addEventListener('visibilitychange', updateDate)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', updateDate); document.removeEventListener('visibilitychange', updateDate) }
   }, [])
 
   // Readiness belongs to the selected class, not to its shift-fetch lifecycle.
@@ -365,6 +366,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     try {
       const result = await previewInstitutionDay(orgId)
       if (version !== dayReadVersion.current) return
+      if (expectedDate !== nepalDate()) { setPinDate(nepalDate()); return }
       const verified = result.ok && verifiedCoordinatorDayPlan(result.data, expectedDate)
       setDayPlan(verified || { ready: [], skipped: [], loading: false,
         error: result.error || 'Could not verify today’s classroom status. Refresh to try again.' })
@@ -376,12 +378,21 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
 
   useEffect(() => {
     if (!orgId || coordinatorMode !== 'today') return undefined
+    setDayLaunchReceipt(null); setDayLaunchError('')
     void refreshDayPlan()
-    return () => { dayReadVersion.current += 1 }
-  }, [orgId, coordinatorMode])
+    const refreshOnFocus = () => { if (!dayLaunchLock.current && document.visibilityState !== 'hidden') void refreshDayPlan() }
+    window.addEventListener('focus', refreshOnFocus)
+    document.addEventListener('visibilitychange', refreshOnFocus)
+    return () => {
+      dayReadVersion.current += 1
+      window.removeEventListener('focus', refreshOnFocus)
+      document.removeEventListener('visibilitychange', refreshOnFocus)
+    }
+  }, [orgId, coordinatorMode, pinDate])
 
   async function launchAllToday() {
-    if (!orgId || busy || dayLaunchLock.current || date !== nepalDate() || dayPlan.loading || dayPlan.error || dayPlan.localDate !== nepalDate()) return
+    if (!orgId || busy || dayLaunchLock.current || pinDate !== nepalDate() || dayPlan.loading || dayPlan.error || dayPlan.localDate !== nepalDate()) return
+    const expectedDate = pinDate
     const pending = classifyCoordinatorDayPlan(dayPlan).needsLaunch
     if (!pending.length) return
     if (!window.confirm(
@@ -391,10 +402,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     dayLaunchLock.current = true
     setBusy('day-launch'); setDayLaunchError(''); setNotice(''); setDayLaunchReceipt(null)
     try {
-      const result = await launchInstitutionDay(orgId)
+      const result = await launchInstitutionDay(orgId, expectedDate)
+      if (expectedDate !== nepalDate()) { setPinDate(nepalDate()); return }
       if (!result.ok) { setDayLaunchError(result.error || 'Could not prepare classrooms.'); return }
       const data = result.data || {}
-      if (!Array.isArray(data.launched) || !Array.isArray(data.skipped)) {
+      if (data.local_date !== expectedDate || !Array.isArray(data.launched) || !Array.isArray(data.skipped) ||
+          data.launched.some(item => !pending.some(target => target.shift_id === item.shift_id && target.room_id === item.room_id))) {
         setDayLaunchError('Could not verify the launch result. Refresh status before retrying.'); return
       }
       setDayLaunchReceipt(data)
@@ -887,11 +900,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
           <button type="button" className={outline + ' mt-3'} disabled={Boolean(busy) || (firstRoomStep.next === 'unknown' && roomsLoading)}
             onClick={continueRoomGuide}>{firstRoomStep.next === 'unknown' ? 'Retry rooms' : 'Continue setup'} <ArrowRight size={15}/></button>
         </section>}
-        {date === nepalDate() && <section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
+        {<section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <h4 className="text-[16px] font-bold text-ink">Upcoming class openings</h4>
-              {dayPlan.loading ? <p role="status" className="mt-2 text-[12px] text-muted">Checking all classrooms…</p>
+              {dayPlan.loading || (!dayPlan.error && !dayVerified) ? <p role="status" className="mt-2 text-[12px] text-muted">Checking all classrooms…</p>
                 : dayPlan.error ? <p role="alert" className="mt-2 text-[12px] text-danger-strong">{dayPlan.error}</p>
                 : dayPlan.ready.length === 0 && dayPlan.skipped.length === 0
                   ? <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -912,7 +925,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
                 <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Prepare all manual openings'}
               </button>}
           </div>
-          {!dayPlan.loading && !dayPlan.error &&
+          {dayVerified &&
             (needsSetup.length + needsLaunch.length + scheduledOrPrepared.length > 0) &&
             <div className="mt-4 space-y-3" aria-label="Today's classroom launch status">
               {needsSetup.length > 0 && (
@@ -950,7 +963,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
               </p>
             </div>}
           {dayLaunchError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{dayLaunchError}</p>}
-          {dayLaunchReceipt && <div role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">
+          {dayLaunchReceipt?.local_date === pinDate && pinDate === nepalDate() && <div role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">
             {(dayLaunchReceipt.launched || []).length} prepared · {' '}{(dayLaunchReceipt.skipped || []).length} skipped. Teachers still approve the board.
             {(dayLaunchReceipt.skipped || []).map((item, index) => <p key={item.shift_id || index} className="mt-1">{item.class_name || 'Class'}: {item.reason || 'Check classroom setup'}</p>)}
           </div>}

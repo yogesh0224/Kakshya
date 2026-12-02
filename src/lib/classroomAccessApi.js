@@ -129,9 +129,9 @@ export const launchRoomShift = (orgId, roomId, shiftId) => personal(
 export const previewInstitutionDay = (orgId) => personal(
   orgRoot(orgId) + 'classroom-day/launch/',
 )
-export const launchInstitutionDay = (orgId) => personal(
+export const launchInstitutionDay = (orgId, expectedDate = nepalDate()) => personal(
   orgRoot(orgId) + 'classroom-day/launch/',
-  { method: 'POST', csrf: true, body: {} },
+  { method: 'POST', csrf: true, body: { expected_date: expectedDate } },
 )
 export const updateRoomClasses = (orgId, roomId, classIds) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/assignments/',

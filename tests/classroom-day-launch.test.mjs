@@ -85,3 +85,15 @@ test("room\'s first QR and later roster have distinct instructions", () => {
   assert.match(ui, /No new QR is needed|no new QR is needed/)
   assert.match(ui, /Choose your name/)
 })
+
+test('Today dashboard and bulk preparation bind to Nepal live date instead of browsed timetable', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  const api = read('src/lib/classroomAccessApi.js')
+  const views = read('backend/classroom_access/room_views.py')
+  assert.match(ui, /\[orgId, coordinatorMode, pinDate\]/)
+  assert.match(ui, /expectedDate !== nepalDate\(\)/)
+  assert.match(ui, /launchInstitutionDay\(orgId, expectedDate\)/)
+  assert.match(ui, /data.local_date !== expectedDate/)
+  assert.match(api, /body: \{ expected_date: expectedDate \}/)
+  assert.match(views, /expected != nepal_day\(now\).isoformat\(\)/)
+})

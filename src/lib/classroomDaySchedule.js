@@ -56,9 +56,10 @@ export function scheduleForDate({
   const names = teacherNames(teachers)
   if (weekday < 0 || !classroomId) return []
 
-  const occurrences = shifts.filter((item) => item.local_date === date)
+  const occurrences = shifts.filter((item) => item.local_date === date && (!item.classroom_id || item.classroom_id === classroomId))
+  const recordedIds = new Set(occurrences.map(item => item.weekly_routine_id).filter(Boolean))
   const recurring = routines
-    .filter((rule) => rule.class_id === classroomId && dateIsScheduled(rule, date, weekday))
+    .filter((rule) => rule.class_id === classroomId && (recordedIds.has(rule.id) || dateIsScheduled(rule, date, weekday)))
     .map((rule) => {
       const actual = occurrences.find((item) => item.weekly_routine_id === rule.id)
       const change = (rule.date_overrides || []).find((item) => item.local_date === date)
@@ -81,8 +82,8 @@ export function scheduleForDate({
           }]) : []
       // A dated record contains the committed teaching plan; do not
       // overwrite it with a later edit to the recurring template.
-      const committedPeriods = Array.isArray(actual?.periods) && actual.periods.length
-        ? withTeacherNames(actual.periods, names, rule.periods)
+      const committedPeriods = actual
+        ? withTeacherNames(Array.isArray(actual.periods) ? actual.periods : [], new Map())
         : null
       const lessonPeriods = committedPeriods || recurringPeriods
       return {
@@ -94,22 +95,33 @@ export function scheduleForDate({
           : change?.start_time || rule.start_time,
         end: actual?.closes_at ? localTime(actual.closes_at)
           : change?.end_time || rule.end_time,
-        room: rule.room_name,
+        room: actual ? '' : rule.room_name,
+        roomSource: actual ? 'unknown' : 'scheduled',
+        recorded: Boolean(actual),
         periodCount: lessonPeriods.length,
         lessonPeriods,
-        status: skipped || actual?.status === 'cancelled' ? 'cancelled' : actual?.status || 'planned',
+        status: actual?.status || (skipped ? 'cancelled' : 'planned'),
         changed: Boolean(change),
-        skipped,
+        skipped: skipped && (!actual || actual.status === 'cancelled'),
         skipReason: skippedEntry?.reason || '',
-        dateChangesAvailable: Boolean(rule.date_changes_available),
+        dateChangesAvailable: dateIsScheduled(rule, date, weekday) && Boolean(rule.date_changes_available),
       }
     })
 
+  const unmatched = occurrences.filter(item => item.weekly_routine_id && !recurring.some(row => row.id === item.id))
+    .map(item => {
+      const lessonPeriods = withTeacherNames(item.periods || [], new Map())
+      return { id: item.id, kind: 'recurring', ruleId: item.weekly_routine_id,
+        label: item.label || 'Recorded shift', start: localTime(item.opens_at), end: localTime(item.closes_at),
+        room: '', roomSource: 'unknown', recorded: true, periodCount: lessonPeriods.length, lessonPeriods,
+        status: item.status, changed: false, skipped: false, dateChangesAvailable: false, ruleUnavailable: true }
+    })
   const oneTime = occurrences.filter((item) => !item.weekly_routine_id).map((item) => {
-    const lessonPeriods = withTeacherNames(item.periods || [], names)
+    const lessonPeriods = withTeacherNames(item.periods || [], new Map())
     return {
       id: item.id,
       kind: 'one-time',
+      recorded: true, roomSource: 'unknown',
       shift: item,
       label: item.label,
       start: localTime(item.opens_at),
@@ -120,6 +132,6 @@ export function scheduleForDate({
     }
   })
 
-  return [...recurring, ...oneTime].sort((a, b) =>
+  return [...recurring, ...unmatched, ...oneTime].sort((a, b) =>
     (a.start || '').localeCompare(b.start || '') || a.label.localeCompare(b.label))
 }

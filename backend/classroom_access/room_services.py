@@ -463,7 +463,7 @@ def room_shifts_today(*, session, now=None):
         | Q(weekly_routine__room_id=session.room_id)
         # Opened shifts may need explicit teacher-approved idle transfer or
         # recovery on another allowed board. Do not hide an existing turn.
-        | Q(status=ClassShift.Status.ACTIVE)
+        | Q(status__in=(ClassShift.Status.ACTIVE, ClassShift.Status.CLOSING, ClassShift.Status.RECOVERY))
     ).select_related("weekly_routine").order_by("opens_at", "classroom__name", "pk")
     # Multiple classes can start at the same time on a shared room board.
     # Always present them in a stable order across polls and devices.
@@ -474,8 +474,6 @@ def room_shifts_today(*, session, now=None):
         except (KeyError, ValueError):
             continue
         if shift.local_date != local_today:
-            continue
-        if shift.status in (ClassShift.Status.CLOSED, ClassShift.Status.CANCELLED):
             continue
         # A native lesson remains owned by its teacher until Class Memory is
         # committed. A clock boundary alone must NEVER unmount the teaching
@@ -503,7 +501,8 @@ def room_shifts_today(*, session, now=None):
             "label": shift.label,
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
-            "status": "expired" if now >= shift.closes_at and not unfinished_turn else shift.status,
+            "status": "expired" if shift.status in (ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE)
+            and now >= shift.closes_at and not unfinished_turn else shift.status,
             "revision": shift.revision,
             "auto_prepare": bool(
                 shift.weekly_routine_id and shift.weekly_routine.enabled

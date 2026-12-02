@@ -239,6 +239,9 @@ def launch_institution_day(*, coordinator, institution, now=None):
     launched, skipped, automatic = [], list(plan["skipped"]), []
     from .models import RoomDevice
     for item in plan["ready"]:
+        if now.astimezone(DAY_ZONE).date() != timezone.now().astimezone(DAY_ZONE).date():
+            skipped.append({**item, "reason": "School date changed. Refresh today's plan."})
+            continue
         if item.get("auto_prepare"):
             automatic.append(item)
             continue

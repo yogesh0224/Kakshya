@@ -112,11 +112,11 @@ export default function TimetableDatePage({
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF1F5] px-4 py-3 sm:px-5">
         <div className="space-y-0.5">
           <h3 className="text-[14px] font-bold text-ink">{row.label}</h3>
-          <p className="text-[11px] text-muted">{row.room || 'Teaching room'} · {row.start}–{row.end}</p>
+          <p className="text-[11px] text-muted">{row.roomSource === 'unknown' ? 'Room not historically verified' : row.room || 'Room unconfirmed'} · {row.start}–{row.end}</p>
         </div>
         <span className={'text-[11px] font-semibold ' +
           (row.skipped ? 'text-[#B05B5B]' : row.changed ? 'text-[#2264AD]' : 'text-[#7B899F]')}>
-          {row.skipped ? 'Skipped' : row.changed ? 'Changed this date' : 'Regular timetable'}
+          {row.skipped ? 'Skipped' : row.recorded ? 'Recorded · ' + row.status : isPast ? 'Template projection · not recorded' : row.changed ? 'Changed this date' : 'Regular timetable'}
         </span>
       </header>
 

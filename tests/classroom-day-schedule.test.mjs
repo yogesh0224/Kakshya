@@ -206,3 +206,19 @@ test('one-time class periods are sorted by start and left unnamed if not identif
   assert.equal(row.periodCount, 2)
   assert.equal(row.lessonPeriods[0].teacher, '')
 })
+
+test('recorded periods survive disabled, changed or missing weekly rules without fabricated room or lessons', () => {
+  const actual = { id: 'old-shift', weekly_routine_id: 'r1', local_date: '2026-11-16', label: 'Recorded', status: 'closed',
+    opens_at: '2026-11-16T07:00:00+05:45', closes_at: '2026-11-16T08:00:00+05:45', periods: [] }
+  for (const rules of [[{ ...routines[0], enabled: false }], [{ ...routines[0], weekdays: [1] }], []]) {
+    const rows = scheduleForDate({ date: actual.local_date, classroomId: 'c1', routines: rules, shifts: [actual] })
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].id, actual.id)
+    assert.equal(rows[0].status, 'closed')
+    assert.equal(rows[0].recorded, true)
+    assert.equal(rows[0].roomSource, 'unknown')
+    assert.equal(rows[0].room, '')
+    assert.deepEqual(rows[0].lessonPeriods, [])
+  }
+  assert.equal(scheduleForDate({ date: actual.local_date, classroomId: 'c1', routines, shifts: [{ ...actual, classroom_id: 'other' }] })[0].recorded, false)
+})

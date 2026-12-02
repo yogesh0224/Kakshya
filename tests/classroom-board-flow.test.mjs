@@ -211,3 +211,14 @@ test('board pauses new actions offline and waits for authoritative lobby after P
   assert.match(view,/type="password"/)
   assert.match(page,/document\.visibilityState === 'hidden'/)
 })
+
+test('closing and recovery records block new board openings, without authorizing a PIN', () => {
+  for (const status of ['closing', 'recovery']) {
+    const unresolved = shift('blocked', { status })
+    const ready = shift('next', { status: 'planned' })
+    const view = selectBoardView([ready, unresolved], now)
+    assert.equal(view.mode, 'blocked')
+    assert.equal(boardTeacherEntryAllowed(view, { shiftId: 'blocked', teacherId: 't' }), false)
+    assert.equal(verifiedBoardLobby({ room_id: 'room', shifts: [unresolved] }, 'room'), true)
+  }
+})

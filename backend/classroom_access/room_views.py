@@ -180,8 +180,13 @@ class CoordinatorDayLaunchView(CoordinatorAccessView):
 
     def post(self, request, org_id):
         org = self.org(request, org_id)
+        from .teaching_services import nepal_day
+        now = timezone.now()
+        expected = request.data.get("expected_date")
+        if expected is not None and expected != nepal_day(now).isoformat():
+            return no_store_response({"detail": "School date changed. Refresh today's plan."}, status.HTTP_409_CONFLICT)
         result = launch_institution_day(
-            coordinator=request.user, institution=org,
+            coordinator=request.user, institution=org, now=now,
         )
         return no_store_response(result, status.HTTP_202_ACCEPTED)
 
