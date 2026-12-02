@@ -234,3 +234,14 @@ class DailyPinRevocationLockOrderTests(TestCase):
         state.refresh_from_db()
         self.assertIsNone(state.current_teacher_id)
         self.assertFalse(TeachingSession.objects.filter(classroom=self.management).exists())
+
+
+    def test_pin_claim_requires_exactly_one_board_session(self):
+        with self.assertRaisesMessage(PermissionDenied, "Exactly one valid board session"):
+            claim_shift_teacher(shift=self.shift, teacher_id=str(self.teacher.pk), pin="0000")
+        with self.assertRaisesMessage(PermissionDenied, "Exactly one valid board session"):
+            claim_shift_teacher(
+                shift=self.shift, teacher_id=str(self.teacher.pk), pin="0000",
+                room_session=object(), lobby_session=object(),
+            )
+        self.assertFalse(ShiftTeachingState.objects.filter(shift=self.shift).exists())

@@ -385,6 +385,8 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
 @transaction.atomic
 def claim_shift_teacher(*, shift, teacher_id, pin,
                         room_session=None, lobby_session=None, now=None):
+    if (room_session is None) == (lobby_session is None):
+        raise PermissionDenied("Exactly one valid board session is required.")
     # A planned shift can be edited by the coordinator until it begins.
     # Align with update_shift's lock order (class -> shift), and serialize
     # native TeachingSession starts on the classroom row.
