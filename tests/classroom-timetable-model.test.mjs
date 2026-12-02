@@ -148,11 +148,13 @@ test('weekly editing defaults to a future date and excludes historical predecess
   assert.equal(draft.effective_from, tomorrow)
   assert.equal(futureTimetableDraft({ ...original, effective_from: '2026-11-15' }, {}, today).effective_from, '2026-11-15')
   assert.deepEqual(editableWeeklyRules([{ ...original, effective_until: today }, { ...original, id: 'next', effective_from: tomorrow }], today).map(r => r.id), ['next'])
-  const payload = { class_id: 'class-a', room_id: 'r1', label: 'Morning', effective_from: tomorrow, effective_until: null, enabled: true, auto_prepare: true }
+  const payload = { class_id: 'class-a', room_id: 'r1', label: 'Morning', effective_from: tomorrow, effective_until: null, enabled: true, auto_prepare: true,
+    start_time: '07:00', end_time: '07:50', weekdays: [6], periods: [{ teacher_id: 't1', subject: 'Maths', start_time: '07:00', end_time: '07:50', weekdays: [6] }] }
   const receipt = { ...payload, id: 'next', revision: 0, supersedes_id: 'old', previous_revision: 4, previous_effective_until: today }
-  assert.equal(verifiedWeeklySaveReceipt(receipt, draft, payload), true)
-  for (const wrong of [{ supersedes_id: 'other' }, { previous_effective_until: tomorrow }, { previous_revision: 3 }, { room_id: 'other' }, { effective_from: today }]) {
-    assert.equal(verifiedWeeklySaveReceipt({ ...receipt, ...wrong }, draft, payload), false)
+  assert.equal(verifiedWeeklySaveReceipt(receipt, draft, payload, today), true)
+  for (const wrong of [{ supersedes_id: 'other' }, { previous_effective_until: tomorrow }, { previous_revision: 3 }, { room_id: 'other' }, { effective_from: today }, { periods: [] }, { periods: [{ ...payload.periods[0], subject: 'Wrong' }] }]) {
+    assert.equal(verifiedWeeklySaveReceipt({ ...receipt, ...wrong }, draft, payload, today), false)
   }
-  assert.equal(verifiedWeeklySaveReceipt({ ...payload, id: 'old', revision: 4 }, draft, payload), true)
+  assert.equal(verifiedWeeklySaveReceipt({ ...payload, id: 'old', revision: 4 }, draft, payload, today), false)
+  assert.equal(verifiedWeeklySaveReceipt({ ...payload, id: 'old', revision: 4 }, { ...draft, original_effective_from: tomorrow }, payload, today), true)
 })

@@ -251,6 +251,6 @@ test('future recurring changes preserve the prior rule and fence stale materiali
   assert.match(backend, /select_for_update\(of=\("self",\), nowait=True\)/)
   assert.match(backend, /getattr\(cause, "sqlstate", None\) == "55P03"/)
   assert.match(workspace, /editableWeeklyRules\(classRoutines, nepalDate\(\)\)/)
-  assert.match(workspace, /verifiedWeeklySaveReceipt\(result.data, draft, payload\)/)
+  assert.match(workspace, /verifiedWeeklySaveReceipt\(result.data, draft, payload, decisionDay\)/)
   assert.match(editor, /Apply changes from/)
 })

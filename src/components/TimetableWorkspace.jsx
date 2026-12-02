@@ -255,7 +255,8 @@ export default function TimetableWorkspace({
     }
     const payload = timetablePayload(draft)
     if (payload.error) { setError(payload.error); return }
-    if (draft.id && payload.effective_from <= nepalDate()) {
+    const decisionDay = nepalDate()
+    if (draft.id && payload.effective_from <= decisionDay) {
       setError('Choose tomorrow or a later date. Use Change this date for today.'); return
     }
     if (draft.id && !window.confirm('Apply recurring changes from ' + payload.effective_from + '? Earlier dates and recorded periods will be preserved.')) return
@@ -266,7 +267,7 @@ export default function TimetableWorkspace({
       const result = draft.id
         ? await updateWeeklyRoutine(orgId, draft.id, { ...payload, revision: draft.revision })
         : await createWeeklyRoutine(orgId, payload)
-      if (!result.ok || !verifiedWeeklySaveReceipt(result.data, draft, payload)) {
+      if (!result.ok || !verifiedWeeklySaveReceipt(result.data, draft, payload, decisionDay)) {
         if (result.ok || result.uncertain) {
           setRoutinesReady(false)
           setError('Save not confirmed. Reload the timetable and check its effective dates before trying again.')

@@ -209,19 +209,35 @@ export function editableWeeklyRules(rules, today = nepalDate()) {
 
 export function futureTimetableDraft(rule, options = {}, today = nepalDate()) {
   const draft = timetableDraft(rule, options)
-  if (rule) draft.effective_from = [rule.effective_from, addDays(today, 1)].sort().at(-1)
+  if (rule) {
+    draft.original_effective_from = rule.effective_from
+    draft.effective_from = [rule.effective_from, addDays(today, 1)].sort().at(-1)
+  }
   return draft
 }
 
-export function verifiedWeeklySaveReceipt(value, draft, payload) {
+// Compare named teaching periods independent of serialized ordering.
+const weeklyPeriodSignature = periods => Array.isArray(periods) ? JSON.stringify(periods.map(period =>
+  JSON.stringify([period.teacher_id, period.subject, period.start_time, period.end_time,
+    Array.isArray(period.weekdays) ? [...period.weekdays].sort((a, b) => a - b) : null])).sort()) : null
+
+export function verifiedWeeklySaveReceipt(value, draft, payload, decisionDay = nepalDate()) {
   if (!value || typeof value.id !== 'string' || !value.id ||
       value.class_id !== payload.class_id || value.room_id !== payload.room_id ||
       value.label !== payload.label || value.effective_from !== payload.effective_from ||
       (value.effective_until || null) !== (payload.effective_until || null) ||
-      value.enabled !== payload.enabled || value.auto_prepare !== payload.auto_prepare) return false
+      value.enabled !== payload.enabled || value.auto_prepare !== payload.auto_prepare ||
+      value.start_time !== payload.start_time || value.end_time !== payload.end_time ||
+      !Array.isArray(value.weekdays) || !Array.isArray(payload.weekdays) ||
+      JSON.stringify([...value.weekdays].sort()) !== JSON.stringify([...payload.weekdays].sort()) ||
+      !Array.isArray(value.periods) || !Array.isArray(payload.periods) ||
+      weeklyPeriodSignature(value.periods) !== weeklyPeriodSignature(payload.periods)) return false
   if (!draft.id) return value.revision === 0 && !value.supersedes_id
-  if (value.id === draft.id) return value.revision === draft.revision + 1 && !value.supersedes_id
-  return value.supersedes_id === draft.id && value.revision === 0 &&
+  if (!validIsoDay(draft.original_effective_from) || !validIsoDay(decisionDay) ||
+      payload.effective_from <= decisionDay) return false
+  const mustSplit = draft.original_effective_from <= decisionDay
+  if (!mustSplit) return value.id === draft.id && value.revision === draft.revision + 1 && !value.supersedes_id
+  return value.id !== draft.id && value.supersedes_id === draft.id && value.revision === 0 &&
     value.previous_revision === draft.revision + 1 &&
     value.previous_effective_until === addDays(payload.effective_from, -1)
 }
