@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from classrooms.access import classroom_accepts_changes
@@ -457,6 +458,12 @@ def room_shifts_today(*, session, now=None):
         classroom_id__in=classes,
         opens_at__lt=now + timedelta(days=1),
         closes_at__gt=now - timedelta(days=1),
+    ).filter(
+        Q(weekly_routine__isnull=True)
+        | Q(weekly_routine__room_id=session.room_id)
+        # Opened shifts may need explicit teacher-approved idle transfer or
+        # recovery on another allowed board. Do not hide an existing turn.
+        | Q(status=ClassShift.Status.ACTIVE)
     ).select_related("weekly_routine").order_by("opens_at", "classroom__name", "pk")
     # Multiple classes can start at the same time on a shared room board.
     # Always present them in a stable order across polls and devices.

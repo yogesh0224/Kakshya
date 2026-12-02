@@ -4,7 +4,7 @@ import TimetableWorkspace from './TimetableWorkspace'
 import { verifyTeacherReadiness, teacherReadinessDirectory } from '../lib/teacherReadiness'
 import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import { firstClassRoomStep } from '../lib/institutionFirstClass'
-import { resolveLaunchRoom } from '../lib/classroomLaunchRoom'
+import { resolveShiftLaunchRoom } from '../lib/classroomLaunchRoom'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
@@ -552,17 +552,22 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
 
   async function launchClass(shiftItem) {
     if (!selected || busy || !teacherLaunchAllowed) return
-    const room = resolveLaunchRoom(pairedClassRooms, launchRooms[shiftItem.id])
+    const room = resolveShiftLaunchRoom(pairedClassRooms, shiftItem, launchRooms[shiftItem.id])
     if (!room) {
-      setError(pairedClassRooms.length > 0 ? 'Choose the room board explicitly before launching.' : 'Assign this class to a paired room board before launching.')
+      setError(shiftItem.weekly_routine_id
+        ? 'The scheduled room is not available for preparation. Check Schedule and Rooms.'
+        : pairedClassRooms.length > 0 ? 'Choose the room board explicitly before preparing.' : 'Assign this class to a paired room board before preparing.')
       return
     }
     const launched = await act('shift-launch',
-      () => launchRoomShift(orgId, room.id, shiftItem.id),
-      'Class launched for ' + roomLabel(room.name) +
-        '. The opening QR/code will appear automatically on its paired board.')
-    if (launched) {
+      () => launchRoomShift(orgId, room.id, shiftItem.id))
+    if (launched?.launch_ready === true && launched.shift_id === shiftItem.id && launched.room_id === room.id) {
       setShiftId(shiftItem.id)
+      setNotice('Classroom prepared for ' + roomLabel(room.name) +
+        '. The board will offer the opening or PIN at the appropriate time. Teaching has not started.')
+      await refreshDayPlan()
+    } else if (launched) {
+      setError('Preparation could not be verified. Refresh today’s status before retrying.')
     }
   }
 
@@ -999,10 +1004,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
               </p>
             </div>
             {item.status === 'planned' && <div className="flex flex-wrap items-center gap-2">
-              {(pairedClassRooms.length > 1 || (pairedClassRooms.length === 1 && launchRooms[item.id] && !resolveLaunchRoom(pairedClassRooms, launchRooms[item.id]))) && <select className={input}
+              {!item.weekly_routine_id && (pairedClassRooms.length > 1 || (pairedClassRooms.length === 1 && launchRooms[item.id] && !resolveShiftLaunchRoom(pairedClassRooms, item, launchRooms[item.id]))) && <select className={input}
                 disabled={Boolean(busy)}
                 aria-label={'Daily launch room for ' + item.label}
-                value={resolveLaunchRoom(pairedClassRooms, launchRooms[item.id])?.id || ''}
+                value={resolveShiftLaunchRoom(pairedClassRooms, item, launchRooms[item.id])?.id || ''}
                 onChange={(event) => setLaunchRooms((previous) => ({
                   ...previous, [item.id]: event.target.value,
                 }))}>
@@ -1011,13 +1016,15 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
                   {roomLabel(room.name)}
                 </option>)}
               </select>}
+              {item.weekly_routine_id && !resolveShiftLaunchRoom(pairedClassRooms, item) &&
+                <p className="w-full text-[12px] text-attention-strong">Scheduled room unavailable. Check the timetable and connect its board.</p>}
               <button type="button" className={button}
-                disabled={Boolean(busy) || !resolveLaunchRoom(pairedClassRooms, launchRooms[item.id]) || !teacherLaunchAllowed}
+                disabled={Boolean(busy) || !resolveShiftLaunchRoom(pairedClassRooms, item, launchRooms[item.id]) || !teacherLaunchAllowed}
                 onClick={() => launchClass(item)}>
-                <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
-                  resolveLaunchRoom(pairedClassRooms, launchRooms[item.id])
-                    ? 'Launch class on ' + roomLabel(resolveLaunchRoom(pairedClassRooms, launchRooms[item.id]).name)
-                    : 'Choose room to launch'}
+                <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Preparing…' :
+                  resolveShiftLaunchRoom(pairedClassRooms, item, launchRooms[item.id])
+                    ? 'Prepare class on ' + roomLabel(resolveShiftLaunchRoom(pairedClassRooms, item, launchRooms[item.id]).name)
+                    : item.weekly_routine_id ? 'Scheduled room unavailable' : 'Choose room to prepare'}
               </button>
             </div>}
           </div>)}

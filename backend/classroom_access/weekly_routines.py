@@ -438,6 +438,23 @@ def _periods_for_day(rule, local_day, override=None):
     return []
 
 
+def _room_occupying_shifts(room):
+    """Use scheduled room identity, not all rooms allowed for a class.
+
+    One-off shifts have no persisted scheduled-room FK, so conservatively
+    retain their existing class-room scope. Also retain actual occupied
+    rooms for opened/unfinished shifts, including approved board transfers.
+    """
+    return ClassShift.objects.filter(
+        Q(weekly_routine__room_id=room.pk)
+        | Q(weekly_routine__isnull=True,
+            classroom_id__in=room.classrooms.values("pk"))
+        | Q(status__in=(ClassShift.Status.ACTIVE, ClassShift.Status.CLOSING,
+                       ClassShift.Status.RECOVERY),
+            board_teaching__room_session__room_id=room.pk)
+    )
+
+
 def _other_room_conflicts(rule, day, start, end, *, exclude_shift_id=None):
     """An override cannot silently displace another class in its room."""
     other_rules = WeeklyRoutine.objects.filter(
@@ -455,8 +472,8 @@ def _other_room_conflicts(rule, day, start, end, *, exclude_shift_id=None):
         other_start, other_end = _times(other, day)
         if start < other_end and other_start < end:
             raise ValidationError("Another class is scheduled in this room at that time.")
-    other_shifts = ClassShift.objects.filter(
-        classroom__room_devices=rule.room, local_date=day,
+    other_shifts = _room_occupying_shifts(rule.room).filter(
+        local_date=day,
         opens_at__lt=end, closes_at__gt=start,
         status__in=[
             ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE,
@@ -885,8 +902,7 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
                     opens_at__lt=end, closes_at__gt=start,
                 ).exists():
                     continue
-                if ClassShift.objects.filter(
-                    classroom__room_devices=rule.room,
+                if _room_occupying_shifts(rule.room).filter(
                     local_date=local_day,
                     status__in=[
                         ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE,

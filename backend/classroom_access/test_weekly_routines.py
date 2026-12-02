@@ -259,6 +259,10 @@ class WeeklyRoutineTests(TestCase):
         accepted = launch(right_id)
         self.assertEqual(accepted.status_code, 202, accepted.data)
         self.assertTrue(paired_room_launch_ready(shift=shift, room_session=right, now=self.early))
+        from .room_services import room_shifts_today
+        self.assertEqual(room_shifts_today(session=wrong, now=self.early), [])
+        self.assertEqual([row["id"] for row in room_shifts_today(session=right, now=self.early)],
+                         [str(shift.pk)])
         shift.refresh_from_db()
         self.assertEqual(shift.status, ClassShift.Status.PLANNED)
 
@@ -1102,3 +1106,64 @@ class WeeklyRoutineTests(TestCase):
             }, format="json")
         self.assertEqual(missing.status_code, 400, missing.data)
         self.assertEqual(invalid.status_code, 400, invalid.data)
+
+
+    def test_two_classes_allowed_in_both_rooms_materialize_in_distinct_scheduled_rooms(self):
+        from .models import RoomDevice
+        from .room_services import room_shifts_today
+
+        first_room = RoomDevice.objects.get(pk=self.room["room"]["id"])
+        first_room.classrooms.add(self.science)
+        ClassMembership.objects.create(
+            classroom=self.science, user=self.outsider, role="teacher",
+        )
+        other = self.manager.post(
+            f"/api/institutions/{self.org.pk}/room-devices/",
+            {"name": "Room 202", "class_ids": [str(self.management.pk), str(self.science.pk)]},
+            format="json",
+        )
+        self.assertEqual(other.status_code, 201, other.data)
+        self.pair(other.data["pairing_code"])
+        first = self.make()
+        second = self.make(
+            class_id=str(self.science.pk), room_id=other.data["room"]["id"],
+            teacher_id=str(self.outsider.pk), label="Science period", subject="Science",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 2)
+        self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 0)
+
+        for routine, room_id, classroom in (
+            (first, self.room["room"]["id"], self.management),
+            (second, other.data["room"]["id"], self.science),
+        ):
+            shift = ClassShift.objects.get(weekly_routine_id=routine.data["id"])
+            session = RoomDeviceSession.objects.get(room_id=room_id, revoked_at__isnull=True)
+            self.assertEqual([row["id"] for row in room_shifts_today(
+                session=session, now=self.early)], [str(shift.pk)])
+            with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+                listing = self.manager.get(
+                    f"/api/institutions/{self.org.pk}/classes/{classroom.pk}/class-shifts/",
+                )
+            self.assertEqual(listing.status_code, 200, listing.data)
+            item = next(row for row in listing.data["shifts"] if row["id"] == str(shift.pk))
+            self.assertEqual(item["scheduled_room_id"], room_id)
+
+        # Keep the date-only room collision check on the same exact scope.
+        from .weekly_routines import _other_room_conflicts
+        rule = WeeklyRoutine.objects.get(pk=first.data["id"])
+        shift = ClassShift.objects.get(weekly_routine=rule)
+        _other_room_conflicts(rule, self.local_day, shift.opens_at, shift.closes_at,
+                              exclude_shift_id=shift.pk)
+
+    def test_room_occupancy_preserves_conservative_one_off_scope(self):
+        from .models import RoomDevice
+        from .weekly_routines import _room_occupying_shifts
+
+        room = RoomDevice.objects.get(pk=self.room["room"]["id"])
+        room.classrooms.add(self.science)
+        # A one-off does not persist a selected room. Its potential occupancy
+        # cannot safely be narrowed just because weekly rules now can.
+        self.assertTrue(_room_occupying_shifts(room).filter(pk=self.science_shift.pk).exists())
+        self.assertTrue(_room_occupying_shifts(room).filter(pk=self.shift.pk).exists())

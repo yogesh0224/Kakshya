@@ -140,7 +140,9 @@ class ClassShiftListCreateView(CoordinatorAccessView):
         classroom = self.classroom(request, org_id, class_id)
         from .weekly_routines import ensure_weekly_day
         ensure_weekly_day(classroom=classroom)
-        shifts = ClassShift.objects.filter(classroom=classroom).prefetch_related(
+        shifts = ClassShift.objects.filter(classroom=classroom).select_related(
+            "weekly_routine",
+        ).prefetch_related(
             "periods__teacher",
         ).order_by("opens_at")
         return Response({"shifts": [{
@@ -153,6 +155,8 @@ class ClassShiftListCreateView(CoordinatorAccessView):
             "status": shift.status,
             "revision": shift.revision,
             "weekly_routine_id": str(shift.weekly_routine_id) if shift.weekly_routine_id else None,
+            # Current scheduled target for preparation, not historical room attribution.
+            "scheduled_room_id": str(shift.weekly_routine.room_id) if shift.weekly_routine_id else None,
             "periods": [serialize_period(period) for period in shift.periods.all()],
         } for shift in shifts]})
 

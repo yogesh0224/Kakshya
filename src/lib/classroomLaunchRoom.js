@@ -8,3 +8,15 @@ export function resolveLaunchRoom(pairedRooms, selectedRoomId = '') {
   if (selectedRoomId) return rooms.find((room) => String(room.id) === String(selectedRoomId)) || null
   return rooms.length === 1 ? rooms[0] : null
 }
+
+
+// The server supplies the exact weekly room. Never treat an omitted target
+// (older API or malformed data) as permission to choose a different room.
+export function resolveShiftLaunchRoom(pairedRooms, shift, selectedRoomId = '') {
+  if (!shift || typeof shift.id !== 'string') return null
+  if (shift.weekly_routine_id) {
+    if (typeof shift.scheduled_room_id !== 'string' || !shift.scheduled_room_id) return null
+    return resolveLaunchRoom(pairedRooms, shift.scheduled_room_id)
+  }
+  return resolveLaunchRoom(pairedRooms, selectedRoomId)
+}
