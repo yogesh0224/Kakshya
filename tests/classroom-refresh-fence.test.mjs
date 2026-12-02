@@ -57,7 +57,12 @@ test('teardown invalidation ignores old responses without blocking new requests'
 test('shared-board screen fences out-of-order responses and sign-in/sign-out transitions', () => {
   const board = readFileSync(new URL('../src/pages/ClassBoardPage.jsx', import.meta.url), 'utf8')
   assert.match(board, /const ticket = refreshFenceRef\.current\.beginRefresh\(\)/)
-  assert.match(board, /if \(!refreshFenceRef\.current\.shouldApply\(ticket\)\) return result/)
+  assert.match(board, /if \(!refreshFenceRef\.current\.shouldApply\(ticket\)\) return expectedRoomId \? \{ ok: false, skipped: true \} : result/)
+  assert.match(board, /if \(expectedRoomId && \(!result\.ok \|\| mode !== 'room' \|\| result\.data\?\.room_id !== expectedRoomId\)\)/)
+  const refresh = board.slice(board.indexOf('const refresh = useCallback'), board.indexOf('async function logIn('))
+  assert.ok(refresh.indexOf('!refreshFenceRef.current.shouldApply(ticket)') >= 0)
+  assert.ok(refresh.indexOf('!refreshFenceRef.current.shouldApply(ticket)') < refresh.indexOf('setLobby('))
+  assert.ok(refresh.indexOf('result.data?.room_id !== expectedRoomId') < refresh.indexOf('setLobby('))
   assert.match(board, /refreshFenceRef\.current\.beginSessionChange\(\)/)
   assert.match(board, /refreshFenceRef\.current\.endSessionChange\(\)/)
   assert.match(board, /refreshFenceRef\.current\.invalidate\(\)/)
