@@ -349,6 +349,19 @@ def _aware(value):
     return value
 
 
+def _lock_shift_authority(*, coordinator, classroom):
+    # Caller holds class and, for existing shifts, shift first. Roster
+    # removal and account suspension serialize on the institution.
+    if not classroom.organization_id:
+        raise PermissionDenied("Institution-owned classrooms only.")
+    institution = Institution.objects.select_for_update().get(pk=classroom.organization_id)
+    classroom.organization = institution
+    require_class_coordinator(coordinator, classroom)
+    if not classroom_accepts_changes(classroom):
+        raise ValidationError("The class is not active.")
+    return institution
+
+
 @transaction.atomic
 def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_at,
                  timezone_name="Asia/Kathmandu"):
@@ -369,15 +382,14 @@ def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_
     if opens_at.astimezone(tz).date() != local_date:
         raise ValidationError("Shift start must be on the stated local date.")
     classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
-    require_class_coordinator(coordinator, classroom)
-    if not classroom_accepts_changes(classroom):
-        raise ValidationError("The class is not active.")
+    _lock_shift_authority(coordinator=coordinator, classroom=classroom)
     if ClassShift.objects.filter(
         classroom=classroom, local_date=local_date, label=label,
     ).exists():
         raise ValidationError("This class already has a shift with that label on this date.")
+    # An overnight one-off can overlap the next local day's shift.
     if ClassShift.objects.filter(
-        classroom=classroom, local_date=local_date,
+        classroom=classroom,
     ).exclude(status=ClassShift.Status.CANCELLED).filter(
         opens_at__lt=closes_at, closes_at__gt=opens_at,
     ).exists():
@@ -399,10 +411,8 @@ def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
     """Change only a future planned shift. Never move active or historic lessons."""
     # Same lock order as create_shift: class first, shift second.
     classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
-    require_class_coordinator(coordinator, classroom)
-    if not classroom_accepts_changes(classroom):
-        raise ValidationError("The class is not active.")
     shift = ClassShift.objects.select_for_update().get(pk=shift.pk, classroom=classroom)
+    _lock_shift_authority(coordinator=coordinator, classroom=classroom)
     now = now or timezone.now()
     if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
         raise ValidationError("Only planned shifts that have not started can be edited.")
@@ -463,10 +473,10 @@ def cancel_shift(*, coordinator, shift, expected_revision, now=None):
     """Safely cancel an unopened future shift, without deleting any records."""
     # Match the class -> shift lock ordering used by edits and QR approval.
     classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
-    require_class_coordinator(coordinator, classroom)
     shift = ClassShift.objects.select_for_update().get(
         pk=shift.pk, classroom=classroom,
     )
+    _lock_shift_authority(coordinator=coordinator, classroom=classroom)
     now = now or timezone.now()
     if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
         raise ValidationError(
@@ -498,7 +508,8 @@ def create_period(*, coordinator, shift, teacher, position, subject,
     # its FK while holding only the shift lock.
     classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
     shift = ClassShift.objects.select_for_update().get(pk=shift.pk, classroom=classroom)
-    require_class_coordinator(coordinator, classroom)
+    _lock_shift_authority(coordinator=coordinator, classroom=classroom)
+    teacher.refresh_from_db(fields=["is_active"])
     if shift.status != ClassShift.Status.PLANNED:
         raise ValidationError("Only planned shifts can be edited.")
     if not eligible_teacher(teacher, shift.classroom):

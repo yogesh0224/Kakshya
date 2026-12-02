@@ -16,12 +16,16 @@ from zoneinfo import ZoneInfo
 
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.utils import timezone
+
+from classrooms.models import Classroom
+from operations.models import Institution
 
 from classrooms.access import classroom_accepts_changes
 
 
-from .models import ClassShift, RoomDeviceSession
+from .models import ClassShift, RoomDevice, RoomDeviceSession
 from .room_services import valid_room_session
 from .services import audit, require_coordinator
 
@@ -84,10 +88,20 @@ def paired_room_launch_ready(*, shift, room_session, now=None):
     return routine_auto_ready(shift=shift, room_session=room_session, now=now)
 
 
+@transaction.atomic
 def launch_room_shift(*, coordinator, shift, room, now=None):
     """Authorize a specific scheduled class on a specific paired room board."""
-    now = now or timezone.now()
     require_coordinator(coordinator, room.institution)
+    requested_revision = shift.revision
+    classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
+    shift = ClassShift.objects.select_for_update().get(pk=shift.pk, classroom=classroom)
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    institution = Institution.objects.select_for_update().get(pk=room.institution_id)
+    room.institution = institution
+    require_coordinator(coordinator, institution)
+    now = now or timezone.now()
+    if shift.revision != requested_revision:
+        raise ValidationError("This shift changed. Refresh today's plan before launching.")
     if not room.enabled or shift.classroom.organization_id != room.institution_id:
         raise PermissionDenied("This room belongs to a different institution.")
     if not room.classrooms.filter(pk=shift.classroom_id).exists():
@@ -119,12 +133,15 @@ def launch_room_shift(*, coordinator, shift, room, now=None):
 
     seconds_left = max(1, int((shift.closes_at - now).total_seconds()))
     ttl = min(LAUNCH_MAX_SECONDS, seconds_left)
-    cache.set(_key(shift.pk, session.pk), shift.revision, timeout=ttl)
     audit(
         institution=room.institution, classroom=shift.classroom,
         actor=coordinator, action="room_shift_launch_requested",
         target_id=shift.pk,
     )
+    # Preserve synchronous cache receipt semantics for existing clients;
+    # the cache entry remains scoped to this exact locked shift revision
+    # and paired session, not an independent grant to teach.
+    cache.set(_key(shift.pk, session.pk), shift.revision, timeout=ttl)
     return {"shift_id": str(shift.pk), "room_id": str(room.pk),
             "room_name": room.name, "launch_ready": True,
             "expires_at": now + timedelta(seconds=ttl)}

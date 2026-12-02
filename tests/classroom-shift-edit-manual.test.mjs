@@ -57,13 +57,27 @@ test('legacy shift mutation decisions use class-first locks and the post-lock cl
   const cancel = source.slice(source.indexOf('def cancel_shift('), source.indexOf('def create_period('))
   const period = source.slice(source.indexOf('def create_period('), source.indexOf('def borrow_next_period_minutes('))
   const classLock = create.indexOf('Classroom.objects.select_for_update()')
-  assert.ok(classLock >= 0 && create.indexOf('require_class_coordinator(coordinator, classroom)', classLock) > classLock)
+  assert.ok(classLock >= 0 && create.indexOf('_lock_shift_authority(coordinator=coordinator, classroom=classroom)', classLock) > classLock)
+  const authority = source.slice(source.indexOf('def _lock_shift_authority('), source.indexOf('def create_shift('))
+  assert.ok(authority.indexOf('Institution.objects.select_for_update()') >= 0 &&
+    authority.indexOf('Institution.objects.select_for_update()') < authority.indexOf('require_class_coordinator(coordinator, classroom)'))
   for (const mutation of [update, cancel]) {
     const klass = mutation.indexOf('Classroom.objects.select_for_update()')
     const shift = mutation.indexOf('ClassShift.objects.select_for_update()')
     const clock = mutation.indexOf('now = now or timezone.now()')
-    assert.ok(klass >= 0 && klass < shift && shift < clock && clock < mutation.indexOf('now >= shift.opens_at'))
+    const authority = mutation.indexOf('_lock_shift_authority(')
+    assert.ok(klass >= 0 && klass < shift && shift < authority && authority < clock && clock < mutation.indexOf('now >= shift.opens_at'))
   }
   assert.ok(period.indexOf('Classroom.objects.select_for_update()') >= 0 &&
     period.indexOf('Classroom.objects.select_for_update()') < period.indexOf('ClassShift.objects.select_for_update()'))
+})
+
+
+test('one-off creation checks overlapping absolute windows and period writes refresh authority', () => {
+  const source = read('backend/classroom_access/services.py')
+  const create = source.slice(source.indexOf('def create_shift('), source.indexOf('def update_shift('))
+  assert.match(create, /ClassShift.objects.filter\(\s*classroom=classroom,\s*\).exclude\(status=ClassShift.Status.CANCELLED\).filter\(\s*opens_at__lt=closes_at, closes_at__gt=opens_at,/)
+  const period = source.slice(source.indexOf('def create_period('), source.indexOf('def borrow_next_period_minutes('))
+  assert.ok(period.indexOf('_lock_shift_authority(') < period.indexOf('teacher.refresh_from_db('))
+  assert.ok(period.indexOf('teacher.refresh_from_db(') < period.indexOf('eligible_teacher('))
 })

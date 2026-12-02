@@ -483,3 +483,17 @@ class RoomDayLaunchTests(TestCase):
         self.assertEqual(client.get(self.url).status_code, 403)
         self.assertEqual(client.post(self.url, {}, format="json").status_code, 403)
         self.assertFalse(ShiftTeachingState.objects.exists())
+
+
+    def test_manual_launch_rejects_stale_shift_revision(self):
+        from django.core.exceptions import ValidationError
+        from .models import RoomDevice
+        from .room_launch import launch_room_shift, _key
+        stale = ClassShift.objects.get(pk=self.shift.pk)
+        ClassShift.objects.filter(pk=stale.pk).update(revision=stale.revision + 1)
+        room = RoomDevice.objects.get(pk=self.room["room"]["id"])
+        session = RoomDeviceSession.objects.get(room=room, revoked_at__isnull=True)
+        with self.assertRaises(ValidationError):
+            launch_room_shift(coordinator=self.coordinator, shift=stale, room=room, now=self.now)
+        self.assertIsNone(cache.get(_key(stale.pk, session.pk)))
+        self.assertEqual(ClassShift.objects.get(pk=stale.pk).status, ClassShift.Status.PLANNED)

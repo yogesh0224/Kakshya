@@ -225,9 +225,22 @@ def create_shift_activation_challenge(*, shift_id, session=None, room_session=No
     """Issue a one-use QR only for this signed-in class or paired room board."""
     if (session is None) == (room_session is None):
         raise PermissionDenied("A valid board session is required.")
-    # Lock only the shift row. Classroom.organization is nullable.
-    shift = ClassShift.objects.select_for_update().get(pk=shift_id)
+    # Match approval and claim ordering. Challenge insertion references the
+    # board session; do not insert under a stale, concurrently revoked board.
+    classroom_id = ClassShift.objects.values_list("classroom_id", flat=True).get(pk=shift_id)
+    classroom = Classroom.objects.select_for_update().get(pk=classroom_id)
+    shift = ClassShift.objects.select_for_update().get(pk=shift_id, classroom=classroom)
+    if session is not None:
+        ClassLobbySession.objects.select_for_update().get(pk=session.pk)
+    else:
+        RoomDevice.objects.select_for_update().get(pk=room_session.room_id)
+    if not classroom.organization_id:
+        raise PermissionDenied("Institution-owned classrooms only.")
+    institution = Institution.objects.select_for_update().get(pk=classroom.organization_id)
+    classroom.organization = institution
     now = now or timezone.now()
+    if not classroom_accepts_changes(classroom):
+        raise PermissionDenied("This class is unavailable.")
     if session is not None:
         session.refresh_from_db()
         if not _valid_lobby(session, now=now) or shift.classroom_id != session.class_account.classroom_id:

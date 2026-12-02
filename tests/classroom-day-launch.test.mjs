@@ -102,3 +102,16 @@ test('Today dashboard and bulk preparation bind to Nepal live date instead of br
   assert.match(api, /body: \{ expected_date: expectedDate \}/)
   assert.match(views, /expected != nepal_day\(now\).isoformat\(\)/)
 })
+
+
+test('manual launch and challenge issue use fresh locked authority and exact shift revision', () => {
+  const launchSource = read('backend/classroom_access/room_launch.py')
+  const launch = launchSource.slice(launchSource.indexOf('def launch_room_shift('), launchSource.indexOf('def finish_room_launch('))
+  const lockOrder = ['Classroom.objects.select_for_update()', 'ClassShift.objects.select_for_update()', 'RoomDevice.objects.select_for_update()', 'Institution.objects.select_for_update()', 'require_coordinator(coordinator, institution)', 'now = now or timezone.now()', 'if shift.revision != requested_revision:', 'cache.set('].map(token => launch.indexOf(token))
+  assert.ok(lockOrder.every((index, i) => index >= 0 && (!i || index > lockOrder[i-1])))
+  const service = read('backend/classroom_access/lobby_services.py')
+  const issue = service.slice(service.indexOf('def create_shift_activation_challenge('), service.indexOf('def _require_planned_room_launch('))
+  const sequence = ['Classroom.objects.select_for_update()', 'ClassShift.objects.select_for_update()', 'RoomDevice.objects.select_for_update()', 'Institution.objects.select_for_update()', 'now = now or timezone.now()', 'not classroom_accepts_changes(classroom)', 'room_session.refresh_from_db()', 'ShiftActivationChallenge.objects.create('].map(token => issue.indexOf(token))
+  assert.ok(sequence.every((index,i) => index >= 0 && (!i || index > sequence[i-1])))
+  assert.match(issue, /ClassLobbySession.objects.select_for_update\(\).get\(pk=session.pk\)/)
+})

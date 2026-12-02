@@ -341,3 +341,37 @@ class ShiftEditAndManualOpenTests(TestCase):
                 {"code": newer.data["manual_code"]}, format="json",
             )
             self.assertEqual(expired.status_code, 403)
+
+
+    def test_one_off_creation_refuses_overlap_across_local_midnight(self):
+        from django.core.exceptions import ValidationError
+        zone = ZoneInfo("Asia/Kathmandu")
+        start = (self.start.astimezone(zone) + timedelta(days=3)).replace(hour=23, minute=30)
+        create_shift(coordinator=self.coordinator, classroom=self.klass,
+                     label="Overnight", local_date=start.date(), opens_at=start,
+                     closes_at=start + timedelta(hours=2))
+        other = start + timedelta(hours=1)
+        with self.assertRaises(ValidationError):
+            create_shift(coordinator=self.coordinator, classroom=self.klass,
+                         label="Overlap next date", local_date=other.date(), opens_at=other,
+                         closes_at=other + timedelta(hours=2))
+
+    def test_one_off_cancel_rechecks_coordinator_under_institution_lock(self):
+        from django.core.exceptions import PermissionDenied
+        from .services import cancel_shift
+        original = Institution.objects.select_for_update
+
+        def revoke_then_lock(*args, **kwargs):
+            InstitutionMembership.objects.filter(
+                institution=self.institution, user=self.coordinator,
+            ).update(active=False)
+            return original(*args, **kwargs)
+
+        # Deterministic seam, not a real two-connection test.
+        with patch.object(Institution.objects, "select_for_update", side_effect=revoke_then_lock):
+            with self.assertRaises(PermissionDenied):
+                cancel_shift(coordinator=self.coordinator, shift=self.shift,
+                             expected_revision=0, now=self.start - timedelta(minutes=1))
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+        self.assertEqual(self.shift.revision, 0)
