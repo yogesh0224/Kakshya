@@ -257,7 +257,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       setClassId(scheduleClass)
     }
   }, [fullSchedulePage, scheduleClass, classes, classId])
-  const dayShifts = shifts.filter((item) => item.local_date === date)
+  const visibleSchoolDate = coordinatorMode === 'today' ? pinDate : date
+  const dayShifts = shifts.filter((item) => item.local_date === visibleSchoolDate)
   const runnableDayShifts = dayShifts.filter((item) => item.status !== 'cancelled')
   const roomDirectoryVerified = roomsReady && !roomsLoading && !roomsReadError && roomsOrgRef.current === orgId
   const classRooms = roomDirectoryVerified ? roomDevices.filter((room) =>
@@ -299,7 +300,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       setLoadedKey(orgId + '/' + selected.id)
       const next = result.data?.shifts || []
       setShifts(next)
-      setShiftId(next.find((s) => s.local_date === date)?.id || next[0]?.id || '')
+      setShiftId(next.find((s) => s.local_date === visibleSchoolDate)?.id || next[0]?.id || '')
     }).catch(() => {
       if (version !== loadVersionRef.current) return
       setLoading(false)
@@ -308,7 +309,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       setError('Could not load classroom records. Please retry.')
     })
     return () => { loadVersionRef.current += 1 }
-  }, [orgId, selected?.id])
+  }, [orgId, selected?.id, pinDate])
 
   useLayoutEffect(() => {
     roomsOrgRef.current = orgId

@@ -6,6 +6,7 @@ const weekdayFor = (date) => {
 }
 
 const localTime = (value) => {
+  if (!value) return ''
   const date = new Date(value)
   return Number.isFinite(date.getTime())
     ? new Intl.DateTimeFormat('en-GB', {
@@ -86,17 +87,16 @@ export function scheduleForDate({
         ? withTeacherNames(Array.isArray(actual.periods) ? actual.periods : [], new Map())
         : null
       const lessonPeriods = committedPeriods || recurringPeriods
+      const scheduledRoom = !actual || (actual.status === 'planned' && dateIsScheduled(rule, date, weekday))
       return {
         id: actual?.id || 'routine-' + rule.id + '-' + date,
         kind: 'recurring',
         ruleId: rule.id,
-        label: actual?.label || change?.label || rule.label,
-        start: actual?.opens_at ? localTime(actual.opens_at)
-          : change?.start_time || rule.start_time,
-        end: actual?.closes_at ? localTime(actual.closes_at)
-          : change?.end_time || rule.end_time,
-        room: actual ? '' : rule.room_name,
-        roomSource: actual ? 'unknown' : 'scheduled',
+        label: actual ? (actual.label || 'Recorded shift') : (change?.label || rule.label),
+        start: actual ? localTime(actual.opens_at) : (change?.start_time || rule.start_time),
+        end: actual ? localTime(actual.closes_at) : (change?.end_time || rule.end_time),
+        room: scheduledRoom ? (rule.room_name || '') : '',
+        roomSource: scheduledRoom && rule.room_name ? 'scheduled' : 'unknown',
         recorded: Boolean(actual),
         periodCount: lessonPeriods.length,
         lessonPeriods,

@@ -234,7 +234,7 @@ test('shared desk checks read receipt before accepting restored session or mater
   const ui = read('src/components/SharedBoardTeachingDesk.jsx')
   const list = ui.slice(ui.indexOf('const materialPoll ='), ui.indexOf('// Restore acknowledged ink'))
   assert.match(list, /const wrongTurn = result\.ok && !validBoardTurnReceipt\(result\.data, shift\)/)
-  assert.match(list, /if \(wrongTurn \|\| result\.status === 401 \|\| result\.status === 403\) \{[\s\S]*?setMaterials\(\[\]\)/)
+  assert.match(list, /if \(wrongTurn \|\| invalidMaterials \|\| result\.status === 401 \|\| result\.status === 403\) \{[\s\S]*?setMaterials\(\[\]\)/)
   assert.ok(list.indexOf('validBoardTurnReceipt(result.data, shift)') < list.indexOf('const incoming ='))
   const restore = ui.slice(ui.indexOf('// Restore acknowledged ink'), ui.indexOf('const captureTargetKey'))
   assert.ok(restore.indexOf('!validBoardTurnReceipt(result.data, shift)') >= 0)

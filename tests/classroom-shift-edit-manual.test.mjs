@@ -8,7 +8,7 @@ test('coordinator can edit only future planned one-time teaching windows', () =>
   const ui = read('src/components/TimetableWorkspace.jsx')
   const api = read('src/lib/classroomAccessApi.js')
   assert.match(ui, /updateClassShift\(orgId, classroom\.id, extraDraft\.id/)
-  assert.match(ui, /const isEditable = \(row, localDate\) => row\.status === 'planned'/)
+  assert.match(ui, /const isEditable = \(row, localDate\) => !row\.ruleUnavailable && row\.status === 'planned'/)
   assert.match(ui, /Date\.parse\(nepalIso\(localDate, row\.start\)\) > Date\.now\(\)/)
   assert.match(ui, /revision: extraDraft\.revision/)
   assert.match(api, /method: 'PATCH', csrf: true/)

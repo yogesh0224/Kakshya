@@ -233,7 +233,7 @@ def day_launch_preview(*, coordinator, institution, now=None):
     return {"local_date": day.isoformat(), "ready": ready, "skipped": skipped}
 
 
-def launch_institution_day(*, coordinator, institution, now=None):
+def launch_institution_day(*, coordinator, institution, now=None, expected_date=None):
     """Coordinator issues intents for all unambiguous paired shifts in one action.
 
     Does not activate shifts, mint a teacher PIN, create a TeachingSession,
@@ -245,7 +245,7 @@ def launch_institution_day(*, coordinator, institution, now=None):
     launched, skipped, automatic = [], list(plan["skipped"]), []
     from .models import RoomDevice
     for item in plan["ready"]:
-        if now.astimezone(DAY_ZONE).date() != timezone.now().astimezone(DAY_ZONE).date():
+        if expected_date is not None and expected_date != timezone.now().astimezone(DAY_ZONE).date().isoformat():
             skipped.append({**item, "reason": "School date changed. Refresh today's plan."})
             continue
         if item.get("auto_prepare"):

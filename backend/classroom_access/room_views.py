@@ -187,6 +187,7 @@ class CoordinatorDayLaunchView(CoordinatorAccessView):
             return no_store_response({"detail": "School date changed. Refresh today's plan."}, status.HTTP_409_CONFLICT)
         result = launch_institution_day(
             coordinator=request.user, institution=org, now=now,
+            expected_date=nepal_day(now).isoformat(),
         )
         return no_store_response(result, status.HTTP_202_ACCEPTED)
 

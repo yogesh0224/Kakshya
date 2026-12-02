@@ -336,12 +336,25 @@ def _validate_rule(*, institution, values, existing_start=None):
     }
 
 
+def _lock_weekly_class(institution, class_id):
+    # Weekly mutations must serialize with claims/materialization on the class
+    # before taking the institution lock. Never wait on a class under it.
+    classroom = Classroom.objects.select_for_update().filter(
+        pk=class_id, organization=institution,
+    ).first()
+    if classroom is None:
+        raise ValidationError("Choose a class in this institution.")
+    return classroom
+
+
 @transaction.atomic
 def create_weekly_routine(*, coordinator, institution, values):
     require_coordinator(coordinator, institution)
-    # Serializes competing creations in one institution on PostgreSQL.
+    _lock_weekly_class(institution, values.get("class_id"))
+    # Serialize competing creations in the same institution.
     from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     data = _validate_rule(institution=institution, values=values)
     periods = _validate_periods(data=data, raw=values.get("periods", []))
     _conflicts(data)
@@ -363,6 +376,7 @@ def create_weekly_routine(*, coordinator, institution, values):
 @transaction.atomic
 def update_weekly_routine(*, coordinator, institution, rule, values, expected_revision):
     require_coordinator(coordinator, institution)
+    _lock_weekly_class(institution, rule.classroom_id)
     from operations.models import Institution
     institution = Institution.objects.select_for_update().get(pk=institution.pk)
     require_coordinator(coordinator, institution)
@@ -539,8 +553,10 @@ def save_weekly_day_override(*, coordinator, institution, rule, values):
     require_coordinator(coordinator, institution)
     if not _date_overrides_enabled():
         raise ValidationError("One-date changes are not enabled on this development server.")
+    _lock_weekly_class(institution, rule.classroom_id)
     from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     rule = WeeklyRoutine.objects.select_for_update(of=("self",)).select_related(
         "classroom", "room", "teacher",
     ).get(pk=rule.pk, classroom__organization=institution)
@@ -584,8 +600,6 @@ def save_weekly_day_override(*, coordinator, institution, rule, values):
          "end_time": item["end_time"].strftime("%H:%M")}
         for item in entries
     ]
-    from classrooms.models import Classroom
-    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
     current = WeeklyRoutineDayOverride.objects.select_for_update().filter(
         routine=rule, local_date=day,
     ).first()
@@ -648,8 +662,10 @@ def remove_weekly_day_override(*, coordinator, institution, rule, on_date,
     require_coordinator(coordinator, institution)
     if not _date_overrides_enabled():
         raise ValidationError("One-date changes are not enabled on this development server.")
+    _lock_weekly_class(institution, rule.classroom_id)
     from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     rule = WeeklyRoutine.objects.select_for_update(of=("self",)).select_related(
         "classroom", "teacher",
     ).get(pk=rule.pk, classroom__organization=institution)
@@ -661,8 +677,6 @@ def remove_weekly_day_override(*, coordinator, institution, rule, on_date,
         raise ValidationError("This date has no one-day change to remove.")
     if type(expected_revision) is not int or expected_revision != special.revision:
         raise ValidationError("This change was updated elsewhere. Refresh it.")
-    from classrooms.models import Classroom
-    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
     now = timezone.now()
     start = datetime.combine(day, rule.start_time, LOCAL_ZONE)
     end = datetime.combine(day, rule.end_time, LOCAL_ZONE)
@@ -707,8 +721,10 @@ def remove_weekly_day_override(*, coordinator, institution, rule, on_date,
 @transaction.atomic
 def skip_weekly_date(*, coordinator, institution, rule, on_date, reason="No class"):
     require_coordinator(coordinator, institution)
+    _lock_weekly_class(institution, rule.classroom_id)
     from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     rule = WeeklyRoutine.objects.select_for_update().get(
         pk=rule.pk, classroom__organization=institution,
     )
@@ -751,8 +767,10 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
     re-planned; an unmaterialized one is generated on its normal local day.
     """
     require_coordinator(coordinator, institution)
+    _lock_weekly_class(institution, rule.classroom_id)
     from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     rule = WeeklyRoutine.objects.select_for_update(of=("self",)).select_related(
         "classroom", "room", "teacher",
     ).get(pk=rule.pk, classroom__organization=institution)
@@ -772,9 +790,7 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
     start, end = _times(rule, day)
     if now >= start:
         raise ValidationError("A class cannot be restored after its scheduled start.")
-    # Use class -> shift lock ordering, matching normal shift edits.
-    from classrooms.models import Classroom
-    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
+    # The class is already locked before institution/rule acquisition.
     # An amended schedule could have occupied this cancelled slot. Restoration
     # must not create a silently overlapping class or room booking.
     existing = ClassShift.objects.select_for_update().filter(
@@ -892,9 +908,8 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
         try:
             with transaction.atomic():
                 klass = Classroom.objects.select_for_update().get(pk=rule.classroom_id)
-                # Re-read the rule under a non-blocking row lock. Weekly writers
-                # lock institution then rule; never wait for that rule while
-                # holding a classroom lock. A busy writer is retried on a later poll.
+                # Re-read the rule under a non-blocking row lock. Never wait
+                # for a busy rule while holding a classroom lock; retry later.
                 rule = WeeklyRoutine.objects.select_for_update(of=("self",), nowait=True).select_related(
                     "classroom__organization", "room", "teacher",
                 ).prefetch_related("period_templates__teacher").get(pk=rule.pk)

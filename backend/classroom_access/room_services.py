@@ -463,7 +463,9 @@ def room_shifts_today(*, session, now=None):
         | Q(weekly_routine__room_id=session.room_id)
         # Opened shifts may need explicit teacher-approved idle transfer or
         # recovery on another allowed board. Do not hide an existing turn.
-        | Q(status__in=(ClassShift.Status.ACTIVE, ClassShift.Status.CLOSING, ClassShift.Status.RECOVERY))
+        | Q(status=ClassShift.Status.ACTIVE)
+        | Q(status__in=(ClassShift.Status.CLOSING, ClassShift.Status.RECOVERY),
+            board_teaching__room_session__room_id=session.room_id)
     ).select_related("weekly_routine").order_by("opens_at", "classroom__name", "pk")
     # Multiple classes can start at the same time on a shared room board.
     # Always present them in a stable order across polls and devices.
