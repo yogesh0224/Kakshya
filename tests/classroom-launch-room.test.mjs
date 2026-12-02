@@ -37,7 +37,7 @@ test('coordinator UI requires room selection, not the first room default', () =>
   const ui = readFileSync(new URL('../src/components/InstitutionClassroomAccess.jsx', import.meta.url), 'utf8')
   assert.match(ui, /resolveShiftLaunchRoom\(pairedClassRooms, shiftItem, launchRooms\[shiftItem\.id\]\)/)
   assert.match(ui, /<option value="">Choose room<\/option>/)
-  assert.match(ui, /pairedClassRooms\.length === 1 && launchRooms\[item\.id\] && !resolveLaunchRoom/)
+  assert.match(ui, /pairedClassRooms\.length === 1 && launchRooms\[item\.id\] && !resolveShiftLaunchRoom/)
   assert.match(ui, /!resolveShiftLaunchRoom\(pairedClassRooms, item, launchRooms\[item\.id\]\)/)
   assert.match(ui, /!item\.weekly_routine_id && \(pairedClassRooms\.length > 1/)
   assert.match(ui, /launched\?\.launch_ready === true && launched\.shift_id === shiftItem\.id && launched\.room_id === room\.id/)

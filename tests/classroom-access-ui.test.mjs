@@ -238,7 +238,7 @@ test('coordinator launches paired room before automatic QR and PIN roster', () =
   assert.match(stage, /Assigned teacher: approve this class opening/i)
   assert.match(stage, /After a teacher approves the opening from their own account/)
   assert.match(stage, /await-coordinator/)
-  assert.match(read('src/components/InstitutionClassroomAccess.jsx'), /Launch class on/)
+  assert.match(read('src/components/InstitutionClassroomAccess.jsx'), /Prepare class on/)
   assert.match(read('backend/classroom_access/room_views.py'), /paired_room_launch_ready/)
 })
 
