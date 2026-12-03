@@ -811,7 +811,14 @@ class BoardMemoryTests(TestCase):
         saved = self.post(self.snapshot(self.ink()))
         self.assertEqual(saved.status_code, 200, saved.data)
         session = TeachingSession.objects.get(pk=self.lesson_id)
+        # Activation updates the shift in the database, not this fixture's
+        # original PLANNED instance. Production recovery reads the fresh row.
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.ACTIVE)
         state = ShiftTeachingState.objects.get(shift=self.shift)
+        self.assertTrue(ShiftTeacherPinUse.objects.filter(
+            shift=self.shift, teacher=self.teacher, room=state.room_session.room,
+        ).exists())
         self.assertFalse(can_recover_board_lesson(session, self.shift, state, now=self.now))
         wrong_room = RoomDevice.objects.create(institution=self.org, name="Other room")
         wrong_room.classrooms.add(self.management)

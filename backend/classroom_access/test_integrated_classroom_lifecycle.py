@@ -85,8 +85,20 @@ class IntegratedClassroomLifecycleTests(TestCase):
                 {"device_token": token, "room_id": room_id}, format="json")
             self.assertEqual(paired.status_code, 200)
             self.assertTrue(paired.cookies["kakshya_room_board"]["httponly"])
-            self.assertEqual(self.board.post(base + "claim/",
-                {"device_token": token, "room_id": room_id}, format="json").status_code, 403)
+            # An exact retry after a lost claim response reissues only the
+            # original cookie, without rotating or creating another session.
+            original = RoomDeviceSession.objects.get(room_id=room_id)
+            retry = APIClient().post(base + "claim/",
+                {"device_token": token, "room_id": room_id}, format="json")
+            self.assertEqual(retry.status_code, 200, retry.data)
+            self.assertEqual(retry.cookies["kakshya_room_board"].value,
+                             paired.cookies["kakshya_room_board"].value)
+            self.assertEqual(RoomDeviceSession.objects.filter(room_id=room_id).count(), 1)
+            self.assertEqual(RoomDeviceSession.objects.get(room_id=room_id).pk, original.pk)
+            self.assertEqual(RoomDeviceSession.objects.get(room_id=room_id).expires_at, original.expires_at)
+            self.assertEqual(APIClient().post(base + "claim/",
+                {"device_token": request.data["code"], "room_id": room_id},
+                format="json").status_code, 403)
             directory = self.manager.get(self.root + "room-devices/")
             room = next(row for row in directory.data["rooms"] if row["id"] == room_id)
             self.assertTrue(room["paired"])
