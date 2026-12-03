@@ -623,10 +623,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       setRoomError('Choose a room name and at least one class.')
       return
     }
+    const owner = getAuthSession()
+    const revision = getAuthRevision()
+    const version = connectionVersion.current
     const issued = await act('room', () => createRoomDevice(orgId, roomName.trim(), roomClassIds, 'board'))
-    if (!issued) return
+    if (!issued || owner?.authSource !== 'django' || getAuthSession()?.userId !== owner.userId ||
+        getAuthRevision() !== revision || connectionVersion.current !== version ||
+        roomsOrgRef.current !== orgId) return
     if (issued.room?.id) {
-      setConnectRoom(issued.room); setConnectCode(''); setConnectApproved(false)
+      // The newly-created room must use the same scoped approval path as
+      // an existing room. Merely setting connectRoom leaves scope null.
+      openConnection(issued.room)
     } else if (issued.pairing_code) {
       setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
     }

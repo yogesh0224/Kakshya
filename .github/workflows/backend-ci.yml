@@ -139,37 +139,43 @@ jobs:
         # This is a disposal-only rehearsal; never run on a local database.
         env:
           PGPASSWORD: kakshya
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
           test "${GITHUB_ACTIONS:-}" = "true"
           test "$POSTGRES_DB" = "kakshya_test"
-          command -v pg_dump
-          command -v pg_restore
-          command -v createdb
-          command -v dropdb
+          test -n "$POSTGRES_CONTAINER"
           export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=kakshya
+          # Use the client binaries from the same disposable PostgreSQL 16
+          # service, not the runner's newer default client. Stream the dump
+          # to the host without a volume or persistent credential.
+          pg16() {
+            docker exec -i -e PGPASSWORD -e PGHOST -e PGPORT -e PGUSER "$POSTGRES_CONTAINER" "$@"
+          }
+          pg16 pg_dump --version
+          pg16 pg_restore --version
 
           python backend/manage.py shell -c 'from authenticate.models import User; from classrooms.models import Classroom, ClassMembership; u = User.objects.create_user(username="ci-restore-teacher", email="ci-restore@example.test", password="Disposable-CI-Only!"); c = Classroom.objects.create(name="CI Restore Marker", created_by=u); ClassMembership.objects.create(classroom=c, user=u, role=ClassMembership.Role.TEACHER, status=ClassMembership.Status.ACTIVE)'
           backup="$(mktemp --suffix=.dump)"
           restore_db="kakshya_restore_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
           cleanup() {
-            dropdb --if-exists "$restore_db" || true
+            pg16 dropdb --if-exists "$restore_db" || true
             rm -f "$backup"
           }
           trap cleanup EXIT
-          pg_dump --format=custom --no-owner --no-acl --dbname="$POSTGRES_DB" --file="$backup"
+          pg16 pg_dump --format=custom --no-owner --no-acl --dbname="$POSTGRES_DB" > "$backup"
           test -s "$backup"
-          createdb "$restore_db"
-          pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_db" "$backup"
+          pg16 createdb "$restore_db"
+          pg16 pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_db" < "$backup"
 
           verify_db() {
-            migrations_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM django_migrations")"
+            migrations_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM django_migrations")"
             test "$migrations_count" -gt 0
-            class_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classroom WHERE name = 'CI Restore Marker'")"
+            class_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classroom WHERE name = 'CI Restore Marker'")"
             test "$class_count" = "1"
-            user_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM authenticate_user WHERE username = 'ci-restore-teacher'")"
+            user_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM authenticate_user WHERE username = 'ci-restore-teacher'")"
             test "$user_count" = "1"
-            membership_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classmembership cm JOIN classrooms_classroom c ON c.id=cm.classroom_id WHERE c.name = 'CI Restore Marker'")"
+            membership_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classmembership cm JOIN classrooms_classroom c ON c.id=cm.classroom_id WHERE c.name = 'CI Restore Marker'")"
             test "$membership_count" = "1"
           }
           verify_db "$POSTGRES_DB"

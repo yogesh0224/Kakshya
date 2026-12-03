@@ -504,7 +504,17 @@ function App() {
         if (!active) return
         setRetrying(false)
         // A superseded /me result cannot authorize the parallel old classes read.
-        if (result.superseded) { setAuthReady(true); return }
+        if (result.superseded) {
+          // StrictMode can discard the first effect after its /me publishes
+          // identity. The surviving effect must still load the directory.
+          // Never reuse its old parallel request across an auth revision.
+          const current = getAuthSession()
+          if (current?.authSource === 'django' && !current.mustChangePassword) {
+            void refreshClassroomDirectory()
+          }
+          setAuthReady(true)
+          return
+        }
         if (result.unavailable) {
           if (cachedIdentity) setAuthUnavailable(true)
           return
@@ -519,9 +529,11 @@ function App() {
           }
           // Do not block the entire router waiting for /api/classes/.
           // Cached records (for this verified identity) can paint immediately.
-          void refreshClassroomDirectory(
-            cachedIdentity?.userId === result.session.userId ? classesRequest : null,
-          )
+          if (!result.session.mustChangePassword) {
+            void refreshClassroomDirectory(
+              cachedIdentity?.userId === result.session.userId ? classesRequest : null,
+            )
+          }
         }
         setAuthReady(true)
       })

@@ -220,3 +220,17 @@ test('credential types are exact and wrong pasted credentials are never truncate
   assert.doesNotMatch(read('src/pages/InstitutionTeacherWorkspacePage.jsx'), /setManualCode\(event.target.value.toUpperCase\(\).replace/)
   assert.doesNotMatch(read('src/components/ClassBoardDayView.jsx'), /pin: event.target.value.replace/)
 })
+
+
+test('new-room creation opens the same fenced approval dialog as existing rooms', () => {
+  const source = read('src/components/InstitutionClassroomAccess.jsx')
+  const add = source.slice(source.indexOf('async function addRoom('), source.indexOf('function openConnection('))
+  assert.match(add, /const revision = getAuthRevision\(\)/)
+  assert.match(add, /getAuthRevision\(\) !== revision/)
+  assert.match(add, /connectionVersion\.current !== version/)
+  assert.match(add, /roomsOrgRef\.current !== orgId/)
+  assert.match(add, /openConnection\(issued\.room\)/)
+  assert.doesNotMatch(add, /setConnectRoom\(/)
+  const open = source.slice(source.indexOf('function openConnection('), source.indexOf('function closeConnection('))
+  assert.match(open, /connectionScope\.current = \{ orgId, roomId: room.id, userId: session.userId, revision: getAuthRevision\(\) \}/)
+})

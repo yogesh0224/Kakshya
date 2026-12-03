@@ -26,7 +26,7 @@ export function subscribeToClassroomLoad(listener) {
 // during React StrictMode's effect replay or rapid navigation.
 export function refreshClassroomDirectory(prefetchedRequest = null) {
   const session = getAuthSession()
-  if (session?.authSource !== 'django' || !session.userId) {
+  if (session?.authSource !== 'django' || !session.userId || session.mustChangePassword) {
     publish({ status: 'idle', error: '', userId: '' })
     return Promise.resolve({ ok: true, classes: [] })
   }
