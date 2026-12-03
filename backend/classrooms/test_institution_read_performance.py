@@ -149,7 +149,13 @@ class InstitutionReadPerformanceTests(APITestCase):
         self.assertEqual([moment["kind"] for moment in replay["trace"]], ["resource", "whiteboard"])
         self.assertEqual(replay["trace"][0]["resource"]["id"], str(shown.pk))
         # Re-evaluate provenance each time, no durable cached authorization.
-        Resource.objects.filter(pk=shown.pk).update(asset=wrong_owner_asset)
+        # Use a distinct foreign-owned asset: the bad resource already uses
+        # wrong_owner_asset and (classroom, asset) must remain unique.
+        replacement_asset = ResourceAsset.objects.create(
+            uploaded_by=self.outsider, original_name="replacement-foreign.pdf",
+            kind=ResourceAsset.Kind.PDF, file="private/replacement-test-only.pdf",
+        )
+        Resource.objects.filter(pk=shown.pk).update(asset=replacement_asset)
         refreshed, _ = self.get_with_queries(self.overview_url)
         changed = next(row for row in refreshed["lessons"] if row["id"] == str(first.pk))
         self.assertEqual(changed["materials"], [])

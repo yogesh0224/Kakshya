@@ -85,8 +85,20 @@ class IntegratedClassroomLifecycleTests(TestCase):
                 {"device_token": token, "room_id": room_id}, format="json")
             self.assertEqual(paired.status_code, 200)
             self.assertTrue(paired.cookies["kakshya_room_board"]["httponly"])
-            self.assertEqual(self.board.post(base + "claim/",
-                {"device_token": token, "room_id": room_id}, format="json").status_code, 403)
+            # A lost response may be retried only for the exact approved
+            # device token and room; it must recover the original cookie.
+            original_session = RoomDeviceSession.objects.get(room_id=room_id)
+            retry = APIClient().post(base + "claim/",
+                {"device_token": token, "room_id": room_id}, format="json")
+            self.assertEqual(retry.status_code, 200, retry.data)
+            self.assertEqual(retry.cookies["kakshya_room_board"].value,
+                             paired.cookies["kakshya_room_board"].value)
+            self.assertEqual(RoomDeviceSession.objects.filter(room_id=room_id).count(), 1)
+            self.assertEqual(RoomDeviceSession.objects.get(room_id=room_id).pk,
+                             original_session.pk)
+            wrong_room = APIClient().post(base + "claim/",
+                {"device_token": token, "room_id": str(self.management.pk)}, format="json")
+            self.assertEqual(wrong_room.status_code, 403, wrong_room.data)
             directory = self.manager.get(self.root + "room-devices/")
             room = next(row for row in directory.data["rooms"] if row["id"] == room_id)
             self.assertTrue(room["paired"])

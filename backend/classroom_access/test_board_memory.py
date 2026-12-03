@@ -812,6 +812,10 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(saved.status_code, 200, saved.data)
         session = TeachingSession.objects.get(pk=self.lesson_id)
         state = ShiftTeachingState.objects.get(shift=self.shift)
+        # Opening is performed through HTTP and updates a different ORM
+        # instance. Read the current shift before evaluating live proof.
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, self.shift.Status.ACTIVE)
         self.assertFalse(can_recover_board_lesson(session, self.shift, state, now=self.now))
         wrong_room = RoomDevice.objects.create(institution=self.org, name="Other room")
         wrong_room.classrooms.add(self.management)

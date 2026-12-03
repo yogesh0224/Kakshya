@@ -409,6 +409,13 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         raise PermissionDenied("This shift must be opened on a supported board.")
     if state is not None and followup_open:
         raise PermissionDenied("The shift must be opened through the existing board state.")
+    # Reject another board before revealing the current turn's busy state.
+    # The locked state is authoritative for exact binding; a permitted
+    # board still undergoes the fresh session/authority checks below.
+    if state is not None and not _is_own_board(
+        state, room_session=room_session, lobby_session=lobby_session,
+    ):
+        raise PermissionDenied("The shift was opened on another board.")
     if state is not None and state.current_teacher_id:
         raise ValidationError("End the current teacher's session before handing over.")
     try:

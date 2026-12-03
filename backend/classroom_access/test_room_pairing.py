@@ -152,7 +152,10 @@ class RoomBoardPairingTests(TestCase):
         self.assertEqual(board.data["assigned_classes"], [{
             "id": str(self.management.pk), "name": "Management",
         }])
-        self.assertEqual(board.data["shifts"], [])
+        # A cancelled opening remains visible as a status, never as a
+        # claimable shift. No Science schedule may leak onto this board.
+        self.assertEqual([(row["id"], row["status"]) for row in board.data["shifts"]],
+                         [(str(self.shift.pk), ClassShift.Status.CANCELLED)])
         self.assertNotIn("Science", str(board.data))
         self.assertNotIn("password", str(board.data))
         self.assertNotIn("pin", str(board.data).lower())

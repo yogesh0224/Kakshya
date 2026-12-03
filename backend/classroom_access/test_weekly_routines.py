@@ -260,9 +260,15 @@ class WeeklyRoutineTests(TestCase):
         self.assertEqual(accepted.status_code, 202, accepted.data)
         self.assertTrue(paired_room_launch_ready(shift=shift, room_session=right, now=self.early))
         from .room_services import room_shifts_today
-        self.assertEqual(room_shifts_today(session=wrong, now=self.early), [])
-        self.assertEqual([row["id"] for row in room_shifts_today(session=right, now=self.early)],
-                         [str(shift.pk)])
+        # The legacy cancelled fixture remains visible in either assigned
+        # room. The actual weekly opening is visible only in its exact room.
+        self.assertEqual([(row["id"], row["status"]) for row in
+                          room_shifts_today(session=wrong, now=self.early)],
+                         [(str(self.shift.pk), ClassShift.Status.CANCELLED)])
+        self.assertCountEqual([(row["id"], row["status"]) for row in
+                               room_shifts_today(session=right, now=self.early)],
+                              [(str(self.shift.pk), ClassShift.Status.CANCELLED),
+                               (str(shift.pk), ClassShift.Status.PLANNED)])
         shift.refresh_from_db()
         self.assertEqual(shift.status, ClassShift.Status.PLANNED)
 
@@ -1140,8 +1146,11 @@ class WeeklyRoutineTests(TestCase):
         ):
             shift = ClassShift.objects.get(weekly_routine_id=routine.data["id"])
             session = RoomDeviceSession.objects.get(room_id=room_id, revoked_at__isnull=True)
-            self.assertEqual([row["id"] for row in room_shifts_today(
-                session=session, now=self.early)], [str(shift.pk)])
+            self.assertCountEqual([(row["id"], row["status"]) for row in
+                                   room_shifts_today(session=session, now=self.early)],
+                                  [(str(self.shift.pk), ClassShift.Status.CANCELLED),
+                                   (str(self.science_shift.pk), ClassShift.Status.CANCELLED),
+                                   (str(shift.pk), ClassShift.Status.PLANNED)])
             # Both classes are allowed in both rooms, but their respective
             # scheduled rooms must not block one another's auto-prepare.
             self.assertTrue(paired_room_launch_ready(
