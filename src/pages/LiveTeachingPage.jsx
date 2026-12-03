@@ -58,6 +58,7 @@ import {
 } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
+import { mergeLiveResourceMetadata } from '../lib/liveResourceMetadata'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { retryTeachingSaves } from '../lib/teachingSaveRetry'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
@@ -2265,10 +2266,9 @@ function LiveTeachingPage() {
         // because it existed in a browser checkpoint or old class cache.
         const merged = current
           .filter((resource) => byId.has(String(resource.id)))
-          .map((resource) => ({
-            ...resource,
-            ...byId.get(String(resource.id)),
-          }))
+          .map((resource) => mergeLiveResourceMetadata(
+            resource, byId.get(String(resource.id)),
+          ))
         const extras = candidates.filter((resource) => !currentIds.has(String(resource.id)))
         return [...merged, ...extras]
       })
@@ -3276,7 +3276,8 @@ function LiveTeachingPage() {
     setResources((current) => {
       let changed = false
       const next = current.map((resource) => {
-        if (String(resource.id) !== resourceId || Number(resource.total || 1) === pageCount) {
+        if (String(resource.id) !== resourceId ||
+            (Number(resource.total || 1) === pageCount && Number(resource.pageCount) === pageCount)) {
           return resource
         }
         changed = true

@@ -206,7 +206,10 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         teacher.reload()
         expect(group).to_be_visible(timeout=20000)
         chips.nth(2).click()
-        self.assertEqual(chips.nth(2).get_attribute("aria-current"), "step")
+        # Search-param navigation and React rendering settle asynchronously.
+        # Assert the exact selected visit, not an immediate DOM snapshot.
+        expect(chips.nth(2)).to_have_attribute("aria-current", "step")
+        teacher.wait_for_url(re.compile(r"[?]moment=2(?:$|&)"), timeout=12000)
 
         learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
         reader = learner.get_by_role("main", name="Class Memory reader")
@@ -214,7 +217,7 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         reader.focus()
         reader.press("End")
         learner.wait_for_url(re.compile(r"[?]moment=3(?:$|&)"), timeout=12000)
-        learner.keyboard.press("Home")
+        reader.press("Home")
         learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
         self.assertEqual(self.require(teacher, "GET", key, 200)["snapshot"], stored)
 

@@ -119,7 +119,11 @@ class PdfAndWhiteboardVisitAcceptance(unittest.TestCase):
         self.assertGreaterEqual(len(boards),1,"Server lesson should have a first whiteboard")
         board_id=boards[0]["id"]
         next_page=page.get_by_role("button",name="Next page")
-        expect(next_page).to_be_enabled(timeout=20000)
+        try:
+            expect(next_page).to_be_enabled(timeout=20000)
+        except AssertionError as exc:
+            self.fail("Rendered two-page PDF has no next-page control: "
+                      f"url={page.url}, body={page.locator('body').inner_text()[:1800]}; {exc}")
 
         pen=page.get_by_role("button",name="Pen",exact=True)
         pen.click()
