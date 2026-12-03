@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 
 from teaching.models import AnnotationDocument, ClassMemory, TeachingSession
-from .models import ShiftTeacherPinUse, ShiftTeachingState
+from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState
 from .test_room_pairing import RoomBoardPairingTests
 from .test_teaching_handoff import TeacherPinHandoffTests
 
