@@ -132,7 +132,7 @@ class RoomDayLaunchTests(TestCase):
             preview = self.manager.get(self.url)
         self.assertEqual(preview.status_code, 200)
         row = next(item for item in preview.data["ready"] if item["shift_id"] == str(self.shift.pk))
-        url = f"/api/institutions/{self.org.pk}/rooms/{row['room_id']}/shifts/{row['shift_id']}/launch/"
+        url = f"/api/institutions/{self.org.pk}/room-devices/{row['room_id']}/shifts/{row['shift_id']}/launch/"
         expected = {"expected_date": preview.data["local_date"],
                     "expected_revision": row["revision"],
                     "expected_generation": row["room_generation"]}
