@@ -89,7 +89,7 @@ def paired_room_launch_ready(*, shift, room_session, now=None):
 
 
 @transaction.atomic
-def launch_room_shift(*, coordinator, shift, room, now=None):
+def launch_room_shift(*, coordinator, shift, room, now=None, expected=None):
     """Authorize a specific scheduled class on a specific paired room board."""
     require_coordinator(coordinator, room.institution)
     requested_revision = shift.revision
@@ -102,6 +102,13 @@ def launch_room_shift(*, coordinator, shift, room, now=None):
     now = now or timezone.now()
     if shift.revision != requested_revision:
         raise ValidationError("This shift changed. Refresh today's plan before launching.")
+    if expected is not None:
+        if (expected["expected_date"] != now.astimezone(DAY_ZONE).date().isoformat()
+                or expected["expected_revision"] != shift.revision
+                or expected["expected_generation"] != room.generation):
+            raise ValidationError("Today's opening or board pairing changed. Refresh status before preparing.")
+        if shift.weekly_routine_id and shift.weekly_routine.enabled and shift.weekly_routine.auto_prepare:
+            raise ValidationError("This opening is automatic. Refresh today's status.")
     if not room.enabled or shift.classroom.organization_id != room.institution_id:
         raise PermissionDenied("This room belongs to a different institution.")
     if not room.classrooms.filter(pk=shift.classroom_id).exists():
@@ -131,6 +138,13 @@ def launch_room_shift(*, coordinator, shift, room, now=None):
             "Pair this room board first. Launching a class cannot pair a device."
         )
 
+    if expected is not None:
+        from .teaching_services import roster_for_shift
+        if not roster_for_shift(shift):
+            raise ValidationError("No eligible assigned teacher. Refresh today's status.")
+        if paired_room_launch_ready(shift=shift, room_session=session, now=now):
+            raise ValidationError("This opening is already prepared. Refresh today's status.")
+
     seconds_left = max(1, int((shift.closes_at - now).total_seconds()))
     ttl = min(LAUNCH_MAX_SECONDS, seconds_left)
     audit(
@@ -144,6 +158,8 @@ def launch_room_shift(*, coordinator, shift, room, now=None):
     cache.set(_key(shift.pk, session.pk), shift.revision, timeout=ttl)
     return {"shift_id": str(shift.pk), "room_id": str(room.pk),
             "room_name": room.name, "launch_ready": True,
+            "local_date": shift.local_date.isoformat(), "revision": shift.revision,
+            "room_generation": room.generation,
             "expires_at": now + timedelta(seconds=ttl)}
 
 
@@ -237,7 +253,8 @@ def day_launch_preview(*, coordinator, institution, now=None):
             skipped.append({**entry, "reason": reason, "repair_section": repair_section})
             continue
         room = paired[0]
-        entry.update({"room_id": str(room.pk), "room_name": room.name})
+        entry.update({"room_id": str(room.pk), "room_name": room.name,
+                      "revision": shift.revision, "room_generation": room.generation})
         entry["already_launched"] = paired_room_launch_ready(
             shift=shift, room_session=sessions[room.pk], now=now,
         )

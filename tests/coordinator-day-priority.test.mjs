@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan } from '../src/lib/coordinatorDayPlan.js'
+import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan, manualOpeningTarget, verifiedManualOpeningReceipt } from '../src/lib/coordinatorDayPlan.js'
 
 import { firstClassRoomStep } from '../src/lib/institutionFirstClass.js'
 
@@ -91,4 +91,33 @@ test('first room guide matches eligible class and room, not an unrelated paired 
   assert.equal(firstClassRoomStep(setup, [{ ...room, paired: undefined }], true).next, 'unknown')
   assert.match(ui(), /aria-label="First classroom operations guide"/)
   assert.match(ui(), /dayVerified && !dayPlan\.ready\.length && !dayPlan\.skipped\.length/)
+})
+
+test('manual opening targets require exact verified day, unique row, revision and room generation', () => {
+  const date = '2026-12-04'
+  const row = { shift_id: '11111111-1111-1111-1111-111111111111',
+    room_id: '22222222-2222-2222-2222-222222222222',
+    class_id: '33333333-3333-3333-3333-333333333333',
+    revision: 0, room_generation: 2, auto_prepare: false, already_launched: false }
+  const plan = { localDate: date, ready: [row], skipped: [] }
+  const expected = { expected_date: date, expected_revision: 0, expected_generation: 2 }
+  assert.deepEqual(manualOpeningTarget(plan, row, date), expected)
+  for (const bad of [{ ...plan, loading: true }, { ...plan, error: 'offline' },
+    { ...plan, ready: [row, row] }, { ...plan, skipped: [row] }, { ...plan, localDate: '2026-12-03' }]) {
+    assert.equal(manualOpeningTarget(bad, row, date), null)
+  }
+  for (const bad of [{ auto_prepare: true }, { already_launched: true }, { revision: null },
+    { revision: -1 }, { room_generation: 0 }, { room_id: '' }]) {
+    const changed = { ...row, ...bad }
+    assert.equal(manualOpeningTarget({ ...plan, ready: [changed] }, changed, date), null)
+  }
+  assert.equal(manualOpeningTarget(plan, { ...row }, date), null)
+  const receipt = { launch_ready: true, shift_id: row.shift_id, room_id: row.room_id,
+    local_date: date, revision: 0, room_generation: 2 }
+  assert.equal(verifiedManualOpeningReceipt(receipt, row, expected), true)
+  for (const bad of [{ launch_ready: false }, { room_id: 'other' }, { revision: 1 },
+    { local_date: '2026-12-03' }, { room_generation: 3 }, { shift_id: 'other' }]) {
+    assert.equal(verifiedManualOpeningReceipt({ ...receipt, ...bad }, row, expected), false)
+  }
+  assert.match(ui(), /onClick=\{\(\) => void prepareTodayOpening\(item\)\}/)
 })

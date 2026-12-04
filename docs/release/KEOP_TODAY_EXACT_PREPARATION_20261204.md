@@ -1,0 +1,7 @@
+# Today — exact individual classroom preparation
+
+Base 289da9139c58a86e20bce885c575a731de7a218a; owner local source/frontend and offline backend verification passed in separate runs. #349/#350/#356.
+
+Add direct Prepare classroom only to a unique manual, unprepared row from verified Nepal-day preview. Send existing room/shift URL plus expected date, shift revision and board generation; server validates under existing lock order and rechecks eligibility, automatic state and existing preparation before writing cache intent. Exact receipt required; refresh after success or uncertainty. No teaching start, PIN grant, room pairing, migrations or new DB. Legacy per-class and bulk callers retain compatibility; bulk preview target mismatch before mutation remains separate debt. Cache/DB commit not atomic and real distributed enforcement not proven. Preview lacks signed proof; server authority and current validation are mandatory. Do not treat a prepared board as online or teacher-authorized.
+
+Run local Docker gate on exact candidate. Added one frontend regression and one Django integration case (not run locally; isolated DB required and currently prohibited). Verify practice Today with two manual openings: prepare one, other remains unprepared, automatic row has no button, stale date/revision/generation refuses, teacher approval remains required. No real user mutations. No deployment. Release HOLD.
