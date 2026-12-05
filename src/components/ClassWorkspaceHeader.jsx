@@ -11,6 +11,7 @@ import { Link, NavLink } from 'react-router-dom'
 const tabs = [
   { label: 'Overview', suffix: '' },
   { label: 'Resources', suffix: '/resources' },
+  { label: 'Curriculum', suffix: '/curriculum' },
   { label: 'Past lessons', suffix: '/memories' },
   { label: 'Students', suffix: '/students' },
 ]
