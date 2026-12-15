@@ -336,8 +336,9 @@ EMAIL_BACKEND = os.environ.get(
     "DJANGO_EMAIL_BACKEND",
     "django.core.mail.backends.console.EmailBackend",
 )
-# Console email stays the safe local default. To deliver to real inboxes,
-# opt in to Django SMTP using a verified sender and secret env credentials.
+# Railway Hobby blocks outbound SMTP. Production can use the Resend HTTPS
+# backend below while keeping Django's existing send_mail calls unchanged.
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
