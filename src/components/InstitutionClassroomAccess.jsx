@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
 import { verifyTeacherReadiness, teacherReadinessDirectory } from '../lib/teacherReadiness'
-import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan, coordinatorRepairSection } from '../lib/coordinatorDayPlan'
+import { classifyCoordinatorDayPlan, verifiedCoordinatorDayPlan, coordinatorRepairSection, manualOpeningTarget, verifiedManualOpeningReceipt } from '../lib/coordinatorDayPlan'
 import { firstClassRoomStep } from '../lib/institutionFirstClass'
 import { resolveShiftLaunchRoom } from '../lib/classroomLaunchRoom'
 import { verifiedBoardApprovalReceipt } from '../lib/boardPairApproval'
@@ -240,6 +240,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
   const dayReadVersion = useRef(0)
   const dayLaunchLock = useRef(false)
+  const dayScope = useRef(null)
+  useLayoutEffect(() => {
+    const clear = () => { dayScope.current = null; dayReadVersion.current += 1; setDayPlan({ ready: [], skipped: [], loading: false, error: 'Refresh classroom status.' }); setDayLaunchReceipt(null); setDayLaunchError('') }
+    const unsubscribe = subscribeToAuthChanges(clear)
+    return () => { dayScope.current = null; dayReadVersion.current += 1; unsubscribe() }
+  }, [orgId])
   const [dayLaunchError, setDayLaunchError] = useState('')
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
@@ -364,13 +370,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
   async function refreshDayPlan() {
     if (!orgId) return
     const version = ++dayReadVersion.current
+    const authRevision = getAuthRevision()
+    dayScope.current = null
     const expectedDate = nepalDate()
     setDayPlan({ ready: [], skipped: [], loading: true, error: '' })
     try {
       const result = await previewInstitutionDay(orgId)
-      if (version !== dayReadVersion.current) return
+      if (version !== dayReadVersion.current || getAuthRevision() !== authRevision) return
       if (expectedDate !== nepalDate()) { setPinDate(nepalDate()); return }
       const verified = result.ok && verifiedCoordinatorDayPlan(result.data, expectedDate)
+      if (verified) dayScope.current = { orgId, authRevision, version }
       setDayPlan(verified || { ready: [], skipped: [], loading: false,
         error: result.error || 'Could not verify today’s classroom status. Refresh to try again.' })
     } catch {
@@ -392,6 +401,40 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       document.removeEventListener('visibilitychange', refreshOnFocus)
     }
   }, [orgId, coordinatorMode, pinDate])
+
+  async function prepareTodayOpening(item) {
+    const scope = dayScope.current
+    const expectedDate = nepalDate()
+    const target = manualOpeningTarget(dayPlan, item, expectedDate)
+    if (!orgId || busy || dayLaunchLock.current || roomActionRef.current || !target ||
+        pinDate !== expectedDate || scope?.orgId !== orgId ||
+        scope.authRevision !== getAuthRevision() || scope.version !== dayReadVersion.current) return
+    if (!window.confirm('Prepare ' + item.class_name + ' on ' + item.room_name +
+      '? Teaching will not start until the teacher is authorized.')) return
+    dayLaunchLock.current = true
+    setBusy('day-single'); setDayLaunchError(''); setDayLaunchReceipt(null)
+    const current = () => dayScope.current === scope && getAuthRevision() === scope.authRevision &&
+      dayReadVersion.current === scope.version
+    try {
+      const result = await launchRoomShift(orgId, item.room_id, item.shift_id, target, scope.authRevision)
+      if (!current()) return
+      if (expectedDate !== nepalDate()) { setPinDate(nepalDate()); return }
+      if (!result.ok || !verifiedManualOpeningReceipt(result.data, item, target)) {
+        setDayLaunchError('Preparation was not verified. Refresh status before retrying.')
+      } else {
+        setDayLaunchReceipt({ local_date: expectedDate, launched: [result.data], skipped: [] })
+      }
+      await refreshDayPlan()
+    } catch {
+      if (current()) {
+        setDayLaunchError('Preparation was not verified. Refresh status before retrying.')
+        await refreshDayPlan()
+      }
+    } finally {
+      dayLaunchLock.current = false
+      setBusy('')
+    }
+  }
 
   async function launchAllToday() {
     if (!orgId || busy || dayLaunchLock.current || pinDate !== nepalDate() || dayPlan.loading || dayPlan.error || dayPlan.localDate !== nepalDate()) return
@@ -814,7 +857,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
         {!canLaunch && <p className="mt-1 text-[12px] text-attention-strong">{item.reason}</p>}
       </div>
       {canLaunch
-        ? <span className={'text-[12px] font-semibold ' +
+        ? manualOpeningTarget(dayPlan, item, nepalDate())
+          ? <button type="button" className={outline} disabled={Boolean(busy) || dayPlan.loading}
+              onClick={() => void prepareTodayOpening(item)}
+              aria-label={'Prepare ' + item.class_name + ' on ' + item.room_name}>
+              <MonitorUp size={16}/> {busy === 'day-single' ? 'Preparing…' : 'Prepare classroom'}
+            </button>
+          : <span className={'text-[12px] font-semibold ' +
             (item.already_launched ? 'text-success-strong' : 'text-brand')}>
             {item.auto_prepare
               ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)

@@ -121,10 +121,10 @@ export const restoreRoomDevice = (orgId, roomId) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/restore/',
   { method: 'POST', csrf: true, body: {} },
 )
-export const launchRoomShift = (orgId, roomId, shiftId) => personal(
+export const launchRoomShift = (orgId, roomId, shiftId, expected = {}, expectedAuthRevision = getAuthRevision()) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/shifts/' +
     encodeURIComponent(shiftId) + '/launch/',
-  { method: 'POST', csrf: true, body: {} },
+  { method: 'POST', csrf: true, body: expected, expectedAuthRevision },
 )
 export const previewInstitutionDay = (orgId) => personal(
   orgRoot(orgId) + 'classroom-day/launch/',

@@ -127,6 +127,33 @@ class RoomDayLaunchTests(TestCase):
         self.assertEqual(len(repeat.data["launched"]), 0)
         self.assertEqual(len(repeat.data["already_launched"]), 2)
 
+    def test_preview_bound_manual_launch_refuses_stale_targets_and_prepares_only_one(self):
+        with self._time():
+            preview = self.manager.get(self.url)
+        self.assertEqual(preview.status_code, 200)
+        row = next(item for item in preview.data["ready"] if item["shift_id"] == str(self.shift.pk))
+        url = f"/api/institutions/{self.org.pk}/room-devices/{row['room_id']}/shifts/{row['shift_id']}/launch/"
+        expected = {"expected_date": preview.data["local_date"],
+                    "expected_revision": row["revision"],
+                    "expected_generation": row["room_generation"]}
+        session = RoomDeviceSession.objects.get(room_id=row["room_id"])
+        for change in ({"expected_revision": row["revision"] + 1},
+                       {"expected_generation": row["room_generation"] + 1},
+                       {"expected_date": "2000-01-01"},
+                       {"expected_revision": True}):
+            with self._time():
+                denied = self.manager.post(url, {**expected, **change}, format="json")
+            self.assertEqual(denied.status_code, 400, denied.data)
+            self.assertFalse(paired_room_launch_ready(shift=self.shift, room_session=session, now=self.now))
+        with self._time():
+            result = self.manager.post(url, expected, format="json")
+        self.assertEqual(result.status_code, 202, result.data)
+        self.assertEqual(result.data["revision"], row["revision"])
+        self.assertEqual(result.data["room_generation"], row["room_generation"])
+        self.assertTrue(paired_room_launch_ready(shift=self.shift, room_session=session, now=self.now))
+        self.assertFalse(paired_room_launch_ready(shift=self.science_shift, room_session=session, now=self.now))
+        self.assertFalse(TeachingSession.objects.exists())
+
     def test_second_shift_stays_locked_until_first_personal_qr_approval(self):
         self._bulk()
         future = self.now + timedelta(minutes=32)

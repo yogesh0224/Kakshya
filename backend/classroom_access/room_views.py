@@ -202,9 +202,20 @@ class CoordinatorRoomShiftLaunchView(CoordinatorAccessView):
             ClassShift.objects.select_related("classroom__organization"),
             pk=shift_id, classroom__organization=org,
         )
+        keys = ("expected_date", "expected_revision", "expected_generation")
+        expected = None
+        if any(key in request.data for key in keys):
+            expected = {key: request.data.get(key) for key in keys}
+            if (not isinstance(expected["expected_date"], str)
+                    or type(expected["expected_revision"]) is not int
+                    or not 0 <= expected["expected_revision"] <= 9007199254740991
+                    or type(expected["expected_generation"]) is not int
+                    or not 1 <= expected["expected_generation"] <= 9007199254740991):
+                return no_store_response({"detail": "Invalid opening preview. Refresh today's status."},
+                                         status.HTTP_400_BAD_REQUEST)
         try:
             launched = launch_room_shift(
-                coordinator=request.user, room=room, shift=shift,
+                coordinator=request.user, room=room, shift=shift, expected=expected,
             )
         except ValidationError as exc:
             return validation_response(exc)

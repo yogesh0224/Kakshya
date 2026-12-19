@@ -16,6 +16,7 @@ const UnifiedClassesPage = lazy(() => import('./pages/UnifiedClassesPage'))
 const CreateClassPage = lazy(() => import('./pages/CreateClassPage'))
 const ClassOverviewPage = lazy(() => import('./pages/ClassOverviewPage'))
 const ClassResourcesPage = lazy(() => import('./pages/ClassResourcesPage'))
+const ClassCurriculumPage = lazy(() => import('./pages/ClassCurriculumPage'))
 const ClassStudentsPage = lazy(() => import('./pages/ClassStudentsPage'))
 const LibraryPage = lazy(() => import('./pages/LibraryPage'))
 const LivePreflightPage = lazy(() => import('./pages/LivePreflightPage'))
@@ -411,6 +412,7 @@ function AppRouteContent() {
         <Route path="/classes/new" element={<RequireAuth><RequireClassCreationAccess><CreateClassPage /></RequireClassCreationAccess></RequireAuth>} />
         <Route path="/classes/:classId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassOverviewPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/resources" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassResourcesPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/curriculum" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassCurriculumPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/memories" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassNotebookPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><RetiredAssignmentsPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
