@@ -122,7 +122,7 @@ test('weekly save is blocked if classroom records become unavailable mid-edit', 
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(workspace, /if \(!shiftsReady\) \{/)
   assert.match(workspace, /canSave=\{shiftsReady\}/)
-  assert.match(editor, /disabled=\{saving \|\| !canSave\}/)
+  assert.ok(editor.includes('disabled={saving || !canSave || teacherPicker.busy || Boolean(teacherPicker.error) || !teacherPicker.assigned.length}'))
   assert.match(coordinator, /Could not load classroom records\. Please retry/)
 })
 
@@ -141,7 +141,8 @@ test('weekly timetable lesson inputs remain readable in the narrow editing colum
   assert.match(editor, /From\s*<input aria-label=\{'Lesson '/)
   assert.match(editor, /To\s*<input aria-label=\{'Lesson '/)
   assert.match(editor, /Subject\s*<input aria-label=\{'Lesson '/)
-  assert.match(editor, /Teacher\s*<select aria-label=\{'Lesson '/)
+  assert.match(editor, /<TimetableTeacherField/)
+  assert.match(read('src/components/TimetableTeacherField.jsx'), /Teacher\s*<select aria-label=\{'Lesson '/)
 })
 
 test('advanced settings and non-overlapping Save stay beside the active day', () => {

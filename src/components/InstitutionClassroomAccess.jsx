@@ -164,7 +164,7 @@ function SecretDialog({ secret, onClose }) {
   </dialog>
 }
 
-export default function InstitutionClassroomAccess({ orgId, classes = [], firstSetup = null, initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
+export default function InstitutionClassroomAccess({ orgId, classes = [], teacherAssignment, firstSetup = null, initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
   const [scheduleParams, setScheduleParams] = useSearchParams()
   // Restore the class encoded in a direct timetable link on the first render,
   // instead of fetching an unrelated class and resetting the loading gate.
@@ -1310,7 +1310,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
 
       {setupSection === 'schedule' && <TimetableWorkspace
         orgId={orgId} classroom={selected} classes={classes} rooms={roomDevices}
-        teachers={selected?.teachers || []} shifts={shifts} date={date}
+        teachers={teachers} teacherAssignment={teacherAssignment} shifts={shifts} date={date}
         shiftsReady={ready && !loading}
         shiftsLoading={loading || availability === 'loading' || (availability === 'ready' && !ready)}
         shiftsError={!ready && !loading ? error : ''}

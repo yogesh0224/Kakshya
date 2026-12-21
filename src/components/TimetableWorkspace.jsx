@@ -14,6 +14,7 @@ import {
   WEEK_DAYS, weekDates, weekStart, addDays, shortDate, validIsoDay,
   futureTimetableDraft, editableWeeklyRules, verifiedWeeklySaveReceipt, timetablePayload, validateTimetable, clockMinutes,
 } from '../lib/timetableModel'
+import { timetableTeacherCandidates } from '../lib/institutionClasses'
 import TimetableEditor from './TimetableEditor'
 import TimetableDatePage from './TimetableDatePage'
 
@@ -45,12 +46,23 @@ const validateDatePeriods = (periods) => {
 }
 
 export default function TimetableWorkspace({
-  orgId, classroom, classes = [], rooms = [], teachers = [], shifts = [],
+  orgId, classroom, classes = [], rooms = [], teachers = [], teacherAssignment, shifts = [],
   shiftsReady = true, shiftsLoading = false, shiftsError = '', onRetryShifts,
   date, onDateChange, onSelectClass, onRefreshShifts, onOpenRooms, onManageTeachers,
   openEditorToken, onRegisterNavigationGuard,
 }) {
   const [params, setParams] = useSearchParams()
+  const candidates = useMemo(() => timetableTeacherCandidates(teacherAssignment?.members, classroom),
+    [teacherAssignment?.members, classroom])
+  const teacherPicker = {
+    assigned: teachers,
+    available: candidates,
+    busy: teacherAssignment?.busy,
+    error: teacherAssignment?.error,
+    refresh: teacherAssignment?.refresh,
+    manage: onManageTeachers,
+    assign: (membershipId, onAssigned) => teacherAssignment?.open(classroom.id, membershipId, onAssigned),
+  }
   const view = params.get('ttView') === 'weekly' ? 'weekly'
     : params.get('ttView') === 'date' ? 'date' : 'overview'
   const targetDate = view === 'date' && validIsoDay(params.get('ttDate'))
@@ -455,16 +467,15 @@ export default function TimetableWorkspace({
   if (view === 'weekly' && draft) return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
     {dailyDataStatus}
     <TimetableEditor draft={draft} setDraft={setDraft}
-      classroom={classroom} rooms={rooms} teachers={teachers} saving={saving}
+      classroom={classroom} rooms={rooms} teacherPicker={teacherPicker} saving={saving}
       canSave={shiftsReady} error={error}
       onClose={closeEditor} onSave={saveTimetable}
-      onOpenRooms={() => onOpenRooms?.()}
-      onOpenTeachers={() => onManageTeachers?.()}/>
+      onOpenRooms={() => onOpenRooms?.()}/>
   </section>
   if (view === 'date') return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
     {dailyDataStatus}
     {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
-    <TimetableDatePage key={orgId + '/' + classroom.id + '/' + targetDate} date={targetDate} classroom={classroom} rows={selectedRows} teachers={teachers}
+    <TimetableDatePage key={orgId + '/' + classroom.id + '/' + targetDate} date={targetDate} classroom={classroom} rows={selectedRows} teacherPicker={teacherPicker}
       loading={loading} saving={saving} error={error}
       extraDraft={extraDraft} onSetExtraDraft={setExtraDraft} onOpenExtra={openExtra}
       onCloseExtra={() => setExtraDraft(null)} onSaveExtra={saveExtra}

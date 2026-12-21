@@ -1,3 +1,4 @@
+import TimetableTeacherField from './TimetableTeacherField'
 import { useState } from 'react'
 import {
   ArrowLeft, Check, ChevronDown, Copy, Ellipsis, Plus, Trash2, X,
@@ -17,8 +18,8 @@ const duration = (from, to) => {
 }
 
 export default function TimetableEditor({
-  draft, setDraft, classroom, rooms, teachers, saving, error, canSave = true,
-  onClose, onSave, onOpenRooms, onOpenTeachers,
+  draft, setDraft, classroom, rooms, teacherPicker, saving, error, canSave = true,
+  onClose, onSave, onOpenRooms,
 }) {
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyDays, setCopyDays] = useState([])
@@ -221,17 +222,8 @@ export default function TimetableEditor({
                       placeholder="Subject" value={row.subject} className={field + ' mt-1'}
                       onChange={(e) => edit(i, 'subject', e.target.value)}/>
                   </label>
-                  <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
-                    Teacher
-                    <select aria-label={'Lesson ' + (i + 1) + ' teacher'} required value={row.teacher_id}
-                      className={field + ' mt-1'} onChange={(e) => edit(i, 'teacher_id', e.target.value)}>
-                      <option value="">Choose teacher</option>
-                      {row.teacher_id && !teachers.some((teacher) => String(teacher.id) === String(row.teacher_id)) && <option value={row.teacher_id} disabled>Previously assigned teacher (unavailable)</option>}
-                      {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
-                        {teacher.name || teacher.display_name || teacher.username}
-                      </option>)}
-                    </select>
-                  </label>
+                  <TimetableTeacherField index={i} picker={teacherPicker} value={row.teacher_id}
+                    disabled={saving} onChange={(id) => edit(i, 'teacher_id', id)}/>
                 </div>
                 {rowMenu === i && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EDF1F6] pt-3">
                   <button type="button" className={outline} onClick={() => append(row)}><Copy size={13}/> Duplicate</button>
@@ -283,7 +275,6 @@ export default function TimetableEditor({
         </section>}
 
         {(localError || error) && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] font-semibold text-danger-strong">{localError || error}</p>}
-        {!teachers.length && <p className="text-[12px] text-muted">No teachers assigned. <button type="button" className="font-semibold text-brand underline" onClick={onOpenTeachers}>Manage teachers</button></p>}
         <details className="group rounded-xl border border-[#E5EBF3] bg-white px-4 py-3">
           <summary className="focus-ring flex cursor-pointer list-none items-center gap-2 text-[12px] font-semibold text-[#526782] [&::-webkit-details-marker]:hidden">
             More settings <ChevronDown size={14} className="transition-transform group-open:rotate-180"/>
@@ -312,7 +303,7 @@ export default function TimetableEditor({
           </p>
           <div className="flex items-center gap-2">
             <button type="button" onClick={onClose} className={outline} disabled={saving}>Cancel</button>
-            <button type="button" onClick={onSave} className={primary} disabled={saving || !canSave}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
+            <button type="button" onClick={onSave} className={primary} disabled={saving || !canSave || teacherPicker.busy || Boolean(teacherPicker.error) || !teacherPicker.assigned.length}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
           </div>
         </footer>
       </div>

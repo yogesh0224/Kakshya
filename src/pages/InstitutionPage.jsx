@@ -21,7 +21,7 @@ import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/insti
 import { createInstitutionRequestScope, institutionAccessRequiresRecheck } from '../lib/institutionRequestScope'
 import { shouldBlockInstitutionHistory } from '../lib/institutionHistoryGuard'
 import { peopleDirectory, memberRoleLabel } from '../lib/institutionPeople'
-import { classDirectory, paginate, assignmentCandidates, canUnassignPerson } from '../lib/institutionClasses'
+import { classDirectory, paginate, assignmentCandidates, canUnassignPerson, confirmedTeacherId } from '../lib/institutionClasses'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -321,8 +321,14 @@ function InstitutionWorkspace({ accountId }) {
     }
     await run(() => assignInstitutionMember(
       selectedId, assignment.classId, assignment.membershipId,
-    ), 'Class assignment saved.', () => {
-      setAssignment((current) => ({ ...current, membershipId: '' })); setModal(null)
+    ), 'Class assignment saved.', (receipt) => {
+      if (assignment.onAssigned) {
+        const teacherId = confirmedTeacherId(receipt, assignment, peopleToAssign)
+        if (teacherId) assignment.onAssigned(teacherId)
+        else setError('Check the refreshed class roster before choosing the teacher again.')
+      }
+      setAssignment({ classId: '', membershipId: '' })
+      setModal(null)
     })
   }
 
@@ -480,6 +486,7 @@ function InstitutionWorkspace({ accountId }) {
     if (working || scopeRef.current?.writePending()) return
     setDialogError('')
     setModal(null)
+    setAssignment({ classId: '', membershipId: '' })
     setIssued(null)
     setDelegatingCoordinator(false)
   }
@@ -488,14 +495,14 @@ function InstitutionWorkspace({ accountId }) {
     setSelectedClassId(id); setRosterQuery(''); setRosterRole('teacher'); setRosterPage(1)
   }
 
-  function openAssign(classId, role = 'teacher') {
+  function openAssign(classId, role = 'teacher', membershipId = '', onAssigned = null) {
     if (working || refreshing || scopeRef.current?.writePending() || refreshError) return
     if (!modal) dialogOpenerRef.current = document.activeElement
     setDialogError('')
     setError('')
     setSelectedClassId(classId)
     setAssignRole(role); setAssignQuery('')
-    setAssignment({ classId, membershipId: '' })
+    setAssignment({ classId, membershipId, onAssigned })
     setModal('assign-person')
   }
 
@@ -801,6 +808,11 @@ function InstitutionWorkspace({ accountId }) {
                     onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
                     onCreateClass={() => openModal('create-class')}/>}
                   <InstitutionClassroomAccess key={selectedId} orgId={selectedId} classes={classes}
+                    teacherAssignment={{
+                      members, busy: working || refreshing, error: refreshError,
+                      refresh: () => refresh(),
+                      open: (classId, membershipId, onAssigned) => openAssign(classId, 'teacher', membershipId, onAssigned),
+                    }}
                     firstSetup={peopleWritesDisabled ? null : firstClassSetup(overview)}
                     initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
                     onRegisterExitGuard={registerClassroomExitGuard}
@@ -1009,7 +1021,9 @@ function InstitutionWorkspace({ accountId }) {
                 <summary className="cursor-pointer font-semibold text-ink">Unavailable members ({candidates.unavailable.length})</summary>
                 <div className="mt-2 max-h-36 overflow-auto space-y-2">{candidates.unavailable.map(person => <p key={person.membership_id} className="break-words">{person.name} · {person.assignment_eligibility?.reason || 'Eligibility not verified'}</p>)}</div>
               </details>}
-              <p className="text-[12px] text-muted">This person will see the assigned class in their existing Kakshya workspace. Assignment does not grant platform teaching access.</p>
+              <p className="text-[12px] text-muted">{assignment.onAssigned
+                ? 'This gives the teacher access to the whole class, even if you later cancel the timetable. Save the lesson separately.'
+                : 'This person will see the assigned class in their existing Kakshya workspace. Assignment does not grant platform teaching access.'}</p>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" className={secondary} disabled={working} onClick={closeModal}>Cancel</button>
                 <button type="submit" disabled={peopleWritesDisabled || !candidates.verified || !matchingCandidates.some(person => person.membership_id === assignment.membershipId)} className={primary}>Assign to class</button>

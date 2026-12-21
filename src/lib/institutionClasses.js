@@ -32,3 +32,22 @@ export function canUnassignPerson(person, member, classroom, actingRole) {
     && person.id !== classroom.created_by_id
     && (member.role !== 'owner' || actingRole === 'owner'))
 }
+
+// Class access and scheduling are separate writes. Only offer members the
+// institution has explicitly cleared for a teacher assignment to this class.
+export function timetableTeacherCandidates(members, classroom) {
+  if (!Array.isArray(members) || !Array.isArray(classroom?.teachers)
+      || !Array.isArray(classroom.students) || classroom.status !== 'active') return []
+  const { eligible, verified } = assignmentCandidates(members, classroom)
+  if (!verified) return []
+  return eligible.filter((person) => person.assignment_eligibility.role === 'teacher'
+    && person.id && person.membership_id)
+}
+
+// The assignment endpoint takes a membership ID. A lesson takes a user ID.
+export function confirmedTeacherId(receipt, assignment, candidates) {
+  const person = candidates.find((candidate) => candidate.membership_id === assignment.membershipId)
+  if (!person || receipt?.class_id !== assignment.classId || receipt.role !== 'teacher'
+      || receipt.member?.membership_id !== person.membership_id || receipt.member.id !== person.id) return null
+  return person.id
+}

@@ -1,3 +1,4 @@
+import TimetableTeacherField from './TimetableTeacherField'
 import { useLayoutEffect, useState } from 'react'
 import { ArrowLeft, CalendarClock, Check, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { clockMinutes, clockString, shortDate } from '../lib/timetableModel'
@@ -17,7 +18,7 @@ const fromPeriod = (p) => ({
   teacher_id: String(p.teacherId || ''),
 })
 export default function TimetableDatePage({
-  date, classroom, rows, teachers, loading, saving, error,
+  date, classroom, rows, teacherPicker, loading, saving, error,
   extraDraft, onSetExtraDraft, onOpenExtra, onCloseExtra, onSaveExtra,
   onBack, onSaveDate, onSkip, onRestore, onRestoreRegular, onCancelExtra,
   canChange, canRestore, onEditWeekly, onDirtyChange, shiftsReady = true,
@@ -57,7 +58,8 @@ export default function TimetableDatePage({
     if (!shiftsReady || !activeEditing || saving) return
     if (!lessonDraft.length) { setLocalError('Add at least one lesson. Use Skip to cancel classes.'); return }
     const ordered = [...lessonDraft].sort((a, b) => a.start_time.localeCompare(b.start_time))
-    if (ordered.some((item) => !item.teacher_id || !item.subject.trim()
+    if (ordered.some((item) => !teacherPicker.assigned.some((teacher) => String(teacher.id) === item.teacher_id)
+      || !item.subject.trim()
       || !Number.isFinite(clockMinutes(item.start_time))
       || !Number.isFinite(clockMinutes(item.end_time))
       || item.end_time <= item.start_time)
@@ -138,15 +140,8 @@ export default function TimetableDatePage({
                 <input disabled={saving} className={field + ' mt-1'} maxLength={180} value={item.subject}
                   onChange={(e) => updateLesson(index, 'subject', e.target.value)}/>
               </label>
-              <label className="min-w-0 text-[11px] font-medium text-muted">Teacher
-                <select disabled={saving} className={field + ' mt-1'} value={item.teacher_id}
-                  onChange={(e) => updateLesson(index, 'teacher_id', e.target.value)}>
-                  <option value="">Choose teacher</option>
-                  {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
-                    {teacher.name || teacher.display_name || teacher.username}
-                  </option>)}
-                </select>
-              </label>
+              <TimetableTeacherField index={index} picker={teacherPicker} value={item.teacher_id}
+                disabled={saving} onChange={(id) => updateLesson(index, 'teacher_id', id)}/>
               <button type="button" aria-label={'Remove lesson ' + (index + 1)}
                 className="focus-ring col-span-2 justify-self-end rounded-md p-2 text-muted hover:text-[#AE4751] sm:col-span-1 sm:self-end"
                 disabled={saving} onClick={() => setLessonDraft((old) => old.filter((_, i) => i !== index))}><X size={15}/></button>
@@ -156,7 +151,7 @@ export default function TimetableDatePage({
           {localError && <p role="alert" className="text-[12px] text-danger-strong">{localError}</p>}
           <div className="flex flex-wrap justify-end gap-2 border-t border-[#E8EEF5] pt-3">
             <button type="button" className={outline} disabled={saving} onClick={closeDateEditor}>Cancel</button>
-            <button type="button" disabled={saving} className={primary} onClick={saveDate}>
+            <button type="button" disabled={saving || teacherPicker.busy || Boolean(teacherPicker.error) || !teacherPicker.assigned.length} className={primary} onClick={saveDate}>
               {saving ? 'Saving…' : 'Save this date'} <Check size={14}/>
             </button>
           </div>

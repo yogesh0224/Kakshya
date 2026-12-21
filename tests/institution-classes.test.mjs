@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { classDirectory,paginate,assignmentCandidates,canUnassignPerson } from '../src/lib/institutionClasses.js'
+import { classDirectory,paginate,assignmentCandidates,canUnassignPerson,
+  timetableTeacherCandidates,confirmedTeacherId } from '../src/lib/institutionClasses.js'
 const member = (id, role='teacher', extra={}) => ({id,membership_id:id,role,active:true,is_active:true,
   assignment_eligibility:{allowed:true,role:role==='student'?'student':'teacher'},...extra})
 test('assignment candidates exclude existing links, denied and unverified eligibility',()=>{
@@ -41,4 +42,31 @@ test('staff projection and write use shared policy and UI fails closed',()=>{
   assert.match(ui,/Assign teacher/)
   assert.match(ui,/Assign student/)
   assert.match(ui,/assignment_review/)
+})
+
+test('a class with no teachers can offer eligible institution teachers without including students or disabled accounts', () => {
+  const classroom = { id: 'm11', status: 'active', teachers: [], students: [], assignment_review: [] }
+  const members = [
+    member('maya', 'teacher', { membership_id: 'link-1' }),
+    member('learner', 'student'),
+    member('paused', 'teacher', { active: false }),
+    member('blocked', 'teacher', { assignment_eligibility: { allowed: false, role: 'teacher' } }),
+  ]
+  const choices = timetableTeacherCandidates(members, classroom)
+  assert.deepEqual(choices.map((person) => person.id), ['maya'])
+  assert.deepEqual(timetableTeacherCandidates(members, { ...classroom, teachers: [members[0]] }), [])
+  assert.deepEqual(timetableTeacherCandidates(members, { ...classroom, assignment_review: [members[0]] }), [])
+  assert.deepEqual(timetableTeacherCandidates(members, { ...classroom, status: 'archived' }), [])
+  assert.deepEqual(timetableTeacherCandidates(members, { ...classroom, assignment_review: undefined }), [])
+})
+
+test('timetable uses the confirmed user ID only for the chosen class and teacher membership', () => {
+  const teacher = member('user-1', 'teacher', { membership_id: 'membership-1' })
+  const assignment = { classId: 'm11', membershipId: teacher.membership_id }
+  const receipt = { class_id: 'm11', role: 'teacher', member: teacher }
+  assert.equal(confirmedTeacherId(receipt, assignment, [teacher]), 'user-1')
+  for (const invalid of [null, { ...receipt, class_id: 'm12' }, { ...receipt, role: 'student' },
+    { ...receipt, member: { ...teacher, id: 'other' } }, { ...receipt, member: { ...teacher, membership_id: 'other' } }]) {
+    assert.equal(confirmedTeacherId(invalid, assignment, [teacher]), null)
+  }
 })
