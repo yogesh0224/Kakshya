@@ -1,0 +1,2 @@
+# Docker verification uses git archive. Never package this database backup.
+backend/db.sqlite3.pre-realtime-upgrade.bak export-ignore

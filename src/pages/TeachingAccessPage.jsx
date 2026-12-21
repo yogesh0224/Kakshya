@@ -168,7 +168,7 @@ function RequestedState() {
           <p className="ui-label text-success-strong">Request received · In review</p>
           <h2 className="mt-1 ui-section-title text-ink">We’ll coordinate your teaching trial.</h2>
           <p className="mt-1 max-w-[620px] ui-body-sm text-muted">
-            You can keep attending your classes while we review your request.
+            Your account stays in learning mode until we approve your request. You can still attend classes.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link to="/classes" className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
