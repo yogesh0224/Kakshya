@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import BoardPinButton from '../components/BoardPinButton'
+import ResourceGlyph from '../components/ResourceGlyph'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
 import { getLatestClassSession } from '../lib/localSessions'
@@ -83,14 +84,12 @@ function ResourceRow({ item, checked, onToggle }) {
       aria-pressed={checked}
       className="app-row-interactive focus-ring flex min-h-[64px] w-full items-center gap-3 border-b border-line px-1 py-2.5 text-left last:border-b-0"
     >
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-        <FileText size={17} strokeWidth={1.8} aria-hidden="true" />
-      </span>
+      <ResourceGlyph type={item.type?.toLowerCase()} compact />
       <span className="min-w-0 flex-1">
-        <span className="block truncate ui-label text-ink">{item.name}</span>
+        <span className="block break-words ui-label text-ink">{item.name}</span>
         <span className="mt-0.5 block truncate ui-meta text-muted">{item.type} · {item.context}</span>
         {!item.memoryEligible ? (
-          <span className="mt-1 block ui-meta font-semibold text-attention">Not saved to Class Memory</span>
+          <span className="mt-1 block ui-meta font-semibold text-attention-strong">Not saved to Class Memory</span>
         ) : null}
       </span>
       <span className={
@@ -574,19 +573,18 @@ function LivePreflightPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-wide ui-page">
+      <div className="app-page-enter ui-container-wide ui-page">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <div className="min-w-0">
             <Link to={'/classes/' + item.id}
               className="focus-ring inline-flex items-center gap-1.5 text-[12px] font-medium text-[#526077] hover:text-brand">
               <ArrowLeft size={15} aria-hidden="true" /> {item.name}
             </Link>
-            <h1 className="mt-2 text-[25px] font-semibold leading-[1.2] tracking-[-0.03em] text-ink">
+            <h1 className="mt-2 ui-page-title text-ink">
               Prepare lesson
             </h1>
-            <p className="mt-1 text-[12px] text-muted">In-person classroom · {item.name}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-[370px]:w-full max-[370px]:[&>a]:w-full max-[370px]:[&>a]:justify-center max-[370px]:[&>button]:w-full">
             {item.serverBacked && !item.organizationId && (!item.operationalStatus || item.operationalStatus === 'active') &&
               <BoardPinButton key={item.id} item={item} />}
             <Link to={'/classes/' + item.id + '/memories'}
@@ -644,9 +642,9 @@ function LivePreflightPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
               <div>
                 <h2 className="text-[17px] font-semibold text-ink">Teaching materials</h2>
-                <p className="mt-1 text-[12px] text-muted">
-                  {selectedInOrder.length} selected · PDF, slides, images and whiteboard
-                </p>
+                {resourcesVerified && <p className="mt-1 text-[13px] text-muted" role="status">
+                  {selectedInOrder.length} selected
+                </p>}
               </div>
               <Link to={'/classes/' + item.id + '/resources'}
                 className="focus-ring inline-flex items-center gap-1.5 rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
@@ -744,7 +742,7 @@ function LivePreflightPage() {
             onEnter={enterClass}
           />
         </div>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

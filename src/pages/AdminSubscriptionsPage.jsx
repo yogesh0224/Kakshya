@@ -320,7 +320,7 @@ export default function AdminSubscriptionsPage() {
                     <span className={'mt-2 block text-[12px] ' +
                       (health.needsAttention ? 'text-amber-800' : 'text-muted')}>
                       {health.needsAttention ? health.problems[0] : 'Access plan recorded'}
-                      {' · '}{health.teacherCount} teachers
+                      {' · '}{health.teacherCount} {health.teacherCount === 1 ? 'teacher' : 'teachers'}
                     </span>
                   </span>
                   <ArrowRight size={16} aria-hidden="true" className="mt-1 shrink-0 text-brand"/>

@@ -17,19 +17,18 @@ function SettingsShell({ children }) {
   const { t } = useLocale('account')
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell label="Settings">
       <div>
         <div className="app-page-enter ui-container-standard ui-page">
           <div>
-            <p className="ui-label text-muted">Kakshya account</p>
-            <h1 className="mt-1 ui-page-title text-ink">{t('settings.title')}</h1>
+            <h1 className="ui-page-title text-ink">{t('settings.title')}</h1>
             <p className="mt-1 max-w-[620px] ui-body text-muted">{t('settings.subtitle')}</p>
           </div>
 
           <div className="mt-5 grid gap-4 lg:grid-cols-[190px_minmax(0,780px)] lg:items-start">
             <nav
               aria-label="Settings navigation"
-              className="flex gap-1 overflow-x-auto rounded-row border border-line bg-surface p-1 shadow-panel lg:sticky lg:top-[84px] lg:flex-col lg:overflow-visible"
+              className="grid grid-cols-3 gap-1 rounded-row border border-line bg-surface p-1 shadow-panel lg:sticky lg:top-[84px] lg:grid-cols-1"
             >
               {settingsNav.map(({ id, icon: Icon, labelKey, label }) => (
                 <NavLink
@@ -37,7 +36,7 @@ function SettingsShell({ children }) {
                   to={'/settings/' + id}
                   className={({ isActive }) =>
                     [
-                      'focus-ring flex h-11 shrink-0 items-center gap-2.5 rounded-[8px] px-3 ui-label',
+                      'focus-ring flex min-h-11 min-w-0 flex-col items-center justify-start gap-1 rounded-lg px-1 py-2 text-center text-[12px] font-semibold sm:flex-row sm:justify-center sm:gap-2 sm:px-3 sm:text-[14px] lg:justify-start',
                       isActive ? 'bg-brand-soft text-brand' : 'text-[#42516A] hover:bg-subtle hover:text-ink',
                     ].join(' ')
                   }

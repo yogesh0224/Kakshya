@@ -99,62 +99,62 @@ function AdminUsersPage() {
 
         {state === 'ready' && payload.results.length > 0 ? (
         <div className="overflow-x-auto">
-          <table className="min-w-[980px] w-full text-left">
-            <thead className="bg-[#F8FAFD] text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-              <tr>
-                <th className="px-4 py-2.5">Account</th>
-                <th className="px-4 py-2.5">Access</th>
-                <th className="px-4 py-2.5">Class activity</th>
-                <th className="px-4 py-2.5">Joined</th>
-                <th className="px-4 py-2.5 text-right">Actions</th>
+          <table role="table" className="staff-records min-w-[980px] w-full text-left">
+            <thead role="rowgroup" className="bg-[#F8FAFD] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+              <tr role="row">
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Account</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Access</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Class activity</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Joined</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody role="rowgroup" className="divide-y divide-line">
               {payload.results.map((user) => {
                 const isSelf = user.id === session?.userId
                 const busy = busyId === user.id
                 return (
-                  <tr key={user.id} className={!user.is_active ? 'bg-[#FBFCFE]' : ''}>
-                    <td className="px-4 py-3">
+                  <tr role="row" key={user.id} className={!user.is_active ? 'bg-[#FBFCFE]' : ''}>
+                    <td role="cell" data-label="Account" className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-subtle text-[11px] font-semibold text-[#42516A]">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-subtle text-[12px] font-semibold text-[#42516A]">
                           {(user.name || user.email || '?').slice(0, 1).toUpperCase()}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <p className="truncate text-[12px] font-semibold text-ink">{user.name || user.username}</p>
+                            <p className="truncate text-[13px] font-semibold text-ink">{user.name || user.username}</p>
                             {user.is_staff ? <ShieldCheck size={13} className="shrink-0 text-brand" aria-label="Staff account" /> : null}
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] text-muted">{user.email || user.username}</p>
+                          <p className="mt-0.5 truncate text-[12px] text-muted">{user.email || user.username}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td role="cell" data-label="Access" className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5">
-                        <span className={'rounded-full px-2 py-1 text-[10px] font-semibold ' + (user.is_active ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger')}>
+                        <span className={'rounded-full px-2 py-1 text-[11px] font-semibold ' + (user.is_active ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger')}>
                           {user.is_active ? 'Active' : 'Inactive'}
                         </span>
                         {user.teaching_enabled ? (
-                          <span className="rounded-full bg-brand-soft px-2 py-1 text-[10px] font-semibold text-brand">Teaching</span>
+                          <span className="rounded-full bg-brand-soft px-2 py-1 text-[11px] font-semibold text-brand">Teaching</span>
                         ) : null}
                         {user.is_staff ? (
-                          <span className="rounded-full bg-[#EEF1F5] px-2 py-1 text-[10px] font-semibold text-[#42516A]">Operator</span>
+                          <span className="rounded-full bg-[#EEF1F5] px-2 py-1 text-[11px] font-semibold text-[#42516A]">Operator</span>
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-[11px] text-[#42516A]">
+                    <td role="cell" data-label="Class activity" className="px-4 py-3 text-[12px] text-[#42516A]">
                       <p>{user.created_class_count} created · {user.teaching_class_count} teaching</p>
                       <p className="mt-0.5 text-muted">{user.learning_class_count} learning</p>
                     </td>
-                    <td className="px-4 py-3 text-[11px] text-muted">
+                    <td role="cell" data-label="Joined" className="px-4 py-3 text-[12px] text-muted">
                       <p>{formatDate(user.date_joined)}</p>
                       <p className="mt-0.5">Last login: {formatDate(user.last_login)}</p>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
+                    <td role="cell" data-label="Actions" className="px-4 py-3">
+                      <div className="flex flex-wrap justify-end gap-2">
                         <Link
                           to={'/staff-console-9f3c2a71/users/' + user.id}
-                          className="focus-ring inline-flex h-8 items-center rounded-control border border-line bg-white px-2.5 text-[11px] font-semibold text-brand hover:bg-brand-soft"
+                          className="focus-ring inline-flex min-h-9 items-center rounded-control border border-line bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
                         >
                           Manage
                         </Link>
@@ -162,7 +162,7 @@ function AdminUsersPage() {
                           type="button"
                           disabled={busy}
                           onClick={() => patchUser(user, { teaching_enabled: !user.teaching_enabled })}
-                          className="focus-ring h-8 rounded-control border border-line bg-white px-2.5 text-[11px] font-semibold text-[#42516A] hover:bg-subtle disabled:opacity-50"
+                          className="focus-ring min-h-9 rounded-control border border-line bg-white px-2.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle disabled:opacity-50"
                         >
                           {user.teaching_enabled ? 'Disable teaching' : 'Enable teaching'}
                         </button>
@@ -170,7 +170,7 @@ function AdminUsersPage() {
                           type="button"
                           disabled={busy || user.is_staff || (isSelf && user.is_active)}
                           onClick={() => patchUser(user, { is_active: !user.is_active })}
-                          className={'focus-ring h-8 rounded-control px-2.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 ' + (user.is_active ? 'border border-danger/20 bg-white text-danger hover:bg-danger-soft' : 'border border-success/20 bg-white text-success-strong hover:bg-success-soft')}
+                          className={'focus-ring min-h-9 rounded-control px-2.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 ' + (user.is_active ? 'border border-danger/20 bg-white text-danger hover:bg-danger-soft' : 'border border-success/20 bg-white text-success-strong hover:bg-success-soft')}
                         >
                           {user.is_active ? 'Deactivate' : 'Reactivate'}
                         </button>

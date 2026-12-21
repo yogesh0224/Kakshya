@@ -27,10 +27,9 @@ function StudentClassesPage() {
         <ClassroomLoadNotice directory={directory} />
         <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="ui-meta font-medium text-muted">Learning</p>
-            <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">Your classes</h1>
+            <h1 className="ui-page-title text-ink">Your classes</h1>
             <p className="mt-1 ui-body-sm text-muted">
-              Open your joined classes to study saved lessons or check whether the teacher is live.
+              Check for live classes or review past lessons.
             </p>
             {teachingCount > 0 ? (
               <Link to="/classes?view=teaching"

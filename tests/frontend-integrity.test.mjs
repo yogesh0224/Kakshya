@@ -836,7 +836,7 @@ test('lesson preparation cannot show unverified cached materials', () => {
   const source = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   assert.match(source, /const verifiedMaterials = resourcesVerified \? \(item\.resources \|\| \[\]\) : \[\]/)
   assert.match(source, /selectedCount=\{selectedInOrder\.length\}/)
-  assert.match(source, /\{selectedInOrder\.length\} selected · PDF/)
+  assert.match(source, /resourcesVerified && <p[^>]*role="status">\s*\{selectedInOrder\.length\} selected/)
 })
 
 test('teacher API and class cache refuse resources from other uploaders', () => {
@@ -3778,10 +3778,10 @@ test('workspace next-action card keeps class details readable beside long lesson
   // Old md:grid-cols-[minmax(0,1fr)_auto] let the long Review link consume
   // the entire card, crushing "OOP" into "O…" despite plenty of screen width.
   assert.doesNotMatch(source, /md:grid-cols-\[minmax\(0,1fr\)_auto\]/)
-  assert.match(source, /grid min-w-0 gap-4 p-4/)
+  assert.match(source, /flex min-w-0 flex-wrap items-center justify-between gap-4/)
   assert.match(source, /<h2 className="min-w-0 break-words text-\[19px\]/)
   assert.match(source, /flex-1/)
-  assert.match(source, /border-t border-line pt-3/)
+  assert.match(source, /flex-\[1_1_270px\]/)
   assert.match(source, /sm:max-w-\[28rem\]/)
   assert.match(source, /<span className="min-w-0 truncate">Review:/)
   assert.match(source, /to=\{primaryHref\}/)

@@ -775,7 +775,7 @@ function LibraryPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-wide ui-page">
+      <div className="app-page-enter ui-container-wide ui-page">
         <ClassroomLoadNotice directory={directory} compact />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -920,7 +920,7 @@ function LibraryPage() {
             </div>
           )}
         </section>
-      </main>
+      </div>
 
       {shareId && resources.find((item) => item.id === shareId) ? (
         <ShareMenu key={shareId} item={resources.find((item) => item.id === shareId)}

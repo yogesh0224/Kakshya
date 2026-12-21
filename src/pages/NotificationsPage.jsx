@@ -93,17 +93,16 @@ function NotificationsPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="ui-label text-muted">Account</p>
-            <h1 className="mt-1 ui-page-title text-ink">Notifications</h1>
+            <h1 className="ui-page-title text-ink">Notifications</h1>
             <p className="mt-1 ui-body text-muted">
               Updates from your classes, live sessions, and shared materials.
             </p>
           </div>
 
-          <button
+          {unreadCount > 0 && <button
             type="button"
             onClick={markAll}
             disabled={!unreadCount || busy}
@@ -111,11 +110,11 @@ function NotificationsPage() {
           >
             <CheckCheck size={15} strokeWidth={1.9} aria-hidden="true" />
             Mark all read
-          </button>
+          </button>}
         </div>
 
         {loadState.status === 'loading' ? (
-          <p role="status" className="mt-4 text-[12px] text-muted">Checking actual classroom updates…</p>
+          <p role="status" className="mt-4 text-[12px] text-muted">Checking for updates…</p>
         ) : null}
         {loadState.error || actionError ? (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
@@ -128,9 +127,6 @@ function NotificationsPage() {
           <div className="flex min-h-[58px] flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="ui-panel-title text-ink">Updates</h2>
-              <p className="mt-0.5 ui-meta text-muted">
-                {unreadCount ? unreadCount + ' unread' : 'You’re up to date'}
-              </p>
             </div>
 
             <div className="inline-flex w-fit rounded-[10px] bg-subtle p-1" role="group" aria-label="Notification filter">
@@ -240,7 +236,7 @@ function NotificationsPage() {
             </div>
           )}
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

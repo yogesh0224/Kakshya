@@ -15,14 +15,14 @@ export default function BoardPairApprovalPage() {
   const requestId = params.get('request') || ''
   const authRevision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
   const session = getAuthSession()
-  return <main className="mx-auto min-h-screen max-w-[480px] space-y-6 px-5 py-8">
-    <Link to="/institutions" aria-label="Back to institutions"><BrandMark/></Link>
-    <section className="space-y-4 rounded-xl border border-line bg-white p-5">
-      <h1 className="text-[22px] font-bold text-ink">Approve room board</h1>
+  return <main className="mx-auto min-h-screen max-w-[520px] space-y-5 px-4 py-5 sm:px-6">
+    <Link to="/institutions" aria-label="Back to institutions" className="focus-ring inline-block rounded-lg"><BrandMark/></Link>
+    <section className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-app sm:p-7">
+      <h1 className="ui-page-title text-ink">Approve room board</h1>
       {!validBoardPairRequestId(requestId) ? <p role="alert" className="text-[13px] text-danger-strong">Invalid board request. Scan a fresh QR from the board.</p>
         : session?.authSource !== 'django' ? <p role="alert" className="text-[13px] text-danger-strong">Use your institution owner or coordinator account.</p>
         : <PairForm key={requestId + '/' + session.userId + '/' + authRevision} requestId={requestId} userId={session.userId} authRevision={authRevision}/>}
-      <Link className="text-[13px] font-semibold text-brand underline" to="/institutions">Back to institutions</Link>
+      <Link className="focus-ring inline-flex min-h-10 items-center rounded-lg text-sm font-semibold text-brand hover:underline" to="/institutions">Back to institutions</Link>
     </section>
   </main>
 }

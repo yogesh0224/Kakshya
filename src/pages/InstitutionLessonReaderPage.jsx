@@ -82,7 +82,7 @@ function InstitutionLessonReader({ orgId, memoryId, authRevision }) {
     <>
       {state.loading || !memory || !trace.length ? (
         <WorkspaceShell mode="study" label="Institution Class Memory">
-          <main className="app-page-enter ui-container-standard ui-page">
+          <div className="app-page-enter ui-container-standard ui-page">
             <Link to={backTo} className="focus-ring inline-flex items-center gap-2 text-[13px] font-medium text-brand">
               <ArrowLeft size={16} /> Back to institution
             </Link>
@@ -104,7 +104,7 @@ function InstitutionLessonReader({ orgId, memoryId, authRevision }) {
                 </>
               )}
             </div>
-          </main>
+          </div>
         </WorkspaceShell>
       ) : (
           <StudentClassMemoryView

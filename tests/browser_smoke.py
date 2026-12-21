@@ -110,6 +110,27 @@ class KakshyaBrowserSmoke(unittest.TestCase):
                     page.evaluate('document.documentElement.style.zoom = "2"')
                     page.screenshot(path=str(ARTIFACTS / "landing-390-zoom200.png"), full_page=True, animations="disabled")
 
+    def test_small_screen_board_choices_and_workspace_navigation(self):
+        page = self.new_page(320)
+        page.goto(BASE + "/auth/login")
+        board = page.get_by_role("region", name="Shared board access")
+        expect(board.get_by_role("link", name="Institution board")).to_have_attribute("href", "/classroom")
+        board.get_by_role("link", name="Use a board PIN").click()
+        expect(page.get_by_label("12-digit one-time PIN")).to_be_visible()
+        expect(page.get_by_role("button", name="Start lesson")).to_be_disabled()
+        self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+
+        self.sign_in(page, "ci-teacher@example.test")
+        for route, landmark in [("/settings/profile", "Settings navigation"),
+                                ("/classes", "Filter classes by role")]:
+            page.goto(BASE + route)
+            nav = page.locator(f'[aria-label="{landmark}"]')
+            expect(nav).to_be_visible()
+            expect(page.locator("main")).to_have_count(1)
+            self.assertTrue(nav.evaluate("el => el.scrollWidth <= el.clientWidth"))
+            self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
+        expect(page.get_by_role("link", name="Create class", exact=True)).to_have_count(1)
+
     def test_02_auth_validation_and_server_errors(self):
         page = self.new_page(390)
         page.goto(BASE + "/auth/register")

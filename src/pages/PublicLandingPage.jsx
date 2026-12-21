@@ -631,9 +631,9 @@ function PublicLandingPage() {
               </div>
 
               {!signedIn ? (
-                <Link data-motion-hidden data-hero-code to="/join" className="landing-v6-code-link focus-ring">
-                  Have a class code?
-                  <span>Join here</span>
+                <Link data-motion-hidden data-hero-code to="/board" className="landing-v6-code-link focus-ring">
+                  Using a shared screen?
+                  <span>Open board</span>
                   <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
                 </Link>
               ) : null}

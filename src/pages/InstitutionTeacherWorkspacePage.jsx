@@ -353,15 +353,15 @@ function TeacherWorkspace({ orgId }) {
   }
 
   return <WorkspaceShell mode="study" label="Teaching workspace">
-    <main className="app-page-enter ui-container-standard ui-page pb-14">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+    <div className="app-page-enter ui-container-standard ui-page pb-14">
+      <header className="flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <p className="text-[12px] font-medium text-muted">Teaching at</p>
-          <h1 className="mt-1 text-[27px] font-semibold tracking-tight text-ink">{data?.display_name || 'My institution'}</h1>
+          <h1 className="mt-1 ui-page-title break-words text-ink">{data?.display_name || 'My institution'}</h1>
         </div>
         <button type="button" aria-label="Refresh institution workspace" title="Refresh"
           disabled={manualBusy || pinBusy || Boolean(recoveryBusy)} onClick={() => { setPrivatePin(''); setScanner(false); setRevision((x) => x + 1) }}
-          className="focus-ring inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-white text-muted hover:bg-subtle hover:text-ink">
+          className="ui-icon-button focus-ring shrink-0 rounded-control border border-line bg-white text-muted hover:text-brand">
           <RefreshCw size={17} aria-hidden="true"/>
         </button>
       </header>
@@ -390,8 +390,8 @@ function TeacherWorkspace({ orgId }) {
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="teacher-daily-agenda">
           <div className="flex items-center gap-2"><CalendarDays size={18} className="text-brand"/>
             <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">My teaching agenda today</h2></div>
-          <p className="mt-2 text-[12px] text-muted">Your assigned periods · {localDate} · Nepal time. Scheduled periods are not board-opening permission.</p>
-          {!data.agenda.length ? <p className="mt-3 text-[13px] text-muted">No personal teaching periods are recorded or scheduled for you today. Class-wide windows are listed separately below.</p>
+          <p className="mt-2 text-[12px] text-muted">{localDate} · Nepal time. Scheduled periods are not board-opening permission.</p>
+          {!data.agenda.length ? <p className="mt-3 text-[13px] text-muted">No periods assigned today. Check class times below.</p>
             : <div className="mt-3 divide-y divide-line">
               {data.agenda.map(period => <div key={period.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
@@ -437,9 +437,8 @@ function TeacherWorkspace({ orgId }) {
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
             <h2 className="text-[17px] font-semibold text-ink">Today's PIN</h2>
           </div>
-          <p className="mt-2 text-[13px] text-muted">Your private four-digit PIN starts your teaching turn when the classroom board is ready. Nepal date: {localDate}.</p>
+          <p className="mt-2 text-[13px] text-muted">Use your private four-digit PIN on a paired classroom board. Valid on {localDate} in Nepal.</p>
           {privatePin ? <div className="mt-4">
-            <p className="text-[13px] font-medium text-ink">Today’s PIN</p>
             <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
             <button type="button" onClick={() => setPrivatePin('')} className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-brand">Hide PIN</button>
           </div> : <>
@@ -536,6 +535,6 @@ function TeacherWorkspace({ orgId }) {
           Account settings <ArrowRight size={16}/>
         </Link>
       </section>}
-    </main>
+    </div>
   </WorkspaceShell>
 }

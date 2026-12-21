@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
   Clock3,
-  HelpCircle,
   MessageSquareText,
   Send,
   Wrench,
@@ -99,21 +98,11 @@ function SupportPage() {
     <WorkspaceShell label="Support">
       <div className="app-page-enter ui-container-standard ui-page">
         <section className="mb-5">
-          <div className="flex items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-brand-soft text-brand">
-              <HelpCircle size={18} strokeWidth={1.8} />
-            </span>
-            <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-brand">Kakshya support</p>
-              <h1 className="text-[28px] font-semibold tracking-[-0.035em] text-ink">Get help with your account or class.</h1>
-            </div>
-          </div>
-          <p className="mt-2 max-w-[700px] text-[13px] leading-5 text-muted">
-            Send an issue to the Kakshya team and follow its status here. Your support history stays attached to your account across devices. A response time is not guaranteed.
-          </p>
+          <h1 className="ui-page-title text-ink">Help &amp; support</h1>
+          <p className="mt-1 ui-body text-muted">Send a request or check the replies to your existing cases.</p>
         </section>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)] xl:items-start">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)] lg:items-start">
           <section className="rounded-[14px] border border-line bg-white p-5 shadow-panel">
             <div className="flex items-center gap-2.5">
               <span className="grid h-9 w-9 place-items-center rounded-[9px] bg-subtle text-[#42516A]">
@@ -121,7 +110,7 @@ function SupportPage() {
               </span>
               <div>
                 <h2 className="text-[15px] font-semibold text-ink">New support request</h2>
-                <p className="text-[11px] text-muted">Tell us what is blocking you.</p>
+                <p className="text-[12px] text-muted">Leave out passwords, PINs and other sensitive details.</p>
               </div>
             </div>
 
@@ -158,13 +147,13 @@ function SupportPage() {
                   required
                   rows={7}
                   placeholder="Include what you were trying to do and what went wrong."
-                  className="focus-ring w-full resize-y rounded-control border border-line bg-white px-3 py-2.5 text-[12px] leading-5 text-ink outline-none placeholder:text-muted"
+                  className="focus-ring w-full resize-y rounded-control border border-line bg-white px-3 py-2.5 text-sm leading-6 text-ink outline-none placeholder:text-muted"
                 />
                 <span className="mt-1 block text-right text-[10px] text-muted">{message.length}/5000</span>
               </label>
 
               {error ? <p role="alert" className="ui-field-error">{error}</p> : null}
-              {success ? <p role="status" className="rounded-[9px] bg-success-soft px-3 py-2 text-[11px] font-medium text-success-strong">{success}</p> : null}
+              {success ? <p role="status" className="rounded-[9px] bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">{success}</p> : null}
 
               <button
                 type="submit"
@@ -180,7 +169,7 @@ function SupportPage() {
           <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
             <div className="border-b border-line px-4 py-3.5">
               <h2 className="text-[15px] font-semibold text-ink">Your support cases</h2>
-              <p className="mt-0.5 text-[11px] text-muted">Status and responses from the Kakshya team.</p>
+              <p className="mt-0.5 text-[12px] text-muted">Status and responses from the Kakshya team.</p>
             </div>
 
             {loading ? (
@@ -235,7 +224,7 @@ function SupportPage() {
                               <p className="mt-1 text-[12px] leading-5 text-[#315B47]">{item.resolution_note}</p>
                             </div>
                           ) : item.status === 'in_progress' ? (
-                            <p className="mt-3 text-[11px] font-medium text-brand">
+                            <p className="mt-3 text-[12px] font-medium text-brand">
                               {item.assigned_to?.name ? item.assigned_to.name + ' is reviewing this case.' : 'The Kakshya team is reviewing this case.'}
                             </p>
                           ) : null}

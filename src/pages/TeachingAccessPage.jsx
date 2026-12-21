@@ -338,7 +338,9 @@ function TeachingAccessPage() {
       <div className="app-page-enter ui-page mx-auto w-full max-w-[960px] px-4 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="ui-page-title text-ink">{status === 'none' ? 'Teach on Kakshya' : 'Teaching access'}</h1>
-          {status !== 'none' && (
+          {/* The server returns an entitlement, with no subscription record.
+              Approved and paused states already have a dedicated panel. */}
+          {status !== 'none' && !(isDjango && (status === 'approved' || status === 'suspended')) && (
             <span className="rounded-full border border-line bg-white px-3 py-1 ui-meta text-muted">
               {verified ? getTeachingAccessStatusLabel(access) : 'Checking server permissions'}
             </span>

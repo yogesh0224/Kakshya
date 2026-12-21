@@ -76,7 +76,7 @@ export default function SessionSummaryPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <section aria-label="Lesson summary" className="mx-auto w-full max-w-[820px] rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-7">
           <div className="flex items-start gap-3.5">
             <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-full ' +
@@ -172,7 +172,7 @@ export default function SessionSummaryPage() {
             </details>
           ) : null}
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

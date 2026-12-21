@@ -151,62 +151,62 @@ function AdminClassesPage() {
 
         {state === 'ready' && payload.results.length > 0 ? (
         <div className="overflow-x-auto">
-          <table className="min-w-[1180px] w-full text-left">
-            <thead className="bg-[#F8FAFD] text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-              <tr>
-                <th className="px-4 py-2.5">Class</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5">Owner</th>
-                <th className="px-4 py-2.5">Members</th>
-                <th className="px-4 py-2.5">Learning context</th>
-                <th className="px-4 py-2.5">Teaching activity</th>
-                <th className="px-4 py-2.5 text-right">Action</th>
+          <table role="table" className="staff-records min-w-[1180px] w-full text-left">
+            <thead role="rowgroup" className="bg-[#F8FAFD] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+              <tr role="row">
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Class</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Status</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Owner</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Members</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Learning context</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Teaching activity</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody role="rowgroup" className="divide-y divide-line">
               {payload.results.map((item) => (
-                <tr key={item.id}>
-                  <td className="px-4 py-3">
+                <tr role="row" key={item.id}>
+                  <td role="cell" data-label="Class" className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <p className="text-[12px] font-semibold text-ink">{item.name}</p>
+                      <p className="text-[13px] font-semibold text-ink">{item.name}</p>
                       {item.active_session_count ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-1 text-[10px] font-semibold text-success-strong">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-1 text-[11px] font-semibold text-success-strong">
                           <Radio size={10} /> Live
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-muted">{item.subject || 'No subject'} · {item.class_code}</p>
-                    {item.institution ? <p className="mt-0.5 text-[10px] text-muted">{item.institution}</p> : null}
+                    <p className="mt-0.5 text-[12px] text-muted">{item.subject || 'No subject'} · {item.class_code}</p>
+                    {item.institution ? <p className="mt-0.5 text-[11px] text-muted">{item.institution}</p> : null}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className={'rounded-full px-2 py-1 text-[10px] font-semibold capitalize ' + statusTone(item.operational_status)}>
+                  <td role="cell" data-label="Status" className="px-4 py-3">
+                    <span className={'rounded-full px-2 py-1 text-[11px] font-semibold capitalize ' + statusTone(item.operational_status)}>
                       {item.operational_status}
                     </span>
                     {item.moderation_reason ? (
-                      <p className="mt-1 max-w-[220px] text-[10px] leading-4 text-muted">{item.moderation_reason}</p>
+                      <p className="mt-1 max-w-[220px] text-[11px] leading-4 text-muted">{item.moderation_reason}</p>
                     ) : null}
                   </td>
-                  <td className="px-4 py-3">
-                    <p className="text-[11px] font-medium text-[#42516A]">{item.created_by.name}</p>
-                    <p className="mt-0.5 text-[10px] text-muted">{item.created_by.email}</p>
+                  <td role="cell" data-label="Owner" className="px-4 py-3">
+                    <p className="text-[12px] font-medium text-[#42516A]">{item.created_by.name}</p>
+                    <p className="mt-0.5 text-[11px] text-muted">{item.created_by.email}</p>
                   </td>
-                  <td className="px-4 py-3 text-[11px] text-[#42516A]">
-                    <p>{item.student_count} students</p>
-                    <p className="mt-0.5 text-muted">{item.teacher_count} teachers</p>
+                  <td role="cell" data-label="Members" className="px-4 py-3 text-[12px] text-[#42516A]">
+                    <p>{item.student_count} {item.student_count === 1 ? 'student' : 'students'}</p>
+                    <p className="mt-0.5 text-muted">{item.teacher_count} {item.teacher_count === 1 ? 'teacher' : 'teachers'}</p>
                   </td>
-                  <td className="px-4 py-3 text-[11px] text-[#42516A]">
-                    <p>{item.resource_count} resources</p>
-                    <p className="mt-0.5 text-muted">{item.memory_count} memories</p>
+                  <td role="cell" data-label="Learning context" className="px-4 py-3 text-[12px] text-[#42516A]">
+                    <p>{item.resource_count} {item.resource_count === 1 ? 'resource' : 'resources'}</p>
+                    <p className="mt-0.5 text-muted">{item.memory_count} {item.memory_count === 1 ? 'memory' : 'memories'}</p>
                   </td>
-                  <td className="px-4 py-3 text-[11px] text-[#42516A]">
-                    <p>{item.session_count} sessions</p>
+                  <td role="cell" data-label="Teaching activity" className="px-4 py-3 text-[12px] text-[#42516A]">
+                    <p>{item.session_count} {item.session_count === 1 ? 'session' : 'sessions'}</p>
                     <p className="mt-0.5 text-muted">Latest: {formatDate(item.latest_session_started_at)}</p>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td role="cell" data-label="Action" className="px-4 py-3 text-right">
                     <button
                       type="button"
                       onClick={() => openModeration(item)}
-                      className="focus-ring h-8 rounded-control border border-line bg-white px-2.5 text-[10px] font-semibold text-brand hover:bg-brand-soft"
+                      className="focus-ring min-h-9 rounded-control border border-line bg-white px-2.5 text-[11px] font-semibold text-brand hover:bg-brand-soft"
                     >
                       Moderate
                     </button>

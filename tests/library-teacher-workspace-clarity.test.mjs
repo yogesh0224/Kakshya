@@ -66,11 +66,11 @@ test('library dialogs use concise copy without changing sharing or deletion safe
   assert.doesNotMatch(page, /Share an existing Library file|Library file management|Save a web resource to share into your classes/)
 })
 
-test('Library hides unrelated global class shortcuts without affecting other routes', () => {
+test('Global class shortcuts are reserved for Home and Library keeps its own actions', () => {
   const shell = read('src/components/WorkspaceShell.jsx')
   const page = read('src/pages/LibraryPage.jsx')
-  assert.match(shell, /const showClassShortcuts = mode !== 'study' && location\.pathname !== '\/library'/)
-  assert.match(shell, /\{showClassShortcuts && location\.pathname !== '\/teach' &&/)
+  assert.match(shell, /const showClassShortcuts = mode !== 'study' && !hideClassShortcuts && location\.pathname === '\/app'/)
+  assert.match(shell, /\{showClassShortcuts &&/)
   assert.match(shell, /\{showClassShortcuts \? \(/)
   assert.match(page, /Upload files/)
   assert.match(page, /Add link/)

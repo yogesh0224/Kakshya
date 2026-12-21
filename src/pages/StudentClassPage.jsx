@@ -230,7 +230,7 @@ export default function StudentClassPage() {
 
   return (
     <WorkspaceShell mode="study" label="Class overview">
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <Link to="/student/classes"
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12px] font-medium text-[#526077] hover:text-brand">
           <ArrowLeft size={15} aria-hidden="true" /> All classes
@@ -239,7 +239,7 @@ export default function StudentClassPage() {
         <header className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-[#667085]">{item.subject}</p>
-            <h1 className="mt-0.5 text-[25px] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-[29px]">
+            <h1 className="mt-0.5 ui-page-title break-words text-ink">
               {item.title}
             </h1>
             <p className="mt-0.5 text-[12px] text-[#667085]">With {item.teacher}</p>
@@ -305,7 +305,7 @@ export default function StudentClassPage() {
                   </div>
                 </div>
                 <Link to={classPath + '/join'}
-                  className="focus-ring inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-success px-3 text-[12px] font-semibold text-white hover:bg-success-strong">
+                  className="focus-ring inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-success-strong px-3 text-[12px] font-semibold text-white hover:bg-[#055c38]">
                   {classroom ? 'Follow class' : 'Join class'} <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </div>
@@ -434,7 +434,7 @@ export default function StudentClassPage() {
           ) : null}
         </div>
         ) : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

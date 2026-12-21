@@ -236,9 +236,12 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
   const learningCount = getLearningClassIds(session?.userId).length
   const creationAvailable = canCreateClass(session?.userId)
   const learningFirst = learningCount > 0 && teachingCount === 0
-  // Library has its own Upload/Add link actions. Do not compete with them
-  // using unrelated Create/Join class actions in the global topbar.
-  const showClassShortcuts = mode !== 'study' && location.pathname !== '/library' && !hideClassShortcuts && !location.pathname.startsWith('/classes/')
+  const showClassShortcuts = mode !== 'study' && !hideClassShortcuts && location.pathname === '/app'
+  const section = {
+    classes: 'Classes', student: 'Learning', materials: 'Materials', library: 'My Library',
+    notifications: 'Notifications', settings: 'Settings', join: 'Join class',
+  }[location.pathname.split('/')[1]]
+  const currentLabel = label === 'Workspace' ? section : label
 
 
   useEffect(() => {
@@ -331,21 +334,16 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
         </Link>
       </div>
 
-      <div className="hidden lg:flex lg:items-center lg:gap-2">
-        {mode === 'study' ? (
-          <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-brand-soft text-brand">
-            <BookOpen size={14.5} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-        ) : (
-          <span className="h-1.5 w-1.5 rounded-full bg-brand/50" aria-hidden="true" />
-        )}
-        <p className={mode === 'study' ? 'ui-label font-semibold text-[#344054]' : 'text-[12.5px] font-semibold text-[#42516A]'}>
-          {label}
-        </p>
-      </div>
+      <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-[13px] font-semibold lg:flex">
+        <Link to="/app" className="focus-ring rounded text-muted hover:text-brand">Workspace</Link>
+        {currentLabel && <>
+          <span aria-hidden="true" className="text-line-strong">/</span>
+          <span className="text-ink">{currentLabel}</span>
+        </>}
+      </nav>
 
       <div className="ml-auto flex items-center gap-2">
-        {showClassShortcuts && location.pathname !== '/teach' &&
+        {showClassShortcuts &&
           (teachingEnabled || teachingAccess.status === 'requested') ? (
           <Link
             to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
@@ -370,13 +368,13 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
 
         {showClassShortcuts ? (
         <Link
-          to={location.pathname === '/teach' ? '/join' : creationAvailable && !learningFirst ? '/classes/new' : '/join'}
+          to={creationAvailable && !learningFirst ? '/classes/new' : '/join'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] bg-brand px-3.5 text-[12px] font-semibold text-white shadow-xs hover:bg-brand-strong sm:inline-flex"
         >
-          {location.pathname === '/teach' || !creationAvailable || learningFirst
+          {!creationAvailable || learningFirst
             ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
             : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
-          {location.pathname === '/teach' || !creationAvailable || learningFirst ? 'Join class' : 'Create class'}
+          {!creationAvailable || learningFirst ? 'Join class' : 'Create class'}
         </Link>
         ) : null}
 
@@ -421,7 +419,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
           </button>
 
           {accountOpen ? (
-            <div id="workspace-account-menu" className="app-panel-enter absolute right-0 top-[48px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+            <div id="workspace-account-menu" className="app-panel-enter absolute right-0 top-[48px] z-50 max-h-[calc(100dvh-72px)] w-[260px] overflow-y-auto rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
               <div className="px-3 py-2.5">
                 <p className="truncate text-[13px] font-semibold text-ink">{session?.name}</p>
                 <p className="mt-0.5 truncate ui-meta text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
@@ -495,6 +493,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
 }
 
 function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
+  const contentId = onBeforeNavigate ? 'institution-main-content' : 'workspace-main-content'
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileMenuButtonRef = useRef(null)
   const drawerRef = useRef(null)
@@ -527,7 +526,7 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
       if (target.origin !== window.location.origin || (target.pathname === window.location.pathname && target.search === window.location.search)) return
       if (onBeforeNavigate() === false) { event.preventDefault(); event.stopPropagation() }
     }}>
-      {onBeforeNavigate && <a href="#institution-main-content" onClick={(event) => { event.preventDefault(); document.getElementById('institution-main-content')?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>}
+      <a href={'#' + contentId} onClick={(event) => { event.preventDefault(); document.getElementById(contentId)?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
       {!hideSidebar ? <WorkspaceSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
         drawerRef={drawerRef} closeButtonRef={closeButtonRef} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -542,7 +541,7 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
             onBeforeNavigate={onBeforeNavigate}
           />
         ) : null}
-        <main id={onBeforeNavigate ? 'institution-main-content' : undefined} tabIndex={onBeforeNavigate ? -1 : undefined} className="min-w-0 flex-1">{children}</main>
+        <main id={contentId} tabIndex={-1} className="workspace-content min-w-0 flex-1">{children}</main>
       </div>
     </div>
   )

@@ -26,7 +26,7 @@
   --ui-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
 
   --ui-ink: #0d1730;
-  --ui-muted: #667085;
+  --ui-muted: #58677f;
   --ui-line: #dde4ee;
   --ui-line-strong: #c9d3e1;
   --ui-brand: #155eef;
@@ -668,18 +668,25 @@ html[data-reduced-motion='true'] *::after {
 }
 
 .ui-page-title {
-  font-size: clamp(27px, 2.25vw, var(--ui-text-page));
-  line-height: 1.22;
-  font-weight: 600;
+  font-size: clamp(24px, 2.2vw, var(--ui-text-page));
+  line-height: 1.25;
+  font-weight: 700;
   letter-spacing: -0.035em;
+}
+
+/* Low-specificity defaults let explicit action, validation and disabled
+   colors win. Keep sizing independent of the variant. */
+:where(.ui-control) {
+  border-color: var(--ui-line-strong);
+  background-color: var(--ui-surface);
+  color: var(--ui-ink);
 }
 
 .ui-control {
   min-height: var(--ui-control-md);
-  border: 1px solid var(--ui-line);
+  border-width: 1px;
+  border-style: solid;
   border-radius: var(--ui-radius-control);
-  background: var(--ui-surface);
-  color: var(--ui-ink);
   padding-inline: var(--ui-control-pad-md);
   font-size: var(--ui-text-sm);
   line-height: 1.25;
@@ -691,12 +698,13 @@ html[data-reduced-motion='true'] *::after {
     opacity var(--ui-motion-fast) ease;
 }
 
-.ui-control:hover:not(:disabled) {
+:where(.ui-control:hover:not(:disabled)) {
   border-color: #b8c6d8;
 }
 
 .ui-control:focus-visible {
-  outline: none;
+  outline: 2px solid var(--ui-focus-color);
+  outline-offset: 2px;
   border-color: var(--ui-brand);
   box-shadow: 0 0 0 3px rgba(21, 94, 239, 0.12);
 }
@@ -768,8 +776,13 @@ html[data-reduced-motion='true'] *::after {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  white-space: nowrap;
+  max-width: 100%;
+  text-align: center;
   font-weight: 600;
+}
+
+.ui-button > svg {
+  flex-shrink: 0;
 }
 
 .ui-icon-button {
@@ -791,8 +804,8 @@ html[data-reduced-motion='true'] *::after {
   position: relative;
   isolation: isolate;
   overflow: visible;
-  border-color: #0e9f5d;
-  background: linear-gradient(135deg, #12b76a 0%, #0e9f5d 100%);
+  border-color: #067747;
+  background: #067747;
   color: #ffffff;
   box-shadow:
     0 8px 22px rgba(18, 183, 106, 0.18),
@@ -823,8 +836,8 @@ html[data-reduced-motion='true'] *::after {
 
 .ui-priority-action:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: #0b8a50;
-  background: linear-gradient(135deg, #10ad64 0%, #0b8a50 100%);
+  border-color: #055c38;
+  background: #055c38;
   box-shadow:
     0 12px 28px rgba(18, 183, 106, 0.23),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
@@ -1103,157 +1116,68 @@ textarea.ui-control {
 }
 
 
-/* Workspace greeting */
-.workspace-greeting {
-  isolation: isolate;
-  border: 1px solid rgba(213, 222, 235, 0.72);
-  background:
-    radial-gradient(circle at 50% 115%, rgba(21, 94, 239, 0.10), transparent 38%),
-    linear-gradient(180deg, rgba(255,255,255,0.96), rgba(248,250,253,0.76));
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.9),
-    0 10px 34px rgba(16,24,40,0.035);
-  animation: workspace-greeting-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.workspace-greeting-kicker {
-  opacity: 0;
-  animation: workspace-greeting-rise 420ms 70ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.workspace-greeting-title {
-  opacity: 0;
-  animation: workspace-greeting-rise 520ms 120ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.workspace-greeting-copy {
-  opacity: 0;
-  animation: workspace-greeting-rise 480ms 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.workspace-greeting-name {
-  position: relative;
-  display: inline-block;
-}
-
-.workspace-greeting-name::after {
-  content: '';
-  position: absolute;
-  left: 2%;
-  right: 0;
-  bottom: -4px;
-  height: 3px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(21,94,239,0.18), rgba(21,94,239,0.72), rgba(21,94,239,0.14));
-  transform: scaleX(0);
-  transform-origin: left center;
-  animation: workspace-name-sweep 620ms 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.workspace-greeting-orb {
-  position: absolute;
-  z-index: 0;
-  border-radius: 999px;
-  pointer-events: none;
-  filter: blur(2px);
-  opacity: 0.55;
-}
-
-.workspace-greeting-orb-a {
-  width: 180px;
-  height: 180px;
-  left: 9%;
-  top: -112px;
-  background: radial-gradient(circle, rgba(21,94,239,0.13), rgba(21,94,239,0));
-  animation: workspace-orb-a 7s ease-in-out infinite alternate;
-}
-
-.workspace-greeting-orb-b {
-  width: 220px;
-  height: 220px;
-  right: 7%;
-  bottom: -160px;
-  background: radial-gradient(circle, rgba(18,183,106,0.09), rgba(18,183,106,0));
-  animation: workspace-orb-b 8s ease-in-out infinite alternate;
-}
-
-@keyframes workspace-greeting-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(7px) scale(0.997);
+/* Staff directory rows keep their table headers for assistive technology.
+   On smaller screens show the field names alongside each value instead. */
+@media (max-width: 1279px) {
+  .staff-records,
+  .staff-records tbody,
+  .staff-records tr {
+    display: block;
+    min-width: 0;
   }
 
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+  .staff-records thead {
+    @apply sr-only;
+  }
+
+  .staff-records tbody tr {
+    padding: 14px 16px;
+  }
+
+  .staff-records td {
+    display: block;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+  }
+
+  .staff-records td:not(:first-child):not([data-label^='Action']) {
+    display: grid;
+    grid-template-columns: minmax(84px, 28%) minmax(0, 1fr);
+    column-gap: 10px;
+    font-size: 13px;
+  }
+
+  .staff-records td:not(:first-child):not([data-label^='Action'])::before {
+    content: attr(data-label);
+    grid-row: 1 / 4;
+    font-weight: 600;
+    color: var(--ui-muted);
+  }
+
+  .staff-records td[data-label^='Action'] {
+    padding-top: 10px;
+    text-align: left;
+  }
+
+  .staff-records td[data-label^='Action'] > div {
+    justify-content: flex-start;
+  }
+
+  .staff-records :is(a, button) {
+    min-height: 42px;
+    font-size: 13px;
   }
 }
 
-@keyframes workspace-greeting-rise {
-  from {
-    opacity: 0;
-    transform: translateY(9px);
-    filter: blur(2px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
-@keyframes workspace-name-sweep {
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes workspace-orb-a {
-  from {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-
-  to {
-    transform: translate3d(14px, 8px, 0) scale(1.06);
-  }
-}
-
-@keyframes workspace-orb-b {
-  from {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-
-  to {
-    transform: translate3d(-16px, -8px, 0) scale(1.05);
-  }
+/* Keep keyboard destinations clear of the sticky workspace header. */
+.workspace-content :where(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: 76px;
 }
 
 @media (max-width: 639px) {
-  .workspace-greeting {
-    border-radius: 16px;
-  }
-
-  .workspace-greeting-orb {
-    opacity: 0.36;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-greeting,
-  .workspace-greeting-kicker,
-  .workspace-greeting-title,
-  .workspace-greeting-copy,
-  .workspace-greeting-name::after,
-  .workspace-greeting-orb {
-    animation: none !important;
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-
-  .workspace-greeting-name::after {
-    transform: scaleX(1);
+  .ui-page :is(input, select, textarea).ui-control,
+  .auth-page input.auth-field {
+    font-size: 16px;
   }
 }
 
@@ -1352,5 +1276,37 @@ textarea.ui-control {
 @media (prefers-reduced-motion: reduce) {
   .institution-step-enter {
     animation: none;
+  }
+}
+
+/* The materials rail can narrow the teaching surface even on a large screen. */
+.lesson-tools > * {
+  flex-shrink: 0;
+}
+
+@container lesson (max-width: 999px) {
+  .lesson-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 4px 8px;
+  }
+
+  .lesson-toolbar .lesson-tools {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-left: 0;
+    padding: 3px;
+  }
+}
+
+@container lesson (max-width: 459px) {
+  .lesson-toolbar .lesson-style-label,
+  .lesson-toolbar .lesson-new-sheet-label {
+    display: none;
+  }
+
+  .lesson-toolbar .lesson-sheet-count {
+    min-width: 36px;
   }
 }

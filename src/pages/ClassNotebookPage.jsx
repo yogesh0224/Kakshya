@@ -352,7 +352,7 @@ function ClassNotebookPage({ audience = 'student' }) {
   return (
     <WorkspaceShell mode={teacherView ? undefined : 'study'} label={teacherView ? undefined : 'Class notebook'}>
       {teacherView ? <ClassWorkspaceHeader item={classItem} /> : null}
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         {!teacherView ? (
           <Link
             to={classHome}
@@ -735,7 +735,7 @@ function ClassNotebookPage({ audience = 'student' }) {
             {incompleteMemoryCount} older class {incompleteMemoryCount === 1 ? 'record has' : 'records have'} no replayable teaching moments. They remain in the chronology, but cannot replay handwriting.
           </p>
         ) : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

@@ -188,7 +188,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [disabled, setDisabled] = useState(false)
   const [availability, setAvailability] = useState('loading')
   const [loadedKey, setLoadedKey] = useState('')
   const loadVersionRef = useRef(0)
@@ -300,7 +299,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     loadClassShifts(orgId, selected.id).then((result) => {
       if (version !== loadVersionRef.current) return
       setLoading(false)
-      setDisabled(!result.ok && result.kind === 'disabled')
       setAvailability(result.ok ? 'ready' : result.kind || 'error')
       if (!result.ok) { setLoadedKey(''); setError(result.error); return }
       setLoadedKey(orgId + '/' + selected.id)
@@ -526,7 +524,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     if (version !== loadVersionRef.current) return
     if (!result.ok) {
       setAvailability(result.kind || 'error')
-      setDisabled(result.kind === 'disabled')
       setLoadedKey('')
       setError(result.error)
       return
@@ -536,7 +533,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     setLoadedKey(orgId + '/' + selected.id)
     setShiftId(prefer || currentShift?.id || next[0]?.id || '')
     setError('')
-    setDisabled(false)
     setAvailability('ready')
   }
   async function act(key, action, success, preferShift) {
@@ -609,8 +605,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     }
     if (previousWorkspaceRef.current === destination) return
     previousWorkspaceRef.current = destination
-    if (!setupFocus) workspaceNavRef.current?.scrollIntoView({
-      behavior: 'smooth', block: 'start',
+    if (!setupFocus && workspaceNavRef.current?.getBoundingClientRect().top < 64) workspaceNavRef.current?.scrollIntoView({
+      behavior: 'auto', block: 'start',
     })
   }, [coordinatorMode, setupSection, setupFocus])
 
@@ -881,9 +877,27 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
     </div>
   )
 
-  return <section className="mt-4 w-full max-w-[1120px] space-y-3 font-sans" aria-label="Classroom setup">
+  // When the capability check explicitly reports a disabled server, no
+  // coordinator tab is actionable. Keep any in-progress dialog mounted.
+  if (selected && availability === 'disabled' && !busy && !roomFormOpen && !editingRoomId && !connectRoom && !secret) {
+    return <section role="status" className="mt-5 flex flex-wrap items-center gap-4 rounded-panel border border-line bg-white p-5">
+      <AlertCircle size={22} className="shrink-0 text-attention-strong" aria-hidden="true"/>
+      <div className="min-w-0 flex-[1_1_240px]">
+        <h2 className="ui-panel-title">Classroom setup is off</h2>
+        <p className="mt-1 text-sm text-muted">Ask your Kakshya administrator to enable classroom access, then check again.</p>
+      </div>
+      <button type="button" className={outline} onClick={() => {
+        void refresh()
+        void refreshRooms()
+        void refreshTeacherPins()
+        void refreshDayPlan()
+      }}><RefreshCw size={16}/> Check again</button>
+    </section>
+  }
+
+  return <section className="mt-4 w-full space-y-4 font-sans" aria-label="Classroom setup">
     {!fullSchedulePage && <nav ref={workspaceNavRef} aria-label="Classroom workspace navigation"
-      className="scroll-mt-28 flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1">
+      className="scroll-mt-28 grid grid-cols-2 gap-1 rounded-xl border border-line bg-white p-1 sm:flex sm:flex-wrap sm:w-fit">
       {[
         { id: 'today', title: 'Today', Icon: CalendarDays },
         { id: 'schedule', title: 'Schedule', Icon: CalendarDays },
@@ -895,26 +909,31 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
         return <button key={id} type="button"
           aria-current={active ? 'page' : undefined}
           onClick={() => selectWorkspaceSection(id)}
-          className={'focus-ring flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold transition-colors ' +
+          className={'focus-ring flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-semibold transition-colors sm:gap-2 sm:px-3 sm:text-[13px] ' +
             (active ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle hover:text-ink')}>
-          <Icon size={16}/>{title}
+          <Icon size={16} aria-hidden="true"/>{title}
         </button>
       })}
     </nav>}
 
-    {coordinatorMode === 'manage' && setupSection !== 'rooms' && setupSection !== 'schedule' &&
+    {teacherWorkspace && selected &&
       <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[12px] font-semibold text-muted">Select class</p>
+        {classes.length > 1 && <p className="text-[13px] font-medium text-muted">Select class</p>}
         {classes.length > 1
           ? <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px] text-[16px] font-bold'} value={selected?.id || ''} onChange={(event) => {
             setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
             setNotice(''); setSecret(null)
           }}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          : <h2 className="mt-1 text-[18px] font-bold tracking-tight text-ink">{selected?.name || 'Classroom setup'}</h2>}
-        {selected && !teacherWorkspace && <p className="mt-1 text-[12px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
+          : <h2 className="ui-section-title break-words text-ink">Teachers · {selected.name}</h2>}
+        <p className="mt-1 text-[12px] text-muted">{pinDate} · Nepal time</p>
       </div>
-      <button type="button" onClick={onOpenClasses} className={outline + ' !min-h-10 !px-3 !text-[12px]'}><UsersRound size={15}/> Manage teachers <ArrowRight size={14}/></button>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onOpenClasses} className={outline + ' !min-h-10 !px-3 !text-[13px]'}><UsersRound size={15}/> Manage teachers</button>
+        {teacherReadinessKnown && <button type="button" className="ui-icon-button focus-ring rounded-control border border-line bg-white text-muted hover:text-brand"
+          aria-label="Refresh teacher status" title="Refresh teacher status" onClick={() => void refreshTeacherPins()}
+          disabled={teacherPinReadiness.key === requestedKey && teacherPinReadiness.loading}><RefreshCw size={16}/></button>}
+      </div>
     </div>}
 
     {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
@@ -934,7 +953,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
         </div>
         <button type="button" onClick={() => void refresh()} className={outline}><RefreshCw size={15}/> Retry</button>
       </div>
-      {availability === 'disabled' && <p className="mt-3 text-[13px] text-muted">Classroom access is unavailable. Contact your Kakshya administrator for help.</p>}
     </section>}
 
     {((selected && ((!loading && ready) || scheduleReadAllowed)) || (teacherWorkspace && selected) || roomsWorkspace || coordinatorMode === 'today') && <>
@@ -942,21 +960,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-[22px] font-bold text-ink">Today’s classroom operations</h3>
-            <p className="mt-1 text-[13px] text-muted">Prepare upcoming classes. Teachers approve the board before teaching begins.</p>
+            <h2 className="ui-section-title text-ink">Today’s classes</h2>
+            <p aria-label="Daily classroom date" className="mt-1 text-[13px] text-muted">
+              {new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: 'Asia/Kathmandu' }).format(new Date())} · Nepal time
+            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={outline + ' !min-h-10'} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
-          <span aria-label="Daily classroom date" className="text-[12px] font-semibold text-muted">
-            {new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: 'Asia/Kathmandu' }).format(new Date())}
-          </span>
-          </div>
         </div>
-        {showRoomGuide && <section className="mt-4 rounded-xl border border-line bg-white p-4" aria-label="First classroom operations guide">
-          <p className="text-[12px] font-semibold text-muted">Classroom setup · next action</p>
+        {showRoomGuide && <section className="mt-4 rounded-xl bg-brand-soft p-4" aria-label="First classroom operations guide">
+          <p className="text-[12px] font-semibold text-muted">Next step</p>
           <h4 className="mt-1 text-[15px] font-semibold text-ink">{roomGuidance[0]}</h4>
           <p className="mt-1 text-[13px] text-muted">{roomGuidance[1]}</p>
-          <button type="button" className={outline + ' mt-3'} disabled={Boolean(busy) || (firstRoomStep.next === 'unknown' && roomsLoading)}
+          <button type="button" className={button + ' mt-3'} disabled={Boolean(busy) || (firstRoomStep.next === 'unknown' && roomsLoading)}
             onClick={continueRoomGuide}>{firstRoomStep.next === 'unknown' ? 'Retry rooms' : 'Continue setup'} <ArrowRight size={15}/></button>
         </section>}
         {<section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
@@ -1149,25 +1164,22 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       {!roomsWorkspace && !teacherWorkspace && coordinatorMode !== 'today' && error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
       {coordinatorMode === 'manage' && <>
       {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="space-y-4">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 id="board-section-title" tabIndex={-1} className="text-[22px] font-bold tracking-tight text-ink">Teaching rooms</h3>
-            <p className="mt-1 text-[13px] text-muted">Manage physical rooms, the classes using them and their classroom boards.</p>
-          </div>
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="board-section-title" tabIndex={-1} className="ui-section-title text-ink">Teaching rooms</h2>
           <button type="button" className={button} disabled={roomWritesDisabled || !classes.length}
             onClick={() => { setRoomName(''); setRoomClassIds([]); setRoomError(''); setRoomFormOpen(true) }}><Plus size={17}/> Add room</button>
         </header>
         {!classes.length && <p className="text-[13px] text-muted">Create an academic class before adding rooms. <button type="button" className="font-semibold text-brand underline" onClick={onOpenClasses}>Go to Classes</button></p>}
         <section aria-label="Manage rooms" className="overflow-hidden rounded-xl border border-line bg-white">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line p-3 sm:p-4">
-            <div aria-label="Room setup overview" className="flex flex-wrap gap-1">
+          {roomsReady && (activeRooms.length > 0 || roomSearch || roomFilter !== 'all') && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3 sm:p-4">
+            <div aria-label="Room setup overview" className="grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto sm:flex-wrap">
               {[{ id: 'all', title: 'All rooms', count: activeRooms.length },
                 { id: 'unpaired', title: 'Needs pairing', count: roomsToPair.length },
                 { id: 'paired', title: 'Paired', count: connectedRooms.length },
                 { id: 'online', title: 'Online now', count: onlineRooms.length }].map((filter) =>
                 <button key={filter.id} type="button" aria-pressed={roomFilter === filter.id} disabled={!roomsReady || roomsLoading}
                   onClick={() => setRoomFilter(filter.id)}
-                  className={'focus-ring min-h-10 rounded-lg px-3 text-[13px] font-semibold ' + (roomFilter === filter.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
+                  className={'focus-ring min-h-10 rounded-lg px-1 text-xs font-semibold sm:px-3 sm:text-[13px] ' + (roomFilter === filter.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
                   {filter.title}{roomsReady ? ' (' + filter.count + ')' : ''}
                 </button>)}
             </div>
@@ -1175,9 +1187,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
               <label className="min-w-0 flex-1 sm:w-[230px]"><span className="sr-only">Find a room</span>
                 <input className={input + ' !min-h-10'} type="search" placeholder="Find room or class" value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)}/>
               </label>
-              <button type="button" className={outline + ' !min-h-10 !px-3'} disabled={roomsLoading || Boolean(busy)} onClick={refreshRooms}><RefreshCw size={15}/> Refresh rooms</button>
+              <button type="button" className="ui-icon-button focus-ring rounded-control border border-line text-muted hover:text-brand" aria-label="Refresh rooms" title="Refresh rooms" disabled={roomsLoading || Boolean(busy)} onClick={refreshRooms}><RefreshCw size={15}/></button>
             </div>
-          </div>
+          </div>}
           {roomsLoading && <p role="status" className="p-5 text-[13px] text-muted">Loading rooms…</p>}
           {roomsReadError && <div role="alert" className="m-4 rounded-lg bg-danger-soft p-4 text-[13px] text-danger-strong"><p>{roomsReadError}</p><button type="button" className={outline + ' mt-2'} onClick={refreshRooms}>Retry rooms</button></div>}
           {roomError && !roomFormOpen && !editingRoomId && !connectRoom && <p role="alert" className="m-4 rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{roomError}</p>}
@@ -1203,10 +1215,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
                   }}>{room.paired ? 'Manage room' : 'Room details'}</button>
               </div>
             </article>)}
-            {!activeRooms.length && <div className="p-8 text-center"><h4 className="font-semibold text-ink">No teaching rooms yet</h4><p className="mt-2 text-[13px] text-muted">Add a physical room and choose the classes that use it.</p></div>}
+            {!activeRooms.length && <div className="p-8 text-center"><h4 className="font-semibold text-ink">No teaching rooms yet</h4><p className="mt-2 text-[13px] text-muted">Add a physical room and choose the classes that use it.</p>
+              <button type="button" className="focus-ring mt-3 rounded px-2 py-1 text-[13px] font-semibold text-brand" disabled={Boolean(busy)} onClick={refreshRooms}>Refresh rooms</button>
+            </div>}
             {activeRooms.length > 0 && !visibleRooms.length && <p className="p-6 text-center text-[13px] text-muted">No room matches this filter or search.</p>}
           </div>}
-          <div className="border-t border-line px-4 py-3 text-[12px] leading-5 text-muted">Paired does not mean currently online. Online reflects a recent visible-board heartbeat, not teaching approval.</div>
+          {roomsReady && activeRooms.length > 0 && <p className="border-t border-line px-4 py-3 text-[12px] leading-5 text-muted">Paired does not mean currently online. A board can be online before a teacher approves it.</p>}
         </section>
         {roomsReady && roomDevices.some((room) => !room.enabled) && <details className="rounded-xl border border-line bg-white p-4">
           <summary className="cursor-pointer text-[13px] font-semibold text-muted">Removed rooms ({roomDevices.filter((room) => !room.enabled).length})</summary>
@@ -1318,15 +1332,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
       />}
 
       {setupSection === 'teachers' && <section id="teacher-pins-section" className="scroll-mt-6 space-y-4" aria-label="Teacher PIN setup">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-[22px] font-bold tracking-tight text-ink">Teachers · {selected.name}</h3>
-            <p className="mt-1 text-[13px] text-muted">Check teaching eligibility and daily PIN issuance for this class.</p>
-            <p className="mt-1 text-[12px] text-muted">Nepal date: {pinDate}</p>
-          </div>
-          <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.key === requestedKey && teacherPinReadiness.loading}
-            className={outline}><RefreshCw size={15}/> Refresh status</button>
-        </header>
         {!teacherReadinessKnown && (teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading || teacherPinReadiness.localDate !== pinDate || pinDate !== nepalDate())
           ? <p role="status" className="rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Checking teacher readiness…</p>
           : !teacherReadinessKnown ? <div role="alert" className="rounded-xl border border-line bg-white p-4">
@@ -1334,24 +1339,29 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
               <p className="mt-1 text-[13px] text-muted">{teacherPinReadiness.error || 'Refresh to verify today’s status.'}</p>
               <button type="button" className={outline + ' mt-3'} onClick={() => void refreshTeacherPins()}>Retry status</button>
             </div> : <>
-          <section aria-label="Teaching eligibility overview" className="grid gap-2 sm:grid-cols-3">
-            <div className="rounded-xl border border-line bg-white p-4"><p className="text-[12px] text-muted">Assigned teachers</p><p className="mt-1 text-2xl font-bold text-ink">{teacherPinReadiness.assignedCount}</p></div>
-            <div className="rounded-xl border border-line bg-white p-4"><p className="text-[12px] text-muted">Eligible to teach</p><p className="mt-1 text-2xl font-bold text-ink">{teacherDirectory.eligible}</p></div>
-            <div className="rounded-xl border border-line bg-white p-4"><p className="text-[12px] text-muted">Need account review</p><p className="mt-1 text-2xl font-bold text-ink">{teacherDirectory.review}</p></div>
+          <section aria-label="Teaching eligibility overview" className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-white py-3">
+            {[
+              ['Assigned', teacherPinReadiness.assignedCount],
+              ['Eligible', teacherDirectory.eligible],
+              ['Needs review', teacherDirectory.review],
+            ].map(([label, count]) => <div key={label} className="px-2 text-center sm:px-5 sm:text-left">
+              <p className="text-xs font-medium text-muted">{label}</p>
+              <p className="mt-1 text-xl font-bold text-ink">{count}</p>
+            </div>)}
           </section>
           {teacherDirectory.rosterMismatch && <p role="status" className="rounded-lg border border-line bg-white p-3 text-[13px] text-muted">Assignments have changed since this workspace loaded. Status is from the latest verified response; some names may be unavailable. Refresh the institution to update the class roster.</p>}
           {!teacherPinReadiness.assignedCount ? <div className="rounded-xl border border-line bg-white p-6 text-center">
             <h4 className="font-semibold text-ink">No teachers assigned</h4>
             <p className="mt-2 text-[13px] text-muted">Assign teachers to this academic class before preparing classroom lessons.</p>
-            <button type="button" className={button + ' mt-4'} onClick={onOpenClasses}>Manage teachers <ArrowRight size={15}/></button>
           </div> : <section aria-label="Teacher readiness directory" className="overflow-hidden rounded-xl border border-line bg-white">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line p-4">
               <div>
                 <h4 className="font-semibold text-ink">Daily PINs · {teacherDirectory.issued} of {teacherDirectory.eligible} generated</h4>
                 <p className="mt-1 text-[12px] text-muted">A generated PIN does not mean the teacher is present or teaching.</p>
               </div>
+              {(teacherPinReadiness.assignedCount > 1 || teacherSearch || teacherFilter !== 'all') && <>
               <label className="w-full sm:w-[220px]"><span className="sr-only">Find teacher</span><input type="search" className={input} value={teacherSearch} onChange={(event) => setTeacherSearch(event.target.value)} placeholder="Find teacher"/></label>
-              <div className="flex w-full flex-wrap gap-1" aria-label="Filter teachers">
+              <div className="grid w-full grid-cols-2 gap-1 sm:flex sm:flex-wrap" aria-label="Filter teachers">
                 {[{id:'all', title:'All teachers', count:teacherPinReadiness.assignedCount},
                   {id:'review', title:'Needs review', count:teacherDirectory.review},
                   {id:'not-issued', title:'PIN not generated', count:teacherDirectory.eligible-teacherDirectory.issued},
@@ -1361,6 +1371,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
                       {filter.title} ({filter.count})
                     </button>)}
               </div>
+              </>}
             </div>
             <div className="divide-y divide-line">
               {visibleTeachers.map((teacher) => <article key={teacher.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
@@ -1382,11 +1393,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], firstS
             </div>}
           </section>}
         </>}
-        <section className="rounded-xl border border-line bg-white p-4" aria-label="How teachers access boards">
-          <h4 className="font-semibold text-ink">How teachers use classroom boards</h4>
+        <details className="rounded-xl border border-line bg-white p-4" aria-label="How teachers access boards">
+          <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-ink">How teachers use classroom boards</summary>
           <p className="mt-2 text-[13px] text-muted">Teachers manage their PIN from their own account. The coordinator can see issuance status, never the PIN itself.</p>
           <p className="mt-1 text-[13px] text-muted">For the first opening, a teacher approves the board from their personal account. PIN issuance alone does not approve a classroom or start a lesson.</p>
-        </section>
+        </details>
       </section>}
 
       </>}

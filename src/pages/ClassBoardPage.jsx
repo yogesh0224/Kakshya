@@ -3,7 +3,8 @@ import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowRight, Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, WifiOff, X,
 } from 'lucide-react'
-import BrandMark from '../components/BrandMark'
+import { Link } from 'react-router-dom'
+import Shell from '../components/BoardShell'
 import ClassBoardDayView from '../components/ClassBoardDayView'
 import BoardConnection from '../components/BoardConnection'
 import { selectBoardView, boardTeacherEntryAllowed, verifiedBoardStartReceipt, verifiedBoardLobby, verifiedOpeningChallenge } from '../lib/classroomBoardFlow'
@@ -26,19 +27,6 @@ const localClock = () => new Intl.DateTimeFormat('en-NP', {
   timeZone: 'Asia/Kathmandu', weekday: 'long', month: 'long', day: 'numeric',
   hour: 'numeric', minute: '2-digit', hour12: true,
 }).format(new Date())
-
-function Shell({ children, compact = false, teaching = false }) {
-  return <div className="min-h-screen bg-[#F5F7FC] text-[#14243D]">
-
-    <header className="relative z-10 border-b border-[#E1E7F1] bg-white/90">
-      <div className="mx-auto flex h-[78px] w-full max-w-[1020px] items-center justify-between px-5 sm:px-9">
-        <span aria-label="Kakshya"><BrandMark/></span>
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#D8E3F4] bg-[#F8FAFD] px-3 py-2 text-[11px] font-bold text-[#64758E]"><Monitor size={15}/> CLASS BOARD</span>
-      </div>
-    </header>
-    <main className={'relative z-10 mx-auto w-full px-5 pb-16 sm:px-8 ' + (compact ? 'max-w-[550px] pt-10 sm:pt-16' : teaching ? 'max-w-[1440px] pt-5 sm:pt-7' : 'max-w-[1020px] pt-8 sm:pt-11')}>{children}</main>
-  </div>
-}
 
 export default function ClassBoardPage() {
   const [lobby, setLobby] = useState(null)
@@ -570,11 +558,11 @@ export default function ClassBoardPage() {
   </Shell>
 
   if (!lobby) return <Shell compact>
-    <div className="rounded-panel border border-line bg-surface p-6 sm:p-8">
+    <div className="rounded-panel border border-line bg-surface p-5 shadow-app sm:p-8">
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23}/></span>
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23}/></span>
         <div>
-          <h1 className="text-[24px] font-bold tracking-tight text-ink">Set up this room board</h1>
+          <h1 className="ui-section-title text-ink">Set up this room board</h1>
           <p className="text-[13px] text-muted">Connect the board to its classroom once.</p>
         </div>
       </div>
@@ -615,7 +603,10 @@ export default function ClassBoardPage() {
       </details>
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
     </div>
-    <p className="mt-4 text-center text-[12px] text-muted">Teachers use their personal account on their phone after scanning the opening QR.</p>
+    {!connectionBusy && !connectionRecovery && !busy &&
+      <Link to="/board" className="focus-ring mx-auto mt-4 block w-fit rounded-lg px-3 py-2 text-sm font-semibold text-brand hover:underline">
+        Use a one-time board PIN
+      </Link>}
   </Shell>
 
   return <Shell teaching={boardView.mode === 'teaching'}>

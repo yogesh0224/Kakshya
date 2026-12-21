@@ -10,7 +10,7 @@ import {
   School,
   UsersRound,
 } from 'lucide-react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import { logoutFromKakshya } from '../lib/authenticateApi'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
@@ -37,6 +37,8 @@ function initials(name) {
 
 function AdminShell({ title, description, children }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const currentSection = navItems.find(({ to, end }) => pathname === to || (!end && pathname.startsWith(to + '/')))
   const [session, setSession] = useState(() => getAuthSession())
   const [menuOpen, setMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -189,28 +191,20 @@ function AdminShell({ title, description, children }) {
             </div>
           </header>
 
-          <nav className="flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2 lg:hidden" aria-label="Admin mobile navigation">
-            {navItems.map(({ label, to, end, icon: Icon }) => (
-              <NavLink
-                key={label}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  [
-                    'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[11px] font-semibold',
-                    isActive ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle',
-                  ].join(' ')
-                }
-              >
-                <Icon size={14} strokeWidth={1.8} />
-                {label}
-              </NavLink>
-            ))}
+          <nav className="border-b border-line bg-white px-4 py-2 lg:hidden" aria-label="Admin mobile navigation">
+            <label className="flex items-center gap-3 text-[13px] font-semibold text-muted">
+              Section
+              <select className="ui-control min-w-0 flex-1 font-semibold text-ink"
+                value={currentSection?.to || ''} onChange={(event) => navigate(event.target.value)}>
+                {!currentSection && <option value="" disabled>Choose a section</option>}
+                {navItems.map(({ label, to }) => <option key={to} value={to}>{label}</option>)}
+              </select>
+            </label>
           </nav>
 
           <div className="ui-container-workspace ui-page">
             <section className="mb-5">
-              <h1 className="text-[28px] font-semibold tracking-[-0.035em] text-ink">{title}</h1>
+              <h1 className="ui-page-title text-ink">{title}</h1>
               <p className="mt-1 max-w-[760px] text-[13px] leading-5 text-muted">{description}</p>
             </section>
             {children}

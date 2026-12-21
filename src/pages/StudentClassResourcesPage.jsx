@@ -117,7 +117,7 @@ function StudentClassResourcesPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to={'/student/classes/' + item.id}
@@ -136,10 +136,9 @@ function StudentClassResourcesPage() {
         </div>
 
         <div className="mt-4">
-          <p className="ui-label text-muted">Learning</p>
-          <h1 className="mt-1 ui-page-title text-ink">Resources</h1>
+          <h1 className="ui-page-title text-ink">Resources</h1>
           <p className="mt-1 ui-body text-muted">
-            Only materials shared with this class appear here. Teacher-private and present-only files are not offered for download.
+            Materials your teacher has shared with this class.
           </p>
         </div>
 
@@ -271,7 +270,7 @@ function StudentClassResourcesPage() {
             </div>
           )}
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

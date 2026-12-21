@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
+import BoardPinButton from '../components/BoardPinButton'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
@@ -112,7 +113,8 @@ function activityDetail(item, mode) {
   if (item.state === 'upcoming') return item.nextLabel || item.nextTopic || 'Upcoming class'
   if (item.state === 'setup') return item.setupMessage || 'Finish class setup'
   if (item.archived) return item.archivedLabel || 'Archived class'
-  return item.nextLabel || item.nextTopic || 'Ready when you are'
+  const detail = item.nextLabel || item.nextTopic
+  return detail && detail !== item.subject && detail !== item.context ? detail : ''
 }
 
 function collectMaterials(learning) {
@@ -187,28 +189,29 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
   const learning = mode === 'learning'
   const live = item.state === 'live'
   const classHref = learning ? '/student/classes/' + item.id : '/classes/' + item.id
-  const primaryHref = learning
+  const detail = activityDetail(item, mode)
+  const managed = !learning && item.serverBacked && item.organizationId
+  const primaryHref = managed ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
+    : learning
     ? live ? '/student/classes/' + item.id + '/join' : classHref
     : live && !item.serverBacked ? '/classes/' + item.id + '/live' : '/classes/' + item.id + '/start'
 
   return (
-    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-      <div className="flex h-[42px] items-center justify-between border-b border-line bg-[#FBFCFE] px-4">
+    <section className="overflow-hidden rounded-panel border border-brand/20 bg-gradient-to-r from-brand-soft via-white to-white shadow-panel">
+      <div className="flex items-center gap-2 px-5 pt-4">
         <div className="flex items-center gap-2">
           {live
             ? <Radio size={16} strokeWidth={1.9} className="text-success" aria-hidden="true" />
             : <CalendarDays size={16} strokeWidth={1.9} className="text-brand" aria-hidden="true" />}
           <p className="text-[12px] font-semibold text-ink">
-            {live && !item.serverBacked ? 'Happening now' : learning ? 'Continue learning' : 'Your next teaching action'}
+            {live && !item.serverBacked ? 'Happening now' : learning ? 'Continue learning' : 'Continue teaching'}
           </p>
         </div>
-        <span className="text-[12px] font-medium text-muted">{learning ? 'Learning' : 'Teaching'}</span>
       </div>
 
-      {/* Keep class identity full width: a long review title must never
-          shrink the class name into a few characters. */}
-      <div className="grid min-w-0 gap-4 p-4">
-        <div className="flex min-w-0 items-start gap-3.5">
+      {/* Long lesson actions wrap below the class name. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-4 px-5 pb-5 pt-3">
+        <div className="flex min-w-0 flex-[1_1_270px] items-center gap-3">
           <ClassIcon item={item} mode={mode} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -218,11 +221,11 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
               <StatusPill item={item} />
             </div>
             <p className="mt-1 break-words text-[12px] text-muted">{item.context} · {item.subject}</p>
-            <p className="mt-2 text-[12px] font-medium text-[#42516A]">{activityDetail(item, mode)}</p>
+            {detail && <p className="mt-1 break-words text-[13px] font-medium text-[#42516A]">{detail}</p>}
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {learning ? (
             <Link
               to={'/student/classes/' + item.id + '/resources'}
@@ -238,9 +241,10 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
             className={'focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control px-4 text-[12px] font-semibold text-white ' + (live ? 'ui-priority-action ui-priority-action--live' : 'bg-brand hover:bg-brand-strong')}
           >
             {live ? <Video size={16} strokeWidth={2} /> : <ArrowRight size={15} strokeWidth={2} />}
-            {learning ? live ? 'Join live class' : 'Open class'
+            {managed ? 'Board access & PIN' : learning ? live ? 'Join live class' : 'Open class'
               : live && !item.serverBacked ? 'Open live class' : 'Prepare to teach'}
           </Link>
+          {!learning && !live && !managed && <BoardPinButton key={item.id} item={item} />}
           {!learning && latestMemory ? (
             <Link to={'/classes/' + item.id + '/memory/' + latestMemory.id}
               title={'Review: ' + getReadableMemoryTitle(latestMemory, item.subject)}
@@ -263,24 +267,12 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
 function WorkspaceSummary({ teaching, learning }) {
   const live = [...teaching, ...learning].filter((item) => item.state === 'live').length
 
-  const metrics = [
-    { label: 'Learning', value: learning.length },
-    { label: 'Teaching', value: teaching.length },
-    { label: 'Live now', value: live },
-  ]
-
   return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel">
-      <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Workspace</p>
-      <div className="mt-3 grid grid-cols-3 divide-x divide-line">
-        {metrics.map((metric) => (
-          <div key={metric.label} className="px-3 first:pl-0 last:pr-0">
-            <p className="text-[20px] font-semibold tracking-[-0.04em] text-ink">{metric.value}</p>
-            <p className="mt-0.5 text-[12px] font-semibold text-[#42516A]">{metric.label}</p>
-          </div>
-        ))}
-      </div>
-    </section>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium text-muted">
+      {teaching.length > 0 && <span>Teaching <strong className="ml-1 text-ink">{teaching.length}</strong></span>}
+      {learning.length > 0 && <span>Learning <strong className="ml-1 text-ink">{learning.length}</strong></span>}
+      {live > 0 && <span className="rounded-full bg-success-soft px-2 py-1 font-semibold text-success-strong">{live} live now</span>}
+    </div>
   )
 }
 
@@ -289,9 +281,10 @@ function ContextRow({ item, mode }) {
   const classHref = learning ? '/student/classes/' + item.id : '/classes/' + item.id
   const resources = learning ? getStudentVisibleResources(item.id) : []
   const visibleResourceCount = resources.length
+  const detail = activityDetail(item, mode)
 
   return (
-    <div className="grid min-h-[82px] gap-3 border-b border-line px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1.35fr)_minmax(190px,.8fr)_118px_auto] sm:items-center">
+    <div className="grid min-h-[76px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1.5fr)_minmax(110px,.75fr)_auto_auto]">
       <Link to={classHref} className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]">
         <ClassIcon item={item} mode={mode} compact />
         <div className="min-w-0">
@@ -300,8 +293,8 @@ function ContextRow({ item, mode }) {
         </div>
       </Link>
 
-      <div className="min-w-0 pl-[52px] sm:pl-0">
-        <p className="truncate text-[12px] font-medium text-[#42516A]">{activityDetail(item, mode)}</p>
+      <div className="col-span-2 min-w-0 pl-[52px] sm:col-span-1 sm:pl-0">
+        {detail && <p className="truncate text-[12px] font-medium text-[#42516A]">{detail}</p>}
         {learning ? (
           <Link
             to={'/student/classes/' + item.id + '/resources'}
@@ -313,12 +306,12 @@ function ContextRow({ item, mode }) {
         ) : (
           <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-muted">
             <UsersRound size={12.5} strokeWidth={1.8} aria-hidden="true" />
-            {item.students || 0} students
+            {item.students || 0} {item.students === 1 ? 'student' : 'students'}
           </p>
         )}
       </div>
 
-      <div className="pl-[52px] sm:pl-0">
+      <div className="col-start-2 row-start-1 sm:col-auto sm:row-auto">
         <StatusPill item={item} />
       </div>
 
@@ -351,15 +344,7 @@ function PrimaryContextPanel({ mode, items }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {learning ? (
-            <Link
-              to="/join"
-              className="focus-ring hidden rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft sm:inline-flex"
-            >
-              Join another
-            </Link>
-          ) : null}
-          <Link to={viewAll} className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+          <Link to={viewAll} className="focus-ring whitespace-nowrap rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">
             View all
           </Link>
         </div>
@@ -467,15 +452,6 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
         </div>
       ) : (
         <div className="p-4">
-          <p className="text-[12px] font-semibold text-ink">
-            {learning
-              ? 'Join another class whenever you need.'
-              : teachingEnabled
-                ? 'Create another teaching space when you need one.'
-                : teachingStatus === 'requested'
-                  ? 'Your teaching request is being reviewed.'
-                  : 'Want to teach on Kakshya?'}
-          </p>
           <p className="mt-1 text-[12px] leading-4 text-muted">
             {learning
               ? 'Use a class code or invitation link.'
@@ -483,7 +459,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
                 ? 'Your teaching access is active.'
                 : teachingStatus === 'requested'
                   ? 'You can keep learning while the team reviews your request.'
-                  : 'Request access, complete a short onboarding and try the teaching workflow.'}
+                  : 'Apply to teach your own classes.'}
           </p>
           <Link
             to={actionTo}
@@ -503,22 +479,6 @@ function greetingForNow() {
   if (hour < 12) return 'Good morning'
   if (hour < 18) return 'Good afternoon'
   return 'Good evening'
-}
-
-function workspaceGreetingCopy({ teaching, learning }) {
-  if (teaching.length && learning.length) {
-    return 'Everything you teach and learn is ready in one place.'
-  }
-
-  if (learning.length) {
-    return 'Your classes, materials and live sessions are ready when you are.'
-  }
-
-  if (teaching.length) {
-    return 'Your classes, students and teaching materials are ready.'
-  }
-
-  return ''
 }
 
 function WorkspaceHome() {
@@ -608,36 +568,21 @@ function WorkspaceHome() {
     <WorkspaceShell label="Home">
       <div className="app-page-enter ui-container-workspace ui-page">
         <ClassroomLoadNotice directory={directory} compact />
-        <section className="workspace-greeting relative mb-4 overflow-hidden rounded-[20px] px-4 py-4 text-center sm:py-5">
-          <span className="workspace-greeting-orb workspace-greeting-orb-a" aria-hidden="true" />
-          <span className="workspace-greeting-orb workspace-greeting-orb-b" aria-hidden="true" />
+        <header className="workspace-greeting relative mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="ui-page-title min-w-0 break-words text-ink">
+            {greetingForNow()}, {session?.name?.split(' ')[0] || 'there'}.
+          </h1>
+          <WorkspaceSummary teaching={teaching} learning={learning} />
+        </header>
 
-          <div className="relative z-10 mx-auto max-w-[760px]">
-            <p className="workspace-greeting-kicker text-[12px] font-semibold uppercase tracking-[0.10em] text-brand">
-              Your Kakshya
-            </p>
-            <h1 className="workspace-greeting-title mt-1.5 text-[27px] font-semibold leading-[34px] tracking-[-0.045em] text-ink sm:text-[31px] sm:leading-[38px]">
-              {greetingForNow()},{' '}
-              <span className="workspace-greeting-name">
-                {session?.name?.split(' ')[0] || 'there'}
-              </span>
-              <span className="text-brand">.</span>
-            </h1>
-            <p className="workspace-greeting-copy mx-auto mt-2 max-w-[620px] text-[13px] leading-5 text-muted sm:text-[13.5px]">
-              {workspaceGreetingCopy({ teaching, learning })}
-            </p>
-          </div>
-        </section>
-
-        <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
+        <div className="app-stagger">
           <FocusPanel focus={focus}
             latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError}
             onRetryMemory={() => setMemoryRetry((value) => value + 1)} />
-          <WorkspaceSummary teaching={teaching} learning={learning} />
         </div>
 
         {primaryItems.length ? (
-          <div className="app-stagger mt-3.5 grid gap-3.5 xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.65fr)] xl:items-start">
+          <div className="app-stagger mt-3.5 grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(240px,30%)] lg:items-start">
             <PrimaryContextPanel mode={primaryMode} items={primaryItems} />
 
             <div className="space-y-3.5">

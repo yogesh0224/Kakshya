@@ -14,7 +14,7 @@ export default function StudentClassAccessMessage({ state, error = '', onRetry =
   const [title, description] = messages[state] || messages.unavailable
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <RouteStatusPanel
           state={state} title={title}
           description={state === 'unavailable' && error ? error : description}
@@ -23,7 +23,7 @@ export default function StudentClassAccessMessage({ state, error = '', onRetry =
           retryLabel="Retry class access"
           backTo="/student/classes" backLabel="Back to your classes"
         />
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

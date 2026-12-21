@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { BookOpenText, ExternalLink, Search } from 'lucide-react'
+import { ExternalLink, Search } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
@@ -66,25 +66,18 @@ export default function ClassCurriculumPage() {
   const [params, setParams] = useSearchParams()
   const item = resolveClassWorkspace(classId)
   const course = getNebCourse(params.get('grade'))
-  if (!item) return <WorkspaceShell><main className="ui-container-wide ui-page">
+  if (!item) return <WorkspaceShell><div className="ui-container-wide ui-page">
     <p role="alert" className="text-[14px] text-muted">Class unavailable.</p>
     <Link to="/classes" className="focus-ring text-brand">Back to classes</Link>
-  </main></WorkspaceShell>
+  </div></WorkspaceShell>
 
   return <WorkspaceShell>
     <ClassWorkspaceHeader item={item} />
-    <main className="app-page-enter ui-container-wide ui-page pb-8">
-      <div className="flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><BookOpenText size={22} aria-hidden="true"/></span>
-        <div>
-          <p className="ui-label text-muted">Class workspace</p>
-          <h2 className="mt-1 ui-section-title text-ink">Curriculum</h2>
-          <p className="mt-1 ui-body text-muted">Browse a reference syllabus when preparing lessons.</p>
-        </div>
-      </div>
+    <div className="app-page-enter ui-container-wide ui-page pb-8">
+      <h2 className="ui-section-title text-ink">Curriculum</h2>
       <section className="mt-5 rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="choose-curriculum">
         <h3 id="choose-curriculum" className="text-[16px] font-semibold text-ink">Choose a reference course</h3>
-        <p className="mt-1 text-[13px] text-muted">NEB Computer Science is the first available subject. Choose a grade explicitly; this does not assign a curriculum to the class or save teaching progress.</p>
+        <p className="mt-1 text-[13px] text-muted">Choose a grade to browse the NEB Computer Science syllabus. This reference does not change your class or track progress.</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           {NEB_CS_COURSES.map(entry => <button key={entry.grade} type="button"
             aria-pressed={course?.grade === entry.grade}
@@ -101,6 +94,6 @@ export default function ClassCurriculumPage() {
         <p>Some unit allocations are not clear in the available source, so they are not estimated. No class progress is recorded in this version.</p>
         <a href={NEB_CS_SOURCE.url} target="_blank" rel="noopener noreferrer" className="focus-ring mt-2 inline-flex items-center gap-1 rounded font-semibold text-brand">Read syllabus source <ExternalLink size={13} aria-hidden="true"/></a>
       </footer>
-    </main>
+    </div>
   </WorkspaceShell>
 }

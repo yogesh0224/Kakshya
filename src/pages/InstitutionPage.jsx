@@ -97,6 +97,9 @@ function InstitutionWorkspace({ accountId }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  // A completed assignment belongs to Classes, including on history navigation.
+  useLayoutEffect(() => { setNotice('') }, [activeTab])
   const [issued, setIssued] = useState(null)
   const [newOrg, setNewOrg] = useState('')
   const [account, setAccount] = useState({ name: '', email: '', role: 'teacher' })
@@ -500,16 +503,16 @@ function InstitutionWorkspace({ accountId }) {
     <WorkspaceShell label="Institutions" mode="study" onBeforeNavigate={canLeaveInstitution}>
       <div className="app-page-enter ui-container-standard ui-page pb-14">
         {(!list || loading || organizations.length > 0) ? (
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 ref={headingRef} tabIndex={-1} className="break-words text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 ref={headingRef} tabIndex={-1} className="ui-page-title break-words text-ink">
               {overview?.name || selectedOrganization?.name || 'Institutions'}
             </h1>
             {selectedOrganization && <p className="mt-1 text-[13px] text-muted">
               {selectedOrganization.role === 'owner' ? 'Institution owner' : selectedOrganization.role === 'coordinator' ? 'Academic coordinator' : 'Institution manager'}
             </p>}
           </div>
-          <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+          <div className={'flex items-end gap-2 ' + (organizations.length > 1 ? 'w-full sm:w-auto' : '')}>
             {organizations.length > 1 ? (
               <div className="w-full min-w-0 sm:w-[280px]">
                 <FormField label="Institution">
@@ -519,15 +522,17 @@ function InstitutionWorkspace({ accountId }) {
                 </FormField>
               </div>
             ) : null}
-          {selectedId ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working || refreshing}>
-            <RefreshCw size={15}/> {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button> : null}
+            {selectedId && !refreshError && <button type="button" aria-label="Refresh institution records"
+              title="Refresh institution records" className="ui-icon-button focus-ring rounded-control border border-line bg-white text-muted hover:text-brand"
+              onClick={() => refresh()} disabled={working || refreshing}>
+              <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} aria-hidden="true"/>
+            </button>}
           </div>
         </header>
         ) : null}
 
         {selectedOrganization ? (
-              <nav className="mt-4 flex flex-wrap gap-1 border-b border-line" aria-label="Institution sections">
+              <nav className="mt-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-1" aria-label="Institution sections">
               {[
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
@@ -535,7 +540,7 @@ function InstitutionWorkspace({ accountId }) {
                 { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
               ].map(({ id, text, icon: Icon }) => (
                 <button key={id} type="button" onClick={() => showTab(id)} disabled={working || modal === 'credentials'} aria-current={activeTab === id ? 'page' : undefined}
-                  className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 sm:px-4 text-[13px] font-semibold transition-colors ' +
+                  className={'focus-ring flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 border-b-2 py-2 text-[11px] font-semibold transition-colors min-[380px]:text-xs sm:flex-row sm:gap-2 sm:px-4 sm:text-[14px] ' +
                     (activeTab === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
                   <Icon size={16} aria-hidden="true"/>{text}
                 </button>
@@ -556,7 +561,9 @@ function InstitutionWorkspace({ accountId }) {
           <button type="button" className={secondary + ' mt-2'} disabled={working || refreshing}
             onClick={() => refresh()}>Retry institution records</button>
         </div> : null}
-        {notice ? <p role="status" className="mt-3 flex items-center gap-2 text-[12px] font-medium text-success-strong"><CheckCircle2 size={16}/>{notice}</p> : null}
+        {notice ? <p role="status" className="mt-3 flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[13px] font-medium text-success-strong">
+          <CheckCircle2 className="shrink-0" size={16}/>{notice}
+          <button type="button" aria-label="Dismiss confirmation" onClick={() => setNotice('')} className="focus-ring ml-auto rounded p-2"><X size={16}/></button></p> : null}
         {loading ? <p role="status" className="mt-6 text-[13px] text-muted"><Loader2 size={16} className="mr-2 inline animate-spin"/> Loading your institutions…</p> : null}
 
         {unavailableOrganization ? <section role="alert" className="mt-5 rounded-xl border border-line bg-white p-5">
@@ -820,7 +827,7 @@ function InstitutionWorkspace({ accountId }) {
                         className={'focus-ring flex w-full items-center justify-between gap-2 px-4 py-3 text-left ' + (selectedClass?.id === item.id ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-subtle')}>
                         <span className="min-w-0">
                           <span className="block break-words text-[14px] font-semibold">{item.name}</span>
-                          <span className="mt-1 block break-words text-[12px] text-muted">{item.teachers.length} teachers · {item.student_count} students{item.status !== 'active' ? ' · Archived' : ''}</span>
+                          <span className="mt-1 block break-words text-[12px] text-muted">{item.teachers.length} {item.teachers.length === 1 ? 'teacher' : 'teachers'} · {item.student_count} {item.student_count === 1 ? 'student' : 'students'}{item.status !== 'active' ? ' · Archived' : ''}</span>
                           {item.subject && <span className="mt-0.5 block break-words text-[12px] text-muted">{item.subject}</span>}
                         </span><ChevronRight size={16} className="shrink-0"/>
                       </button>)}

@@ -8,7 +8,7 @@ export default {
         surface: '#FFFFFF',
         subtle: '#F8FAFD',
         ink: '#0D1730',
-        muted: '#667085',
+        muted: '#58677F',
         line: {
           DEFAULT: '#DDE4EE',
           strong: '#C9D3E1',
@@ -21,7 +21,7 @@ export default {
         success: {
           DEFAULT: '#12B76A',
           soft: '#ECFDF3',
-          strong: '#039855',
+          strong: '#067747',
         },
         danger: {
           DEFAULT: '#F04438',
@@ -31,7 +31,7 @@ export default {
         attention: {
           DEFAULT: '#F59E0B',
           soft: '#FFFAEB',
-          strong: '#DC6803',
+          strong: '#A44908',
         },
         secondary: {
           DEFAULT: '#7A5AF8',
@@ -40,7 +40,7 @@ export default {
         'live-chrome': '#101828',
       },
       boxShadow: {
-        panel: '0 8px 26px rgba(18, 38, 63, 0.045)',
+        panel: '0 2px 5px rgba(18, 38, 63, 0.035)',
         app: '0 14px 44px rgba(18, 38, 63, 0.07)',
         start: '0 5px 14px rgba(18, 183, 106, 0.18)',
       },

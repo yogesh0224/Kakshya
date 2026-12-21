@@ -368,30 +368,31 @@ export function LiveTopBar({
   const connection = classroom
     ? null
     : {
-        degraded: { label: 'Weak network', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
-        reconnecting: { label: 'Reconnecting', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
+        degraded: { label: 'Weak network', dot: 'text-attention', shell: 'bg-attention-soft text-attention-strong' },
+        reconnecting: { label: 'Reconnecting', dot: 'text-attention', shell: 'bg-attention-soft text-attention-strong' },
       }[connectionState]
 
   return (
-    <header className="flex h-[64px] shrink-0 items-center border-b border-[#E4E9F1] bg-white px-4 text-ink sm:px-5">
+    <header className="flex shrink-0 flex-col gap-1 border-b border-[#E4E9F1] bg-white px-4 text-ink py-1.5 sm:h-16 sm:flex-row sm:items-center sm:gap-3 sm:px-5 sm:py-0">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <span
             className={
-              'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
+              'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.04em] ' +
               (classroom ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger')
             }
           >
             {classroom ? 'IN CLASS' : modeMeta.shortLabel.toUpperCase()}
           </span>
-          <h1 className="truncate text-[14px] font-semibold">{item.name}</h1>
+          <h1 className="truncate text-[14px] font-semibold" title={item.name}>{item.name}</h1>
+          <span className="ml-auto text-xs font-semibold tabular-nums text-muted sm:hidden">{formatDuration(elapsed)}</span>
         </div>
         {item.subject && item.subject !== 'No subject selected' ? (
-          <p className="mt-0.5 truncate text-[12px] text-[#667085]">{item.subject}</p>
+          <p className="mt-0.5 hidden truncate text-xs text-muted sm:block">{item.subject}</p>
         ) : null}
       </div>
 
-      <div className="ml-auto flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center justify-between gap-2 sm:ml-auto sm:gap-3">
         {classroom ? (
           <>
             <InPersonStageControls
@@ -406,9 +407,9 @@ export function LiveTopBar({
             />
             <button type="button" ref={focusButtonRef} onClick={onFocus}
               aria-label="Enter presentation focus"
-              className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D9E2F0] bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+              className="focus-ring inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control border border-line bg-white px-2.5 text-xs font-semibold text-brand hover:bg-brand-soft sm:h-9"
               title="Expand slides to full screen; keep annotation tools available (Esc to return)">
-              <Maximize2 size={15} aria-hidden="true" /> Full screen
+              <Maximize2 size={16} aria-hidden="true" /> <span className="hidden min-[420px]:inline">Full screen</span>
             </button>
           </>
         ) : null}
@@ -427,13 +428,13 @@ export function LiveTopBar({
           : <TeachingSaveIndicator state={memorySaveState} />}
 
         {!classroom ? (
-          <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
+          <span className="hidden items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1.5 text-[12px] font-medium text-muted sm:inline-flex">
             <UsersRound size={13.5} strokeWidth={1.9} aria-hidden="true" />
             {participantCount + ' / ' + Math.max(totalStudents || participantCount, participantCount)}
           </span>
         ) : null}
 
-        <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-ink">
+        <span className="hidden min-w-[58px] text-center text-xs font-semibold tabular-nums text-ink sm:block">
           {formatDuration(elapsed)}
         </span>
 
@@ -442,7 +443,7 @@ export function LiveTopBar({
           onClick={onEnd}
           disabled={!canEnd}
           title={canEnd ? 'End class' : 'Wait until the classroom recovery finishes'}
-          className="focus-ring h-9 rounded-control bg-danger px-3 text-[12px] font-semibold text-white transition-colors hover:bg-danger-strong disabled:cursor-not-allowed disabled:opacity-50"
+          className="focus-ring h-10 shrink-0 whitespace-nowrap rounded-control bg-danger-strong px-3 text-xs font-semibold text-white transition-colors hover:bg-[#b42318] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9"
         >
           {endLabel}
         </button>
@@ -1309,10 +1310,10 @@ export function PresenterToolbar({
   }
 
   return (
-    <div className="shrink-0 border-b border-[#DDE4EE] bg-white"
+    <div className="shrink-0 border-b border-[#DDE4EE] bg-white [container:lesson/inline-size]"
       data-presentation-focus-toolbar={focusMode ? '' : undefined}>
     <div className={'flex items-center justify-between gap-3 ' +
-      (focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
+      (focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'lesson-toolbar min-h-[58px] px-3 py-2 ')}>
       <div className={focusMode ? 'hidden' : 'min-w-0 max-w-[300px]'}>
         {/* Desktop teachers already have the Materials desk. Don't show
             a second document menu beside its exact same resource list. */}
@@ -1357,7 +1358,7 @@ export function PresenterToolbar({
       <div className={focusMode
         ? 'flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain whitespace-nowrap'
         : 'contents'}>
-      <div className={focusMode ? 'flex min-w-max shrink-0 items-center gap-1.5' : 'ml-auto hidden items-center gap-1.5 md:flex'}>
+      <div className={focusMode ? 'flex min-w-max shrink-0 items-center gap-1.5' : 'lesson-tools ml-auto flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain whitespace-nowrap'}>
         {focusMode ? focusSurfaceControls : null}
         <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
@@ -1398,7 +1399,7 @@ export function PresenterToolbar({
             {activeTool === 'eraser'
               ? <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[10px]" aria-hidden="true">{eraserRadius}</span>
               : <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />}
-            <span>{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            <span className="lesson-style-label">{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
             <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
@@ -1478,15 +1479,15 @@ export function PresenterToolbar({
             <Trash2 size={16} strokeWidth={1.9} />
           </button>
         </div>
-      </div>
 
-      {mode === 'whiteboard' ? (
-        <WhiteboardBackgroundPicker
-          value={boardBackground}
-          onChange={onBoardBackgroundChange}
-          disabled={backgroundUpdating || navigationDisabled}
-        />
-      ) : null}
+        {mode === 'whiteboard' ? (
+          <WhiteboardBackgroundPicker
+            value={boardBackground}
+            onChange={onBoardBackgroundChange}
+            disabled={backgroundUpdating || navigationDisabled}
+          />
+        ) : null}
+      </div>
 
       {paged ? (
         <div className="flex items-center gap-1">
@@ -1523,7 +1524,7 @@ export function PresenterToolbar({
           >
             <ChevronLeft size={15} strokeWidth={1.9} />
           </button>
-          <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-[#42516A]">
+          <span className="lesson-sheet-count min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-[#42516A]">
             {boardIndex + 1}/{boardCount}
           </span>
           <button
@@ -1538,9 +1539,10 @@ export function PresenterToolbar({
           <button
             type="button"
             onClick={onNewBoard}
-            className="focus-ring h-9 rounded-[8px] border border-brand/20 bg-brand-soft px-2.5 text-[12px] font-semibold text-brand hover:bg-[#E8F0FF]"
+            aria-label="New sheet"
+            className="focus-ring h-9 min-w-9 whitespace-nowrap rounded-[8px] border border-brand/20 bg-brand-soft px-2.5 text-[12px] font-semibold text-brand hover:bg-[#E8F0FF]"
           >
-            + New sheet
+            +<span className="lesson-new-sheet-label"> New sheet</span>
           </button>
         </div>
       ) : null}
@@ -3745,7 +3747,7 @@ function LiveTeachingPage() {
     ) : null
 
   return (
-    <div ref={focusRootRef} className="live-room-enter flex h-screen w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
+    <div ref={focusRootRef} className="live-room-enter flex h-screen supports-[height:100dvh]:h-dvh w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {!(presentationFocus && classroomTeaching) ? <LiveTopBar
           item={item}

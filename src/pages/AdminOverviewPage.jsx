@@ -176,27 +176,27 @@ function AdminOverviewPage() {
               <Link to="/staff-console-9f3c2a71/classes" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">View classes</Link>
             </div>
             <div className="overflow-x-auto">
-              <table className="min-w-full text-left">
-                <thead className="bg-[#F8FAFD] text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-                  <tr>
-                    <th className="px-4 py-2.5">Class</th>
-                    <th className="px-4 py-2.5">Teacher</th>
-                    <th className="px-4 py-2.5">Students</th>
-                    <th className="px-4 py-2.5">Resources</th>
-                    <th className="px-4 py-2.5">Created</th>
+              <table role="table" className="staff-records min-w-full text-left">
+                <thead role="rowgroup" className="bg-[#F8FAFD] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                  <tr role="row">
+                    <th role="columnheader" scope="col" className="px-4 py-2.5">Class</th>
+                    <th role="columnheader" scope="col" className="px-4 py-2.5">Teacher</th>
+                    <th role="columnheader" scope="col" className="px-4 py-2.5">Students</th>
+                    <th role="columnheader" scope="col" className="px-4 py-2.5">Resources</th>
+                    <th role="columnheader" scope="col" className="px-4 py-2.5">Created</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line text-[12px]">
+                <tbody role="rowgroup" className="divide-y divide-line text-[13px]">
                   {data.recent_classes.map((item) => (
-                    <tr key={item.id}>
-                      <td className="px-4 py-3">
+                    <tr role="row" key={item.id}>
+                      <td role="cell" data-label="Class" className="px-4 py-3">
                         <p className="font-semibold text-ink">{item.name}</p>
-                        <p className="mt-0.5 text-[11px] text-muted">{item.subject || item.institution || item.class_code}</p>
+                        <p className="mt-0.5 text-[12px] text-muted">{item.subject || item.institution || item.class_code}</p>
                       </td>
-                      <td className="px-4 py-3 text-[#42516A]">{item.created_by.name}</td>
-                      <td className="px-4 py-3 text-[#42516A]">{item.student_count}</td>
-                      <td className="px-4 py-3 text-[#42516A]">{item.resource_count}</td>
-                      <td className="px-4 py-3 text-[11px] text-muted">{formatDate(item.created_at)}</td>
+                      <td role="cell" data-label="Teacher" className="px-4 py-3 text-[#42516A]">{item.created_by.name}</td>
+                      <td role="cell" data-label="Students" className="px-4 py-3 text-[#42516A]">{item.student_count}</td>
+                      <td role="cell" data-label="Resources" className="px-4 py-3 text-[#42516A]">{item.resource_count}</td>
+                      <td role="cell" data-label="Created" className="px-4 py-3 text-[12px] text-muted">{formatDate(item.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -83,22 +83,21 @@ export default function ClassShiftApprovalPage() {
 
   return <div className="min-h-screen bg-[#F6F8FC] px-4 pb-16 pt-5 text-[#15263F] sm:px-6">
     <div className="mx-auto max-w-[520px]">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/app" aria-label="Back to Kakshya workspace" className="focus-ring rounded-lg"><BrandMark/></Link>
-        <span className="rounded-full border border-[#D9E4F2] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#61768F]">Personal teacher approval</span>
       </div>
-      <main className="mt-6 overflow-hidden rounded-[27px] border border-[#DEE8F4] bg-white shadow-[0_22px_70px_rgba(27,67,115,0.07)] sm:mt-8">
-        <div className="bg-gradient-to-br from-[#173D75] via-[#15478B] to-[#2463B1] px-7 py-8 text-white sm:px-9 sm:py-10">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#DAE9FF]"><ShieldCheck size={14}/> Authenticated approval</span>
-          <h1 className="mt-5 text-[29px] font-extrabold tracking-[-0.045em] sm:text-[33px]">{approved ? (preview?.board_transfer ? 'Board transfer approved.' : 'Shift is open.') : (preview?.board_transfer ? 'Move this class to a different board?' : 'Open today’s class shift?')}</h1>
-          <p className="mt-2 max-w-[380px] text-[13px] leading-6 text-[#CDDEF5]">
+      <main className="mt-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-app">
+        <div className="border-b border-line bg-brand-soft/60 p-5 sm:p-7">
+          <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand"><ShieldCheck size={16}/> Teacher approval</span>
+          <h1 className="mt-2 ui-page-title text-ink">{approved ? (preview?.board_transfer ? 'Board transfer approved.' : 'Shift is open.') : (preview?.board_transfer ? 'Move this class to a different board?' : 'Open today’s class shift?')}</h1>
+          <p className="mt-2 text-sm leading-6 text-muted">
             {approved ? 'Return to the board and enter your own daily PIN to start your teaching turn.' : preview?.board_transfer
               ? 'This shift is already open on a previous board session. Confirm its new physical board before authorizing the transfer.'
               : 'Confirm the classroom and shift before authorizing this shared board.'}
           </p>
         </div>
 
-        <div className="px-7 py-7 sm:px-9 sm:py-9">
+        <div className="p-5 sm:p-7">
           {pending && <div role="status" className="flex items-center gap-3 py-9 text-[13px] text-muted"><Loader2 className="animate-spin" size={19}/> Verifying your assignment and one-time code…</div>}
           {approved && <div role="status" className="mb-6 flex items-center gap-3 rounded-2xl border border-[#CDE9D7] bg-[#EFFBF3] p-4 text-[13px] font-semibold text-[#177647]"><Check size={20}/> Approved. Check the board, then enter your own daily PIN. Approval has not started a lesson.</div>}
           {error && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#F2D0CD] bg-[#FFF7F6] p-4 text-[12px] leading-6 text-[#943E39]"><XCircle size={19} className="mt-1 shrink-0"/>{error}</div>}
@@ -109,10 +108,10 @@ export default function ClassShiftApprovalPage() {
               <div className="min-w-0"><p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8A9AAD]">{preview.institution_name}</p><h2 className="mt-0.5 break-words text-[18px] font-extrabold tracking-tight">{preview.class_name}</h2></div>
             </div>
             <dl className="mt-5 space-y-4">
-              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Shift</dt><dd className="text-right text-[13px] font-bold">{preview.shift_label}</dd></div>
-              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Target board</dt><dd className="text-right text-[13px] font-bold">{preview.target_board || 'Classroom board'}</dd></div>
-              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Scheduled time</dt><dd className="text-right text-[13px] font-bold">{nepalTime(preview.shift_start)} – {nepalTime(preview.shift_end)} · Nepal time</dd></div>
-              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Authorized teacher</dt><dd className="text-right text-[13px] font-bold">{preview.teacher_name}</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Shift</dt><dd className="min-w-0 break-words text-right text-[13px] font-bold">{preview.shift_label}</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Target board</dt><dd className="min-w-0 break-words text-right text-[13px] font-bold">{preview.target_board || 'Classroom board'}</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Scheduled time</dt><dd className="min-w-0 break-words text-right text-[13px] font-bold">{nepalTime(preview.shift_start)} – {nepalTime(preview.shift_end)} · Nepal time</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Authorized teacher</dt><dd className="min-w-0 break-words text-right text-[13px] font-bold">{preview.teacher_name}</dd></div>
             </dl>
             {preview.board_transfer && <div role="status" className="mt-6 rounded-xl border border-[#F5D8A8] bg-[#FFF7E8] p-3.5 text-[12px] leading-5 text-[#7F510F]">
               This will disconnect the previous board session from this shift. Approve only if you have checked the physical room and no lesson is in progress. Interrupted work must be recovered first.
@@ -122,10 +121,10 @@ export default function ClassShiftApprovalPage() {
             {!approved && <button type="button" disabled={approving || expired || attempted || identityChanged} onClick={approve} className="focus-ring mt-6 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[13px] bg-[#155EEF] px-5 text-[13px] font-bold text-white hover:bg-[#0E4DCF] disabled:opacity-50">{approving ? <Loader2 className="animate-spin" size={17}/> : <Check size={19}/>} {approving ? 'Approving…' : (preview.board_transfer ? 'Approve board transfer' : 'Approve and open shift')} <ArrowRight size={17}/></button>}
           </div>}
           <Link to="/app" className="focus-ring mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl text-[12px] font-semibold text-[#60768F] hover:bg-[#F7F9FD]"><ArrowLeft size={15}/>{approved ? 'Return to workspace' : 'Not my class — go back'}</Link>
-          <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#9AA8B8]"><Clock3 size={13}/> Each opening QR can be approved only once and expires shortly.</p>
+          <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-xs text-muted"><Clock3 size={13}/> Each opening QR can be approved only once and expires shortly.</p>
         </div>
       </main>
-      <p className="mx-auto mt-5 max-w-[370px] text-center text-[11px] leading-5 text-[#8494A8]">Never approve a shift you do not recognize. The class name and scheduled time must match the physical board.</p>
+      <p className="mx-auto mt-5 max-w-[370px] text-center text-xs leading-5 text-muted">Never approve a shift you do not recognize. The class name and scheduled time must match the physical board.</p>
     </div>
   </div>
 }

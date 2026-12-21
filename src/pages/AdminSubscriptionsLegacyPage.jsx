@@ -427,29 +427,29 @@ function AdminSubscriptionsLegacyPage() {
           <p className="text-[11px] text-muted">Operator-managed commercial state. Teaching permission remains explicit in Accounts.</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-[900px] w-full text-left">
-            <thead className="bg-[#F8FAFD] text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-              <tr>
-                <th className="px-4 py-2.5">Target</th>
-                <th className="px-4 py-2.5">Plan</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5">Seats</th>
-                <th className="px-4 py-2.5">Period</th>
+          <table role="table" className="staff-records min-w-[900px] w-full text-left">
+            <thead role="rowgroup" className="bg-[#F8FAFD] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+              <tr role="row">
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Target</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Plan</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Status</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Seats</th>
+                <th role="columnheader" scope="col" className="px-4 py-2.5">Period</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody role="rowgroup" className="divide-y divide-line">
               {subscriptions.map((item) => (
-                <tr key={item.id}>
-                  <td className="px-4 py-3">
-                    <p className="text-[12px] font-semibold text-ink">{item.target.name || item.target.username}</p>
-                    <p className="mt-0.5 text-[10px] text-muted">{item.target_type}</p>
+                <tr role="row" key={item.id}>
+                  <td role="cell" data-label="Target" className="px-4 py-3">
+                    <p className="text-[13px] font-semibold text-ink">{item.target.name || item.target.username}</p>
+                    <p className="mt-0.5 text-[11px] text-muted">{item.target_type}</p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Plan" className="px-4 py-3">
                     <select
                       value={item.plan}
                       disabled={busy}
                       onChange={(event) => changeSubscription(item, { plan: event.target.value })}
-                      className="focus-ring h-8 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
+                      className="focus-ring min-h-9 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
                     >
                       <option value="pilot">Pilot</option>
                       <option value="teacher_monthly">Teacher monthly</option>
@@ -457,17 +457,17 @@ function AdminSubscriptionsLegacyPage() {
                       <option value="institution">Institution</option>
                     </select>
                   </td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Status" className="px-4 py-3">
                     <select
                       value={item.status}
                       disabled={busy}
                       onChange={(event) => changeSubscription(item, { status: event.target.value })}
-                      className="focus-ring h-8 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
+                      className="focus-ring min-h-9 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
                     >
                       {statusOptions.map((value) => <option key={value} value={value}>{readable(value)}</option>)}
                     </select>
                   </td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Seats" className="px-4 py-3">
                     {item.target_type === 'institution' ? (
                       <input
                         key={item.id + '-seats-' + item.teacher_seats}
@@ -479,13 +479,13 @@ function AdminSubscriptionsLegacyPage() {
                           event.currentTarget.value = String(item.teacher_seats)
                           if (nextSeats >= 1 && nextSeats !== item.teacher_seats) void changeSubscription(item, { teacher_seats: nextSeats })
                         }}
-                        className="focus-ring h-8 w-20 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
+                        className="focus-ring min-h-9 w-20 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
                       />
                     ) : (
-                      <span className="text-[11px] text-muted">1</span>
+                      <span className="text-[12px] text-muted">1</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-[10px] text-muted">
+                  <td role="cell" data-label="Period" className="px-4 py-3 text-[11px] text-muted">
                     <p>Started {formatDate(item.starts_at)}</p>
                     <input
                       key={item.id + '-ends-' + item.ends_at}
@@ -498,7 +498,7 @@ function AdminSubscriptionsLegacyPage() {
                         event.currentTarget.value = currentValue
                         if (value !== currentValue) void changeSubscription(item, { ends_at: nextValue })
                       }}
-                      className="focus-ring mt-1 h-8 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
+                      className="focus-ring mt-1 h-8 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
                     />
                   </td>
                 </tr>

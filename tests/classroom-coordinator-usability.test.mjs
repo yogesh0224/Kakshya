@@ -43,7 +43,8 @@ test('Today shows each room launch stage and links missing setup to the selected
   assert.match(ui, /Teaching has not started\./)
   assert.match(ui, /launched\?\.launch_ready === true && launched\.shift_id === shiftItem\.id && launched\.room_id === room\.id/)
   assert.match(ui, /setNotice\(''\)/)
-  assert.match(ui, /setupSection !== 'rooms'/)
+  assert.match(ui, /const teacherWorkspace = coordinatorMode === 'manage' && setupSection === 'teachers'/)
+  assert.match(ui, /teacherWorkspace && selected &&/)
 })
 
 test('coordinator shortcuts reach the new editor and preserve legacy hash targets', () => {

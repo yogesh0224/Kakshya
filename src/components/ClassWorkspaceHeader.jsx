@@ -52,7 +52,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                 </h1>
               </nav>
 
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 break-words text-[12px] text-muted">
                 {item.subject && item.subject !== 'No subject selected' && <span>{item.subject}</span>}
                 {item.institution && item.institution !== 'Kakshya class' && <span>{item.institution}</span>}
                 {item.operationalStatus && item.operationalStatus !== 'active' ? (
@@ -64,7 +64,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                   <UsersRound size={13.5} strokeWidth={1.8} aria-hidden="true" />
                   {item.students} {Number(item.students) === 1 ? 'student' : 'students'}
                 </span>
-                {item.classCode ? <button
+                {!item.organizationId && (item.classCode ? <button
                   type="button"
                   onClick={copyClassCode}
                   className="focus-ring inline-flex items-center gap-1.5 rounded-[6px] hover:text-brand"
@@ -74,7 +74,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                   {copied
                     ? <Check size={13} strokeWidth={2} className="text-success" aria-hidden="true" />
                     : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
-                </button> : <span>Class code unavailable</span>}
+                </button> : <span>Class code unavailable</span>)}
                 {copied ? <span role="status" className="font-semibold text-success-strong">Class code copied</span> : null}
                 {copyError ? <span role="alert" className="font-semibold text-danger">{copyError}</span> : null}
               </div>

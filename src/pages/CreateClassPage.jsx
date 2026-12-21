@@ -123,7 +123,7 @@ function CreateClassPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter mx-auto w-full max-w-[720px] px-4 ui-page sm:px-6">
         <Link
           to="/classes"
           className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
@@ -133,8 +133,7 @@ function CreateClassPage() {
         </Link>
 
         <div className="mt-4">
-          <p className="ui-label text-muted">Teaching</p>
-          <h1 className="mt-1 ui-page-title text-ink">Create a class.</h1>
+          <h1 className="ui-page-title text-ink">Create a class</h1>
           <p className="mt-1 max-w-[620px] ui-body text-muted">
             Give the class a name. You can invite learners, add materials, and prepare live sessions afterward.
           </p>
@@ -285,7 +284,7 @@ function CreateClassPage() {
             </div>
           </div>
         </form>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

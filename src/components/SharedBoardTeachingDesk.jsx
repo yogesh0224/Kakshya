@@ -516,7 +516,7 @@ export default function SharedBoardTeachingDesk({
     </button>
   </div> : null
 
-  return <div ref={rootRef} className="live-room-enter flex h-screen min-h-0 w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
+  return <div ref={rootRef} className="live-room-enter flex h-screen supports-[height:100dvh]:h-dvh min-h-0 w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
     {finishing && <div role="status" aria-live="polite" className="fixed inset-0 z-[75] flex items-center justify-center bg-white/85 p-8 text-center text-[18px] font-semibold text-ink">
       Saving the complete lesson to Class Memory. Keep this smartboard open until handoff is confirmed…
     </div>}

@@ -6,7 +6,6 @@ import {
   CalendarDays,
   Check,
   Copy,
-  FileText,
   NotebookTabs,
   Play,
   Repeat2,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import BoardPinButton from '../components/BoardPinButton'
+import ResourceGlyph from '../components/ResourceGlyph'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { Skeleton } from '../components/SkeletonLoaders'
@@ -30,22 +30,6 @@ import {
   subscribeToAnnouncementChanges,
 } from '../lib/localAnnouncements'
 
-function ResourceIcon({ type }) {
-  const label = type === 'slides' ? 'P' : type === 'image' ? 'IMG' : 'PDF'
-  const tone =
-    type === 'slides'
-      ? 'bg-[#FFF0E6] text-[#E0561B]'
-      : type === 'image'
-        ? 'bg-success-soft text-success-strong'
-        : 'bg-danger-soft text-danger'
-
-  return (
-    <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-[9px] text-[12px] font-semibold ' + tone}>
-      {label}
-    </span>
-  )
-}
-
 function shortLessonDate(value) {
   const date = new Date(value || 0)
   return Number.isNaN(date.getTime())
@@ -56,17 +40,19 @@ function shortLessonDate(value) {
 function TeachingHomeHero({ item }) {
   const memoryPath = '/classes/' + item.id + '/memories'
   return (
-    <section className="rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-6">
-      <h2 className="text-[21px] font-semibold tracking-tight text-ink">Ready to teach?</h2>
-      <p className="mt-1 text-[13px] text-muted">
-        {item.serverBacked && item.organizationId ? 'Teaching starts on the paired room board. Review or prepare materials here.' : 'Prepare your class or revisit a saved lesson.'}
-      </p>
-      <div className="mt-4 flex flex-wrap gap-2.5">
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-brand/20 bg-gradient-to-r from-brand-soft via-white to-white p-5 shadow-panel">
+      <div className="min-w-0 flex-[1_1_270px]">
+        <h2 className="ui-section-title text-ink">Ready to teach?</h2>
+        <p className="mt-1 text-[13px] text-muted">
+          {item.serverBacked && item.organizationId ? 'Prepare materials here and teach from the paired board.' : 'Prepare your class or revisit a saved lesson.'}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>a]:w-full max-sm:[&>button]:w-full">
         {!item.operationalStatus || item.operationalStatus === 'active' ? (
           <Link to={item.serverBacked && item.organizationId
             ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
             : '/classes/' + item.id + '/start'}
-            className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong">
+            className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong">
             <Play size={15} fill="currentColor" aria-hidden="true"/>
             {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Prepare to teach'}
           </Link>
@@ -78,11 +64,11 @@ function TeachingHomeHero({ item }) {
         {item.serverBacked && !item.organizationId && (!item.operationalStatus || item.operationalStatus === 'active') &&
           <BoardPinButton key={item.id} item={item} />}
         {item.serverBacked && item.organizationId && <Link to={'/classes/' + encodeURIComponent(item.id) + '/resources'}
-          className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-brand hover:bg-subtle">
+          className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-brand hover:bg-subtle">
           Prepare materials
         </Link>}
         <Link to={memoryPath}
-          className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
+          className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
           <NotebookTabs size={15} aria-hidden="true"/>
           Past lessons
         </Link>
@@ -296,7 +282,7 @@ function ResourcesCard({ item, resources = [], loading = false, error = '', onRe
               to={'/classes/' + item.id + '/resources'}
               className="app-row-interactive focus-ring group flex min-h-[58px] items-center gap-3 rounded-[8px] px-1 py-2"
             >
-              <ResourceIcon type={resource.type} />
+              <ResourceGlyph type={resource.type} compact />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-semibold text-ink group-hover:text-brand">
                   {resource.name}
@@ -321,16 +307,19 @@ function ResourcesCard({ item, resources = [], loading = false, error = '', onRe
 
 function ClassAccessCard({ item }) {
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const joinPath = '/join/' + String(item.classCode || '').toLowerCase()
   const joinLink = typeof window === 'undefined' ? joinPath : window.location.origin + joinPath
 
   async function copyInvite() {
+    setCopyFailed(false)
     try {
       await navigator.clipboard.writeText(joinLink)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1400)
     } catch {
       setCopied(false)
+      setCopyFailed(true)
     }
   }
 
@@ -341,7 +330,8 @@ function ClassAccessCard({ item }) {
         <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Class access</h2>
       </div>
 
-      <div className="mt-3 flex items-end justify-between gap-3 rounded-row bg-brand-soft/45 p-3.5">
+      {item.classCode && !item.organizationId && <>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-row bg-brand-soft/45 p-3.5">
         <div>
           <p className="text-[12px] text-muted">Class code</p>
           <p className="mt-0.5 text-[19px] font-semibold tracking-[0.08em] text-ink">{item.classCode}</p>
@@ -356,11 +346,15 @@ function ClassAccessCard({ item }) {
         </button>
       </div>
 
+      {copyFailed && <p role="alert" className="mt-2 break-all text-[13px] text-muted">
+        Copy the invitation link manually <span className="select-all text-ink">{joinLink}</span>
+      </p>}
+      </>}
       <Link
         to={'/classes/' + item.id + '/students'}
         className="focus-ring mt-3 flex items-center justify-between rounded-row px-1 py-1 text-[12px] font-medium text-[#42516A] hover:text-brand"
       >
-        <span>{item.students} students enrolled</span>
+        <span>{item.students || 0} {item.students === 1 ? 'student' : 'students'} enrolled</span>
         <ArrowRight size={14} strokeWidth={1.8} />
       </Link>
     </section>
@@ -514,8 +508,8 @@ function ClassOverviewPage() {
         <div className="space-y-5">
           <TeachingHomeHero item={item} />
 
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(290px,.75fr)] xl:items-start">
-            <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)] lg:items-start">
+            <div className="min-w-0 space-y-4">
               {(memories.length > 0 || memoryLoading || memoryError) ? (
                 <RecentLessonsCard
                   item={item}
@@ -525,16 +519,16 @@ function ClassOverviewPage() {
                   onRetry={retryMemories}
                 />
               ) : null}
+              <ResourcesCard item={item} resources={resources}
+                loading={resourceLoading} error={resourceError}
+                onRetry={() => setResourceRetry((count) => count + 1)} />
+            </div>
+            <div className="min-w-0 space-y-4">
               <AnnouncementCard
                 announcement={item.serverBacked && announcement?.classId !== item.id ? null : announcement}
                 onPost={postAnnouncement}
                 busy={announcementBusy} loading={announcementLoading} error={announcementError}
                 onRetry={() => setAnnouncementRefresh((count) => count + 1)} />
-            </div>
-            <div className="space-y-5">
-              <ResourcesCard item={item} resources={resources}
-                loading={resourceLoading} error={resourceError}
-                onRetry={() => setResourceRetry((count) => count + 1)} />
               <ClassAccessCard item={item} />
             </div>
           </div>

@@ -217,7 +217,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   if (classItem?.serverBacked && !memory && loading) {
     return (
       <WorkspaceShell mode="study" label="Class memory">
-        <main role="status" className="app-page-enter ui-container-reading ui-page">
+        <div role="status" className="app-page-enter ui-container-reading ui-page">
           <div className="rounded-[16px] border border-line bg-white px-5 py-8 text-center shadow-panel">
             <NotebookTabs size={25} className="mx-auto text-brand animate-pulse" aria-hidden="true" />
             <h1 className="mt-3 text-[18px] font-semibold text-ink">Opening your saved lesson…</h1>
@@ -228,7 +228,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
               <Skeleton className="mx-auto h-3 w-3/5 rounded-[5px]" />
             </div>
           </div>
-        </main>
+        </div>
       </WorkspaceShell>
     )
   }
@@ -236,7 +236,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   if (!classItem || !memory) {
     return (
       <WorkspaceShell mode="study" label="Class memory">
-        <main className="app-page-enter ui-container-reading ui-page text-center">
+        <div className="app-page-enter ui-container-reading ui-page text-center">
           <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
           <h1 className="mt-3 ui-section-title text-ink">Class memory not available</h1>
           <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
@@ -258,7 +258,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
               {teacherView ? 'All past lessons' : 'Return to class'}
             </Link>
           </div>
-        </main>
+        </div>
       </WorkspaceShell>
     )
   }
@@ -370,7 +370,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   />
 
   return <WorkspaceShell mode="study" label="Class memory">
-    <main className="app-page-enter ui-container-reading ui-page">
+    <div className="app-page-enter ui-container-reading ui-page">
       <Link to={memoryIndexPath} className="focus-ring inline-flex items-center gap-2 text-brand text-[13px] font-semibold"><ArrowLeft size={16}/> {teacherView ? 'Past lessons' : 'Class notebook'}</Link>
       <h1 className="mt-4 text-[22px] font-semibold text-ink break-words">{lessonTitle}</h1>
       <p className="mt-1 text-[13px] text-muted">{formatSessionDate(memory.endedAt)}</p>
@@ -380,7 +380,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
         <p className="mt-2 text-[13px] text-muted">This saved lesson does not contain material or board work that can be replayed.</p>
       </section>
       {teacherTools}
-    </main>
+    </div>
   </WorkspaceShell>
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Monitor } from 'lucide-react'
+import BoardShell from '../components/BoardShell'
 import SharedBoardTeachingDesk from '../components/SharedBoardTeachingDesk'
 import { independentBoard } from '../lib/classroomAccessApi'
 
@@ -55,20 +56,23 @@ export default function IndependentBoardPage() {
   if (turn) return <SharedBoardTeachingDesk key={turn.id} shift={turn} busy={false}
     onFinish={() => close('Lesson saved to Class Memory. This board is disconnected.')} />
 
-  return <main className="grid min-h-screen place-items-center bg-canvas p-5 text-ink">
-    <form onSubmit={claim} className="w-full max-w-md rounded-2xl border border-line bg-white p-7 shadow-panel">
-      <Monitor className="mb-5 text-brand" size={30} aria-hidden="true" />
-      <h1 className="text-2xl font-semibold tracking-tight">Open a teaching board</h1>
-      <p className="mt-2 text-sm leading-6 text-muted">On your own device, open your class and select <strong>Board PIN</strong>. Enter it here to start your lesson. This signs out any personal account on this board.</p>
-      <label htmlFor="board-pin" className="mt-6 block text-sm font-semibold">One-time PIN</label>
-      <input id="board-pin" inputMode="numeric" type="password" autoComplete="off" value={pin}
+  return <BoardShell compact>
+    <form onSubmit={claim} className="rounded-panel border border-line bg-surface p-5 shadow-app sm:p-8">
+      <div className="flex items-center gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23} aria-hidden="true" /></span>
+        <h1 className="ui-section-title text-ink">Open a teaching board</h1>
+      </div>
+      <p id="board-pin-help" className="mt-5 text-sm leading-6 text-muted">On your own device, open Classes and select <strong>Generate board PIN</strong> for your class.</p>
+      <label htmlFor="board-pin" className="mt-5 block text-sm font-semibold">12-digit one-time PIN</label>
+      <input id="board-pin" inputMode="numeric" type="password" autoComplete="off" value={pin} aria-describedby="board-pin-help board-pin-effect"
         onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 12))}
         className="focus-ring mt-2 w-full rounded-lg border border-line px-3 py-3 text-center text-xl tracking-widest" />
-      {message && <p role="status" className="mt-3 text-sm">{message}</p>}
+      <p id="board-pin-effect" className="mt-2 text-[13px] leading-5 text-muted">Starting this lesson signs out any personal account on this board.</p>
+      {message && <p role="status" className="mt-3 rounded-lg bg-subtle p-3 text-sm">{message}</p>}
       <button disabled={busy || pin.length !== 12} className="focus-ring mt-5 w-full rounded-lg bg-brand p-3 font-semibold text-white disabled:opacity-50">
         {busy ? 'Checking…' : 'Start lesson'}
       </button>
-      <Link to="/classroom" className="focus-ring mt-5 block text-center text-sm font-semibold text-brand">Open an institution board</Link>
     </form>
-  </main>
+    {!busy && <Link to="/classroom" className="focus-ring mx-auto mt-4 block w-fit rounded-lg px-3 py-2 text-sm font-semibold text-brand hover:underline">Open an institution board</Link>}
+  </BoardShell>
 }

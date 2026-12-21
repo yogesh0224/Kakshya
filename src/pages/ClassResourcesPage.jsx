@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Eye,
-  FileImage,
   FileText,
-  Link2,
   Lock,
   Presentation,
   Plus,
@@ -17,6 +15,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
+import ResourceGlyph from '../components/ResourceGlyph'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
@@ -72,30 +71,6 @@ const fallbackResources = [
     lastUsed: 'Not presented yet',
   },
 ]
-
-function ResourceGlyph({ type }) {
-  const map = {
-    pdf: FileText,
-    slides: Presentation,
-    image: FileImage,
-    link: Link2,
-  }
-  const Icon = map[type] || FileText
-  const tone =
-    type === 'slides'
-      ? 'bg-[#FFF0E6] text-[#E0561B]'
-      : type === 'image'
-        ? 'bg-success-soft text-success-strong'
-        : type === 'link'
-          ? 'bg-secondary-soft text-secondary'
-          : 'bg-danger-soft text-danger'
-
-  return (
-    <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[11px] ' + tone}>
-      <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
-    </span>
-  )
-}
 
 function VisibilityBadge({ item }) {
   if (item.visibility === 'teacher-private') {
@@ -398,7 +373,7 @@ function ClassResourcesPage() {
     <WorkspaceShell>
       <ClassWorkspaceHeader item={item} />
 
-      <main className="app-page-enter ui-container-wide ui-page">
+      <div className="app-page-enter ui-container-wide ui-page">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="ui-section-title text-ink">Resources</h2>
           <div className="flex flex-wrap gap-2">
@@ -418,19 +393,17 @@ function ClassResourcesPage() {
         </div>
 
         {managedClass && <section className="mt-4 rounded-xl border border-line bg-white p-4" aria-label="Room board material preparation">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="ui-panel-title text-ink">Prepare for the room board</h3>
-              <p className="mt-1 ui-body-sm text-muted">Only your attached presentation or student-shared materials appear during your authorized board turn. Private files stay off the board.</p>
-            </div>
-            <Link to={'/institution-workspace/' + encodeURIComponent(item.organizationId)}
-              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand">Board access &amp; PIN</Link>
-          </div>
-          {materialsVerified && <p className="mt-3 ui-body-sm font-semibold text-ink" role="status">
-            {presentOnlyCount + sharedCount} {presentOnlyCount + sharedCount === 1 ? 'material' : 'materials'} with board-eligible visibility
-          </p>}
-          {materialsVerified && presentOnlyCount + sharedCount === 0 && <p className="mt-1 ui-body-sm text-muted">Add a material and choose Present during class, or share it with students if they should also have access.</p>}
-          <p className="mt-2 ui-body-sm text-muted">Actual board access still depends on your current class assignment, PIN and room session.</p>
+          <h3 className="text-sm font-semibold text-ink" role="status">
+            {materialsVerified
+              ? (presentOnlyCount + sharedCount === 1 ? '1 material' : (presentOnlyCount + sharedCount) + ' materials') + ' for the room board'
+              : 'Room board materials'}
+          </h3>
+          <p className="mt-1 ui-body-sm text-muted">
+            {materialsVerified && presentOnlyCount + sharedCount === 0
+              ? 'Add a material and choose “Present during class” or share it with students.'
+              : 'Only presentation and student-shared materials can appear during your approved teaching turn.'}
+            {' '}Private files stay off the board.
+          </p>
         </section>}
         {composerOpen && materialsVerified && item.serverBacked && item.operationalStatus === 'active' ? (
           <div id="class-resource-composer">
@@ -584,7 +557,7 @@ function ClassResourcesPage() {
             </section>
           </div>
         ) : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

@@ -99,18 +99,18 @@ function InvitePanel({ item, onAddStudent }) {
         </button>
       </div>
 
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <button
           type="button"
           onClick={() => copyValue(item.classCode, 'code')}
-          className="focus-ring flex min-h-[64px] items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
+          className="focus-ring flex min-h-[64px] min-w-0 items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
+          <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand min-[400px]:grid">
             <span className="text-[14px] font-semibold">#</span>
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[12px] font-medium text-muted">Class code</span>
-            <span className="mt-0.5 block text-[17px] font-semibold tracking-[0.08em] text-ink">{item.classCode}</span>
+            <span className="mt-0.5 block break-all text-[16px] font-semibold tracking-[0.06em] text-ink">{item.classCode}</span>
           </span>
           <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand">
             {copied === 'code' ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={1.8} />}
@@ -121,9 +121,9 @@ function InvitePanel({ item, onAddStudent }) {
         <button
           type="button"
           onClick={() => copyValue(joinLink, 'link')}
-          className="focus-ring flex min-h-[64px] items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
+          className="focus-ring flex min-h-[64px] min-w-0 items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
+          <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand min-[400px]:grid">
             <Link2 size={16} strokeWidth={1.8} />
           </span>
           <span className="min-w-0 flex-1">
@@ -208,7 +208,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove, read
   const open = menuId === student.id
 
   return (
-    <div className="app-row-interactive relative grid min-h-[62px] gap-3 border-b border-line px-4 py-3 last:border-b-0 hover:bg-subtle/55 sm:grid-cols-[minmax(0,1.2fr)_150px_110px_36px] sm:items-center">
+    <div className="app-row-interactive relative grid min-h-[62px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line px-4 py-3 last:rounded-b-panel last:border-b-0 hover:bg-subtle/55 sm:grid-cols-[minmax(0,1.2fr)_140px_100px_44px]">
       <div className="flex min-w-0 items-center gap-3">
         <Avatar initials={student.initials} index={index} />
         <div className="min-w-0">
@@ -219,12 +219,11 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove, read
         </div>
       </div>
 
-      <div className="ml-[48px] sm:ml-0">
-        <p className="text-[12px] font-medium text-[#42516A]">{student.joined}</p>
-        <p className="mt-0.5 text-[12px] text-muted">Joined</p>
+      <div className="col-start-1 row-start-2 ml-[48px] text-xs text-muted sm:col-auto sm:row-auto sm:ml-0">
+        Joined {student.joined}
       </div>
 
-      <div className="ml-[48px] sm:ml-0">
+      <div className="col-start-2 row-start-2 sm:col-auto sm:row-auto">
         <span className={
           'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold ' +
           (student.status === 'Paused' ? 'bg-[#F2F4F7] text-muted' : 'bg-success-soft text-success-strong')
@@ -239,10 +238,10 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove, read
         aria-label={'More options for ' + student.name}
         aria-expanded={open}
         onClick={() => setMenuId(open ? '' : student.id)}
-        className="ui-icon-button focus-ring rounded-[8px] text-muted hover:bg-subtle"
+        className="ui-icon-button focus-ring col-start-2 row-start-1 justify-self-end rounded-[8px] text-muted hover:bg-subtle sm:col-auto sm:row-auto"
       >
         <EllipsisVertical size={15.5} strokeWidth={1.8} />
-      </button> : <span aria-hidden="true" />}
+      </button> : null}
 
       {open && !readOnly ? (
         <div className="absolute right-4 top-[52px] z-20 w-[196px] rounded-control border border-line bg-surface p-1.5 shadow-panel">
@@ -385,6 +384,7 @@ function ClassStudentsPage() {
     }
   }, [item.id, item.serverBacked, seededRoster])
 
+  const activeCount = roster.filter((student) => student.status === 'Active').length
   const filteredRoster = useMemo(() => {
     const term = query.trim().toLowerCase()
     if (!term) return roster
@@ -476,15 +476,11 @@ function ClassStudentsPage() {
 
   return (
     <WorkspaceShell>
-      <ClassWorkspaceHeader item={{ ...item, students: roster.filter((student) => student.status === 'Active').length }} />
+      <ClassWorkspaceHeader item={{ ...item, students: activeCount }} />
 
       <div className="app-page-enter ui-container-wide ui-page">
         <div>
-          <p className="ui-label text-muted">Class workspace</p>
-          <h2 className="mt-1 ui-section-title text-ink">Students</h2>
-          <p className="mt-1 ui-body text-muted">
-            {institutionManaged ? 'View the class roster. Institution coordinators manage assignments.' : 'Invite learners and manage class access.'}
-          </p>
+          <h2 className="ui-section-title text-ink">Students</h2>
         </div>
 
         {institutionManaged ? (
@@ -497,7 +493,7 @@ function ClassStudentsPage() {
               <span className="flex items-center gap-2.5 text-[13px] font-semibold text-brand">
                 <Plus size={17} aria-hidden="true" /> Invite or add students
               </span>
-              <span className="text-[11px] font-medium text-muted group-open:hidden">Class code, link or direct enrollment</span>
+              <span className="hidden text-[12px] font-medium text-muted group-open:hidden sm:inline">Class code, link or direct enrollment</span>
               <span className="hidden text-[11px] font-medium text-muted group-open:inline">Hide options</span>
             </summary>
             <div className="border-t border-line">
@@ -519,12 +515,12 @@ function ClassStudentsPage() {
         ) : null}
         {serverNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{serverNotice}</p> : null}
 
-        <div className={'mt-3.5 grid gap-3.5 ' + (!institutionManaged && requests.length > 0 ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
-          <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+        <div className={'mt-3.5 grid grid-cols-1 gap-3.5 ' + (!institutionManaged && requests.length > 0 ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
+          <section className="min-w-0 rounded-panel border border-line bg-surface shadow-panel">
             <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Roster</h3>
-                <p className="mt-0.5 text-[12px] text-muted">{roster.filter((student) => student.status === 'Active').length} active learners{rosterLoading ? ' · Refreshing…' : ''}</p>
+                <p className="mt-0.5 text-[12px] text-muted">{activeCount} {activeCount === 1 ? 'active learner' : 'active learners'}{rosterLoading ? ' · Refreshing…' : ''}</p>
               </div>
 
               <label className="relative w-full sm:w-[300px]">

@@ -209,11 +209,10 @@ function SharedMaterialsPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="ui-label text-muted">Learning</p>
-            <h1 className="mt-1 ui-page-title text-ink">Materials</h1>
+            <h1 className="ui-page-title text-ink">Materials</h1>
             <p className="mt-1 ui-body text-muted">
               Find everything your classes have shared with you, organized class by class.
             </p>
@@ -514,7 +513,7 @@ function SharedMaterialsPage() {
             </div>
           </section>
         )}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

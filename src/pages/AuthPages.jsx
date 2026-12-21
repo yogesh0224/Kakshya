@@ -65,7 +65,7 @@ function Field({
           autoComplete={autoComplete}
           required={required}
           className={
-            'auth-field h-[52px] w-full rounded-[10px] border border-[#D8E1ED] bg-white pr-12 text-[15px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-[#98A2B3] ' +
+            'auth-field h-12 w-full rounded-[10px] border border-[#D8E1ED] bg-white pr-12 text-[15px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-muted ' +
             (Icon ? 'pl-12' : 'pl-4')
           }
         />
@@ -211,11 +211,10 @@ export function AccountLoginPage() {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Sign in to your Kakshya account."
       backTo="/"
       backLabel="Back to home"
     >
-      <form onSubmit={submit} className="space-y-5">
+      <form onSubmit={submit} className="space-y-4">
         <Field
           label="Email or username"
           icon={UserRound}
@@ -249,22 +248,19 @@ export function AccountLoginPage() {
         </PrimaryButton>
       </form>
 
-      <Divider />
-
-      <p className="mb-2.5 text-center text-[13px] text-muted">New to Kakshya?</p>
-      <Link
-        to="/auth/register"
-        state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}
-        className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
-      >
-        <UserRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
-        Create account
-      </Link>
-      <p className="mt-5 text-center text-[12px] text-muted">
-        Using a shared smart board?{' '}
-        <Link to="/classroom" className="focus-ring rounded-md font-semibold text-brand hover:underline">Open class login</Link>
-        <Link to="/board" className="focus-ring ml-3 rounded-md font-semibold text-brand hover:underline">Use a board PIN</Link>
+      <p className="mt-5 text-center text-sm text-muted">
+        New to Kakshya?{' '}
+        <Link to="/auth/register"
+          state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}
+          className="focus-ring rounded font-semibold text-brand hover:underline">Create account</Link>
       </p>
+      <section aria-label="Shared board access" className="mt-6 border-t border-line pt-4">
+        <h2 className="text-center text-[13px] font-semibold text-muted">Using a shared board?</h2>
+        <div className="mt-2 grid gap-2 min-[370px]:grid-cols-2">
+          <Link to="/board" className="ui-control ui-button focus-ring text-brand hover:bg-brand-soft">Use a board PIN</Link>
+          <Link to="/classroom" className="ui-control ui-button focus-ring text-brand hover:bg-brand-soft">Institution board</Link>
+        </div>
+      </section>
     </AuthShell>
   )
 }

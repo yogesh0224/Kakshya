@@ -93,32 +93,16 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
                 : 'Request teaching access to start creating and running classes.'
           : learning
             ? 'Join a class with a code or invitation link.'
-            : 'Join a class to learn, or start teacher onboarding when you want to teach.'}
+            : creationAvailable
+              ? 'Create a class to teach, or join one with a code or invitation link.'
+              : 'Join a class with a code or invitation link.'}
       </p>
 
-      <div className="mt-4 flex flex-wrap justify-center gap-2">
-        {!teaching ? (
-          <Link to="/join" className="ui-control ui-control-md ui-button focus-ring bg-brand text-white hover:bg-brand-strong">
-            <BookOpen size={15.5} strokeWidth={1.8} />
-            Join class
-          </Link>
-        ) : null}
-        {!learning ? (
-          <Link
-            to={isSuspended ? '/support' : creationAvailable ? '/classes/new' : '/teach'}
-            className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-brand-soft"
-          >
-            {creationAvailable && !isSuspended ? <Plus size={15.5} strokeWidth={2} /> : <GraduationCap size={15.5} strokeWidth={1.8} />}
-            {isSuspended
-              ? 'Contact support'
-              : creationAvailable
-                ? 'Create class'
-                : teachingStatus === 'requested'
-                  ? 'View teaching request'
-                  : 'Teach on Kakshya'}
-          </Link>
-        ) : null}
-      </div>
+      {teaching && isSuspended && (
+        <Link to="/support" className="focus-ring mt-4 inline-block text-sm font-semibold text-brand">
+          Contact support
+        </Link>
+      )}
     </div>
   )
 }
@@ -176,6 +160,8 @@ function UnifiedClassesPage() {
     return roleMatch && textMatch
   })
 
+  const showFilters = rows.length > 0 || view !== 'all' || Boolean(query.trim())
+
   function changeView(next) {
     const nextParams = new URLSearchParams(params)
     if (next === 'all') nextParams.delete('view')
@@ -185,7 +171,7 @@ function UnifiedClassesPage() {
 
   return (
     <WorkspaceShell hideClassShortcuts>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <ClassroomLoadNotice directory={directory} />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="ui-page-title text-ink">Classes</h1>
@@ -215,44 +201,46 @@ function UnifiedClassesPage() {
           </div>
         </div>
 
-        <section className="mt-5 rounded-t-panel border border-line bg-surface p-3">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="inline-flex max-w-full flex-wrap rounded-[10px] bg-subtle p-1" aria-label="Filter classes by role">
-              {[
-                ['all', 'All'],
-                ['teaching', 'Teaching'],
-                ['learning', 'Learning'],
-              ].map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={view === key}
-                  onClick={() => changeView(key)}
-                  className={
-                    'focus-ring rounded-[8px] px-2 sm:px-3 py-2 text-xs font-semibold sm:text-sm transition-colors ' +
-                    (view === key ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink')
-                  }
-                >
-                  {label}
-                  <span className="ml-1.5 font-medium text-muted">{counts[key]}</span>
-                </button>
-              ))}
+        {showFilters && (
+          <section className="mt-5 rounded-t-panel border border-line bg-surface p-3">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="grid grid-cols-3 rounded-[10px] bg-subtle p-1" role="group" aria-label="Filter classes by role">
+                {[
+                  ['all', 'All'],
+                  ['teaching', 'Teaching'],
+                  ['learning', 'Learning'],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={view === key}
+                    onClick={() => changeView(key)}
+                    className={
+                      'focus-ring min-h-10 rounded-lg px-0.5 py-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ' +
+                      (view === key ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink')
+                    }
+                  >
+                    {label}
+                    <span className="ml-1.5 font-medium text-muted">{counts[key]}</span>
+                  </button>
+                ))}
+              </div>
+
+              <label className="relative block w-full md:w-[300px]">
+                <span className="sr-only">Search classes</span>
+                <Search size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search classes"
+                  className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
+                />
+              </label>
             </div>
+          </section>
+        )}
 
-            <label className="relative block w-full md:w-[300px]">
-              <span className="sr-only">Search classes</span>
-              <Search size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search classes"
-                className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
-              />
-            </label>
-          </div>
-        </section>
-
-        <section className="overflow-hidden rounded-b-panel border border-t-0 border-line bg-surface">
+        <section className={'overflow-hidden border border-line bg-surface ' + (showFilters ? 'rounded-b-panel border-t-0' : 'mt-5 rounded-panel')}>
           <div className="sr-only" role="status">
               <h2 className="ui-panel-title text-ink">
                 {view === 'all' ? 'All classes' : view === 'teaching' ? 'Teaching classes' : 'Learning classes'}
@@ -284,18 +272,27 @@ function UnifiedClassesPage() {
                           <p className="break-words text-[15px] font-semibold tracking-[-0.015em] text-ink group-hover:text-brand">
                             {item.title}
                           </p>
-                          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 break-words ui-meta text-muted">
-                            <span>{roleUI.label}</span>
-                            {item.serverBacked && teaching && <span>· {item.ownershipScope === 'institution' ? 'Institution' : 'Personal'}</span>}
-                            {context && context !== 'Kakshya class' && context !== 'No subject selected' && <span>· {context}</span>}
-                            {teaching && <span>· {item.students || 0} {Number(item.students) === 1 ? 'student' : 'students'}</span>}
+                          <p className="mt-1 break-words ui-meta text-muted">
+                            {[
+                              roleUI.label,
+                              item.serverBacked && teaching && !item.organizationId && 'Personal',
+                              context && context !== 'Kakshya class' && context !== 'No subject selected' && context,
+                              teaching && (item.students || 0) + (Number(item.students) === 1 ? ' student' : ' students'),
+                            ].filter(Boolean).join(' · ')}
+                            {' '}
                             {state.label !== 'Ready' && <span className={'font-semibold ' + state.tone}>{state.label}</span>}
                           </p>
                         </div>
                       </div>
                       <ChevronRight size={17} className="shrink-0 text-muted group-hover:text-brand" />
                     </Link>
-                  {teaching && <BoardPinButton item={item} />}
+                    {teaching && (item.serverBacked && item.organizationId && !item.archived &&
+                      (!item.operationalStatus || item.operationalStatus === 'active') ? (
+                      <Link to={'/institution-workspace/' + encodeURIComponent(item.organizationId)}
+                        className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft">
+                        Board access &amp; PIN
+                      </Link>
+                    ) : <BoardPinButton item={item} />)}
                   </div>
                 )
               })}
@@ -325,7 +322,7 @@ function UnifiedClassesPage() {
         {view !== 'teaching' ? (
           <ClassRequestList directory={directory} showEmpty={view === 'learning'} />
         ) : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }
