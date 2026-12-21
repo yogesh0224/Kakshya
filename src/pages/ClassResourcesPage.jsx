@@ -27,7 +27,7 @@ import ResourceDocumentSurface from '../components/ResourceDocumentSurface'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 
 const filters = [
-  ['all', 'All'],
+  ['all', 'All types'],
   ['pdf', 'PDF'],
   ['slides', 'Slides'],
   ['image', 'Images'],
@@ -119,7 +119,7 @@ function VisibilityBadge({ item }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 ui-meta font-semibold text-success-strong">
       <UsersRound size={12.5} strokeWidth={1.8} />
-      Students
+      Shared with students
     </span>
   )
 }
@@ -129,25 +129,20 @@ function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = f
 
   return (
     <div className="app-row-interactive border-b border-line px-4 py-4 last:border-b-0 hover:bg-subtle/60">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(140px,.65fr)_130px_auto] sm:items-center">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <div className="flex min-w-0 items-center gap-3">
           <ResourceGlyph type={item.type} />
           <div className="min-w-0">
-            <p className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">{item.name}</p>
-            <p className="mt-0.5 truncate ui-meta text-muted">{item.meta}</p>
+            <p className="break-words text-[14px] font-semibold tracking-[-0.01em] text-ink">{item.name}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-muted">
+              <span>{item.meta}</span>
+              <VisibilityBadge item={item} />
+              {item.lastUsed && item.lastUsed !== 'Not presented yet' && <span>{item.lastUsed}</span>}
+            </div>
           </div>
         </div>
 
-        <div className="ml-[56px] min-w-0 sm:ml-0">
-          <p className="truncate ui-label text-[#42516A]">{item.lastUsed}</p>
-          <p className="mt-0.5 ui-meta text-muted">Last used</p>
-        </div>
-
-        <div className="ml-[56px] sm:ml-0">
-          <VisibilityBadge item={item} />
-        </div>
-
-        <div className="ml-[56px] flex flex-wrap gap-2 sm:ml-0">
+        <div className="flex flex-wrap items-center gap-2 sm:ml-[56px] lg:ml-0">
           {item.serverBacked && item.type !== 'link' ? (
             <button type="button" onClick={() => onPreview(item)}
               className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-brand">
@@ -396,7 +391,6 @@ function ClassResourcesPage() {
 
   const sharedCount = resources.filter((resource) => resource.visibility === 'class-visible').length
   const presentOnlyCount = resources.filter((resource) => resource.visibility === 'present-only').length
-  const privateCount = resources.length - sharedCount - presentOnlyCount
   const managedClass = Boolean(item.serverBacked && item.organizationId)
   const materialsVerified = !item.serverBacked || (!resourceLoading && !resourceError && verifiedClassId === classId)
 
@@ -405,22 +399,15 @@ function ClassResourcesPage() {
       <ClassWorkspaceHeader item={item} />
 
       <main className="app-page-enter ui-container-wide ui-page">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="ui-label text-muted">Class workspace</p>
-            <h2 className="mt-1 ui-section-title text-ink">Resources</h2>
-            <p className="mt-1 ui-body text-muted">
-              Your teaching materials are personal to your account, even when other teachers share this class. Choose what students can access.
-            </p>
-          </div>
-
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="ui-section-title text-ink">Resources</h2>
           <div className="flex flex-wrap gap-2">
             {item.serverBacked && item.operationalStatus === 'active' ? (
               <button type="button" onClick={() => setComposerOpen((value) => !value)}
                 disabled={!materialsVerified || Boolean(busyResourceId)}
                 aria-expanded={composerOpen && materialsVerified} aria-controls="class-resource-composer"
-                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white">
-                <Plus size={16} /> Add class material
+                className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50">
+                <Plus size={16} /> Add material
               </button>
             ) : null}
             <Link to="/library"
@@ -468,63 +455,24 @@ function ClassResourcesPage() {
             This class is {item.operationalStatus}. Materials cannot be changed right now.
           </p> : null}
 
-        {materialsVerified && <div className="mt-4 flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full bg-success-soft px-3 py-1.5 ui-meta font-semibold text-success-strong">
-            <UsersRound size={13.5} strokeWidth={1.8} />
-            {sharedCount} shared
-          </span>
-          <span className="inline-flex items-center gap-2 rounded-full bg-attention-soft px-3 py-1.5 ui-meta font-semibold text-attention-strong">
-            <Eye size={13.5} strokeWidth={1.8} />
-            {presentOnlyCount} present only
-          </span>
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#F2F4F7] px-3 py-1.5 ui-meta font-semibold text-[#526077]">
-            <Lock size={13.5} strokeWidth={1.8} />
-            {privateCount} private
-          </span>
-        </div>}
-
-        <section className="app-panel-interactive mt-4 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
-          <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_auto] lg:items-center">
+        <section aria-label="Class materials" className="mt-4 overflow-hidden rounded-panel border border-line bg-surface">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line p-3">
             <label className="relative block">
               <span className="sr-only">Search class resources</span>
               <Search size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search class resources"
+                placeholder="Search"
                 className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
               />
             </label>
 
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter class resources by type">
-              {filters.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setFilter(id)}
-                  aria-pressed={filter === id}
-                  className={
-                    'focus-ring rounded-full border px-3 py-2 ui-label transition-colors ' +
-                    (filter === id
-                      ? 'border-brand bg-brand-soft text-brand'
-                      : 'border-line bg-white text-muted hover:bg-subtle hover:text-ink')
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-          <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
-            <div>
-              <h3 className="ui-panel-title text-ink">Class materials</h3>
-              <p className="mt-0.5 ui-meta text-muted">
-                {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
-              </p>
-            </div>
+            <select aria-label="Filter class resources by type" value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              className="ui-control ui-control-md focus-ring text-sm text-ink">
+              {filters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
           </div>
 
           {item.serverBacked && (resourceLoading || resourceError || verifiedClassId !== classId) ? (
@@ -545,8 +493,8 @@ function ClassResourcesPage() {
           ) : (
             <div className="px-5 py-11 text-center">
               <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-              <h3 className="mt-2 ui-panel-title text-ink">No resources found</h3>
-              <p className="mt-1 ui-body-sm text-muted">Try another search or file type.</p>
+              <h3 className="mt-2 ui-panel-title text-ink">{resources.length ? 'No matches' : 'No materials yet'}</h3>
+              <p className="mt-1 ui-body-sm text-muted">{resources.length ? 'Try another search or file type.' : 'Add a file or link and choose who can see it.'}</p>
             </div>
           )}
         </section>

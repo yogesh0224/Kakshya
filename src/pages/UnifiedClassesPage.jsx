@@ -8,6 +8,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
+import BoardPinButton from '../components/BoardPinButton'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
 import ClassRequestList from '../components/ClassRequestList'
@@ -27,12 +28,10 @@ function rolePresentation(role) {
   return role === 'teaching'
     ? {
         label: 'Teaching',
-        tone: 'bg-brand-soft text-brand',
         iconTone: 'bg-brand-soft text-brand',
       }
     : {
         label: 'Learning',
-        tone: 'bg-success-soft text-success-strong',
         iconTone: 'bg-success-soft text-success',
       }
 }
@@ -185,18 +184,11 @@ function UnifiedClassesPage() {
   }
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell hideClassShortcuts>
       <main className="app-page-enter ui-container-standard ui-page">
         <ClassroomLoadNotice directory={directory} />
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="ui-label text-muted">Workspace</p>
-            <h1 className="mt-1 ui-page-title text-ink">Classes</h1>
-            <p className="mt-1 ui-body text-muted">
-              Teach and learn from the same Kakshya account.
-            </p>
-          </div>
-
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="ui-page-title text-ink">Classes</h1>
           <div className="flex flex-wrap gap-2">
             <Link
               to="/join"
@@ -207,7 +199,7 @@ function UnifiedClassesPage() {
             </Link>
             <Link
               to={creationAvailable ? '/classes/new' : '/teach'}
-              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong"
             >
               {creationAvailable
                 ? <Plus size={15.5} strokeWidth={2} />
@@ -223,9 +215,9 @@ function UnifiedClassesPage() {
           </div>
         </div>
 
-        <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
+        <section className="mt-5 rounded-t-panel border border-line bg-surface p-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="inline-flex w-fit rounded-[10px] bg-subtle p-1" aria-label="Filter classes by role">
+            <div className="inline-flex max-w-full flex-wrap rounded-[10px] bg-subtle p-1" aria-label="Filter classes by role">
               {[
                 ['all', 'All'],
                 ['teaching', 'Teaching'],
@@ -237,7 +229,7 @@ function UnifiedClassesPage() {
                   aria-pressed={view === key}
                   onClick={() => changeView(key)}
                   className={
-                    'focus-ring rounded-[8px] px-3 py-2 ui-label transition-colors ' +
+                    'focus-ring rounded-[8px] px-2 sm:px-3 py-2 text-xs font-semibold sm:text-sm transition-colors ' +
                     (view === key ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink')
                   }
                 >
@@ -260,9 +252,8 @@ function UnifiedClassesPage() {
           </div>
         </section>
 
-        <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-          <div className="flex min-h-[54px] items-center justify-between gap-3 border-b border-line px-4">
-            <div>
+        <section className="overflow-hidden rounded-b-panel border border-t-0 border-line bg-surface">
+          <div className="sr-only" role="status">
               <h2 className="ui-panel-title text-ink">
                 {view === 'all' ? 'All classes' : view === 'teaching' ? 'Teaching classes' : 'Learning classes'}
               </h2>
@@ -271,7 +262,6 @@ function UnifiedClassesPage() {
                 {session?.authSource === 'django' && directory.status === 'loading' ? ' · Verifying access…' : ''}
                 {session?.authSource === 'django' && directory.status === 'error' ? ' · Last confirmed list' : ''}
               </p>
-            </div>
           </div>
 
           {filtered.length ? (
@@ -282,54 +272,36 @@ function UnifiedClassesPage() {
                 const state = statePresentation(item)
 
                 return (
-                  <Link
-                    key={role + ':' + item.id}
-                    to={href}
-                    className="focus-ring group grid gap-3 px-4 py-4 transition-colors hover:bg-subtle/70 sm:grid-cols-[minmax(0,1.25fr)_128px_minmax(190px,.72fr)_28px] sm:items-center"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[11px] ' + roleUI.iconTone}>
-                        {teaching
-                          ? <UsersRound size={19} strokeWidth={1.8} />
-                          : <BookOpen size={19} strokeWidth={1.8} />}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-[15px] font-semibold tracking-[-0.015em] text-ink group-hover:text-brand">
-                          {item.title}
-                        </p>
-                        <p className="mt-0.5 truncate ui-meta text-muted">
-                          {item.serverBacked && teaching ? (
-                            <span className="mr-1.5 font-semibold text-[#475467]">
-                              {item.ownershipScope === 'institution' ? 'Institution' : 'Personal'}
-                              {' · '}
-                            </span>
-                          ) : null}
-                          {context}
-                        </p>
+                  <div key={role + ':' + item.id} className="flex flex-col gap-3 px-4 py-4 hover:bg-subtle/50 md:flex-row md:items-center">
+                    <Link to={href} className="focus-ring group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[11px] ' + roleUI.iconTone}>
+                          {teaching
+                            ? <UsersRound size={19} strokeWidth={1.8} />
+                            : <BookOpen size={19} strokeWidth={1.8} />}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="break-words text-[15px] font-semibold tracking-[-0.015em] text-ink group-hover:text-brand">
+                            {item.title}
+                          </p>
+                          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 break-words ui-meta text-muted">
+                            <span>{roleUI.label}</span>
+                            {item.serverBacked && teaching && <span>· {item.ownershipScope === 'institution' ? 'Institution' : 'Personal'}</span>}
+                            {context && context !== 'Kakshya class' && context !== 'No subject selected' && <span>· {context}</span>}
+                            {teaching && <span>· {item.students || 0} {Number(item.students) === 1 ? 'student' : 'students'}</span>}
+                            {state.label !== 'Ready' && <span className={'font-semibold ' + state.tone}>{state.label}</span>}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-
-                    <div className="ml-[56px] sm:ml-0">
-                      <span className={'inline-flex rounded-full px-2.5 py-1 ui-meta font-semibold ' + roleUI.tone}>
-                        {roleUI.label}
-                      </span>
-                    </div>
-
-                    <div className="ml-[56px] min-w-0 sm:ml-0">
-                      <p className={'flex items-center gap-2 truncate ui-label ' + state.tone}>
-                        <span className={'h-1.5 w-1.5 shrink-0 rounded-full ' + state.dot} />
-                        {state.label}
-                      </p>
-                      <p className="mt-0.5 truncate ui-meta text-muted">
-                        {teaching ? (item.students || 0) + ' students' : 'Materials and live access'}
-                      </p>
-                    </div>
-
-                    <ChevronRight size={17} strokeWidth={1.8} className="hidden text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand sm:block" />
-                  </Link>
+                      <ChevronRight size={17} className="shrink-0 text-muted group-hover:text-brand" />
+                    </Link>
+                  {teaching && <BoardPinButton item={item} />}
+                  </div>
                 )
               })}
             </div>
+          ) : query.trim() && directory.status !== 'error' && rows.length ? (
+            <div role="status" className="p-6 text-center text-sm text-muted">No classes match your search. <button className="focus-ring font-semibold text-brand" onClick={() => setQuery('')}>Clear search</button></div>
           ) : session?.authSource === 'django' && directory.status === 'error' ? (
             <div role="alert" className="px-5 py-10 text-center">
               <p className="ui-body-sm text-muted">Could not verify your class list. This is not confirmation that you have no classes.</p>

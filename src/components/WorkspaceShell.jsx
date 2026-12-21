@@ -238,7 +238,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
   const learningFirst = learningCount > 0 && teachingCount === 0
   // Library has its own Upload/Add link actions. Do not compete with them
   // using unrelated Create/Join class actions in the global topbar.
-  const showClassShortcuts = mode !== 'study' && location.pathname !== '/library' && !hideClassShortcuts
+  const showClassShortcuts = mode !== 'study' && location.pathname !== '/library' && !hideClassShortcuts && !location.pathname.startsWith('/classes/')
 
 
   useEffect(() => {

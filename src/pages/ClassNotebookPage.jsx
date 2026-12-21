@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   NotebookTabs,
   Play,
   RefreshCw,
@@ -364,29 +363,38 @@ function ClassNotebookPage({ audience = 'student' }) {
           </Link>
         ) : null}
 
-        <header className={teacherView ? 'max-w-[860px]' : 'mt-2 max-w-[860px]'}>
-          {teacherView ? <p className="ui-label font-semibold text-brand">Your teaching history</p> : null}
-          <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">{teacherView ? 'Past lessons' : 'Class Notebook'}</h1>
-          <p className="mt-1.5 max-w-[760px] ui-body text-muted">
-            {teacherView
-              ? 'Every completed lesson for this class, ready to revisit or reuse after you leave the teaching desk.'
-              : 'Review saved lessons, teacher annotations and whiteboards, or narrow the list by date.'}
-          </p>
-
-          {memories.length ? (
-            <p className="mt-2.5 ui-meta font-medium text-[#526077]">
-              {totalClassDays} class {totalClassDays === 1 ? 'day' : 'days'}
-              <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
-              {memories.length} {memories.length === 1 ? 'memory' : 'memories'}{teacherServerHistory ? ' loaded' : ''}
-              {teacherServerHistory ? (teacherPages.hasMore ? ' · older lessons available' : '') : (
-                <>
-                  <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
-                  {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
-                </>
-              )}
+        {teacherView ? (
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="ui-section-title text-ink">Past lessons</h2>
+            {memories.length > 0 && <label className="relative block w-full sm:w-[310px]">
+              <span className="sr-only">Filter saved lessons</span>
+              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+              <input type="search" value={lessonQuery} onChange={(event) => setLessonQuery(event.target.value)}
+                placeholder="Search by title or date"
+                className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted" />
+            </label>}
+          </header>
+        ) : (
+          <header className="mt-2 max-w-[860px]">
+            <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">Class Notebook</h1>
+            <p className="mt-1.5 max-w-[760px] ui-body text-muted">
+              Review saved lessons, teacher annotations and whiteboards, or narrow the list by date.
             </p>
-          ) : null}
-        </header>
+            {memories.length ? (
+              <p className="mt-2.5 ui-meta font-medium text-[#526077]">
+                {totalClassDays} class {totalClassDays === 1 ? 'day' : 'days'}
+                <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
+                {memories.length} {memories.length === 1 ? 'memory' : 'memories'}{teacherServerHistory ? ' loaded' : ''}
+                {teacherServerHistory ? (teacherPages.hasMore ? ' · older lessons available' : '') : (
+                  <>
+                    <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
+                    {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
+                  </>
+                )}
+              </p>
+            ) : null}
+          </header>
+        )}
 
         {loadError ? (
           <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3">
@@ -521,7 +529,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                 ) : null}
               </div>
 
-              {selectedDay ? (
+              {selectedDay && !teacherView ? (
                 <button type="button" onClick={() => setCalendarDayFilter('')}
                   className="focus-ring h-10 rounded-[8px] px-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
                   Clear date
@@ -566,116 +574,19 @@ function ClassNotebookPage({ audience = 'student' }) {
           </section>
         ) : null}
 
-        {featuredMemory && teacherView && !normalizedQuery ? (
-          <section className="mt-5 overflow-hidden rounded-[16px] border border-brand/20 bg-white shadow-[0_12px_34px_rgba(16,24,40,0.07)]">
-            <div className="grid gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 ui-meta">
-                  <span className="rounded-full bg-brand-soft px-2.5 py-1 font-semibold text-brand">
-                    {teacherView ? 'Most recent lesson' : inProgressMemory ? 'Continue where you left off' : 'Start with the latest class'}
-                  </span>
-                  <span className="text-muted">{shortDate(featuredMemory.endedAt)}</span>
-                </div>
-
-                <h2 className="mt-2 text-[20px] font-semibold tracking-[-0.025em] text-ink">
-                  <span className="break-words">{getReadableMemoryTitle(featuredMemory, classItem.subject)}</span>
-                </h2>
-
-                {featuredMemory.summaryOnly ? (
-                  <p className="mt-1.5 ui-meta text-[#526077]">
-                    Open this saved lesson to see its materials, boards and handwriting.
-                  </p>
-                ) : (
-                  <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock3 size={13} strokeWidth={1.8} />
-                      {durationLabel(featuredMemory.durationSeconds)}
-                    </span>
-                    <span>
-                      {memoryMomentCount(featuredMemory)} teaching{' '}
-                      {memoryMomentCount(featuredMemory) === 1 ? 'moment' : 'moments'}
-                    </span>
-                    {featuredMemory.teachingMode ? (
-                      <span>{getTeachingMode(featuredMemory.teachingMode).shortLabel}</span>
-                    ) : null}
-                  </p>
-                )}
-
-                {!teacherView && inProgressMemory ? (
-                  <p className="mt-2 text-[12px] font-medium text-brand">
-                    Ready at moment {resumeMomentIndex(savedPosition, featuredMemory.id, memoryMomentCount(featuredMemory)) + 1} of {memoryMomentCount(featuredMemory)} · saved on this device
-                  </p>
-                ) : null}
-
-                {!featuredMemory.summaryOnly ? (
-                  <div className="mt-3">
-                    <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
-                  </div>
-                ) : null}
-                {!featuredMemory.summaryOnly && teacherView && lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory)) ? (
-                  <p className="mt-3 max-w-full break-words text-[12px] font-medium text-[#526077]">
-                    Last taught: {lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory))}
-                  </p>
-                ) : null}
-              </div>
-
-              <Link
-                to={featuredLink}
-                className="ui-control ui-control-md ui-button focus-ring w-fit shrink-0 border-brand bg-brand text-white hover:bg-brand-strong"
-              >
-                {teacherView ? 'Review this lesson' : inProgressMemory ? 'Resume lesson' : 'Study latest lesson'}
-                <ArrowRight size={15.5} strokeWidth={1.8} />
-              </Link>
-            </div>
-          </section>
-        ) : null}
-
-
-        {memories.length && teacherView ? (
-          <div className="mt-6">
-            <label htmlFor="student-lesson-search" className="mb-2 block text-[12px] font-semibold text-[#526077]">
-              {teacherView ? 'Filter saved lessons' : 'Find a past lesson'}
-            </label>
-            <div className="flex max-w-[520px] items-center gap-2 rounded-[10px] border border-line bg-white px-3 focus-within:border-brand">
-              <Search size={17} className="shrink-0 text-muted" aria-hidden="true" />
-              <input id="student-lesson-search" type="search" value={lessonQuery}
-                onChange={(event) => setLessonQuery(event.target.value)}
-                placeholder="Search lesson titles or class dates"
-                className="focus-ring h-11 min-w-0 w-full bg-transparent text-[13px] text-ink placeholder:text-muted"
-              />
-            </div>
-            {normalizedQuery || (!teacherView && selectedDay) ? (
-              <p role="status" className="mt-2 text-[12px] text-muted">
-                {visibleMemories.length} {visibleMemories.length === 1 ? 'lesson' : 'lessons'} found
-                {selectedDay && !teacherView ? ' for the selected date' : ''}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
         {teacherView && grouped.length ? (
-          <section id="class-notebook-history" className={normalizedQuery ? 'mt-4' : 'mt-5'}>
-            <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h2 className="ui-section-title text-ink">Saved lessons{teacherServerHistory && teacherPages.hasMore ? ' (recent pages)' : ''}</h2>
-                <p className="mt-0.5 ui-meta text-muted">{selectedDay && !teacherView ? 'Lessons from the selected class date.' : 'Newest class memories appear first.'}</p>
-              </div>
-              <p className="ui-meta text-muted">Open any memory to retrace the lesson.</p>
-            </div>
-
-            <div className="mt-5 space-y-6">
+          <section id="class-notebook-history" aria-label="Saved lessons" className="mt-5">
+            {normalizedQuery && <p role="status" className="mb-3 ui-meta text-muted">
+              {visibleMemories.length} {visibleMemories.length === 1 ? 'lesson' : 'lessons'} found
+            </p>}
+            <div className="space-y-6">
               {grouped.map((group) => (
                 <section key={group.key}>
                   <div className="mb-2.5 flex items-center gap-2.5">
                     <span className="grid h-8 w-8 place-items-center rounded-full border border-brand/15 bg-brand-soft text-brand">
                       <CalendarDays size={14.5} strokeWidth={1.8} />
                     </span>
-                    <div>
-                      <h3 className="text-[15px] font-semibold text-ink">{dateLabel(group.date)}</h3>
-                      <p className="ui-meta text-muted">
-                        {group.memories.length} class {group.memories.length === 1 ? 'memory' : 'memories'}
-                      </p>
-                    </div>
+                    <h3 className="text-sm font-semibold text-ink">{dateLabel(group.date)}</h3>
                   </div>
 
                   <div className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
@@ -685,6 +596,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                       return (
                         <Link
                           key={memory.id}
+                          title={'Review lesson · ' + getReadableMemoryTitle(memory, classItem.subject)}
                           to={!teacherView ? resumeMemoryPath(classId, memory, savedPosition) : memoryPath(memory.id)}
                           className={
                             'app-row-interactive focus-ring group block px-4 py-4 hover:bg-subtle/55 sm:px-5 ' +
@@ -703,7 +615,8 @@ function ClassNotebookPage({ audience = 'student' }) {
                                   </h4>
                                   {memory.summaryOnly ? (
                                     <p className="mt-0.5 ui-meta text-muted">
-                                      {timeLabel(memory.endedAt)} · Open lesson to view its saved teaching content
+                                      {timeLabel(memory.endedAt)}
+                                      {memory.id === latest?.id && !normalizedQuery && <span className="ml-2 font-semibold text-brand">Latest</span>}
                                     </p>
                                   ) : (
                                     <p className="mt-0.5 ui-meta text-muted">
@@ -729,7 +642,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                               </div>
 
                               {memory.summaryOnly ? (
-                                <p className="ml-12 mt-2 ui-meta text-muted">
+                                <p className="sr-only">
                                   Full replay and writing load only after opening this lesson.
                                 </p>
                               ) : trace.length ? (
@@ -747,7 +660,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                             </div>
 
                             <span className="inline-flex shrink-0 items-center gap-1.5 ui-label font-semibold text-brand">
-                              {!teacherView && memory.id === savedPosition?.sessionId ? 'Resume lesson' : teacherView ? 'Review lesson' : 'Open memory'}
+                              {!teacherView && memory.id === savedPosition?.sessionId ? 'Resume lesson' : teacherView ? 'Review this lesson' : 'Open memory'}
                               <ArrowRight
                                 size={14.5}
                                 strokeWidth={1.8}

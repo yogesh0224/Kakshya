@@ -1,3 +1,4 @@
+import BoardPinButton from './BoardPinButton'
 import { useState } from 'react'
 import {
   Check,
@@ -37,30 +38,23 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
   return (
     <section className="border-b border-line bg-white">
       <div className="ui-container-wide pt-4">
-        <nav aria-label="Class breadcrumb" className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
-          <Link to="/classes" className="focus-ring shrink-0 rounded-[6px] hover:text-brand">
-            Classes
-          </Link>
-          <span aria-hidden="true">›</span>
-          <span aria-current="page" className="min-w-0 truncate font-medium text-[#42516A]">{item.name}</span>
-        </nav>
-
-        <div className="mt-3 flex flex-col gap-3 pb-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
           <div className="flex min-w-0 items-center gap-3">
             <span className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-[13px] bg-[#E8EEFF] text-brand shadow-[inset_0_0_0_1px_rgba(21,94,239,0.1)]">
               <BookOpenText size={22} strokeWidth={1.7} aria-hidden="true" />
             </span>
 
             <div className="min-w-0">
-              <h1 className="break-words text-[24px] font-semibold leading-[30px] tracking-[-0.035em] text-ink">
-                {item.name}
-              </h1>
+              <nav aria-label="Class breadcrumb">
+                <Link to="/classes" className="focus-ring text-xs font-medium text-muted hover:text-brand">‹ Classes</Link>
+                <h1 aria-current="page" className="break-words text-[21px] font-semibold leading-[30px] tracking-[-0.035em] text-ink">
+                  {item.name}
+                </h1>
+              </nav>
 
-              <p className="mt-0.5 break-words text-[12.5px] text-muted">
-                {item.subject} · {item.institution}
-              </p>
-
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+                {item.subject && item.subject !== 'No subject selected' && <span>{item.subject}</span>}
+                {item.institution && item.institution !== 'Kakshya class' && <span>{item.institution}</span>}
                 {item.operationalStatus && item.operationalStatus !== 'active' ? (
                   <span role="status" className="rounded-full bg-attention-soft px-2 py-0.5 font-semibold text-attention-strong">
                     {item.operationalStatus === 'archived' ? 'Archived' : 'Teaching paused'}
@@ -68,7 +62,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                 ) : null}
                 <span className="inline-flex items-center gap-1.5">
                   <UsersRound size={13.5} strokeWidth={1.8} aria-hidden="true" />
-                  {item.students} students
+                  {item.students} {Number(item.students) === 1 ? 'student' : 'students'}
                 </span>
                 {item.classCode ? <button
                   type="button"
@@ -76,7 +70,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                   className="focus-ring inline-flex items-center gap-1.5 rounded-[6px] hover:text-brand"
                   aria-label={'Copy class code ' + item.classCode}
                 >
-                  Code <span className="font-semibold tracking-[0.05em] text-[#46546D]">{item.classCode}</span>
+                  Join code <span className="font-semibold tracking-[0.05em] text-[#46546D]">{item.classCode}</span>
                   {copied
                     ? <Check size={13} strokeWidth={2} className="text-success" aria-hidden="true" />
                     : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
@@ -88,19 +82,22 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
           </div>
 
           {showActions && (!item.operationalStatus || item.operationalStatus === 'active') ? (
-            <Link
-              to={item.serverBacked && item.organizationId
-                ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
-                : basePath + '/start'}
-              className="ui-control ui-control-md ui-button ui-priority-action focus-ring"
-            >
-              <Presentation size={16.5} strokeWidth={2} aria-hidden="true" />
-              {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Start teaching'}
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 max-[369px]:w-full max-[369px]:flex-col max-[369px]:items-stretch">
+              <BoardPinButton key={item.id} item={item} />
+              <Link
+                to={item.serverBacked && item.organizationId
+                  ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
+                  : basePath + '/start'}
+                className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong"
+              >
+                <Presentation size={16.5} strokeWidth={2} aria-hidden="true" />
+                {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Start teaching'}
+              </Link>
+            </div>
           ) : null}
         </div>
 
-        <nav aria-label="Class sections" className="no-scrollbar flex h-10 items-end gap-6 overflow-x-auto pr-4">
+        <nav aria-label="Class sections" className="flex flex-wrap items-end justify-between gap-x-1.5 sm:justify-start sm:gap-x-6 max-[369px]:grid max-[369px]:grid-cols-3">
           {tabs.map((tab) => (
             <NavLink
               key={tab.label}
@@ -108,7 +105,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
               end={tab.suffix === ''}
               className={({ isActive }) =>
                 [
-                  'focus-ring relative flex h-10 shrink-0 items-center px-0.5 text-[13px] font-semibold',
+                  'focus-ring relative flex h-10 shrink-0 items-center justify-center text-[11.5px] min-[420px]:text-[13px] font-semibold',
                   isActive ? 'text-brand' : 'text-[#536078] hover:text-ink',
                 ].join(' ')
               }
