@@ -56,12 +56,14 @@ def _clear_cookie(response):
 
 
 @method_decorator(csrf_protect, name="dispatch")
-class ClassOnlyAPIView(AttemptBudgetResponseMixin, APIView):
+class RestrictedBoardAPIView(AttemptBudgetResponseMixin, APIView):
     """Class lobby cookie is NOT a Django user session; enforce CSRF explicitly."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
 
+
+class ClassOnlyAPIView(RestrictedBoardAPIView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         if not getattr(settings, "KAKSHYA_CLASSROOM_LOBBY_ENABLED", False):

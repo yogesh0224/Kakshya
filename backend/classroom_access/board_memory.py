@@ -187,6 +187,10 @@ def read_board_memory(*, shift_id, board):
     shift, teacher = current_board_material_owner(shift_id=shift_id, board=board)
     state = ShiftTeachingState.objects.get(shift=shift)
     session = board_lesson(shift=shift, teacher=teacher, state=state)
+    return serialize_board_lesson(shift, teacher, state, session)
+
+
+def serialize_board_lesson(shift, teacher, state, session):
     sheet_rows = list(session.whiteboards.order_by("position"))
     # A file detached from the active teacher's class may remain referenced
     # by older teaching data; never restore its ink to a shared appliance.
@@ -309,6 +313,15 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
         allow_finalization=allow_finalization,
     )
     session = board_lesson(shift=authorized, teacher=teacher, state=state, for_update=True)
+    return save_locked_lesson(
+        shift, teacher, session, payload, expected_revision, expected_session_id,
+        boards, pages, visits, checkpoint_identity, allow_finalization, attempt_id,
+    )
+
+
+def save_locked_lesson(shift, teacher, session, payload, expected_revision, expected_session_id,
+                       boards, pages, visits, checkpoint_identity, allow_finalization, attempt_id):
+    """Caller holds the authorized lesson lock and has validated the snapshot."""
     # A paired board cookie and revision are not unique to a teaching turn.
     # Compare the request's immutable identity under the same locks, BEFORE
     # creating whiteboards, changing ink, recording moments or finalizing.
@@ -477,6 +490,7 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     if allow_finalization:
         if attempt_id is not None:
             session.current_stage["board_finish_attempt_id"] = attempt_id
+    if allow_finalization and isinstance(shift, ClassShift):
         # Bind a finish receipt to the PIN generation that actually authorized
         # this write, not a later claim by the same teacher in another period.
         session.current_stage["board_finish_pin_generation"] = TeacherDailyPin.objects.get(

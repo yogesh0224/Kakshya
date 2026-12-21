@@ -10,7 +10,7 @@ test('board client renews the room-only cookie using CSRF and never exposes the 
   assert.match(api, /export const renewRoomBoardSession/)
   assert.match(api, /classroom-access\/rooms\/renew\//)
   assert.match(api, /method: 'POST', body: \{\}/)
-  assert.match(api, /if \(method !== 'GET'\) headers\['X-CSRFToken'\] = await csrf\(context\)/)
+  assert.match(api, /if \(method !== 'GET'\) headers\['X-CSRFToken'\] = await csrf\(context, path\.startsWith\('\/api\/classroom-access\/independent\/'\)\)/)
   assert.match(api, /credentials: 'include', cache: 'no-store'/)
 })
 

@@ -263,6 +263,7 @@ export function AccountLoginPage() {
       <p className="mt-5 text-center text-[12px] text-muted">
         Using a shared smart board?{' '}
         <Link to="/classroom" className="focus-ring rounded-md font-semibold text-brand hover:underline">Open class login</Link>
+        <Link to="/board" className="focus-ring ml-3 rounded-md font-semibold text-brand hover:underline">Use a board PIN</Link>
       </p>
     </AuthShell>
   )
@@ -380,7 +381,7 @@ export function CheckEmailPage() {
   return (
     <VerificationLayout
       title="Check your email"
-      subtitle="If this address needs verification, open the link in the email from Kakshya to activate your account."
+      subtitle="New here? Open the verification link we send to your email."
     >
       <div className="rounded-control border border-line bg-subtle px-4 py-3.5">
         <p className="text-[12px] leading-5 text-muted">Verification address</p>
@@ -388,6 +389,16 @@ export function CheckEmailPage() {
           {validEmail ? displayEmail : 'Your registration email'}
         </p>
       </div>
+
+      <section className="mt-5 rounded-control bg-brand-soft p-4 text-[13px] leading-5 text-ink">
+        <h2 className="font-semibold">Already registered?</h2>
+        <p className="mt-1">Signing up again won’t send another verification email. If you’ve verified this address, sign in or request a password reset link.</p>
+        <div className="mt-3 flex gap-5 font-semibold text-brand">
+          <Link className="focus-ring hover:underline" to="/auth/login" state={{ email: validEmail ? displayEmail : '' }}>Sign in</Link>
+          <Link className="focus-ring hover:underline" to="/auth/forgot-password"
+            state={{ email: validEmail ? displayEmail : '' }}>Reset password</Link>
+        </div>
+      </section>
 
       <p className="mt-5 text-[13px] leading-[1.7] text-muted">
         Open the message titled <span className="font-semibold text-ink">Verify your Kakshya email</span> and
@@ -399,7 +410,7 @@ export function CheckEmailPage() {
       ) : null}
       <div className="mt-6 border-t border-line pt-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p className="text-[13px] text-muted">Didn't receive it?</p>
+          <p className="text-[13px] text-muted">Still unverified?</p>
           <button
             type="button"
             onClick={() => setShowResend((open) => !open)}
@@ -661,7 +672,8 @@ export function ManagedPasswordChangePage() {
 
 
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState('')
+  const { state } = useLocation()
+  const [email, setEmail] = useState(typeof state?.email === 'string' ? state.email : '')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)

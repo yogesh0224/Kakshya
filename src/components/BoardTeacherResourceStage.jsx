@@ -59,7 +59,7 @@ export default function BoardTeacherResourceStage({
 
   const previewLoader = useCallback(
     (resourceId) => loadBoardTeacherMaterialPreview({
-      id: shift.id, current_teacher_id: shift.current_teacher_id,
+      id: shift.id, independent: shift.independent, current_teacher_id: shift.current_teacher_id,
       teaching_started_at: shift.teaching_started_at,
     }, resourceId),
     [shift.id, shift.current_teacher_id, shift.teaching_started_at],

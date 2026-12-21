@@ -172,6 +172,8 @@ class StartTeachingSessionView(PrivateClassroomResponseMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        from classroom_access.independent import finish_expired_boards
+        finish_expired_boards(classroom)
         existing = (
             TeachingSession.objects.filter(
                 classroom=classroom,

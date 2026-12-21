@@ -6,7 +6,7 @@
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const classFile = new RegExp('^/api/resources/' + UUID + '/(?:file|rendered)/$', 'i')
 const boardTeacherFile = new RegExp(
-  '^/api/classroom-access/shifts/' + UUID + '/teaching/materials/' + UUID +
+  '^/api/classroom-access/(?:shifts|independent)/' + UUID + '/teaching/materials/' + UUID +
     '/(?:file|rendered)/$',
   'i',
 )

@@ -10,6 +10,7 @@ const prefix = '/api/classroom-access/shifts/' + uuid + '/teaching/materials/' +
 
 test('restricted board PDF URLs permit only same-origin class-scoped file routes', () => {
   assert.equal(isAllowedProtectedPdfUrl(prefix + 'file/'), true)
+  assert.equal(isAllowedProtectedPdfUrl(prefix.replace('/shifts/', '/independent/') + 'file/'), true)
   assert.equal(isAllowedProtectedPdfUrl(prefix + 'rendered/'), true)
   for (const url of [
     'https://example.org' + prefix + 'file/',
@@ -126,10 +127,13 @@ test('preview checks turn identity before painting and rechecks authorization af
   const backend = read('backend/classroom_access/board_materials.py')
   const preview = backend.slice(backend.indexOf('class BoardMaterialPreviewView'), backend.indexOf('class BoardMaterialFileView'))
   assert.match(api, /normalizeBoardMaterialPreview\(response.data, shift, resourceId\)/)
-  assert.match(presenter, /loadBoardTeacherMaterialPreview\(\{\s*id: shift.id, current_teacher_id: shift.current_teacher_id,\s*teaching_started_at: shift.teaching_started_at/)
+  assert.match(presenter, /loadBoardTeacherMaterialPreview\(\{\s*id: shift.id, independent: shift\.independent, current_teacher_id: shift.current_teacher_id,\s*teaching_started_at: shift.teaching_started_at/)
   const material = backend.slice(backend.indexOf('    def material(self,'), backend.indexOf('    def material_recheck('))
   const recheck = backend.slice(backend.indexOf('    def material_recheck('), backend.indexOf('class BoardTeacherMaterialsView'))
-  assert.match(material, /current_board_material_owner\(\s*shift_id=shift_id, board=_board_session\(request\), include_state=True/)
+  assert.match(material, /self\.owner\(request, shift_id\)/)
+  const owner = backend.slice(backend.indexOf('    def owner('), backend.indexOf('    def material(self,'))
+  assert.match(owner, /if self\.independent:[\s\S]*board_access\(request, shift_id\)/)
+  assert.match(owner, /current_board_material_owner\(\s*shift_id=shift_id, board=_board_session\(request\), include_state=True/)
   assert.match(material, /resource = _resource_or_denied\(shift, teacher, resource_id\)/)
   assert.match(recheck, /expected = \(teacher\.pk, state\.started_at, _material_identity\(resource\)\)/)
   assert.match(recheck, /_, current_teacher, current_state, current_resource = self\.material\(\s*request, shift_id, resource_id,/)

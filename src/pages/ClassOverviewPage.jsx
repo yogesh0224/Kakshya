@@ -13,6 +13,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
+import BoardPinButton from '../components/BoardPinButton'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { Skeleton } from '../components/SkeletonLoaders'
@@ -74,6 +75,8 @@ function TeachingHomeHero({ item }) {
             Teaching unavailable · {item.operationalStatus}
           </span>
         )}
+        {item.serverBacked && !item.organizationId && (!item.operationalStatus || item.operationalStatus === 'active') &&
+          <BoardPinButton key={item.id} item={item} />}
         {item.serverBacked && item.organizationId && <Link to={'/classes/' + encodeURIComponent(item.id) + '/resources'}
           className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-brand hover:bg-subtle">
           Prepare materials

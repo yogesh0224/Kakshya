@@ -18,6 +18,7 @@ import {
   VideoOff,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import BoardPinButton from '../components/BoardPinButton'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
 import { getLatestClassSession } from '../lib/localSessions'
@@ -585,10 +586,14 @@ function LivePreflightPage() {
             </h1>
             <p className="mt-1 text-[12px] text-muted">In-person classroom · {item.name}</p>
           </div>
-          <Link to={'/classes/' + item.id + '/memories'}
-            className="focus-ring inline-flex h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
-            <NotebookTabs size={15} aria-hidden="true" /> Past lessons
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {item.serverBacked && !item.organizationId && (!item.operationalStatus || item.operationalStatus === 'active') &&
+              <BoardPinButton key={item.id} item={item} />}
+            <Link to={'/classes/' + item.id + '/memories'}
+              className="focus-ring inline-flex h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
+              <NotebookTabs size={15} aria-hidden="true" /> Past lessons
+            </Link>
+          </div>
         </div>
 
         {reuseSelection ? (

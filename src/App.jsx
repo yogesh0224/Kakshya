@@ -5,6 +5,7 @@ import PublicLandingPage from './pages/PublicLandingPage'
 const ForInstitutionsPage = lazy(() => import('./pages/ForInstitutionsPage'))
 const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
 const InstitutionTeacherWorkspacePage = lazy(() => import('./pages/InstitutionTeacherWorkspacePage'))
+const IndependentBoardPage = lazy(() => import('./pages/IndependentBoardPage'))
 const ClassBoardPage = lazy(() => import('./pages/ClassBoardPage'))
 const ClassShiftApprovalPage = lazy(() => import('./pages/ClassShiftApprovalPage'))
 const BoardPairApprovalPage = lazy(() => import('./pages/BoardPairApprovalPage'))
@@ -382,6 +383,7 @@ function AppRouteContent() {
         <Route path="/auth/reset-password" element={<PublicAuthRoute><ResetPasswordPage /></PublicAuthRoute>} />
         <Route path="/auth/change-password" element={<RequireAuth><ManagedPasswordChangePage /></RequireAuth>} />
 
+        <Route path="/board" element={<IndependentBoardPage />} />
         <Route path="/classroom" element={<ClassBoardPage />} />
         <Route path="/classroom/activate" element={<RequireAuth><ClassShiftApprovalPage /></RequireAuth>} />
         <Route path="/classroom/pair" element={<RequireAuth><BoardPairApprovalPage /></RequireAuth>} />
@@ -555,7 +557,7 @@ function App() {
 
   // The shared-board class login is deliberately NOT a personal Django
   // account route. A stale teacher session hint must not block this screen.
-  const classBoardRoute = window.location.pathname === '/classroom'
+  const classBoardRoute = window.location.pathname === '/classroom' || window.location.pathname === '/board'
   if (authUnavailable && !classBoardRoute) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">

@@ -527,3 +527,19 @@ class BoardConnectionRequest(models.Model):
     room_generation = models.PositiveIntegerField(null=True, blank=True)
     room_name = models.CharField(max_length=80, blank=True)
     consumed_at = models.DateTimeField(null=True, blank=True)
+
+
+class IndependentBoardPass(models.Model):
+    """Single-use credential for one independent class, never a user session."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey("classrooms.Classroom", on_delete=models.CASCADE)
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    session = models.OneToOneField("teaching.TeachingSession", null=True, on_delete=models.CASCADE)
+    pin_digest = models.CharField(max_length=64, null=True, unique=True)
+    token_digest = models.CharField(max_length=64, blank=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["classroom", "teacher"], name="one_independent_board_per_teacher_class"),
+        ]

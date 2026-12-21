@@ -90,7 +90,7 @@ export default function SharedBoardTeachingDesk({
     setResourceId('')
 
     const materialPoll = createBoundedReadPoll(async (signal, initial = false) => {
-      const result = await loadBoardTeacherMaterials(shift.id, signal)
+      const result = await loadBoardTeacherMaterials(shift.id, signal, shift.independent)
       if (!mounted) return
       if (initial) setMaterialsBusy(false)
       const wrongTurn = result.ok && !validBoardTurnReceipt(result.data, shift)
@@ -155,7 +155,7 @@ export default function SharedBoardTeachingDesk({
     setMemoryReady(false)
     setSaveState('loading')
     setSaveError('')
-    void loadBoardTeachingMemory(shift.id).then((result) => {
+    void loadBoardTeachingMemory(shift.id, shift.independent).then((result) => {
       if (!alive) return
       if (!result.ok || !validBoardTurnReceipt(result.data, shift) || !Number.isSafeInteger(result.data?.revision) ||
           result.data.revision < 0 || typeof result.data?.session_id !== 'string' ||
@@ -278,7 +278,7 @@ export default function SharedBoardTeachingDesk({
         let result
         try {
           result = await checkpointBoardTeachingMemory(
-            shift.id, pending, expectedRevision, expectedLessonId,
+            shift.id, pending, expectedRevision, expectedLessonId, shift.independent,
           )
         } catch {
           setSaveState('error')
@@ -344,7 +344,7 @@ export default function SharedBoardTeachingDesk({
         return
       }
       const marker = createBoardFinishMarker(shift.id, expectedLessonId, revisionRef.current)
-      if (!marker || !writeBoardFinishMarker(marker)) {
+      if (!marker || (!shift.independent && !writeBoardFinishMarker(marker))) {
         setSaveError('Cannot retain a final save reference. Keep this board open; check browser storage or ask the original teacher to recover the synced lesson.')
         return
       }
@@ -353,7 +353,7 @@ export default function SharedBoardTeachingDesk({
       finalAttempt = { shift, snapshot: latest, revision: revisionRef.current, sessionId: expectedLessonId, marker }
       onFinishPending?.({ ...finalAttempt, inFlight: true })
       const result = await finishBoardTeachingMemory(
-        shift.id, latest, finalAttempt.revision, expectedLessonId,
+        shift.id, latest, finalAttempt.revision, expectedLessonId, shift.independent,
       )
       if (!result.ok || !validBoardFinishReceipt(result.data, expectedLessonId) ||
           !verifiedFinishAttemptReceipt(result.data, marker)) {

@@ -8,6 +8,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
+from django.core.cache import cache
 from django.core.validators import validate_email
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -91,6 +92,33 @@ def serialize_teaching_access(user):
     }
 
 
+def notify_existing_account(user):
+    # Only the verified mailbox learns that an account exists. Never send
+    # credentials, a reset token, or any name supplied by the new applicant.
+    if not user.is_active or not EmailVerificationState.objects.filter(
+            user=user, verified_at__isnull=False, verified_email__iexact=user.email).exists():
+        return
+    try:
+        if not cache.add(f"signup-notice:{user.pk}", True, timeout=3600):
+            return
+        origin = settings.FRONTEND_ORIGIN.rstrip("/")
+        send_mail(
+            subject="You already have a Kakshya account",
+            message=(
+                "Someone tried to sign up with this email address. Your account is already verified. "
+                "Your password has not changed.\n\n"
+                f"Sign in: {origin}/auth/login\n"
+                f"Forgot your password? Request a reset link: {origin}/auth/forgot-password\n\n"
+                "If this wasn’t you, you can ignore this email."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL, recipient_list=[user.email],
+        )
+    except Exception:
+        # A provider or cache outage must not expose membership to the caller.
+        import logging
+        logging.getLogger(__name__).warning("Existing account notice unavailable")
+
+
 def create_username(email):
     base = re.sub(r"[^a-zA-Z0-9_.-]+", "-", email.split("@", 1)[0]).strip("-_.")
     base = (base or "user")[:120]
@@ -146,7 +174,9 @@ class RegisterView(APIView):
             return Response({"detail": list(exc.messages)}, status=400)
 
         # Never reveal whether an email belongs to an existing account.
-        if User.objects.filter(email__iexact=email).exists():
+        existing = User.objects.filter(email__iexact=email).first()
+        if existing:
+            notify_existing_account(existing)
             return Response({"detail": GENERIC_MESSAGE}, status=status.HTTP_202_ACCEPTED)
 
         try:

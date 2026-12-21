@@ -140,6 +140,23 @@ class EmailVerificationSecurityTests(APITestCase):
         self.assertEqual(duplicate_resend.status_code, 200)
         self.assertEqual(len(mail.outbox), 0)
 
+    def test_duplicate_verified_signup_notifies_only_owner_then_allows_reset(self):
+        user = User.objects.create_user(username="owner", email="owner@example.test", password="Original-71!")
+        EmailVerificationState.objects.create(user=user, verified_email=user.email, verified_at=timezone.now())
+        new = self.register()
+        mail.outbox.clear()
+        for _ in range(2):
+            duplicate = self.register(user.email.upper())
+            self.assertEqual((duplicate.status_code, duplicate.data), (new.status_code, new.data))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+        self.assertIn("/auth/forgot-password", mail.outbox[0].body)
+        self.assertNotIn("token=", mail.outbox[0].body)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Original-71!"))
+        self.client.post("/api/auth/password-reset/", {"email": user.email}, format="json")
+        self.assertIn("/auth/reset-password?", mail.outbox[-1].body)
+
     def test_resend_rotates_link_and_old_token_is_rejected(self):
         self.register()
         old_token = latest_token()

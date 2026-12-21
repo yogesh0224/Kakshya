@@ -43,7 +43,20 @@ from .board_connection_views import (
     BoardConnectionStartView, BoardConnectionApproveView, BoardConnectionStatusView, BoardConnectionClaimView, BoardConnectionCancelView,
 )
 
+from .independent import TeacherBoardPassView, IndependentClaimView, IndependentMemoryView
+
+independent = "classroom-access/independent/"
+desk = independent + "<uuid:shift_id>/teaching/"
 urlpatterns = [
+    path("classes/<uuid:class_id>/board-pin/", TeacherBoardPassView.as_view()),
+    path(independent + "claim/", IndependentClaimView.as_view()),
+    path(desk + "memory/", IndependentMemoryView.as_view()),
+    path(desk + "memory/finish/", IndependentMemoryView.as_view(finish=True)),
+    path(desk + "materials/", BoardTeacherMaterialsView.as_view(independent=True)),
+    path(desk + "materials/<uuid:resource_id>/preview/", BoardMaterialPreviewView.as_view(independent=True)),
+    path(desk + "materials/<uuid:resource_id>/file/", BoardMaterialFileView.as_view(independent=True)),
+    path(desk + "materials/<uuid:resource_id>/rendered/", BoardMaterialRenderedView.as_view(independent=True)),
+    path(desk + "materials/<uuid:resource_id>/pptx-media/", BoardMaterialMediaView.as_view(independent=True)),
     path("classroom-access/rooms/connect/start/", BoardConnectionStartView.as_view(), name="board-connect-start"),
     path("classroom-access/rooms/connect/status/", BoardConnectionStatusView.as_view(), name="board-connect-status"),
     path("classroom-access/rooms/connect/cancel/", BoardConnectionCancelView.as_view(), name="board-connect-cancel"),

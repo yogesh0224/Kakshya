@@ -23,7 +23,8 @@ from classrooms.models import Resource
 from classrooms.previews import pptx_media_bytes, resource_preview_manifest
 from classrooms.private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure
 
-from .lobby_views import ClassOnlyAPIView, no_store_response
+from .lobby_views import ClassOnlyAPIView, RestrictedBoardAPIView, no_store_response
+from .models import IndependentBoardPass
 from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
 from .teaching_services import _require_board_binding, nepal_day
 from .services import eligible_teacher
@@ -126,7 +127,8 @@ def _resource_or_denied(shift, teacher, resource_id):
 
 
 def _base_path(shift, resource):
-    return (f"/api/classroom-access/shifts/{shift.pk}/teaching/"
+    scope = "independent" if isinstance(shift, IndependentBoardPass) else "shifts"
+    return (f"/api/classroom-access/{scope}/{shift.pk}/teaching/"
             f"materials/{resource.pk}/")
 
 
@@ -151,14 +153,28 @@ def _material_identity(resource):
 
 
 class BoardMaterialAPIView(ClassOnlyAPIView):
+    independent = False
+
+    def initial(self, request, *args, **kwargs):
+        if self.independent:
+            return RestrictedBoardAPIView.initial(self, request, *args, **kwargs)
+        return super().initial(request, *args, **kwargs)
+
+    def owner(self, request, shift_id):
+        if self.independent:
+            from .independent import board_access
+            grant = board_access(request, shift_id)
+            return grant, grant.teacher, grant.session
+        return current_board_material_owner(
+            shift_id=shift_id, board=_board_session(request), include_state=True,
+        )
+
     def finalize_response(self, request, response, *args, **kwargs):
         # Include DRF-generated 403/404/405 and other error responses.
         return _file_headers(super().finalize_response(request, response, *args, **kwargs))
 
     def material(self, request, shift_id, resource_id):
-        shift, teacher, state = current_board_material_owner(
-            shift_id=shift_id, board=_board_session(request), include_state=True,
-        )
+        shift, teacher, state = self.owner(request, shift_id)
         resource = _resource_or_denied(shift, teacher, resource_id)
         return shift, teacher, state, resource
 
@@ -181,9 +197,7 @@ class BoardMaterialAPIView(ClassOnlyAPIView):
 
 class BoardTeacherMaterialsView(BoardMaterialAPIView):
     def get(self, request, shift_id):
-        shift, teacher, state = current_board_material_owner(
-            shift_id=shift_id, board=_board_session(request), include_state=True,
-        )
+        shift, teacher, state = self.owner(request, shift_id)
         return no_store_response({
             "shift_id": str(shift.pk),
             "class_id": str(shift.classroom_id),

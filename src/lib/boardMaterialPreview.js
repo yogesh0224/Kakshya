@@ -21,7 +21,7 @@ function mediaUrl(base, path) {
 export function normalizeBoardMaterialPreview(payload, shift, resourceId) {
   if (!validBoardTurnReceipt(payload, shift) || invalid(shift.id) ||
       invalid(resourceId) || payload.resource_id !== resourceId) return null
-  const base = '/api/classroom-access/shifts/' + shift.id + '/teaching/materials/' + resourceId + '/'
+  const base = '/api/classroom-access/' + (shift.independent ? 'independent/' : 'shifts/') + shift.id + '/teaching/materials/' + resourceId + '/'
   const kind = payload.kind
   const rendered = payload.rendered === true
   const fileUrl = payload.file_url ?? ''

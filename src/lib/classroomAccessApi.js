@@ -178,8 +178,23 @@ export const endBoardTeacher = (shiftId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/end/',
   { method: 'POST', body: {} },
 )
-const boardMaterialRoot = (shiftId) =>
-  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/materials/'
+const deskRoot = (shiftId, independent) =>
+  '/api/classroom-access/' + (independent ? 'independent/' : 'shifts/') + encodeURIComponent(shiftId) + '/teaching/'
+const boardMaterialRoot = (shiftId, independent) => deskRoot(shiftId, independent) + 'materials/'
+
+export const manageBoardPin = (classId, method = 'GET', id) => personal(
+  '/api/classes/' + encodeURIComponent(classId) + '/board-pin/',
+  { method, csrf: method !== 'GET', body: method === 'GET' ? undefined : { id } },
+)
+export async function independentBoard(pin) {
+  const result = await board('/api/classroom-access/independent/claim/',
+    pin ? { method: 'POST', body: { pin } } : {})
+  if (pin && result.ok) {
+    boardCsrf = ''
+    clearAuthenticatedSession()
+  }
+  return result
+}
 
 // Restricted class-only cookie, never a personal account credential.
 export const loadInterruptedBoardLessons = () => personal(
@@ -190,15 +205,15 @@ export const finalizeInterruptedBoardLesson = (sessionId) => personal(
   { method: 'POST', csrf: true, body: {} },
 )
 
-export const loadBoardTeachingMemory = (shiftId) => board(
-  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
+export const loadBoardTeachingMemory = (shiftId, independent) => board(
+  deskRoot(shiftId, independent) + 'memory/',
 )
-export const checkpointBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId) => board(
-  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
+export const checkpointBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId, independent) => board(
+  deskRoot(shiftId, independent) + 'memory/',
   { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId }, timeoutMs: BOARD_SAVE_TIMEOUT_MS },
 )
-export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId) => board(
-  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/finish/',
+export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision, expectedSessionId, independent) => board(
+  deskRoot(shiftId, independent) + 'memory/finish/',
   { method: 'POST', body: { snapshot, expected_revision: expectedRevision, expected_session_id: expectedSessionId }, timeoutMs: BOARD_SAVE_TIMEOUT_MS },
 )
 
@@ -207,11 +222,11 @@ export const confirmBoardFinish = (marker) => board(
   { method: 'POST', body: { session_id: marker.sessionId, base_revision: marker.revision, finish_attempt_id: marker.attemptId } },
 )
 
-export const loadBoardTeacherMaterials = (shiftId, signal) => board(boardMaterialRoot(shiftId), { signal })
+export const loadBoardTeacherMaterials = (shiftId, signal, independent) => board(boardMaterialRoot(shiftId, independent), { signal })
 
 export async function loadBoardTeacherMaterialPreview(shift, resourceId) {
   const response = await board(
-    boardMaterialRoot(shift.id) + encodeURIComponent(resourceId) + '/preview/',
+    boardMaterialRoot(shift.id, shift.independent) + encodeURIComponent(resourceId) + '/preview/',
   )
   if (!response.ok) return response
   const preview = normalizeBoardMaterialPreview(response.data, shift, resourceId)
@@ -227,10 +242,10 @@ export const revokeDailyTeacherPin = (orgId, teacherId, day) => personal(
   { method: 'DELETE', csrf: true, body: { local_date: day } },
 )
 
-async function csrf({ signal, assertActive }) {
+async function csrf({ signal, assertActive }, independent) {
   assertActive()
   if (boardCsrf) return boardCsrf
-  const response = await fetch(url('/api/classroom-access/csrf/'), {
+  const response = await fetch(url(independent ? '/api/auth/csrf/' : '/api/classroom-access/csrf/'), {
     method: 'GET', credentials: 'include',
     cache: 'no-store', headers: { Accept: 'application/json' }, signal,
   })
@@ -248,7 +263,7 @@ async function board(path, { method = 'GET', body, retryCsrf = true, signal, tim
     const headers = { Accept: 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     for (let attempt = 0; attempt < (retryCsrf ? 2 : 1); attempt++) {
-      if (method !== 'GET') headers['X-CSRFToken'] = await csrf(context)
+      if (method !== 'GET') headers['X-CSRFToken'] = await csrf(context, path.startsWith('/api/classroom-access/independent/'))
       // Never dispatch a queued write after cancellation or a CSRF timeout.
       assertActive()
       context.markDispatched()
