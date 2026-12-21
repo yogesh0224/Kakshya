@@ -217,7 +217,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   )
 }
 
-function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen = false,
+function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Workspace', mobileNavOpen = false,
   onToggleMobileNav = () => {}, mobileMenuButtonRef, onBeforeNavigate }) {
   useClassroomDirectory()
   const navigate = useNavigate()
@@ -238,7 +238,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   const learningFirst = learningCount > 0 && teachingCount === 0
   // Library has its own Upload/Add link actions. Do not compete with them
   // using unrelated Create/Join class actions in the global topbar.
-  const showClassShortcuts = mode !== 'study' && location.pathname !== '/library'
+  const showClassShortcuts = mode !== 'study' && location.pathname !== '/library' && !hideClassShortcuts
 
 
   useEffect(() => {
@@ -494,7 +494,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   )
 }
 
-function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
+function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileMenuButtonRef = useRef(null)
   const drawerRef = useRef(null)
@@ -533,6 +533,7 @@ function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideS
       <div className="flex min-w-0 flex-1 flex-col">
         {!hideTopbar ? (
           <WorkspaceTopbar
+            hideClassShortcuts={hideClassShortcuts}
             mode={mode}
             label={label}
             mobileNavOpen={mobileOpen}

@@ -135,30 +135,53 @@ function collectMaterials(learning) {
   return resources.slice(0, 4)
 }
 
-function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoading = false, memoryError = '', onRetryMemory }) {
-  if (!focus) {
-    return (
-      <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-        <div className="flex min-h-[116px] flex-wrap items-center justify-between gap-5">
-          <div>
-            <p className="text-[12px] font-medium text-muted">Start here</p>
-            <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">Your Kakshya workspace is ready</h2>
-            <p className="mt-1 text-[12px] leading-5 text-muted">Join a class to learn, or create one to teach.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
-              <Plus size={14.5} strokeWidth={2} />
-              {creationAvailable ? 'Create class' : 'Teach on Kakshya'}
-            </Link>
-            <Link to="/join" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong">
-              <BookOpen size={14.5} strokeWidth={1.8} />
-              Join class
-            </Link>
-          </div>
-        </div>
-      </section>
-    )
-  }
+function FirstClass({ name, creationAvailable, status }) {
+  const pending = status === 'requested'
+  const review = status === 'declined' || status === 'suspended' || status === 'approved' || status === 'trial'
+  const title = creationAvailable ? 'Create a class' : pending ? 'Request under review'
+    : review ? 'Teaching access' : 'Teach on Kakshya'
+  const description = creationAvailable ? 'Set up your classroom, add materials and invite students.'
+    : pending ? 'You can keep learning while we review your teaching request.'
+    : review ? 'Check your teaching status and see what you can do next.'
+    : 'Request teaching access to create classes and lead live lessons.'
+  return (
+    <div className="mx-auto max-w-[840px] py-4 sm:py-10">
+      <h1 className="ui-page-title break-words text-ink">{greetingForNow()}, {name}.</h1>
+      <p className="mt-2 ui-body text-muted">Your classes and lesson materials will appear here.</p>
+      <div className="mt-6 grid overflow-hidden rounded-[20px] border border-line bg-surface shadow-panel md:grid-cols-2">
+        <section className="flex flex-col items-start bg-gradient-to-br from-brand-soft to-white p-6 sm:p-8">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-brand shadow-sm">
+            <BookOpen size={24} aria-hidden="true" />
+          </span>
+          <h2 className="mt-5 ui-section-title text-ink">Join your first class</h2>
+          <p className="mt-2 mb-6 ui-body-sm text-muted">Use the class code or invitation link from your teacher.</p>
+          <Link to="/join" className="focus-ring mt-auto inline-flex min-h-11 items-center gap-3 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong">
+            Join class <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </section>
+        <section className="flex flex-col items-start border-t border-line p-6 sm:p-8 md:border-l md:border-t-0">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-subtle text-[#42516A]">
+            <GraduationCap size={25} aria-hidden="true" />
+          </span>
+          <h2 className="mt-5 ui-section-title text-ink">{title}</h2>
+          <p className="mt-2 mb-6 ui-body-sm text-muted">{description}</p>
+          <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring mt-auto inline-flex min-h-11 items-center gap-3 rounded-control border border-line px-5 ui-label text-brand hover:bg-brand-soft">
+            {creationAvailable ? 'Create class' : pending ? 'View request' : review ? 'View status' : 'Request access'}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryError = '', onRetryMemory }) {
+  if (!focus) return (
+    <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+      <h2 className="ui-section-title text-ink">No active classes</h2>
+      <Link className="focus-ring mt-2 inline-block ui-label text-brand" to="/classes">View all classes</Link>
+    </section>
+  )
 
   const { item, mode } = focus
   const learning = mode === 'learning'
@@ -402,7 +425,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
       ? 'Classes you lead'
       : teachingStatus === 'requested'
         ? 'Request under review'
-        : 'Teaching access is intentional'
+        : 'Teaching access'
   const Icon = learning ? BookOpen : Layers3
   const actionTo = learning ? '/join' : creationAvailable ? '/classes/new' : '/teach'
   const actionLabel = learning
@@ -482,7 +505,7 @@ function greetingForNow() {
   return 'Good evening'
 }
 
-function workspaceGreetingCopy({ teaching, learning, teachingEnabled }) {
+function workspaceGreetingCopy({ teaching, learning }) {
   if (teaching.length && learning.length) {
     return 'Everything you teach and learn is ready in one place.'
   }
@@ -495,11 +518,7 @@ function workspaceGreetingCopy({ teaching, learning, teachingEnabled }) {
     return 'Your classes, students and teaching materials are ready.'
   }
 
-  if (teachingEnabled) {
-    return 'Create your first class or join one to start learning.'
-  }
-
-  return 'Join a class now, and teach later when you are ready.'
+  return ''
 }
 
 function WorkspaceHome() {
@@ -565,8 +584,28 @@ function WorkspaceHome() {
   const secondaryMode = primaryMode === 'teaching' ? 'learning' : 'teaching'
   const secondaryItems = secondaryMode === 'teaching' ? teaching : learning
 
+  const empty = !teaching.length && !learning.length
+  const checking = session?.authSource === 'django' && directory.status !== 'ready'
+  if (empty) {
+    return (
+      <WorkspaceShell label="Home" hideClassShortcuts>
+        <div className="app-page-enter ui-container-workspace ui-page">
+          {checking ? (
+            <>
+              <h1 className="mb-3 ui-section-title text-ink">
+                {directory.status === 'error' ? 'Could not verify your classes' : 'Your classes'}
+              </h1>
+              <ClassroomLoadNotice directory={directory} compact />
+            </>
+          ) : <FirstClass name={session?.name?.split(' ')[0] || 'there'}
+            creationAvailable={creationAvailable} status={teachingAccess.status} />}
+        </div>
+      </WorkspaceShell>
+    )
+  }
+
   return (
-    <WorkspaceShell>
+    <WorkspaceShell label="Home">
       <div className="app-page-enter ui-container-workspace ui-page">
         <ClassroomLoadNotice directory={directory} compact />
         <section className="workspace-greeting relative mb-4 overflow-hidden rounded-[20px] px-4 py-4 text-center sm:py-5">
@@ -585,22 +624,15 @@ function WorkspaceHome() {
               <span className="text-brand">.</span>
             </h1>
             <p className="workspace-greeting-copy mx-auto mt-2 max-w-[620px] text-[13px] leading-5 text-muted sm:text-[13.5px]">
-              {workspaceGreetingCopy({ teaching, learning, teachingEnabled })}
+              {workspaceGreetingCopy({ teaching, learning })}
             </p>
           </div>
         </section>
 
         <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
-          {session?.authSource === 'django' &&
-            directory.status !== 'ready' && !teaching.length && !learning.length ? (
-            <section role={directory.status === 'error' ? 'alert' : 'status'} className="rounded-panel border border-line bg-white p-6 text-[13px] text-muted shadow-panel">
-              {directory.status === 'error'
-                ? 'Could not verify your classes. Use Retry classes above; this is not an empty workspace.'
-                : 'Fetching your teaching and learning classes…'}
-            </section>
-          ) : <FocusPanel focus={focus} creationAvailable={creationAvailable}
+          <FocusPanel focus={focus}
             latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError}
-            onRetryMemory={() => setMemoryRetry((value) => value + 1)} />}
+            onRetryMemory={() => setMemoryRetry((value) => value + 1)} />
           <WorkspaceSummary teaching={teaching} learning={learning} />
         </div>
 
@@ -619,24 +651,7 @@ function WorkspaceHome() {
               />
             </div>
           </div>
-        ) : directory.status === 'loading' ? null : (
-          <div className="app-stagger mt-3.5 grid gap-3.5 md:grid-cols-2">
-            <SecondaryContextPanel
-              mode="learning"
-              items={[]}
-              teachingEnabled={teachingEnabled}
-              creationAvailable={creationAvailable}
-              teachingStatus={teachingAccess.status}
-            />
-            <SecondaryContextPanel
-              mode="teaching"
-              items={[]}
-              teachingEnabled={teachingEnabled}
-              creationAvailable={creationAvailable}
-              teachingStatus={teachingAccess.status}
-            />
-          </div>
-        )}
+        ) : null}
       </div>
     </WorkspaceShell>
   )

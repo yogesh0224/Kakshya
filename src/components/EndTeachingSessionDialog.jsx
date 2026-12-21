@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 // Isolated from annotation/write queues so end-of-class UI can be improved
 // without altering ink serialization or teaching session recovery.
-export default function EndTeachingSessionDialog({ open, elapsedLabel, resourcesUsed, participantCount, error, saving = false, onCancel, onEnd }) {
+export default function EndTeachingSessionDialog({ open, elapsedLabel, resourcesUsed, participantCount, error, saving = false, progress = '', onCancel, onEnd }) {
   const cancelRef = useRef(null)
   useEffect(() => {
     if (!open) return undefined
@@ -35,10 +35,11 @@ export default function EndTeachingSessionDialog({ open, elapsedLabel, resources
         <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-danger">End teaching session</p>
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
         <p id="end-class-description" className="mt-1 text-[12px] leading-4 text-muted">
-          Kakshya checks all queued handwriting and stage changes, then asks Django to commit Class Memory.
+          Kakshya saves your handwriting and final view to Class Memory.
           If any save fails, teaching remains open so you can retry without losing work.
         </p>
 
+        {saving && progress && <p role="status" className="mt-3 ui-label text-brand">{progress}</p>}
         {error ? (
           <p role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
             {error}

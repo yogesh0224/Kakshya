@@ -22,46 +22,18 @@ import {
 } from '../lib/localTeachingAccess'
 import { fetchServerTeachingAccess, submitServerTeachingAccess } from '../lib/teachingAccessApi'
 
-const steps = [
-  ['1', 'Request', 'Tell us what you teach.'],
-  ['2', 'Try', 'Teach 2 live classes free.'],
-  ['3', 'Continue', 'Choose a plan when the trial ends.'],
-]
-
-function ProcessTimeline() {
+function AccessOverview() {
   return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-      <div className="flex items-center gap-2.5">
-        <span className="grid h-9 w-9 place-items-center rounded-[9px] bg-brand-soft text-brand">
-          <GraduationCap size={17} strokeWidth={1.8} />
-        </span>
-        <div>
-          <h2 className="ui-panel-title text-ink">What happens next</h2>
-          <p className="mt-0.5 ui-meta text-muted">A short pilot onboarding.</p>
-        </div>
-      </div>
-
-      <div className="mt-4 space-y-3">
-        {steps.map(([number, title, detail], index) => (
-          <div key={title} className="relative flex gap-3">
-            {index < steps.length - 1 ? (
-              <span className="absolute left-[14px] top-7 h-[calc(100%+2px)] w-px bg-line" aria-hidden="true" />
-            ) : null}
-            <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft ui-meta font-semibold text-brand">
-              {number}
-            </span>
-            <div className="min-w-0 pt-0.5">
-              <p className="ui-label text-ink">{title}</p>
-              <p className="mt-0.5 ui-meta text-muted">{detail}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <p className="mt-4 border-t border-line pt-3 ui-meta text-muted">
-        Your learning classes stay available throughout onboarding.
+    <aside className="border-t border-line bg-gradient-to-br from-brand-soft to-[#F8FAFD] p-6 sm:p-8 lg:border-l lg:border-t-0">
+      <GraduationCap className="text-brand" size={28} aria-hidden="true" />
+      <h2 className="mt-4 ui-section-title text-ink">After you apply</h2>
+      <p className="mt-3 ui-body-sm leading-relaxed text-[#42516A]">
+        Our team reviews your request. Once approved, you can teach two live classes free before choosing a plan.
       </p>
-    </section>
+      <p className="mt-5 border-t border-brand/10 pt-4 ui-meta text-muted">
+        You can still attend your classes while you wait.
+      </p>
+    </aside>
   )
 }
 
@@ -117,19 +89,13 @@ function RequestForm({ session, onRequested }) {
   }
 
   return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-5 shadow-panel">
-      <div>
-        <p className="ui-label text-brand">Teacher onboarding</p>
-        <h2 className="mt-1 ui-section-title text-ink">Tell us about your teaching.</h2>
-        <p className="mt-1 ui-body-sm text-muted">
-          Two required answers. We’ll handle the rest with you.
-        </p>
-      </div>
-
-      <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
+    <section className="min-w-0 p-6 sm:p-8">
+      <h2 className="ui-section-title text-ink">Teaching details</h2>
+      <form onSubmit={submit} className="mt-5 grid grid-cols-1 gap-5">
         <label className="block">
-          <span className="ui-field-label">Teaching context *</span>
+          <span className="ui-field-label">Where do you teach?</span>
           <select
+            required
             value={teachingContext}
             onChange={(event) => setTeachingContext(event.target.value)}
             className="ui-control ui-control-md focus-ring w-full"
@@ -144,42 +110,43 @@ function RequestForm({ session, onRequested }) {
         </label>
 
         <label className="block">
-          <span className="ui-field-label">What do you teach? *</span>
+          <span className="ui-field-label">What do you teach?</span>
           <input
+            required maxLength={500}
             value={subjects}
             onChange={(event) => setSubjects(event.target.value)}
-            placeholder="e.g. DBMS, Mathematics"
+            placeholder="e.g. Mathematics, Computer Science"
             className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
           />
         </label>
 
-        <label className="block">
-          <span className="ui-field-label">Typical learner count</span>
-          <input
-            value={studentCount}
-            onChange={(event) => setStudentCount(event.target.value)}
-            placeholder="Optional"
-            className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
-          />
-        </label>
+        <details className="border-y border-line py-3">
+          <summary className="focus-ring cursor-pointer rounded ui-label text-brand">
+            Class size and contact <span className="font-normal text-muted">(optional)</span>
+          </summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="min-w-0">
+              <span className="ui-field-label">Students per class</span>
+              <input value={studentCount} maxLength={120} placeholder="e.g. 20–30"
+                onChange={(event) => setStudentCount(event.target.value)}
+                className="ui-control focus-ring w-full" />
+            </label>
+            <label className="min-w-0">
+              <span className="ui-field-label">Phone or contact</span>
+              <input value={phone} maxLength={80}
+                onChange={(event) => setPhone(event.target.value)}
+                className="ui-control focus-ring w-full" />
+            </label>
+          </div>
+        </details>
 
-        <label className="block">
-          <span className="ui-field-label">Phone / contact</span>
-          <input
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            placeholder="Optional"
-            className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
-          />
-        </label>
+        {error ? <p role="alert" className="ui-field-error">{error}</p> : null}
 
-        {error ? <p className="ui-field-error sm:col-span-2">{error}</p> : null}
-
-        <div className="sm:col-span-2">
+        <div>
           <button
             type="submit"
             disabled={submitting}
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-60"
+            className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto disabled:cursor-wait disabled:opacity-60"
           >
             {submitting ? 'Sending request…' : 'Send teaching request'}
             <ArrowRight size={15.5} strokeWidth={2} />
@@ -201,10 +168,10 @@ function RequestedState() {
           <p className="ui-label text-success-strong">Request received · In review</p>
           <h2 className="mt-1 ui-section-title text-ink">We’ll coordinate your teaching trial.</h2>
           <p className="mt-1 max-w-[620px] ui-body-sm text-muted">
-            Your account stays in learning mode until the Kakshya team activates teaching access. You can still use your enrolled learning classes while the request is reviewed.
+            You can keep attending your classes while we review your request.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/classes" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+            <Link to="/classes" className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
               <BookOpen size={15} strokeWidth={1.8} />
               Back to classes
             </Link>
@@ -262,7 +229,7 @@ function TrialState({ access, creationAvailable, liveAvailable }) {
           <div className="mt-4 flex flex-wrap gap-2">
             <Link
               to={creationAvailable ? '/classes/new' : '/classes?view=teaching'}
-              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+              className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto"
             >
               {creationAvailable ? <Plus size={15.5} strokeWidth={2} /> : <GraduationCap size={15.5} strokeWidth={1.8} />}
               {creationAvailable ? 'Create trial class' : 'Open teaching class'}
@@ -293,12 +260,12 @@ function ApprovedState({ creationAvailable }) {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {creationAvailable ? (
-              <Link to="/classes/new" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+              <Link to="/classes/new" className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
                 <Plus size={15.5} strokeWidth={2} />
                 Create class
               </Link>
             ) : (
-              <Link to="/classes?view=teaching" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+              <Link to="/classes?view=teaching" className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
                 <BookOpen size={15.5} strokeWidth={2} />
                 View teaching classes
               </Link>
@@ -367,23 +334,21 @@ function TeachingAccessPage() {
   const status = verified ? access.status || 'none' : 'unverified'
 
   return (
-    <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="ui-label text-muted">Teaching</p>
-          <span className="inline-flex rounded-full border border-line bg-white px-2.5 py-1 ui-meta font-semibold text-[#42516A]">
-            {verified ? getTeachingAccessStatusLabel(access) : 'Checking server permissions'}
-          </span>
+    <WorkspaceShell label="Teaching" hideClassShortcuts>
+      <div className="app-page-enter ui-page mx-auto w-full max-w-[960px] px-4 sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="ui-page-title text-ink">{status === 'none' ? 'Teach on Kakshya' : 'Teaching access'}</h1>
+          {status !== 'none' && (
+            <span className="rounded-full border border-line bg-white px-3 py-1 ui-meta text-muted">
+              {verified ? getTeachingAccessStatusLabel(access) : 'Checking server permissions'}
+            </span>
+          )}
         </div>
-        <h1 className="mt-1 ui-page-title text-ink">Teach on Kakshya.</h1>
-        <p className="mt-1 max-w-[620px] ui-body text-muted">
-          Apply once, try two real live classes, then continue only if Kakshya fits your teaching.
-        </p>
 
         {!verified ? (
           <div role={check.status === 'error' ? 'alert' : 'status'} aria-busy={check.status !== 'error'}
             className="mt-4 rounded-[12px] border border-attention/25 bg-attention-soft px-4 py-3 text-[12px] font-medium text-attention-strong">
-            {serverStatusError || 'Checking current teaching eligibility with Django…'}
+            {serverStatusError || 'Checking teaching access…'}
             {check.status === 'error' ? (
               <button type="button" onClick={() => setRetryCount((count) => count + 1)}
                 className="focus-ring ml-2 min-h-10 font-semibold underline">Retry eligibility check</button>
@@ -397,12 +362,12 @@ function TeachingAccessPage() {
         {status === 'none' || status === 'declined' ? (
           <div className="mt-5">
             {status === 'declined' ? <DeclinedState /> : null}
-            <div className="app-stagger grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:items-start">
+            <div className="grid grid-cols-1 overflow-hidden rounded-[20px] border border-line bg-surface shadow-panel lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
               <RequestForm session={session} onRequested={(next) => {
                 setAccess(next)
                 if (isDjango) setCheck({ userId, status: 'ready' })
               }} />
-              <ProcessTimeline />
+              <AccessOverview />
             </div>
           </div>
         ) : null}
@@ -440,7 +405,7 @@ function TeachingAccessPage() {
             </div>
           </section>
         ) : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

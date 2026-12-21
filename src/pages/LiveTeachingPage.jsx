@@ -1973,6 +1973,7 @@ function LiveTeachingPage() {
   const [elapsed, setElapsed] = useState(Number(memoryDraft?.elapsed || 0))
   const [endOpen, setEndOpen] = useState(false)
   const [endSaving, setEndSaving] = useState(false)
+  const [endProgress, setEndProgress] = useState('')
   const localStreamRef = useRef(null)
   const teacherVideoRef = useRef(null)
   const [, setMediaError] = useState('')
@@ -2103,6 +2104,7 @@ function LiveTeachingPage() {
   const [questions, setQuestions] = useState([])
   const [answeredCount, setAnsweredCount] = useState(0)
   const [connectionState, setConnectionState] = useState('stable')
+  const [historyNoticeDismissed, setHistoryNoticeDismissed] = useState(false)
   const [memorySaveState, setMemorySaveState] = useState('saving')
   const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
@@ -2950,7 +2952,7 @@ function LiveTeachingPage() {
 
     const timer = window.setTimeout(() => {
       if (endingRef.current) return
-      liveWriteQueue.enqueue(() =>
+      liveWriteQueue.enqueueLatest(liveSessionId + '/ink/' + currentAnnotationKey, () =>
         saveAnnotationsWithRevision(
           liveSessionId,
           mode === 'whiteboard'
@@ -2975,6 +2977,7 @@ function LiveTeachingPage() {
   }, [
     serverBacked,
     liveSessionId,
+    serverHydrated,
     mode,
     activeResource?.id,
     page,
@@ -3023,7 +3026,7 @@ function LiveTeachingPage() {
     }, 750)
     const timer = window.setTimeout(async () => {
       if (endingRef.current) return
-      const result = await liveWriteQueue.enqueue(() =>
+      const result = await liveWriteQueue.enqueueLatest(liveSessionId + '/stage/' + currentAnnotationKey, () =>
         saveStageWithRevision(liveSessionId, {
           mode,
           teaching_mode: teachingMode,
@@ -3064,6 +3067,7 @@ function LiveTeachingPage() {
   }, [
     serverBacked,
     liveSessionId,
+    serverHydrated,
     teachingMode,
     mode,
     activeResource?.id,
@@ -3402,6 +3406,7 @@ function LiveTeachingPage() {
     }
     if (endingRef.current) return
     endingRef.current = true
+    setEndProgress('Saving pending changes…')
     setEndSaving(true)
     setEndError('')
 
@@ -3516,6 +3521,7 @@ function LiveTeachingPage() {
         return false
       })
 
+      setEndProgress('Saving lesson history…')
       const momentResults = []
       for (const entry of persistableMoments) {
         const result = await liveWriteQueue.enqueue(() =>
@@ -3558,6 +3564,7 @@ function LiveTeachingPage() {
         })
         .filter(Boolean)
 
+      setEndProgress('Saving handwriting…')
       const annotationResults = []
       for (const target of annotationTargets) {
         const result = await liveWriteQueue.enqueue(() =>
@@ -3578,6 +3585,7 @@ function LiveTeachingPage() {
         return
       }
 
+      setEndProgress('Saving the final view…')
       const finalStage = await liveWriteQueue.enqueue(() =>
         saveStageWithRevision(liveSessionId, {
           mode,
@@ -3608,6 +3616,7 @@ function LiveTeachingPage() {
         return
       }
 
+      setEndProgress('Finishing Class Memory…')
       const ended = await endServerTeachingSession(liveSessionId, {
         title: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
       })
@@ -3762,13 +3771,19 @@ function LiveTeachingPage() {
           navigationDisabled={!stageNavigationReady}
         /> : null}
 
-        {teachingTrace.some(entry => entry.viewportCaptureLimited) && <div role="status" className="shrink-0 bg-attention-soft px-4 py-2 text-[12px] text-attention-strong">Recorded view history is full. Ordinary handwriting and lesson saving continue.</div>}
+        {!historyNoticeDismissed && teachingTrace.some(entry => entry.viewportCaptureLimited) && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-subtle px-4 text-[12px] text-muted">
+            <span role="status">Replay has reached its view limit. You can keep writing and saving.</span>
+            <button type="button" onClick={() => setHistoryNoticeDismissed(true)}
+              className="focus-ring min-h-9 font-semibold text-brand">Dismiss</button>
+          </div>
+        )}
         {serverBacked && serverHydrated && memorySaveState === 'error' &&
           !stageConflict && !annotationConflict && !backgroundSaveIssue ? (
           <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-danger/20 bg-danger-soft px-3 py-2 text-[12px] text-danger sm:px-5">
             <div>
               <span className="font-semibold">Some lesson changes may be unsaved.</span>{' '}
-              Check Django, then retry without refreshing the teaching desk.
+              Check your connection and retry. Keep this tab open.
               {saveRetryError ? <span className="block font-medium">{saveRetryError}</span> : null}
             </div>
             <button type="button" onClick={retryClassroomSaves} disabled={retrySaving}
@@ -4138,6 +4153,7 @@ function LiveTeachingPage() {
         open={endOpen}
         elapsedLabel={formatDuration(elapsed)}
         saving={endSaving}
+        progress={endProgress}
         resourcesUsed={usedIds.size}
         participantCount={participants.length}
         error={endError}

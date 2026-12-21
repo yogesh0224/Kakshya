@@ -282,6 +282,10 @@ export async function hydrateActiveLiveRoom(classId) {
 }
 
 
+// Keep a stalled connection from blocking the serial lesson queue forever.
+// A timeout is an unconfirmed write. Never automatically replay it.
+const LESSON_WRITE_TIMEOUT_MS = 30000
+
 export async function patchTeachingStage(sessionId, currentStage, expectedRevision) {
   if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
     return { ok: false, error: 'The server revision is missing. Reload this lesson before saving.' }
@@ -293,6 +297,7 @@ export async function patchTeachingStage(sessionId, currentStage, expectedRevisi
       {
         method: 'PATCH',
         csrf: true,
+        timeoutMs: LESSON_WRITE_TIMEOUT_MS,
         body: { current_stage: liveStage, expected_revision: expectedRevision,
           ...(viewportUpdates?.length ? { viewport_updates: viewportUpdates } : {}) },
       },
@@ -342,6 +347,7 @@ export async function createServerWhiteboard(sessionId, { name, clientKey }) {
       {
         method: 'POST',
         csrf: true,
+        timeoutMs: LESSON_WRITE_TIMEOUT_MS,
         body: { name, client_key: clientKey },
       },
     )
@@ -375,6 +381,7 @@ export async function updateServerWhiteboardBackground(sessionId, boardId, backg
       {
         method: 'PATCH',
         csrf: true,
+        timeoutMs: LESSON_WRITE_TIMEOUT_MS,
         body: { background_style: backgroundStyle, expected_revision: expectedRevision },
       },
     )
@@ -416,6 +423,7 @@ export async function appendServerTeachingMoment(sessionId, moment) {
       {
         method: 'POST',
         csrf: true,
+        timeoutMs: LESSON_WRITE_TIMEOUT_MS,
         body,
       },
     )
@@ -450,6 +458,7 @@ export async function saveServerAnnotations(sessionId, target, expectedRevision)
       {
         method: 'PUT',
         csrf: true,
+        timeoutMs: LESSON_WRITE_TIMEOUT_MS,
         body,
       },
     )
@@ -520,6 +529,7 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
       {
         method: 'POST',
         csrf: true,
+        timeoutMs: 60000,
         body: { title },
       },
     )

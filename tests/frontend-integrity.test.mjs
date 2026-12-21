@@ -5621,3 +5621,34 @@ test('Library usage refresh fences superseded reads and refreshes even failed mu
   assert.match(page, /Original upload usage unavailable/)
   assert.match(page, /Excludes generated PDFs, lesson history, backups and bandwidth/)
 })
+
+test('busy live saves replace only waiting snapshots and keep ordered page boundaries', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const first = queue.enqueueLatest('lesson/ink/page1', async () => {
+    order.push('in-flight')
+    await gate
+  })
+  await Promise.resolve()
+  const intermediate = queue.enqueueLatest('lesson/ink/page1', () => order.push('obsolete'))
+  queue.enqueueLatest('lesson/stage/page1', () => order.push('stage'))
+  const newest = queue.enqueueLatest('lesson/ink/page1', () => order.push('latest ink'))
+  assert.equal(intermediate, newest)
+  queue.enqueue(() => order.push('new visit'))
+  queue.enqueueLatest('lesson/ink/page1', () => order.push('returned'))
+  const drained = queue.drain()
+  queue.enqueueLatest('lesson/ink/page1', () => order.push('after drain'))
+  release()
+  await Promise.all([first, drained, queue.drain()])
+  assert.deepEqual(order, ['in-flight', 'latest ink', 'stage', 'new visit', 'returned', 'after drain'])
+})
+
+test('a failed snapshot is reported and does not block a later retry', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const failure = queue.enqueueLatest('ink', () => { throw new Error('offline') })
+  const retry = queue.enqueue(() => 'confirmed')
+  await assert.rejects(failure, /offline/)
+  assert.equal(await retry, 'confirmed')
+})
