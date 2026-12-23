@@ -1,3 +1,4 @@
+import { classroomSection, classroomDestination } from '../lib/institutionSection'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
@@ -168,10 +169,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   const [scheduleParams, setScheduleParams] = useSearchParams()
   // Restore the class encoded in a direct timetable link on the first render,
   // instead of fetching an unrelated class and resetting the loading gate.
-  const [classId, setClassId] = useState(() => scheduleParams.get('ttClass') || initialClassId)
+  const classId = scheduleParams.get('ttClass') || initialClassId
   const scheduleView = scheduleParams.get('ttView')
   const fullSchedulePage = ['weekly', 'date'].includes(scheduleView)
-  const scheduleClass = scheduleParams.get('ttClass')
   const scheduleExitGuardRef = useRef(null)
   const roomExitGuardRef = useRef(null)
   const registerScheduleExitGuard = useCallback((guard) => { scheduleExitGuardRef.current = guard }, [])
@@ -231,8 +231,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   const [pinDate, setPinDate] = useState(nepalDate)
   const [teacherSearch, setTeacherSearch] = useState('')
   const [teacherFilter, setTeacherFilter] = useState('all')
-  const [coordinatorMode, setCoordinatorMode] = useState('today')
-  const [setupSection, setSetupSection] = useState('rooms')
+  const setupSection = classroomSection(scheduleParams)
+  const coordinatorMode = setupSection === 'today' ? 'today' : 'manage'
   const roomsWorkspace = coordinatorMode === 'manage' && setupSection === 'rooms'
   const teacherWorkspace = coordinatorMode === 'manage' && setupSection === 'teachers'
   const [classToolsOpen, setClassToolsOpen] = useState(Boolean(initialOpenSetup))
@@ -252,16 +252,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   const previousWorkspaceRef = useRef('')
   const [date, setDate] = useState(nepalDate)
   const [timetableOpenToken, setTimetableOpenToken] = useState(0)
-  useEffect(() => {
-    if (!fullSchedulePage) return
-    setCoordinatorMode('manage')
-    setSetupSection('schedule')
-    if (scheduleClass && classes.some((item) => String(item.id) === scheduleClass)
-        && String(classId) !== scheduleClass) {
-      // The class-shift loading effect owns availability; no secondary reset.
-      setClassId(scheduleClass)
-    }
-  }, [fullSchedulePage, scheduleClass, classes, classId])
   const visibleSchoolDate = coordinatorMode === 'today' ? pinDate : date
   const dayShifts = shifts.filter((item) => item.local_date === visibleSchoolDate)
   const runnableDayShifts = dayShifts.filter((item) => item.status !== 'cancelled')
@@ -553,28 +543,19 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     if (key === 'shift') await refresh(preferShift?.(result.data))
     return result.data
   }
-  function selectWorkspaceSection(section) {
+  function selectWorkspaceSection(section, targetClass = selected?.id) {
     if (dayLaunchLock.current) return false
     if (section !== 'rooms' && roomExitGuardRef.current?.() === false) return false
-    if (section !== 'schedule' && fullSchedulePage) {
-      if (scheduleExitGuardRef.current?.() === false) return false
-      setScheduleParams((previous) => {
-        const p = new URLSearchParams(previous)
-        p.delete('ttView'); p.delete('ttDate')
-        return p
-      })
-    }
+    if (fullSchedulePage && scheduleExitGuardRef.current?.() === false) return false
+    setScheduleParams(previous => classroomDestination(previous, section, targetClass), { replace: true })
     // A launch success is relevant on Today, not while editing a room or schedule.
     setNotice('')
     if (section === 'today') {
       setDate(nepalDate())
       setShiftId('')
-      setCoordinatorMode('today')
       setSetupFocus('')
       return
     }
-    setCoordinatorMode('manage')
-    setSetupSection(section)
   }
 
   function openSetup(section, { newShift = false } = {}) {
@@ -833,7 +814,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   function continueRoomGuide() {
     if (busy || !firstRoomStep) return
     if (firstRoomStep.next === 'unknown') { void refreshRooms(); return }
-    if (selectWorkspaceSection(firstRoomStep.next === 'schedule' ? 'schedule' : 'rooms') !== false) setClassId(firstRoomStep.classId)
+    selectWorkspaceSection(firstRoomStep.next === 'schedule' ? 'schedule' : 'rooms', firstRoomStep.classId)
   }
   const dayStatusSummary = [
     needsSetup.length > 0 ? needsSetup.length + ' need setup' : '',
@@ -868,8 +849,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
         : <button type="button" className={outline}
             onClick={() => {
               const section = coordinatorRepairSection(item)
-              if (selectWorkspaceSection(section) === false) return
-              setClassId(item.class_id)
+              if (selectWorkspaceSection(section, item.class_id) === false) return
               if (section === 'schedule' && !item.routine_id) setClassToolsOpen(true)
             }}>
             Fix setup <ArrowRight size={14}/>
@@ -922,7 +902,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
         {classes.length > 1 && <p className="text-[13px] font-medium text-muted">Select class</p>}
         {classes.length > 1
           ? <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px] text-[16px] font-bold'} value={selected?.id || ''} onChange={(event) => {
-            setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
+            setScheduleParams(previous => classroomDestination(previous, setupSection, event.target.value), { replace: true })
+            setLoadedKey(''); setAvailability('loading')
             setNotice(''); setSecret(null)
           }}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
           : <h2 className="ui-section-title break-words text-ink">Teachers · {selected.name}</h2>}
@@ -1053,7 +1034,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
           <label className="block text-[12px] font-semibold text-muted">Class
             <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px]'}
               value={selected?.id || ''} onChange={(event) => {
-                setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
+                setScheduleParams(previous => classroomDestination(previous, setupSection, event.target.value), { replace: true })
+                setLoadedKey(''); setAvailability('loading')
                 setNotice(''); setSecret(null)
               }}>
               {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -1238,7 +1220,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
             <details className="border-t border-line pt-3">
               <summary className="cursor-pointer font-semibold">Legacy class login</summary>
               <p className="mt-2">Only for boards that already use a class account. Select the class before issuing a replacement password.</p>
-              <select aria-label="Legacy board class" className={input + ' mt-2'} value={selected?.id || ''} onChange={(e) => setClassId(e.target.value)}>
+              <select aria-label="Legacy board class" className={input + ' mt-2'} value={selected?.id || ''} onChange={(e) => {
+                setScheduleParams(previous => classroomDestination(previous, setupSection, e.target.value), { replace: true })
+              }}>
                 {classes.map((klass) => <option key={klass.id} value={klass.id}>{klass.name}</option>)}
               </select>
               <button type="button" className={outline + ' mt-2'} onClick={credential} disabled={Boolean(busy) || !ready || !selected}><LockKeyhole size={15}/> Issue / rotate class password</button>
@@ -1318,7 +1302,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
         onDateChange={setDate}
         onSelectClass={(nextId) => {
           if (String(nextId) === String(selected?.id)) return
-          setClassId(nextId)
           setNotice(''); setSecret(null)
         }}
         onRefreshShifts={async () => {

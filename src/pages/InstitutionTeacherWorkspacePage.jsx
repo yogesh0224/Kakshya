@@ -389,9 +389,9 @@ function TeacherWorkspace({ orgId }) {
 
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="teacher-daily-agenda">
           <div className="flex items-center gap-2"><CalendarDays size={18} className="text-brand"/>
-            <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">My teaching agenda today</h2></div>
-          <p className="mt-2 text-[12px] text-muted">{localDate} · Nepal time. Scheduled periods are not board-opening permission.</p>
-          {!data.agenda.length ? <p className="mt-3 text-[13px] text-muted">No periods assigned today. Check class times below.</p>
+            <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">Today’s lessons</h2></div>
+          <p className="mt-2 text-[12px] text-muted">{localDate} · Nepal time{data.agenda.length > 0 && ' · Board access requires separate approval.'}</p>
+          {!data.agenda.length ? <p className="mt-3 text-[13px] text-muted">No lessons scheduled today.</p>
             : <div className="mt-3 divide-y divide-line">
               {data.agenda.map(period => <div key={period.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
@@ -466,12 +466,14 @@ function TeacherWorkspace({ orgId }) {
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
           <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
             <h2 className="text-[17px] font-semibold text-ink">Approve a classroom</h2></div>
-          <p className="mt-2 text-[13px] text-muted">If the board requests approval or transfer, scan its QR or enter its separate opening code. Use your own daily PIN when prompted on the board.</p>
+          <p className="mt-2 text-[13px] text-muted">Scan the QR on the board or enter its opening code here.</p>
           <button type="button" disabled={manualBusy || pinBusy} onClick={() => { setPrivatePin(''); setScanner((s) => !s) }}
             className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
             <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan board QR'}
           </button>
           {scanner && <ScanQr onClose={() => setScanner(false)}/>}
+          <details className="mt-3" onToggle={event => { if (event.currentTarget.open) setScanner(false) }}>
+            <summary className="focus-ring w-fit cursor-pointer rounded py-2 text-[13px] font-semibold text-brand">Enter opening code instead</summary>
           <form onSubmit={submitManualCode} className="mt-4 border-t border-line pt-4">
             <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Board opening code</label>
             <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
@@ -485,6 +487,7 @@ function TeacherWorkspace({ orgId }) {
             </button>
             <p className="mt-2 text-[11px] text-muted">Use your daily PIN on the board after approval.</p>
           </form>
+          </details>
         </section>
         </div>
         {data.shifts?.length > 0 && (

@@ -31,3 +31,24 @@ test('retry does not navigate away from the coordinator classroom URL', () => {
     page.indexOf('Retry loading institutions') + 100)
   assert.doesNotMatch(retry, /navigate\(|setSearchParams\(|window\.location/)
 })
+
+test('shell and page share a pending directory read only for the same login and retry after failure', async (t) => {
+  const { listInstitutions } = await import('../src/lib/institutionApi.js')
+  const { getAuthRevision } = await import('../src/lib/localAuth.js')
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++
+    return Response.json([], { status: calls === 1 ? 503 : 200 })
+  })
+  const first = listInstitutions()
+  assert.equal(listInstitutions(), first)
+  const stale = listInstitutions(getAuthRevision() + 1)
+  assert.notEqual(first, stale)
+  assert.equal((await stale).ok, false)
+  assert.equal((await first).status, 503)
+  const retry = listInstitutions()
+  assert.equal(listInstitutions(), retry)
+  assert.equal((await retry).ok, true)
+  assert.equal((await listInstitutions()).ok, true)
+  assert.equal(calls, 3)
+})

@@ -178,3 +178,26 @@ test('installed data router allows clean history and preserves query and hash on
     router.dispose()
   }
 })
+
+import { classroomDestination, classroomSection } from '../src/lib/institutionSection.js'
+
+test('classroom links retain institution and target class across reload without carrying editor state', () => {
+  for (const section of ['today', 'rooms', 'teachers', 'schedule']) {
+    const old = new URLSearchParams('org=college&tab=classroom&ttClass=old&ttView=date&ttDate=2026-12-23')
+    const url = new URLSearchParams(classroomDestination(old, section, 'M11').toString())
+    assert.equal(classroomSection(url), section)
+    assert.equal(url.get('org'), 'college')
+    assert.equal(url.get('ttClass'), 'M11')
+    assert.equal(url.get('ttView'), null)
+    assert.equal(url.get('ttDate'), null)
+    assert.equal(old.get('ttClass'), 'old')
+  }
+})
+
+test('legacy editors open Schedule and unknown destinations fall back to Today', () => {
+  for (const view of ['weekly', 'date']) {
+    assert.equal(classroomSection(new URLSearchParams('section=rooms&ttView=' + view)), 'schedule')
+  }
+  assert.equal(classroomSection(new URLSearchParams()), 'today')
+  assert.equal(classroomSection(new URLSearchParams('section=unknown')), 'today')
+})

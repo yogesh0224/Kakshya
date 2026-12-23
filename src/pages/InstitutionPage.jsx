@@ -1,3 +1,4 @@
+import { classroomDestination } from '../lib/institutionSection'
 import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
@@ -352,6 +353,7 @@ function InstitutionWorkspace({ accountId }) {
   const classes = overview?.classes || []
   const lessons = overview?.lessons || []
   const activeSessions = overview?.active_sessions || []
+  const showClassDirectory = classes.length > 1 || Boolean(classQuery) || (classes.length === 1 && selectedClassId && selectedClassId !== classes[0].id)
   const classList = classDirectory(classes, classQuery, classPage)
   const selectedClass = classes.find((item) => item.id === selectedClassId) || (!selectedClassId ? classes[0] : null) || null
   const candidates = assignmentCandidates(members, selectedClass)
@@ -449,7 +451,7 @@ function InstitutionWorkspace({ accountId }) {
       params.set('tab', next)
       if (next !== 'classroom') {
         params.delete('ttView'); params.delete('ttDate')
-        params.delete('ttClass')
+        params.delete('ttClass'); params.delete('section')
       }
       if (selectedId) params.set('org', selectedId)
       return params
@@ -719,22 +721,20 @@ function InstitutionWorkspace({ accountId }) {
                 <header className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 id="org-members-heading" className="text-[22px] font-bold tracking-tight text-ink">People</h2>
-                    <p className="mt-1 text-[13px] text-muted">Manage institution membership. Assign people to individual classes in Classes.</p>
+                    <p className="mt-1 text-[13px] text-muted">Add people here, then assign them in Classes.</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button className={primary} type="button" disabled={peopleWritesDisabled} onClick={() => openModal('create-person')}><UserPlus size={15}/> Create account</button>
                     <button className={secondary} type="button" disabled={peopleWritesDisabled} onClick={() => openModal('invite-person')}><Mail size={15}/> Invite existing account</button>
                   </div>
                 </header>
-                <section className="rounded-xl border border-line bg-white p-4" aria-label="Account options">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div><p className="text-[13px] font-semibold text-ink">Create account</p><p className="mt-1 text-[12px] text-muted">For a new teacher or student who needs a managed login and temporary password.</p></div>
-                    <div><p className="text-[13px] font-semibold text-ink">Invite existing account</p><p className="mt-1 text-[12px] text-muted">They keep their existing login and accept the invitation in Kakshya. Coordinators must be invited.</p></div>
-                  </div>
-                </section>
+                <details className="text-[13px] text-muted" aria-label="Account options">
+                  <summary className="focus-ring w-fit cursor-pointer rounded py-1 font-medium text-brand">Create or invite?</summary>
+                  <p className="mt-1 max-w-prose">Create a managed login with a temporary password for a new teacher or student. Invite people who already have a Kakshya account. Coordinators must be invited.</p>
+                </details>
                 <section className="overflow-hidden rounded-xl border border-line bg-white" aria-label="Institution member directory">
                   <div className="space-y-3 border-b border-line p-4">
-                    <div className="flex flex-wrap gap-1" aria-label="Filter by institution role">
+                    <div className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap" aria-label="Filter by institution role">
                       {[['all','All people'],['teacher','Teachers'],['student','Students'],['leadership','Leadership']].map(([id,label]) =>
                         <button key={id} type="button" aria-pressed={personRole === id}
                           onClick={() => { setPersonRole(id); setPersonPage(1); setMemberAction('') }}
@@ -749,11 +749,11 @@ function InstitutionWorkspace({ accountId }) {
                         <input className={field + ' pl-9'} type="search" placeholder="Find by name, email or role" value={personQuery}
                           onChange={(event) => { setPersonQuery(event.target.value); setPersonPage(1); setMemberAction('') }}/>
                       </label>
-                      <label className="min-w-[150px] text-[12px] font-semibold text-muted">Account status
+                      {(directory.counts.inactive > 0 || personStatus !== 'all') && <label className="min-w-[150px] text-[12px] font-semibold text-muted">Account status
                         <select className={field + ' mt-1'} value={personStatus} onChange={(event) => { setPersonStatus(event.target.value); setPersonPage(1); setMemberAction('') }}>
                           <option value="all">All account statuses</option><option value="active">Active account</option><option value="inactive">Inactive account ({directory.counts.inactive})</option>
                         </select>
-                      </label>
+                      </label>}
                     </div>
                     {directory.counts.inactive > 0 && <p className="text-[12px] text-muted">An inactive account needs review by an account administrator. Institution membership and teaching eligibility are separate.</p>}
                   </div>
@@ -761,7 +761,7 @@ function InstitutionWorkspace({ accountId }) {
                     {directory.rows.map((person) => (
                       <article key={person.membership_id} className="px-4 py-3.5 sm:px-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
                             <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
                               {String(person.name || '?').trim().slice(0,1).toUpperCase()}
                             </span>
@@ -774,7 +774,7 @@ function InstitutionWorkspace({ accountId }) {
                           {person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') ? (
                             <button type="button" disabled={peopleWritesDisabled} aria-expanded={memberAction === person.membership_id}
                               aria-label={'Manage access for ' + person.name} onClick={() => setMemberAction(memberAction === person.membership_id ? '' : person.membership_id)}
-                              className={secondary}>Manage access</button>
+                              className={secondary + ' max-sm:ml-12'}>Manage access</button>
                           ) : null}
                         </div>
                         {memberAction === person.membership_id && person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-subtle p-3">
@@ -825,14 +825,14 @@ function InstitutionWorkspace({ accountId }) {
             {activeTab === 'classes' ? (
               <section className="mt-5 space-y-4" aria-label="Institution classes">
                 <header className="flex flex-wrap items-start justify-between gap-3">
-                  <div><h2 className="text-[22px] font-bold text-ink">Classes</h2><p className="mt-1 text-[13px] text-muted">{classes.length} academic classes · Manage teacher and student assignments.</p></div>
+                  <div><h2 className="text-[22px] font-bold text-ink">Classes</h2><p className="mt-1 text-[13px] text-muted">{classes.length} {classes.length === 1 ? 'class' : 'classes'} · Assign teachers and students.</p></div>
                   <button type="button" className={primary} disabled={peopleWritesDisabled} onClick={() => openModal('create-class')}><Plus size={15}/> Add class</button>
                 </header>
-                <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.5fr)]">
-                  <section aria-label="Class directory" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
-                    <div className="border-b border-line p-3">
+                <div className={'grid items-start gap-4 ' + (showClassDirectory ? 'lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.5fr)]' : 'grid-cols-1')}>
+                  {showClassDirectory && <section aria-label="Class directory" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
+                    {(classes.length > 1 || classQuery) && <div className="border-b border-line p-3">
                       <label className="block text-[12px] font-semibold text-muted">Find a class<input type="search" className={field + ' mt-1'} value={classQuery} placeholder="Class name or subject" onChange={event => { setClassQuery(event.target.value); setClassPage(1) }}/></label>
-                    </div>
+                    </div>}
                     {classList.rows.length ? <div className="divide-y divide-line">
                       {classList.rows.map(item => <button key={item.id} type="button" disabled={working} onClick={() => chooseClass(item.id)}
                         aria-current={selectedClass?.id === item.id ? 'true' : undefined}
@@ -849,7 +849,7 @@ function InstitutionWorkspace({ accountId }) {
                       <span className="text-[12px] text-muted">{classList.page} of {classList.pageCount}</span>
                       <button type="button" className={secondary} disabled={classList.page === classList.pageCount} onClick={() => setClassPage(classList.page + 1)}>Next</button>
                     </div>}
-                  </section>
+                  </section>}
                   <section aria-label="Selected class assignments" className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
                     {selectedClass ? <>
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -857,9 +857,17 @@ function InstitutionWorkspace({ accountId }) {
                           <p className="mt-1 text-[12px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status === 'active' ? 'Active class' : 'Archived class'}</p>
                         </div>
                         {['owner', 'coordinator'].includes(overview.role) && selectedClass.status === 'active' &&
+                          <div className="flex flex-wrap gap-2">
+                          <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => {
+                            if (!canLeaveInstitution()) return
+                            setOpenClassroomSetup(false)
+                            const next = classroomDestination(searchParams, 'schedule', selectedClass.id)
+                            next.set('org', selectedId)
+                            setSearchParams(next)
+                          }}>Timetable <ArrowRight size={15}/></button>
                           <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => { setSelectedClassId(selectedClass.id); showTab('classroom'); setOpenClassroomSetup(true) }}>
                             <MonitorUp size={15}/> Prepare classroom
-                          </button>}
+                          </button></div>}
                       </div>
                       {!candidates.verified && <p role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">Assignment eligibility could not be verified. Refresh institution records. If this continues, contact your Kakshya administrator.</p>}
                       <div className="mt-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Class roster type">
@@ -868,7 +876,7 @@ function InstitutionWorkspace({ accountId }) {
                             onClick={() => { setRosterRole(id); setRosterPage(1); setRosterQuery('') }}>{label} ({count})</button>)}
                       </div>
                       <div className="mt-3 flex flex-wrap items-end gap-2">
-                        <label className="min-w-[140px] flex-1 text-[12px] font-semibold text-muted">Find assigned person<input type="search" className={field + ' mt-1'} value={rosterQuery} onChange={event => { setRosterQuery(event.target.value); setRosterPage(1) }} placeholder="Name or email"/></label>
+                        {(roster.rows.length > 4 || rosterQuery || roster.pageCount > 1) && <label className="min-w-[140px] flex-1 text-[12px] font-semibold text-muted">Find assigned person<input type="search" className={field + ' mt-1'} value={rosterQuery} onChange={event => { setRosterQuery(event.target.value); setRosterPage(1) }} placeholder="Name or email"/></label>}
                         {rosterRole !== 'review' && <button type="button" className={primary} disabled={peopleWritesDisabled || !candidates.verified || selectedClass.status !== 'active' || !peopleToAssign.some(person => person.assignment_eligibility.role === rosterRole)}
                           onClick={() => openAssign(selectedClass.id, rosterRole)}><UserPlus size={15}/> {rosterRole === 'teacher' ? 'Assign teacher' : 'Assign student'}</button>}
                       </div>
@@ -898,7 +906,7 @@ function InstitutionWorkspace({ accountId }) {
                         <span className="text-[12px] text-muted">Page {roster.page} of {roster.pageCount}</span>
                         <button type="button" className={secondary} disabled={roster.page === roster.pageCount} onClick={() => setRosterPage(roster.page+1)}>Next</button>
                       </div>}
-                    </> : <div className="py-8 text-center"><BookOpen size={22} className="mx-auto text-muted"/><h3 className="mt-3 text-[14px] font-semibold">{classes.length ? 'Select a class' : 'Create your first class'}</h3><p className="mt-1 text-[12px] text-muted">Choose an academic class to manage its roster.</p></div>}
+                    </> : <div className="py-8 text-center"><BookOpen size={22} className="mx-auto text-muted"/><h3 className="mt-3 text-[14px] font-semibold">{classes.length ? 'Select a class' : 'Create your first class'}</h3><p className="mt-1 text-[12px] text-muted">{classes.length ? 'Choose an academic class to manage its roster.' : 'Use Add class to get started.'}</p></div>}
                   </section>
                 </div>
               </section>

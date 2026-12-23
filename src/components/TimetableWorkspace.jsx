@@ -162,6 +162,7 @@ export default function TimetableWorkspace({
   const setView = (next, localDate = date) => {
     setParams((previous) => {
       const nextParams = new URLSearchParams(previous)
+      nextParams.set('section', 'schedule')
       nextParams.set('tab', 'classroom')
       if (classroom?.id) nextParams.set('ttClass', String(classroom.id))
       if (next === 'overview') {

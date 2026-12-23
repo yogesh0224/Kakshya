@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 
 test('coordinator Today shows classroom readiness and launches without entering setup screens', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /coordinatorMode, setCoordinatorMode\] = useState\('today'\)/)
+  assert.match(ui, /coordinatorMode = setupSection === 'today' \? 'today' : 'manage'/)
   assert.match(ui, /aria-label="Coordinator daily classroom dashboard"/)
   assert.match(ui, /Prepare all manual openings/)
   assert.match(ui, /Manage one class/)
@@ -36,7 +36,7 @@ test('Today shows each room launch stage and links missing setup to the selected
   assert.match(ui, /Board prepared/)
   assert.match(ui, /Ready to launch/)
   assert.match(ui, /Fix setup/)
-  assert.match(ui, /setClassId\(item\.class_id\)/)
+  assert.match(ui, /selectWorkspaceSection\(section, item\.class_id\)/)
   assert.match(ui, /setClassToolsOpen\(true\)/)
   assert.match(ui, /Classroom prepared for/)
   assert.match(ui, /The board will offer the opening or PIN at the appropriate time/)
@@ -123,6 +123,6 @@ test('setup repair preserves selected class and does not report stale room data 
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   const launch = read('backend/classroom_access/room_launch.py')
   assert.match(ui, /roomDirectoryVerified \? roomDevices.filter/)
-  assert.match(ui, /if \(selectWorkspaceSection\(section\) === false\) return\s*setClassId\(item.class_id\)/)
+  assert.match(ui, /if \(selectWorkspaceSection\(section, item.class_id\) === false\) return/)
   assert.match(launch, /"repair_section": repair_section/)
 })

@@ -10,7 +10,11 @@ function message(payload, fallback) {
   return fallback
 }
 
+let pendingDirectory
+
 async function read(path, options = {}) {
+  // A read started before a write must never satisfy a post-write refresh.
+  if (options.method && options.method !== 'GET') pendingDirectory = undefined
   try {
     const { response, payload } = await requestKakshya(path, {
       timeoutMs: 15000, ...options, expectedAuthRevision: options.expectedAuthRevision ?? getAuthRevision(),
@@ -39,7 +43,16 @@ async function read(path, options = {}) {
 const root = '/api/institutions/'
 const route = (id, suffix = '') => root + encodeURIComponent(id) + '/' + suffix
 
-export const listInstitutions = (expectedAuthRevision = getAuthRevision()) => read(root, { expectedAuthRevision })
+// The shell and institution page mount together. Share only the in-flight
+// request for this login, never settled data or errors.
+export function listInstitutions(expectedAuthRevision = getAuthRevision()) {
+  if (pendingDirectory && pendingDirectory.revision === expectedAuthRevision) return pendingDirectory.promise
+  const promise = read(root, { expectedAuthRevision }).finally(() => {
+    if (pendingDirectory?.promise === promise) pendingDirectory = undefined
+  })
+  pendingDirectory = { revision: expectedAuthRevision, promise }
+  return promise
+}
 
 export const listMyInstitutionAccessRequests = () => read('/api/institution-access/requests/')
 export const requestInstitutionAccess = (values) => read('/api/institution-access/requests/', {

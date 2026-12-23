@@ -40,7 +40,7 @@ test('coordinator Today surfaces actions and keeps routine status available on d
   assert.match(component, /scheduledOrPrepared\.map\(\(item\) => renderDayStatusItem\(item, true\)\)/)
   assert.match(component, /Scheduled or prepared/)
   assert.match(component, /Fix setup/)
-  assert.match(component, /setClassId\(item\.class_id\)/)
+  assert.match(component, /selectWorkspaceSection\(section, item\.class_id\)/)
   assert.match(component, /selectWorkspaceSection\('schedule'\)/)
   assert.match(component, /onClick=\{launchAllToday\}/)
   assert.match(component, /launchClass\(item\)/)
