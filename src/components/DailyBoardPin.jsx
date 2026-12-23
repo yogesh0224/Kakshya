@@ -3,7 +3,7 @@ import { LockKeyhole, X } from 'lucide-react'
 import { getPortableTeacherPin, manageBoardPin } from '../lib/classroomAccessApi'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 
-export default function DailyBoardPin({ item, label = 'Daily board PIN' }) {
+export default function DailyBoardPin({ item, label = 'Daily board PIN', compact = false }) {
   const id = useId()
   const modal = useRef(null)
   const version = useRef(0)
@@ -65,7 +65,7 @@ export default function DailyBoardPin({ item, label = 'Daily board PIN' }) {
         <h2 id={id} className="text-xl font-semibold">Your daily PIN</h2>
         <button type="button" aria-label="Close" onClick={() => modal.current.close()} className="focus-ring rounded-lg p-2 text-muted"><X size={20}/></button>
       </div>
-      <p className="mt-2 text-sm text-muted">On a shared board, enter this PIN to open a personal class or an assigned institution lesson. On your own device, simply start teaching.</p>
+      <p className="mt-2 text-sm text-muted">{compact ? 'Enter on the classroom board after approval.' : 'On a shared board, enter this PIN to open a personal class or an assigned institution lesson. On your own device, simply start teaching.'}</p>
       {pin ? <div className="my-5 rounded-xl bg-brand-soft p-4 text-center">
         <p className="select-all font-mono text-2xl font-semibold tracking-wide text-brand">{pin.match(/.{4}/g).join(' ')}</p>
         <p className="mt-2 text-xs text-muted">Valid on {date} · Nepal time</p>
@@ -81,7 +81,7 @@ export default function DailyBoardPin({ item, label = 'Daily board PIN' }) {
         <p className="mt-1 text-xs text-muted">Finish on the board to save all changes.</p>
         <button type="button" disabled={busy} onClick={closeBoard} className="mt-2 text-xs font-semibold text-danger-strong">Close remotely</button>
       </div>}
-      <p className="mt-3 text-xs text-muted">Keep the PIN private. It hides after 30 seconds.</p>
+      <p className="mt-3 text-xs text-muted">Keep private · hides in 30 seconds</p>
       <button type="button" disabled={busy} onClick={() => reveal(true)} className="focus-ring mt-3 text-xs font-semibold text-brand underline">Replace PIN</button>
     </dialog>
   </>

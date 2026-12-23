@@ -2,7 +2,7 @@ import DailyBoardPin from '../components/DailyBoardPin'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight, Camera, CalendarDays, ChevronRight, BookOpen, Monitor,
+  ArrowRight, Camera, CalendarDays, ChevronRight, BookOpen,
   FolderOpen, Loader2, LockKeyhole, RefreshCw, X,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -19,7 +19,7 @@ import { validOpeningCode, classroomCredentialError } from '../lib/classroomPair
 // Keep existing tab URLs valid without duplicating the main app navigation.
 const validTabs = ['home', 'classes', 'library', 'settings']
 
-function ScanQr({ onClose }) {
+function ScanQr() {
   const videoRef = useRef(null)
   const navigate = useNavigate()
   const [problem, setProblem] = useState('')
@@ -32,7 +32,7 @@ function ScanQr({ onClose }) {
     let busy = false
     async function start() {
       if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-        if (running) { setProblem('Use your phone camera to scan the QR on the board.'); setWorking(false) }
+        if (running) { setProblem('Camera scanning is unavailable. Use your phone camera or enter the code.'); setWorking(false) }
         return
       }
       try {
@@ -59,7 +59,7 @@ function ScanQr({ onClose }) {
                   return
                 }
               }
-              if (running && result.length) setScanNotice('This is not a valid opening QR for this site. Check the board address or use the manual opening code.')
+              if (running && result.length) setScanNotice('This is not a valid opening QR for this site.')
             } catch { /* Unsupported frame: continue scanning. */ }
             busy = false
           }
@@ -68,7 +68,7 @@ function ScanQr({ onClose }) {
         frame = window.requestAnimationFrame(scan)
       } catch {
         stream?.getTracks().forEach((track) => track.stop())
-        if (running) { setProblem('Camera unavailable. Scan the board QR using your phone camera.'); setWorking(false) }
+        if (running) { setProblem('Camera unavailable. Enter the opening code instead.'); setWorking(false) }
       }
     }
     void start()
@@ -79,19 +79,14 @@ function ScanQr({ onClose }) {
     }
   }, [navigate])
 
-  return <div className="mt-4 rounded-xl border border-line bg-subtle p-4">
-    <div className="flex items-center justify-between gap-3">
-      <h3 className="text-[15px] font-semibold text-ink">Scan classroom QR</h3>
-      <button type="button" onClick={onClose} aria-label="Close scanner"
-        className="focus-ring grid h-11 w-11 place-items-center rounded-lg border border-line bg-white"><X size={18}/></button>
-    </div>
-    {working && <p role="status" className="mt-3 flex gap-2 text-[13px] text-muted"><Loader2 size={16} className="animate-spin"/> Starting camera…</p>}
-    {problem ? <p role="status" className="mt-3 text-[13px] text-muted">{problem}</p> : null}
-    {!problem && scanNotice && <p role="status" className="mt-3 text-[13px] text-muted">{scanNotice}</p>}
+  return <div className="mt-4">
+    {working && <p role="status" className="flex items-center gap-2 py-3 text-sm text-muted"><Loader2 size={16} className="animate-spin"/> Starting camera…</p>}
+    {problem ? <p role="status" className="rounded-lg bg-subtle p-3 text-sm text-muted">{problem}</p> : null}
+    {!problem && scanNotice && <p role="status" className="mb-2 text-sm text-muted">{scanNotice}</p>}
     {!problem && <video ref={videoRef} playsInline muted autoPlay
       aria-label="Camera view for classroom QR scanning"
-      className="mt-3 max-h-[320px] w-full rounded-lg bg-black object-contain"/>}
-    <p className="mt-2 text-[12px] text-muted">Approve only when the class and room match the board.</p>
+      className="max-h-[320px] w-full rounded-lg bg-black object-contain"/>}
+    {!problem && !working && <p className="mt-2 text-center text-xs text-muted">Point your camera at the board QR.</p>}
   </div>
 }
 
@@ -158,6 +153,7 @@ function TeacherWorkspace({ orgId }) {
     setPrivatePin('')
     pinDisclosureVersion.current += 1
     approvalDialog.current?.showModal()
+    setScanner(true)
   }
   const [manualCode, setManualCode] = useState('')
   const [manualError, setManualError] = useState('')
@@ -380,18 +376,25 @@ function TeacherWorkspace({ orgId }) {
     if (disclosure === pinDisclosureVersion.current && document.visibilityState !== 'hidden') setPrivatePin(pin)
   }
 
+  const homeVisible = data && data.local_date === localDate && localDate === nepalDate() && activeTab === 'home'
   return <WorkspaceShell mode="study" label="Teaching workspace">
     <div className="app-page-enter ui-container-standard ui-page pb-10">
-      <header className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-medium text-muted">Teaching workspace</p>
-          <h1 className="mt-1 text-[24px] font-semibold tracking-tight break-words text-ink sm:text-[28px]">{data?.display_name || 'My institution'}</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3" aria-label="Institution workspace header">
+        <h1 className="min-w-0 flex-[1_1_280px] break-words text-[24px] font-semibold tracking-tight text-ink sm:text-[28px]">{data?.display_name || 'My institution'}</h1>
+        <div className="flex shrink-0 flex-wrap items-center gap-2" aria-label="Classroom actions">
+          {homeVisible && <>
+            <DailyBoardPin label="Daily PIN" compact/>
+            <button ref={approvalTrigger} type="button" aria-haspopup="dialog" disabled={pinBusy || manualBusy || Boolean(recoveryBusy)} onClick={openApproval}
+              className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50">
+              <Camera size={16} aria-hidden="true"/> Scan QR
+            </button>
+          </>}
+          <button type="button" aria-label="Refresh institution workspace" title="Refresh"
+            disabled={manualBusy || pinBusy || Boolean(recoveryBusy)} onClick={() => { setPrivatePin(''); approvalDialog.current?.close(); setScanner(false); setRevision((x) => x + 1) }}
+            className="ui-icon-button focus-ring shrink-0 rounded-control border border-line bg-white text-muted hover:text-brand">
+            <RefreshCw size={17} aria-hidden="true"/>
+          </button>
         </div>
-        <button type="button" aria-label="Refresh institution workspace" title="Refresh"
-          disabled={manualBusy || pinBusy || Boolean(recoveryBusy)} onClick={() => { setPrivatePin(''); approvalDialog.current?.close(); setScanner(false); setRevision((x) => x + 1) }}
-          className="ui-icon-button focus-ring shrink-0 rounded-control border border-line bg-white text-muted hover:text-brand">
-          <RefreshCw size={17} aria-hidden="true"/>
-        </button>
       </header>
 
       {activeTab !== 'home' && <button type="button" onClick={() => showTab('home')}
@@ -402,24 +405,7 @@ function TeacherWorkspace({ orgId }) {
       {loading && <p role="status" className="mt-6 flex items-center gap-2 text-[13px] text-muted"><Loader2 size={18} className="animate-spin"/> Loading your classes…</p>}
       {error && <div role="alert" className="mt-6 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">{error}</div>}
 
-      {data && data.local_date === localDate && localDate === nepalDate() && activeTab === 'home' && <div className="mt-5 space-y-4">
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 sm:px-5" aria-label="Classroom access">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Monitor size={20} aria-hidden="true"/></span>
-            <div>
-              <h2 className="text-sm font-semibold text-ink">Classroom access</h2>
-              <p className="mt-0.5 text-xs text-muted">Board access requires separate approval for a new opening.</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
-            <DailyBoardPin label="Daily board PIN"/>
-            <button ref={approvalTrigger} type="button" aria-haspopup="dialog" disabled={pinBusy || manualBusy || Boolean(recoveryBusy)} onClick={openApproval}
-              className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50">
-              <Camera size={16} aria-hidden="true"/> Approve a classroom
-            </button>
-          </div>
-        </section>
-
+      {homeVisible && <div className="mt-4 space-y-4">
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
           <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="teacher-daily-agenda">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
@@ -427,11 +413,11 @@ function TeacherWorkspace({ orgId }) {
                 <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">Today’s lessons</h2>
                 <p className="mt-1 text-xs text-muted">{new Date(localDate + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kathmandu' })} · Nepal time</p>
               </div>
-              <span className="rounded-md bg-subtle px-2.5 py-1.5 text-xs font-medium text-muted">{data.agenda.length} {data.agenda.length === 1 ? 'lesson' : 'lessons'}</span>
+
             </div>
             {!data.agenda.length ? <div className="flex items-center gap-3 px-5 py-8">
               <CalendarDays size={22} className="shrink-0 text-muted" aria-hidden="true"/>
-              <div><p className="text-sm font-semibold text-ink">No lessons scheduled today</p><p className="mt-1 text-xs text-muted">Prepare resources for your assigned classes.</p></div>
+              <p className="text-sm font-medium text-muted">No lessons scheduled today</p>
             </div> : <>
               <div className="hidden grid-cols-[100px_minmax(0,1fr)_minmax(100px,auto)] gap-4 border-b border-line bg-subtle/60 px-5 py-2 text-xs font-medium text-muted sm:grid">
                 <span>Time</span><span>Lesson & room</span><span className="text-right">Status</span>
@@ -458,7 +444,7 @@ function TeacherWorkspace({ orgId }) {
                     </div>
                     <div className="col-start-2 sm:col-auto sm:text-right">
                       <span className={'inline-block rounded-md px-2 py-1 text-xs font-medium leading-4 ' + (isTeaching || isCompleted ? 'bg-success-soft text-success-strong' : attention ? 'bg-attention-soft text-attention-strong' : 'bg-subtle text-muted')} title={status}>
-                        {status === 'Scheduled · not yet recorded' ? 'Scheduled · pending opening' : status === 'Scheduled · recorded' ? 'Scheduled' : status}
+                        {status === 'Scheduled · not yet recorded' ? 'Pending opening' : status === 'Scheduled · recorded' ? 'Scheduled' : status}
                       </span>
                     </div>
                   </li>
@@ -504,7 +490,7 @@ function TeacherWorkspace({ orgId }) {
         <details className="overflow-hidden rounded-xl border border-line bg-white" onToggle={event => {
           if (!event.currentTarget.open) { setPrivatePin(''); pinDisclosureVersion.current += 1 }
         }}>
-          <summary className="focus-ring cursor-pointer px-4 py-3 text-sm font-medium text-muted">Board settings & opening records</summary>
+          <summary className="focus-ring cursor-pointer px-4 py-3 text-sm font-medium text-muted">Board details</summary>
           <details className="border-t border-line px-4 py-3">
             <summary className="focus-ring cursor-pointer text-sm font-medium text-muted">Classroom opening records{data.shifts?.length > 0 ? ' (' + data.shifts.length + ')' : ''}</summary>
             {data.shifts?.length > 0 ? <div className="mt-3 divide-y divide-line">
@@ -543,19 +529,14 @@ function TeacherWorkspace({ orgId }) {
           </details>
         </details>
 
-        <dialog ref={approvalDialog} aria-labelledby="approval-title" onCancel={clearApproval} onClose={() => { clearApproval(); approvalTrigger.current?.focus() }}
+        <dialog ref={approvalDialog} aria-label="Classroom approval" onCancel={clearApproval} onClose={() => { clearApproval(); approvalTrigger.current?.focus() }}
           className="m-auto max-h-[90dvh] w-[min(92vw,440px)] overflow-y-auto rounded-2xl border border-line bg-white p-5 text-ink shadow-app backdrop:bg-black/40 sm:p-6">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="approval-title" className="text-lg font-semibold text-ink">Approve a classroom</h2>
+            <h2 id="approval-title" className="text-lg font-semibold text-ink">{scanner ? 'Scan QR' : 'Enter opening code'}</h2>
             <button type="button" aria-label="Close approval" onClick={() => approvalDialog.current?.close()} className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle"><X size={20}/></button>
           </div>
-          <p className="mt-2 text-sm text-muted">Scan the QR displayed on your institution board or enter its opening code.</p>
-          <button type="button" disabled={manualBusy || pinBusy} onClick={() => { setPrivatePin(''); setScanner((s) => !s) }}
-            className="focus-ring mt-4 flex w-full min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-subtle">
-            <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan board QR'}
-          </button>
-          {scanner && <ScanQr onClose={() => setScanner(false)}/>}
-          {!scanner && <form onSubmit={submitManualCode} className="mt-4 border-t border-line pt-4">
+          {scanner && <ScanQr/>}
+          {!scanner && <form onSubmit={submitManualCode} className="mt-4">
             <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Board opening code</label>
             <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
               className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
@@ -563,11 +544,15 @@ function TeacherWorkspace({ orgId }) {
               onChange={(event) => { setManualCode(event.target.value.toUpperCase()); setManualError('') }}/>
             {(manualError || classroomCredentialError(manualCode, 'opening')) && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError || classroomCredentialError(manualCode, 'opening')}</p>}
             <button type="submit" disabled={manualBusy || pinBusy || !validOpeningCode(manualCode)}
-              className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
+              className="focus-ring mt-3 w-full min-h-11 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white disabled:opacity-50">
               {manualBusy ? 'Checking code…' : 'Review opening'}
             </button>
           </form>}
-          <p className="mt-3 text-xs text-muted">Use your daily PIN on the board after approval.</p>
+          <button type="button" disabled={manualBusy || pinBusy} onClick={() => { setManualCode(''); setManualError(''); setScanner((value) => !value) }}
+            className="focus-ring mt-4 block w-full rounded-lg border border-line px-3 py-2.5 text-sm font-semibold text-brand hover:bg-brand-soft">
+            {scanner ? 'Enter code instead' : 'Scan QR instead'}
+          </button>
+          <p className="mt-3 text-center text-xs text-muted">Approve, then enter your PIN on the board.</p>
 
         </dialog>
       </div>}
