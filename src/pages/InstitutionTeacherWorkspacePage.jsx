@@ -1,3 +1,4 @@
+import DailyBoardPin from '../components/DailyBoardPin'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -435,8 +436,10 @@ function TeacherWorkspace({ orgId }) {
         <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Today's PIN</h2>
+            <h2 className="text-[17px] font-semibold text-ink">Daily board PIN</h2>
           </div>
+          <div className="mt-3"><DailyBoardPin label="Get today’s PIN"/></div>
+          <details className="mt-3"><summary className="cursor-pointer text-xs text-muted">Institution-only PIN (legacy)</summary>
           <p className="mt-2 text-[13px] text-muted">Use your private four-digit PIN on a paired classroom board. Valid on {localDate} in Nepal.</p>
           {privatePin ? <div className="mt-4">
             <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
@@ -458,6 +461,7 @@ function TeacherWorkspace({ orgId }) {
           </details>}
           {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
           {privatePin && <p className="mt-2 text-[12px] text-muted">Hides after 30 seconds.</p>}
+          </details>
           <details className="mt-3 text-[12px] text-muted">
             <summary className="focus-ring cursor-pointer font-medium hover:text-ink">What can the board access?</summary>
             <p className="mt-2">Only class-shared materials are available on the board. Present-only files are for the authorized teaching turn; shared files are also available to students. Your personal Library and teacher-private files stay locked.</p>

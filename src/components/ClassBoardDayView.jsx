@@ -68,7 +68,7 @@ export default function ClassBoardDayView({
       teacher.can_start_now === true ||
       (teacher.can_start_now === undefined &&
         !teacher.used_today && teacher.available_now !== false))
-    const finished = roster.filter((teacher) => teacher.used_today)
+    const finished = roster.filter((teacher) => teacher.used_today && !teacher.can_start_now)
     const upcoming = roster.filter((teacher) =>
       teacher.available_now === false && teacher.can_start_now !== true &&
       (teacher.upcoming_today === true ||
@@ -83,11 +83,9 @@ export default function ClassBoardDayView({
       {remaining.length ? <>
       <div className="mt-5 flex items-center gap-3 border-t border-line pt-5">
         <Users size={21} className="text-brand"/>
-        <h3 className="text-[26px] font-bold text-ink">{selected ? 'Enter your daily PIN' : 'Choose your name'}</h3>
+        <h3 className="text-[26px] font-bold text-ink">{selected ? 'Enter your daily PIN' : 'Select teacher'}</h3>
       </div>
-        {!selected && <p className="mt-1 text-[13px] text-muted">{shift.status === 'planned' && shift.pin_open_ready
-          ? 'This room was verified earlier today. No new QR is needed.'
-          : 'Select your name, then enter your daily PIN.'}</p>}
+        {!selected && <p className="mt-1 text-[13px] text-muted">Select your name to start or resume teaching.</p>}
         {!selected && <div className={'mt-5 grid gap-3 ' + (remaining.length > 1 ? 'sm:grid-cols-2' : '')}>
           {remaining.map((teacher) => {
             const available = teacher.pin_issued === true
@@ -111,19 +109,19 @@ export default function ClassBoardDayView({
             {selected.name} · Enter your PIN
           </label>
           <div className="mt-3 grid max-w-[360px] gap-3 mx-auto">
-            <input id="board-teacher-pin" type="password" inputMode="numeric" pattern="[0-9]{4}"
-              autoComplete="off" autoFocus required disabled={Boolean(busy) || shift.pin_locked} aria-label="Your four-digit daily PIN"
-              className="focus-ring min-h-[56px] w-full rounded-xl border border-line bg-white px-4 text-center font-mono text-[24px] tracking-[0.35em] text-ink"
+            <input id="board-teacher-pin" type="password" inputMode="numeric" pattern="([0-9]{4}|[0-9]{12})"
+              autoComplete="off" autoFocus required disabled={Boolean(busy) || shift.pin_locked} aria-label="Your daily PIN"
+              className="focus-ring min-h-[56px] w-full rounded-xl border border-line bg-white px-4 text-center font-mono text-[24px] tracking-[0.12em] text-ink"
               value={teacherEntry.pin} onChange={(event) => setTeacherEntry((old) => ({
                 ...old, pin: event.target.value,
               }))}/>
             {classroomCredentialError(teacherEntry.pin, 'pin') && <p role="status" className="text-[12px] text-danger-strong">{classroomCredentialError(teacherEntry.pin, 'pin')}</p>}
-            <div className="grid grid-cols-3 gap-2" aria-label="PIN keypad">
-              {['1','2','3','4','5','6','7','8','9','Clear','0','Delete'].map(key => <button key={key} type="button" disabled={Boolean(busy) || shift.pin_locked || (/^[0-9]$/.test(key) && teacherEntry.pin.length >= 4)}
+            <details><summary className="cursor-pointer py-2 text-center text-sm font-medium text-brand">On-screen keypad</summary><div className="grid grid-cols-3 gap-2" aria-label="PIN keypad">
+              {['1','2','3','4','5','6','7','8','9','Clear','0','Delete'].map(key => <button key={key} type="button" disabled={Boolean(busy) || shift.pin_locked || (/^[0-9]$/.test(key) && teacherEntry.pin.length >= 12)}
                 aria-label={key === 'Delete' ? 'Delete last PIN digit' : key === 'Clear' ? 'Clear PIN' : key}
-                onClick={() => setTeacherEntry(old => ({ ...old, pin: key === 'Clear' ? '' : key === 'Delete' ? old.pin.slice(0,-1) : (old.pin.length < 4 ? old.pin+key : old.pin) }))}
+                onClick={() => setTeacherEntry(old => ({ ...old, pin: key === 'Clear' ? '' : key === 'Delete' ? old.pin.slice(0,-1) : (old.pin.length < 12 ? old.pin+key : old.pin) }))}
                 className="focus-ring min-h-[58px] rounded-xl border border-line bg-white text-[20px] font-semibold text-ink hover:bg-subtle disabled:opacity-50">{key}</button>)}
-            </div>
+            </div></details>
             <button type="submit" disabled={Boolean(busy) || shift.pin_locked || !validTeacherPin(teacherEntry.pin)}
               className={primary}><LockKeyhole size={18}/>{busy === 'teacher-start' ? 'Checking…' : 'Start teaching'}</button>
           </div>
@@ -150,8 +148,7 @@ export default function ClassBoardDayView({
           their access in Institutions → Classrooms → Teacher access.
         </p>}
         {unavailable === 0 && finished.length > 0 && !upcoming.length && <p className="mt-2">
-          A teacher can return later only when another lesson is scheduled for them.
-          Each new teaching turn requires a fresh PIN check and saved Class Memory.
+          A teacher may restart during their scheduled period using their daily PIN.
         </p>}
         </div>
       </div>}
@@ -184,18 +181,20 @@ export default function ClassBoardDayView({
     <p className="mt-2 text-[14px] text-muted">{blockLabel(shift)} · {timeLabel(shift.opens_at)} – {timeLabel(shift.closes_at)}</p>
     {openingChallenge?.shiftId === shift.id && openingRemaining > 0 ? <div
       role="region" aria-label="Class opening QR and manual code"
-      className="mx-auto mt-6 max-w-[460px] space-y-4 rounded-2xl border border-brand/20 bg-subtle p-5">
-      <p className="text-[14px] font-semibold text-ink">1. Assigned teacher: approve this class opening</p>
+      className="mx-auto mt-6 max-w-[620px] space-y-3 rounded-xl border border-line bg-white p-4">
+      <p className="text-[14px] font-semibold text-ink">Scan to open this class</p>
+      <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
       {openingQrLink && <div className="inline-flex rounded-xl border border-line bg-white p-3">
-        <QRCodeSVG value={openingQrLink} size={256} marginSize={4} level="M"
+        <QRCodeSVG value={openingQrLink} size={216} marginSize={4} level="M"
           title="Scan to approve class opening"/>
       </div>}
-      {openingChallenge.manual_code && <div className="rounded-xl bg-white px-3 py-3">
-        <p className="text-[12px] text-muted">No camera? Use this code on your signed-in teacher device:</p>
+      {openingChallenge.manual_code && <div className="min-w-0 rounded-xl bg-subtle px-3 py-3">
+        <p className="text-[12px] text-muted">Or enter this code on your teacher device</p>
         <p className="mt-2 select-all break-all font-mono text-[22px] font-bold tracking-[0.1em] text-ink"
           aria-label="Manual class opening code">{openingChallenge.manual_code}</p>
       </div>}
-      <p className="text-[12px] text-muted">Expires in {openingRemaining} seconds. The code is only for opening the class; each teacher still uses their own daily PIN to teach.</p>
+      </div>
+      <p className="text-[12px] text-muted">Code refreshes · {Math.floor(openingRemaining / 60)}:{String(openingRemaining % 60).padStart(2, "0")}</p>
       {openingQrNotice && <p role="status" className="rounded-lg bg-attention-soft p-2 text-[12px] text-attention-strong">{openingQrNotice}</p>}
       <button type="button" className={secondary} disabled={Boolean(busy)}
         onClick={() => getChallenge(shift)}>New QR / code</button>
@@ -204,7 +203,7 @@ export default function ClassBoardDayView({
       <button type="button" className={secondary + ' mt-3'} disabled={Boolean(busy)}
         onClick={() => getChallenge(shift)}>{busy === 'qr' ? 'Preparing…' : 'Retry opening code'}</button>
     </div>}
-    <p className="mt-4 text-[13px] text-muted">2. After a teacher approves the opening from their own account, this board shows all assigned teachers. The teacher taking the lesson selects their name and enters today's four-digit PIN.</p>
+    <p className="mt-4 text-[13px] text-muted">Approve from your phone, then enter your daily PIN here.</p>
     {canChange && <button type="button" disabled={Boolean(busy)} onClick={clearChoice} className={secondary + ' mt-5'}>Change class</button>}
   </section>
 
@@ -221,7 +220,7 @@ export default function ClassBoardDayView({
       {busy === 'qr' ? 'Preparing approval…' : 'Move opening to this board'}
     </button>
     <p className="mt-3 text-[12px] text-muted">
-      The teacher must approve the new QR or manual code in their personal account. Their four-digit daily PIN is entered only after the move is approved.
+      The teacher must approve the new QR or manual code in their personal account. Their daily PIN is entered only after the move is approved.
     </p>
     {canChange && <button type="button" disabled={Boolean(busy)} onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
   </section>
@@ -242,9 +241,9 @@ export default function ClassBoardDayView({
 
   if (view.mode === 'finished') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
     <Clock3 size={30} className="mx-auto text-muted"/>
-    <h2 className="mt-3 text-[22px] font-bold text-ink">Today's teaching hours have ended</h2>
+    <h2 className="mt-3 text-[22px] font-bold text-ink">No active lessons</h2>
     <p className="mt-2 text-[14px] text-muted">{title(shift)} · {blockLabel(shift)} ended at {timeLabel(shift.closes_at)}.</p>
-    <p className="mt-3 text-[13px] text-muted">The academic coordinator can schedule another nonoverlapping shift if teaching continues today.</p>
+    <p className="mt-3 text-[13px] text-muted">For an additional class, ask your coordinator to add a teaching period.</p>
   </div>
 
   if (view.mode === 'cancelled') return <div role="status" className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">

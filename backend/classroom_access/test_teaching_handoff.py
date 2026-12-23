@@ -236,7 +236,8 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self.assertEqual(simultaneous.status_code, 400)
         self.assertEqual(self._end(self.shift).status_code, 201)
         repeated = self._claim(self.shift, self.teacher, code)
-        self.assertEqual(repeated.status_code, 400)
+        self.assertEqual(repeated.status_code, 200, repeated.data)
+        self.assertEqual(self._end(self.shift).status_code, 201)
         second = self._claim(self.shift, other, other_code)
         self.assertEqual(second.status_code, 200, second.data)
         self.assertEqual(ShiftTeacherPinUse.objects.filter(shift=self.shift).count(), 2)
@@ -374,9 +375,11 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self.assertEqual(self._claim(self.shift, self.teacher, original).status_code, 403)
         self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 200)
         self.assertEqual(self._end(self.shift).status_code, 201)
-        # Rotation never resets a teacher's consumed class/room/day claim.
-        self._issue()
-        self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 400)
+        # Restart still requires the current credential.
+        latest = self._issue()
+        self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 403)
+        self.assertEqual(self._claim(self.shift, self.teacher, latest).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 201)
         revoked = self.manager.delete(
             f"/api/institutions/{self.org.pk}/classroom-pins/{self.teacher.pk}/",
             {"local_date": self.shift.local_date.isoformat()}, format="json",

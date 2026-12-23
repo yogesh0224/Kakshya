@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 // Isolated from annotation/write queues so end-of-class UI can be improved
 // without altering ink serialization or teaching session recovery.
-export default function EndTeachingSessionDialog({ open, elapsedLabel, resourcesUsed, participantCount, error, saving = false, progress = '', onCancel, onEnd }) {
+export default function EndTeachingSessionDialog({ board = false, open, elapsedLabel, resourcesUsed, participantCount, error, saving = false, progress = '', onCancel, onEnd }) {
   const cancelRef = useRef(null)
   useEffect(() => {
     if (!open) return undefined
@@ -32,11 +32,10 @@ export default function EndTeachingSessionDialog({ open, elapsedLabel, resources
           }
         }}
         className="live-sheet-enter w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-danger">End teaching session</p>
+
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
         <p id="end-class-description" className="mt-1 text-[12px] leading-4 text-muted">
-          Kakshya saves your handwriting and final view to Class Memory.
-          If any save fails, teaching remains open so you can retry without losing work.
+          Your handwriting and final view will be saved to Class Memory. {board ? "You can start again with your daily PIN while your period is available." : "If saving fails, you can retry without losing work."}
         </p>
 
         {saving && progress && <p role="status" className="mt-3 ui-label text-brand">{progress}</p>}
@@ -46,7 +45,7 @@ export default function EndTeachingSessionDialog({ open, elapsedLabel, resources
           </p>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        {!board && <div className="mt-4 grid grid-cols-3 gap-2">
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
             <p className="text-[13px] font-semibold text-ink tabular-nums">{elapsedLabel}</p>
             <p className="mt-0.5 text-[12px] text-muted">Duration</p>
@@ -59,13 +58,13 @@ export default function EndTeachingSessionDialog({ open, elapsedLabel, resources
             <p className="text-[13px] font-semibold text-ink">{resourcesUsed}</p>
             <p className="mt-0.5 text-[12px] text-muted">Resources</p>
           </div>
-        </div>
+        </div>}
 
         <div className="mt-4 grid grid-cols-[1fr_130px] gap-2">
           <button type="button" onClick={onEnd} disabled={saving}
             aria-busy={saving}
             className="focus-ring h-10 rounded-control bg-danger text-[12px] font-semibold text-white hover:bg-danger-strong disabled:cursor-wait disabled:opacity-60">
-            {saving ? 'Saving lesson…' : 'Save, end & review'}
+            {saving ? 'Saving lesson…' : board ? 'Save & close board' : 'Save, end & review'}
           </button>
           <button ref={cancelRef} type="button" disabled={saving} onClick={onCancel}
             className="focus-ring h-10 rounded-control border border-line text-[12px] font-semibold text-[#42516A] hover:bg-subtle disabled:opacity-50">

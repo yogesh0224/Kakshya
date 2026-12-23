@@ -86,12 +86,12 @@ test('daily PIN can be viewed unchanged without a forced rotation', () => {
   const view = read('backend/classroom_access/teaching_views.py')
   const routes = read('backend/classroom_access/urls.py')
   assert.match(page, /View today’s PIN/)
-  assert.match(page, /Today's PIN/)
+  assert.match(page, /Daily board PIN/)
   assert.match(page, /viewPrivatePin\(\)/)
   assert.match(page, /revealMyInstitutionPin\(orgId\)/)
   assert.match(page, /requestPrivatePin\(\{ replace: true \}\)/)
   const home = page.indexOf("activeTab === 'home'")
-  assert.ok(home >= 0 && page.indexOf("Today's PIN", home) <
+  assert.ok(home >= 0 && page.indexOf("Daily board PIN", home) <
     page.indexOf('Approve a classroom', home))
   assert.match(api, /export const revealMyInstitutionPin/)
   assert.match(api, /my-classroom-pin\/reveal\//)

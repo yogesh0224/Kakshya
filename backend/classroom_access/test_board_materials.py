@@ -316,13 +316,14 @@ class BoardTeacherMaterialTests(TestCase):
         self.assertEqual(result.status_code, 200, getattr(result, "data", ""))
         self.assertIn(self.board_get(self.url(mine, "file")).status_code, (401, 403))
 
-    def test_shift_expiry_or_closure_blocks_material_reads(self):
+    def test_overtime_allows_active_lesson_but_explicit_closure_blocks_reads(self):
         mine = self.material()
         self.activate()
         with patch("classroom_access.board_materials.timezone.now",
                    return_value=self.shift.closes_at + timedelta(seconds=1)):
             expired = self.board.get(self.url(mine, "file"))
-        self.assertEqual(expired.status_code, 403)
+        self.assertEqual(expired.status_code, 200)
+        b"".join(expired.streaming_content)
         self.shift.status = self.shift.Status.CLOSED
         self.shift.save(update_fields=["status"])
         self.assertEqual(self.board_get(self.list_url()).status_code, 403)

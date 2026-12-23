@@ -479,13 +479,11 @@ def room_shifts_today(*, session, now=None):
             local_today = now.astimezone(ZoneInfo(shift.timezone_name)).date()
         except (KeyError, ValueError):
             continue
-        if shift.local_date != local_today:
-            continue
         # A native lesson remains owned by its teacher until Class Memory is
         # committed. A clock boundary alone must NEVER unmount the teaching
         # desk and discard local ink before they can press Finish & hand over.
         unfinished_turn = False
-        if shift.status == ClassShift.Status.ACTIVE and now >= shift.closes_at:
+        if shift.status == ClassShift.Status.ACTIVE and (now >= shift.closes_at or shift.local_date != local_today):
             from .board_memory import board_lesson
             state = ShiftTeachingState.objects.filter(
                 shift=shift, current_teacher__isnull=False,
@@ -499,6 +497,8 @@ def room_shifts_today(*, session, now=None):
                     pass
                 else:
                     unfinished_turn = True
+        if shift.local_date != local_today and not unfinished_turn:
+            continue
         record = {
             "id": str(shift.pk),
             "class_id": str(shift.classroom_id),
@@ -517,7 +517,7 @@ def room_shifts_today(*, session, now=None):
         }
         if record["auto_prepare"]:
             from .weekly_routines import first_teaching_start
-            record["auto_ready_at"] = first_teaching_start(shift) - timedelta(minutes=5)
+            record["auto_ready_at"] = first_teaching_start(shift) - timedelta(minutes=10)
         if shift.status == ClassShift.Status.PLANNED and now < shift.closes_at:
             from .room_launch import paired_room_launch_ready
             record["coordinator_launch_ready"] = paired_room_launch_ready(

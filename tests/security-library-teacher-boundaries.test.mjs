@@ -154,7 +154,7 @@ test('board reauthorizes after institution lock before verifying PIN or opening 
   assert.match(claim, /if \(room_session is None\) == \(lobby_session is None\):/)
   const decisionClock = claim.indexOf('now = now or timezone.now()')
   assert.ok(decisionClock > lock && decisionClock < pinCheck)
-  for (const guard of ['shift.opens_at <= now < shift.closes_at', 'current_period = (_period_for_teacher_now(', 'room_session.refresh_from_db()', 'lobby_session.refresh_from_db()', 'paired_room_launch_ready(', 'room_day_approved(', 'returning = used and _returning_teacher_allowed(']) {
+  for (const guard of ['shift.opens_at - TEACHING_EARLY <= now < shift.closes_at', 'current_period = (_period_for_teacher_now(', 'room_session.refresh_from_db()', 'lobby_session.refresh_from_db()', 'paired_room_launch_ready(', 'room_day_approved(', 'returning = used and _returning_teacher_allowed(']) {
     const index = claim.indexOf(guard)
     assert.ok(index > decisionClock && index < pinCheck, guard + ' must use the post-lock clock')
   }

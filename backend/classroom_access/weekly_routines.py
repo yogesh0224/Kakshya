@@ -24,7 +24,7 @@ from .services import audit, eligible_teacher, require_coordinator
 
 
 LOCAL_ZONE = ZoneInfo("Asia/Kathmandu")
-AUTO_EARLY = timedelta(minutes=5)
+AUTO_EARLY = timedelta(minutes=10)
 
 
 def _day(value):

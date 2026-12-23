@@ -53,7 +53,7 @@ class IntegratedClassroomLifecycleTests(TestCase):
         self.day = self.shift.local_date
 
     def test_short_pair_weekly_open_personal_pin_memory_and_handoff(self):
-        early = self.start - timedelta(minutes=6)
+        early = self.start - timedelta(minutes=11)
         with patch("django.utils.timezone.now", return_value=early):
             created = self.manager.post(self.root + "room-devices/", {
                 "name": "Room lifecycle", "class_ids": [str(self.management.pk)],
@@ -148,7 +148,7 @@ class IntegratedClassroomLifecycleTests(TestCase):
             self.assertEqual(self.board.post(challenge_url, {}, format="json").status_code, 403)
             self.assertFalse(TeachingSession.objects.filter(classroom=self.management).exists())
 
-        with patch("django.utils.timezone.now", return_value=self.start - timedelta(minutes=5)):
+        with patch("django.utils.timezone.now", return_value=self.start - timedelta(minutes=10)):
             qr = self.board.post(challenge_url, {}, format="json")
             self.assertEqual(qr.status_code, 201)
             body = {"challenge": qr.data["challenge"], "confirm": True}

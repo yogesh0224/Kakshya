@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
+import DailyBoardPin from '../components/DailyBoardPin'
 import BoardPinButton from '../components/BoardPinButton'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
@@ -572,7 +573,7 @@ function WorkspaceHome() {
           <h1 className="ui-page-title min-w-0 break-words text-ink">
             {greetingForNow()}, {session?.name?.split(' ')[0] || 'there'}.
           </h1>
-          <WorkspaceSummary teaching={teaching} learning={learning} />
+          <div className="flex flex-wrap items-center gap-2">{teachingEnabled && <DailyBoardPin/>}<WorkspaceSummary teaching={teaching} learning={learning} /></div>
         </header>
 
         <div className="app-stagger">

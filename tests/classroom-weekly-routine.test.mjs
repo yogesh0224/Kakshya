@@ -6,15 +6,15 @@ import { shiftQrAvailability } from '../src/lib/classroomShiftWindow.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
-test('auto-prepared recurring shifts show QR at five minutes, not earlier', () => {
+test('auto-prepared recurring shifts show QR at ten minutes, not earlier', () => {
   const start = Date.parse('2026-11-11T08:00:00+05:45')
   const shift = {
     status: 'planned', auto_prepare: true,
     opens_at: '2026-11-11T08:00:00+05:45',
     closes_at: '2026-11-11T09:00:00+05:45',
   }
-  assert.equal(shiftQrAvailability(shift, start - 6 * 60 * 1000), 'early')
-  assert.equal(shiftQrAvailability(shift, start - 5 * 60 * 1000), 'ready')
+  assert.equal(shiftQrAvailability(shift, start - 11 * 60 * 1000), 'early')
+  assert.equal(shiftQrAvailability(shift, start - 10 * 60 * 1000), 'ready')
   assert.equal(shiftQrAvailability(shift, start), 'ready')
   assert.equal(shiftQrAvailability(shift, start + 60 * 60 * 1000), 'ended')
   assert.equal(shiftQrAvailability({ ...shift, status: 'cancelled' }, start), 'unavailable')
@@ -211,8 +211,8 @@ test('returning teachers get distinct saved periods and fresh authorization', ()
   assert.match(tests, /test_eight_periods_can_repeat_one_teacher_across_a_full_morning/)
   assert.match(tests, /test_teacher_returns_for_later_period_using_a_new_saved_board_turn/)
   assert.match(board, /def _returning_teacher_allowed\(/)
-  assert.match(board, /teaching_session__class_memory__isnull=False/)
-  assert.match(board, /current_period\.status != TeachingPeriod\.Status\.SCHEDULED/)
+  assert.match(board, /hasattr\(period\.teaching_session, "class_memory"\)/)
+  assert.match(board, /not _period_startable\(current_period\)/)
   assert.match(board, /current_period\.teaching_session = lesson/)
   assert.match(board, /pin_generation=daily\.generation/)
   assert.match(memory, /period\.status = TeachingPeriod\.Status\.COMPLETED/)

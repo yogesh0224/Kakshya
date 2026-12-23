@@ -16,7 +16,7 @@ test('assigned teachers see the real institution name without losing personal na
   assert.match(shell, /WORKSPACE_TERMS\.home/)
   assert.match(shell, /WORKSPACE_TERMS\.myLibrary/)
   assert.match(page, /data\?\.display_name/)
-  for (const label of ['My classes', "Today's PIN", 'Approve a classroom', 'Preparation library', 'Institution account']) {
+  for (const label of ['My classes', "Daily board PIN", 'Approve a classroom', 'Preparation library', 'Institution account']) {
     assert.ok(page.includes(label), label)
   }
   assert.doesNotMatch(page, /Institution teacher sections/)
@@ -82,7 +82,7 @@ test('teacher home prioritizes assigned classes and keeps PIN and opening code d
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   const home = page.indexOf("activeTab === 'home'")
   const classes = page.indexOf('id="teacher-home-classes"', home)
-  const pin = page.indexOf("Today's PIN", home)
+  const pin = page.indexOf("Daily board PIN", home)
   const approval = page.indexOf('Approve a classroom', home)
   assert.ok(home >= 0 && classes > home && pin > classes && approval > pin)
   assert.match(page, /data\.classes\.slice\(0, 4\)/)

@@ -39,24 +39,13 @@ def current_board_material_owner(*, shift_id, board, now=None,
         ClassShift.objects.select_related("classroom__organization"),
         pk=shift_id,
     )
-    inside_shift = shift.opens_at <= now < shift.closes_at
-    # Finish & hand over may legitimately run seconds/minutes after the
-    # scheduled end. Its final checkpoint must not lose Class Memory.
-    # This narrow server-only flag is used by the finish endpoint alone;
-    # normal materials, reads and periodic checkpoints remain time-bound.
-    overtime_finish = (
-        allow_finalization and now >= shift.closes_at and now >= shift.opens_at
-    )
-    if shift.status != ClassShift.Status.ACTIVE or not (
-        inside_shift or overtime_finish
-    ):
+    # An active, authorized native lesson outlives the timetable boundary.
+    if shift.status != ClassShift.Status.ACTIVE:
         raise PermissionDenied("No active teaching turn on this board.")
     try:
         local_date = now.astimezone(ZoneInfo(shift.timezone_name)).date()
     except (ZoneInfoNotFoundError, ValueError, TypeError):
         raise PermissionDenied("Invalid shift timezone.")
-    if local_date != shift.local_date or nepal_day(now) != shift.local_date:
-        raise PermissionDenied("This teacher's daily access has expired.")
     if not classroom_accepts_changes(shift.classroom):
         raise PermissionDenied("This class is not available.")
 
@@ -67,6 +56,10 @@ def current_board_material_owner(*, shift_id, board, now=None,
         raise PermissionDenied("Start your teaching turn using your daily PIN.")
     _require_board_binding(state, now=now, **board)
     teacher = state.current_teacher
+    if (local_date != shift.local_date or nepal_day(now) != shift.local_date
+            or not shift.opens_at <= now < shift.closes_at):
+        from .board_memory import board_lesson
+        board_lesson(shift=shift, teacher=teacher, state=state)
     if not eligible_teacher(teacher, shift.classroom):
         raise PermissionDenied("This teacher is no longer assigned to this class.")
 

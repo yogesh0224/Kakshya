@@ -355,7 +355,7 @@ test('personal recovery rechecks exact board PIN proof and legacy session under 
   const source = read('backend/classroom_access/board_memory_recovery.py')
   const can = source.slice(source.indexOf('def can_recover_board_lesson('), source.indexOf('class PersonalInterruptedBoardLessonsView'))
   const finish = source.slice(source.indexOf('class PersonalInterruptedBoardLessonFinishView'))
-  assert.match(can, /nepal_day\(now\) != shift.local_date/)
+  assert.doesNotMatch(can, /nepal_day\(now\) != shift.local_date|shift\.closes_at/)
   assert.match(can, /room_session.room.classrooms.filter\(pk=shift.classroom_id\).exists\(\)/)
   assert.match(can, /"room_id": room_session.room_id/)
   assert.match(can, /"room__isnull": True/)

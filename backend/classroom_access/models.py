@@ -543,3 +543,16 @@ class IndependentBoardPass(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["classroom", "teacher"], name="one_independent_board_per_teacher_class"),
         ]
+
+
+class PortableTeacherPin(models.Model):
+    """One private reusable teacher credential per Nepal calendar day."""
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    local_date = models.DateField()
+    nonce = models.UUIDField(default=uuid.uuid4)
+    verifier = models.CharField(max_length=64, unique=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["teacher", "local_date"], name="one_portable_teacher_pin_per_day"),
+        ]

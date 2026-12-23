@@ -1,3 +1,4 @@
+import EndTeachingSessionDialog from './EndTeachingSessionDialog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Keyboard, Minimize2, Pencil, X } from 'lucide-react'
 import TeachingSurfaceSwitcher from './TeachingSurfaceSwitcher'
@@ -47,6 +48,7 @@ export default function SharedBoardTeachingDesk({
   const [memoryReady, setMemoryReady] = useState(false)
   const [saveState, setSaveState] = useState('loading')
   const [saveError, setSaveError] = useState('')
+  const [endOpen, setEndOpen] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const revisionRef = useRef(0)
   const lessonIdRef = useRef('')
@@ -330,8 +332,13 @@ export default function SharedBoardTeachingDesk({
     }
   }, [mode, materialsBusy, selectedResource, shift.id, shift.current_teacher_id, shift.teaching_started_at])
   const finish = async () => {
-    if (!memoryReady || finishingRef.current || busy || offline || uncertainWriteRef.current) return
-    if (!window.confirm('Save this teacher’s lesson to Class Memory and hand over the board?')) return
+    if (!memoryReady || finishingRef.current || busy || offline) return
+    setEndOpen(false)
+    if (uncertainWriteRef.current && !flushPromiseRef.current) {
+      setSaveError("Confirm the pending save using Retry save before closing the board.")
+      setSaveState("error")
+      return
+    }
     const expectedLessonId = lessonIdRef.current
     finishingRef.current = true
     setFinishing(true)
@@ -517,6 +524,8 @@ export default function SharedBoardTeachingDesk({
   </div> : null
 
   return <div ref={rootRef} className="live-room-enter flex h-screen supports-[height:100dvh]:h-dvh min-h-0 w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
+    <EndTeachingSessionDialog open={endOpen} board elapsedLabel={Math.floor(seconds / 60) + " min"}
+      resourcesUsed={materials.length} onCancel={() => setEndOpen(false)} onEnd={finish}/>
     {finishing && <div role="status" aria-live="polite" className="fixed inset-0 z-[75] flex items-center justify-center bg-white/85 p-8 text-center text-[18px] font-semibold text-ink">
       Saving the complete lesson to Class Memory. Keep this smartboard open until handoff is confirmed…
     </div>}
@@ -528,7 +537,7 @@ export default function SharedBoardTeachingDesk({
         teachingMode="classroom"
         memorySaveState={visibleSaveState}
         endLabel="Finish & hand over"
-        onEnd={finish}
+        onEnd={() => setEndOpen(true)}
         canEnd={!busy && !offline && memoryReady && !finishing && saveState !== 'error'}
         materialsOpen={materialsOpen}
         materialsCount={materials.length}

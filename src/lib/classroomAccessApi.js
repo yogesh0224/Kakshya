@@ -186,9 +186,12 @@ export const manageBoardPin = (classId, method = 'GET', id) => personal(
   '/api/classes/' + encodeURIComponent(classId) + '/board-pin/',
   { method, csrf: method !== 'GET', body: method === 'GET' ? undefined : { id } },
 )
-export async function independentBoard(pin) {
+export const getPortableTeacherPin = (rotate = false) => personal(
+  "/api/classroom-access/teacher-daily-pin/", { method: "POST", csrf: true, body: { rotate } },
+)
+export async function independentBoard(pin, classCode) {
   const result = await board('/api/classroom-access/independent/claim/',
-    pin ? { method: 'POST', body: { pin } } : {})
+    pin ? { method: 'POST', body: { pin, ...(classCode ? { class_code: classCode } : {}) } } : {})
   if (pin && result.ok) {
     boardCsrf = ''
     clearAuthenticatedSession()

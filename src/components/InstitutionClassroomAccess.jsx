@@ -1012,7 +1012,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
                 </details>
               )}
               <p className="text-[12px] text-muted">
-                Automatic slots show their opening QR 5 minutes before class. Teachers still approve access.
+                Automatic slots show their opening QR 10 minutes before class. Teachers still approve access.
               </p>
             </div>}
           {dayLaunchError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{dayLaunchError}</p>}

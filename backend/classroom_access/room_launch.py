@@ -208,7 +208,7 @@ def day_launch_preview(*, coordinator, institution, now=None):
                          and shift.weekly_routine.auto_prepare)
         if automatic:
             from .weekly_routines import first_teaching_start
-            auto_ready_at = first_teaching_start(shift) - timedelta(minutes=5)
+            auto_ready_at = first_teaching_start(shift) - timedelta(minutes=10)
         else:
             auto_ready_at = None
         entry = {

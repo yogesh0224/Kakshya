@@ -161,10 +161,8 @@ def today_class_shifts(*, session, now=None):
             local_today = now.astimezone(ZoneInfo(shift.timezone_name)).date()
         except (ValueError, KeyError):
             continue
-        if shift.local_date != local_today:
-            continue
         unfinished_turn = False
-        if shift.status == ClassShift.Status.ACTIVE and now >= shift.closes_at:
+        if shift.status == ClassShift.Status.ACTIVE and (now >= shift.closes_at or shift.local_date != local_today):
             from .board_memory import board_lesson
             state = ShiftTeachingState.objects.filter(
                 shift=shift, current_teacher__isnull=False, lobby_session=session,
@@ -176,6 +174,8 @@ def today_class_shifts(*, session, now=None):
                     pass
                 else:
                     unfinished_turn = True
+        if shift.local_date != local_today and not unfinished_turn:
+            continue
         effective_status = (
             "expired" if shift.status in (ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE)
             and now >= shift.closes_at and not unfinished_turn else shift.status

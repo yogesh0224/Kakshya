@@ -10,7 +10,7 @@ test('board handoff explains spent PIN turn versus other assigned but ineligible
   assert.match(ui, /No teachers remaining for this shift/)
   assert.match(ui, /All scheduled lessons for the available teachers have finished/)
   assert.match(ui, /other assigned teacher/)
-  assert.match(ui, /A teacher can return later only when another lesson is scheduled for them/)
+  assert.match(ui, /A teacher may restart during their scheduled period/)
 })
 
 test('only the coordinator can inspect account-level reasons', () => {

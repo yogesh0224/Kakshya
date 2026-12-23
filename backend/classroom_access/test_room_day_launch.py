@@ -257,7 +257,7 @@ class RoomDayLaunchTests(TestCase):
         self.assertTrue(second["pin_open_ready"])
         self.assertTrue(second["teachers"])
 
-    def test_teacher_can_finish_after_shift_closes_without_exposing_materials(self):
+    def test_teacher_can_read_checkpoint_and_finish_after_shift_closes(self):
         self._bulk()
         self._approve_first_qr()
         pin = self._issue()
@@ -278,35 +278,32 @@ class RoomDayLaunchTests(TestCase):
         self.assertEqual(former["status"], ClassShift.Status.ACTIVE)
         self.assertEqual(former["current_teacher_id"], str(self.teacher.pk))
 
-        # Normal file reads stay time-bound. Only the final, atomic memory
-        # checkpoint/finish endpoint receives the server-only overtime flag.
+        # The same board keeps its scoped materials and autosave during overtime.
         with patch("classroom_access.board_materials.timezone.now",
                    return_value=overdue):
             materials = self.board.get(
                 f"/api/classroom-access/shifts/{self.shift.pk}/teaching/materials/",
             )
-        self.assertEqual(materials.status_code, 403, materials.data)
+        self.assertEqual(materials.status_code, 200, materials.data)
 
-        with patch("classroom_access.board_materials.timezone.now",
-                   return_value=overdue):
-            finished = self.board.post(
-                f"/api/classroom-access/shifts/{self.shift.pk}/teaching/memory/finish/",
-                {
-                    "expected_revision": restored.data["revision"],
-                    "expected_session_id": restored.data["session_id"],
-                    "snapshot": {
-                        "boards": [{
-                            "id": "board-1", "name": "Whiteboard 1",
-                            "backgroundStyle": "grid", "strokes": [],
-                        }],
-                        "pages": [],
-                        "visits": [{"kind": "whiteboard", "id": "board-1"}],
-                        "stage": {
-                            "mode": "whiteboard", "id": "board-1", "page": 1,
-                        },
-                    },
-                }, format="json",
-            )
+        snapshot = {
+            "boards": [{"id": "board-1", "name": "Whiteboard 1", "backgroundStyle": "grid", "strokes": []}],
+            "pages": [], "visits": [{"kind": "whiteboard", "id": "board-1"}],
+            "stage": {"mode": "whiteboard", "id": "board-1", "page": 1},
+        }
+        root = f"/api/classroom-access/shifts/{self.shift.pk}/teaching/memory/"
+        with patch("classroom_access.board_materials.timezone.now", return_value=overdue):
+            saved = self.board.post(root, {
+                "expected_revision": restored.data["revision"],
+                "expected_session_id": restored.data["session_id"],
+                "snapshot": snapshot,
+            }, format="json")
+            self.assertEqual(saved.status_code, 200, saved.data)
+            finished = self.board.post(root + "finish/", {
+                "expected_revision": saved.data["revision"],
+                "expected_session_id": restored.data["session_id"],
+                "snapshot": snapshot,
+            }, format="json")
         self.assertEqual(finished.status_code, 201, finished.data)
         self.assertTrue(finished.data["saved"])
         self.assertTrue(finished.data["memory_id"])

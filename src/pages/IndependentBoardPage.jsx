@@ -7,6 +7,7 @@ import { independentBoard } from '../lib/classroomAccessApi'
 
 export default function IndependentBoardPage() {
   const [turn, setTurn] = useState(null)
+  const [classCode, setClassCode] = useState('')
   const [pin, setPin] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(true)
@@ -43,11 +44,11 @@ export default function IndependentBoardPage() {
 
   async function claim(event) {
     event.preventDefault()
-    if (busy || pin.length !== 12) return
+    if (busy || !/^[0-9]{12}$/.test(pin)) return
     setBusy(true)
     setMessage('')
     setPin('')
-    const result = await independentBoard(pin)
+    const result = await independentBoard(pin, classCode.trim())
     setBusy(false)
     if (result.ok && result.data.id) setTurn(result.data)
     else setMessage(result.error || 'Could not confirm board access. Refresh before trying again.')
@@ -62,14 +63,17 @@ export default function IndependentBoardPage() {
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23} aria-hidden="true" /></span>
         <h1 className="ui-section-title text-ink">Open a teaching board</h1>
       </div>
-      <p id="board-pin-help" className="mt-5 text-sm leading-6 text-muted">On your own device, open Classes and select <strong>Generate board PIN</strong> for your class.</p>
-      <label htmlFor="board-pin" className="mt-5 block text-sm font-semibold">12-digit one-time PIN</label>
+      <p id="board-pin-help" className="mt-5 text-sm leading-6 text-muted">Get your daily PIN and class code from your own device.</p>
+      <label htmlFor="board-class-code" className="mt-5 block text-sm font-semibold">Class code</label>
+      <input id="board-class-code" autoComplete="off" value={classCode} onChange={event => setClassCode(event.target.value.toUpperCase().slice(0,12))}
+        className="focus-ring mt-2 w-full rounded-lg border border-line px-3 py-3 text-center font-mono text-lg" />
+      <label htmlFor="board-pin" className="mt-5 block text-sm font-semibold">Daily PIN</label>
       <input id="board-pin" inputMode="numeric" type="password" autoComplete="off" value={pin} aria-describedby="board-pin-help board-pin-effect"
-        onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 12))}
+        onChange={event => setPin(event.target.value.replace(/\s/g, ''))}
         className="focus-ring mt-2 w-full rounded-lg border border-line px-3 py-3 text-center text-xl tracking-widest" />
-      <p id="board-pin-effect" className="mt-2 text-[13px] leading-5 text-muted">Starting this lesson signs out any personal account on this board.</p>
+      <p id="board-pin-effect" className="mt-2 text-[13px] leading-5 text-muted">Only this class’s shared materials will open. Any personal sign-in on this board will end.</p>
       {message && <p role="status" className="mt-3 rounded-lg bg-subtle p-3 text-sm">{message}</p>}
-      <button disabled={busy || pin.length !== 12} className="focus-ring mt-5 w-full rounded-lg bg-brand p-3 font-semibold text-white disabled:opacity-50">
+      <button disabled={busy || !/^[0-9]{12}$/.test(pin) || !classCode.trim()} className="focus-ring mt-5 w-full rounded-lg bg-brand p-3 font-semibold text-white disabled:opacity-50">
         {busy ? 'Checking…' : 'Start lesson'}
       </button>
     </form>

@@ -3724,7 +3724,7 @@ test('live teaching end dialog and saving indicator do not modify ink persistenc
   assert.match(dialog, /cancelRef\.current\?\.focus\(\)/)
   assert.match(dialog, /aria-describedby="end-class-description"/)
   assert.match(dialog, /Save, end & review/)
-  assert.match(dialog, /If any save fails, teaching remains open/)
+  assert.match(dialog, /If saving fails, you can retry without losing work/)
   assert.match(indicator, /Save issue — changes may not be committed/)
   assert.match(live, /await liveWriteQueue\.drain\(\)/)
   assert.match(live, /stageRevisionGuard\.isConflicted\(\)/)

@@ -30,6 +30,7 @@ from .services import eligible_teacher, require_coordinator, check_teacher_daily
 NEPAL_ZONE = ZoneInfo("Asia/Kathmandu")
 ATTEMPT_WINDOW = timedelta(minutes=15)
 ATTEMPT_LIMIT = 5
+TEACHING_EARLY = timedelta(minutes=10)
 
 
 def nepal_day(now=None):
@@ -199,28 +200,32 @@ def _period_for_teacher_now(*, shift, teacher, now):
     """Only a dated, scheduled period may be claimed by its assigned teacher."""
     if not shift.weekly_routine_id:
         return None
-    return TeachingPeriod.objects.filter(
-        shift=shift, teacher=teacher,
-        scheduled_start_at__lte=now, scheduled_end_at__gt=now,
-    ).order_by("scheduled_start_at", "position").first()
+    periods = TeachingPeriod.objects.filter(shift=shift, teacher=teacher,
+        scheduled_end_at__gt=now).order_by("scheduled_start_at", "position")
+    # If this teacher is already in their own period, prefer that period
+    # over a nearby upcoming one.
+    return (periods.filter(scheduled_start_at__lte=now).first()
+            or periods.filter(scheduled_start_at__lte=now + TEACHING_EARLY).first())
+
+
+def _period_startable(period):
+    return bool(period and (
+        (period.status == TeachingPeriod.Status.SCHEDULED and period.teaching_session_id is None)
+        or (period.status == TeachingPeriod.Status.COMPLETED
+            and period.teaching_session_id
+            and period.teaching_session.status == "ended"
+            and hasattr(period.teaching_session, "class_memory"))
+    ))
 
 
 def _returning_teacher_allowed(*, shift, teacher, room, period):
-    """Paired-room return is possible only in a later, distinct saved period.
-
-    Recheck the teacher's current daily PIN separately for every board turn.
-    Never grant re-entry from a prior PIN-use row alone.
-    """
-    if (room is None or not shift.weekly_routine_id or period is None
-            or period.status != TeachingPeriod.Status.SCHEDULED
-            or period.teaching_session_id is not None):
-        return False
-    return TeachingPeriod.objects.filter(
-        shift=shift, teacher=teacher,
-        status=TeachingPeriod.Status.COMPLETED,
-        teaching_session__status="ended",
-        teaching_session__class_memory__isnull=False,
-        scheduled_end_at__lte=period.scheduled_start_at,
+    """Re-entry requires a fresh PIN and a previously saved teaching turn."""
+    if period is not None:
+        return _period_startable(period)
+    from teaching.models import TeachingSession
+    return TeachingSession.objects.filter(
+        classroom=shift.classroom, started_by=teacher, status="ended",
+        class_memory__isnull=False, current_stage__board_turn__shift_id=str(shift.pk),
     ).exists()
 
 
@@ -264,7 +269,7 @@ def _board_roster_payload(shift, *, room=None, now=None):
     upcoming_teacher_ids = set()
     if has_period_plan:
         for period in TeachingPeriod.objects.filter(
-            shift=shift, scheduled_start_at__lte=now,
+            shift=shift, scheduled_start_at__lte=now + TEACHING_EARLY,
             scheduled_end_at__gt=now,
         ).order_by("scheduled_start_at", "position"):
             current_periods.setdefault(period.teacher_id, period)
@@ -291,8 +296,7 @@ def _board_roster_payload(shift, *, room=None, now=None):
                 and (
                     not has_period_plan
                     or bool(current_periods.get(teacher.pk)
-                            and current_periods[teacher.pk].status == TeachingPeriod.Status.SCHEDULED
-                            and current_periods[teacher.pk].teaching_session_id is None)
+                            and _period_startable(current_periods[teacher.pk]))
                 )
                 and (
                     teacher.pk not in claimed or _returning_teacher_allowed(
@@ -305,8 +309,7 @@ def _board_roster_payload(shift, *, room=None, now=None):
             "available_now": (
                 not has_period_plan
                 or bool(current_periods.get(teacher.pk)
-                        and current_periods[teacher.pk].status == TeachingPeriod.Status.SCHEDULED
-                        and current_periods[teacher.pk].teaching_session_id is None)
+                        and _period_startable(current_periods[teacher.pk]))
             ),
             "pin_issued": valid_day and teacher.pk in issued_ids,
             "subjects": subjects_by_teacher.get(teacher.pk, []),
@@ -325,7 +328,7 @@ def planned_room_day_summary(shift, *, room_session=None, now=None):
     now = now or timezone.now()
     if (shift.status != ClassShift.Status.PLANNED or room_session is None
             or now.astimezone(NEPAL_ZONE).date() != shift.local_date
-            or not shift.opens_at <= now < shift.closes_at
+            or not shift.opens_at - TEACHING_EARLY <= now < shift.closes_at
             or not paired_room_launch_ready(
                 shift=shift, room_session=room_session, now=now,
             ) or not room_day_approved(
@@ -447,7 +450,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     # deterministic internal tests; HTTP callers never supply one.
     now = now or timezone.now()
     if (now.astimezone(ZoneInfo(shift.timezone_name)).date() != shift.local_date
-            or not shift.opens_at <= now < shift.closes_at):
+            or not shift.opens_at - TEACHING_EARLY <= now < shift.closes_at):
         raise PermissionDenied("Teaching is outside the class shift.")
     if lobby_session is not None:
         lobby_session.refresh_from_db()
@@ -469,8 +472,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     if has_period_plan and current_period is None:
         raise PermissionDenied("This teacher is not scheduled for the current period.")
     if (current_period is not None
-            and (current_period.status != TeachingPeriod.Status.SCHEDULED
-                 or current_period.teaching_session_id is not None)):
+            and not _period_startable(current_period)):
         raise PermissionDenied("This scheduled lesson has already been started.")
     if room is not None:
         # Refresh the session after all authority locks, not before waiting.
@@ -637,8 +639,8 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         from .services import audit
         audit(
             institution=shift.classroom.organization, classroom=shift.classroom,
-            actor=teacher, action="class_teacher_returned_for_later_period",
-            target_id=current_period.pk,
+            actor=teacher, action="class_teacher_restarted_or_returned",
+            target_id=current_period.pk if current_period else shift.pk,
         )
     return {"ok": True, "session_id": str(lesson.pk),
             "shift_opened_by_pin": followup_open,

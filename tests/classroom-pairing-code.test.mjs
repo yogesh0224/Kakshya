@@ -234,3 +234,10 @@ test('new-room creation opens the same fenced approval dialog as existing rooms'
   const open = source.slice(source.indexOf('function openConnection('), source.indexOf('function closeConnection('))
   assert.match(open, /connectionScope\.current = \{ orgId, roomId: room.id, userId: session.userId, revision: getAuthRevision\(\) \}/)
 })
+
+test('portable PIN is accepted as a teaching credential but not a setup token', async () => {
+  const { validTeacherPin, roomSetupCodeError } = await import('../src/lib/classroomPairingCode.js')
+  assert.equal(validTeacherPin('012345678901'), true)
+  assert.equal(validTeacherPin('0123456789012'), false)
+  assert.match(roomSetupCodeError('012345678901'), /teaching PIN/)
+})

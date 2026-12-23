@@ -517,7 +517,7 @@ export default function WeeklyRoutinePanel({
               </details>}
               <p className="mt-1 text-[12px] font-medium text-brand">
                 {rule.enabled
-                  ? rule.auto_prepare ? 'Automatic · QR 5 min before class' : 'Manual coordinator launch'
+                  ? rule.auto_prepare ? 'Automatic · QR 10 min before class' : 'Manual coordinator launch'
                   : 'Paused'}
               </p>
             </div>

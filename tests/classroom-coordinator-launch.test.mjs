@@ -83,7 +83,7 @@ test("teacher's personal Home makes QR approval and daily PIN visible", () => {
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   const home = page.indexOf("activeTab === 'home'")
   const classes = page.indexOf('id="teacher-home-classes"', home)
-  const pin = page.indexOf("Today's PIN", home)
+  const pin = page.indexOf("Daily board PIN", home)
   const opening = page.indexOf('Approve a classroom', home)
   assert.ok(home >= 0 && classes > home && pin > classes && opening > pin,
     'Assigned classes lead; daily PIN and board approval remain visible')

@@ -187,9 +187,9 @@ class WeeklyRoutineTests(TestCase):
             shift__weekly_routine__in=[first.data["id"], second.data["id"]],
         ).count(), 2)
 
-    def test_board_automatically_prepares_at_five_minutes_not_six(self):
+    def test_board_automatically_prepares_at_ten_minutes_not_eleven(self):
         self.assertEqual(self.make().status_code, 201)
-        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.start - timedelta(minutes=11)):
             before = self.board.get("/api/classroom-access/rooms/lobby/")
         self.assertEqual(before.status_code, 200, before.data)
         row = next(item for item in before.data["shifts"] if item["label"] == self.payload["label"])
@@ -198,22 +198,22 @@ class WeeklyRoutineTests(TestCase):
         session = RoomDeviceSession.objects.get(room_id=self.room["room"]["id"])
         shift = ClassShift.objects.get(pk=row["id"])
         self.assertFalse(paired_room_launch_ready(
-            shift=shift, room_session=session, now=self.early,
+            shift=shift, room_session=session, now=self.start - timedelta(minutes=11),
         ))
-        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.start - timedelta(minutes=11)):
             blocked = self.board.post(
                 f"/api/classroom-access/rooms/shifts/{shift.pk}/activation-challenge/",
                 {}, format="json",
             )
         self.assertEqual(blocked.status_code, 403)
-        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.five_minutes):
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.start - timedelta(minutes=10)):
             ready = self.board.get("/api/classroom-access/rooms/lobby/")
         row = next(item for item in ready.data["shifts"] if item["id"] == str(shift.pk))
         self.assertTrue(row["coordinator_launch_ready"])
         self.assertTrue(paired_room_launch_ready(
-            shift=shift, room_session=session, now=self.five_minutes,
+            shift=shift, room_session=session, now=self.start - timedelta(minutes=10),
         ))
-        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.five_minutes):
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.start - timedelta(minutes=10)):
             qr = self.board.post(
                 f"/api/classroom-access/rooms/shifts/{shift.pk}/activation-challenge/",
                 {}, format="json",
@@ -221,7 +221,7 @@ class WeeklyRoutineTests(TestCase):
         self.assertEqual(qr.status_code, 201, qr.data)
         # An opening code is NOT approval and does not create a class lesson.
         self.assertFalse(room_day_approved(
-            room_session=session, day=self.local_day, now=self.five_minutes,
+            room_session=session, day=self.local_day, now=self.start - timedelta(minutes=10),
         ))
         shift.refresh_from_db()
         self.assertEqual(shift.status, ClassShift.Status.PLANNED)
@@ -453,19 +453,19 @@ class WeeklyRoutineTests(TestCase):
         self.assertEqual(periods[1].scheduled_start_at, self.start + timedelta(minutes=30))
         self.assertEqual(shift.opens_at, self.start)
         # Admin shift begins at 07:00; first teaching period begins at 07:10.
-        # The board must wait for 07:05 rather than showing the QR at 06:55.
+        # QR opens ten minutes before the first teaching period, at 07:00.
         with patch("classroom_access.room_services.timezone.now",
-                   return_value=self.start + timedelta(minutes=4)):
+                   return_value=self.start - timedelta(minutes=1)):
             before = self.board.get("/api/classroom-access/rooms/lobby/")
         before_row = next(x for x in before.data["shifts"] if x["id"] == str(shift.pk))
         self.assertFalse(before_row["coordinator_launch_ready"])
         with patch("classroom_access.room_services.timezone.now",
-                   return_value=self.start + timedelta(minutes=5)):
+                   return_value=self.start):
             at_ready = self.board.get("/api/classroom-access/rooms/lobby/")
         ready_row = next(x for x in at_ready.data["shifts"] if x["id"] == str(shift.pk))
         self.assertTrue(ready_row["coordinator_launch_ready"])
         self.assertEqual(
-            ready_row["auto_ready_at"], periods[0].scheduled_start_at - timedelta(minutes=5),
+            ready_row["auto_ready_at"], periods[0].scheduled_start_at - timedelta(minutes=10),
         )
 
     def test_reject_overlap_and_out_of_shift_but_allow_repeated_teachers(self):
@@ -582,7 +582,7 @@ class WeeklyRoutineTests(TestCase):
         with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
             self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 1)
         shift = ClassShift.objects.get(weekly_routine_id=made.data["id"])
-        qr_at = self.start - timedelta(minutes=5)
+        qr_at = self.start - timedelta(minutes=10)
         with patch("classroom_access.room_services.timezone.now", return_value=qr_at), patch(
             "classroom_access.lobby_services.timezone.now", return_value=qr_at,
         ), patch("classroom_access.weekly_routines.timezone.now", return_value=qr_at):
@@ -640,14 +640,15 @@ class WeeklyRoutineTests(TestCase):
                 )
             self.assertEqual(response.status_code, 201, response.data)
 
-        first = claim(self.teacher, self.start + timedelta(minutes=5))
+        first = claim(self.teacher, self.start - timedelta(minutes=9))
         self.assertEqual(first.status_code, 200, first.data)
         self.assertEqual(shift.periods.get(position=1).status, TeachingPeriod.Status.ACTIVE)
         finish(self.start + timedelta(minutes=12))
         self.assertEqual(shift.periods.get(position=1).status, TeachingPeriod.Status.COMPLETED)
-        # A finished period cannot be restarted, even with the valid PIN.
+        # A saved period can be restarted before its scheduled end.
         repeat_same_slot = claim(self.teacher, self.start + timedelta(minutes=15))
-        self.assertIn(repeat_same_slot.status_code, [400, 403])
+        self.assertEqual(repeat_same_slot.status_code, 200, repeat_same_slot.data)
+        finish(self.start + timedelta(minutes=18))
         second = claim(self.outsider, self.start + timedelta(minutes=35))
         self.assertEqual(second.status_code, 200, second.data)
         finish(self.start + timedelta(minutes=40))
@@ -682,7 +683,7 @@ class WeeklyRoutineTests(TestCase):
             ShiftTeacherPinUse.objects.filter(shift=shift, teacher=self.teacher).count(), 1,
         )
         self.assertEqual(
-            TeachingSession.objects.filter(classroom=self.management).count(), 3,
+            TeachingSession.objects.filter(classroom=self.management).count(), 4,
         )
         self.assertEqual(shift.periods.get(position=3).status, TeachingPeriod.Status.ACTIVE)
         with patch("classroom_access.board_materials.timezone.now",
@@ -697,10 +698,10 @@ class WeeklyRoutineTests(TestCase):
             list(shift.periods.order_by("position").values_list("status", flat=True)),
             [TeachingPeriod.Status.COMPLETED] * 3,
         )
-        self.assertEqual(ClassMemory.objects.filter(classroom=self.management).count(), 3)
+        self.assertEqual(ClassMemory.objects.filter(classroom=self.management).count(), 4)
         last = shift.periods.get(position=3)
         self.assertIn("Computer", last.teaching_session.class_memory.title)
-        denied_again = claim(self.teacher, third_at + timedelta(minutes=6))
+        denied_again = claim(self.teacher, self.start + timedelta(minutes=150))
         self.assertIn(denied_again.status_code, [400, 403])
 
     def test_period_edit_does_not_rewrite_materialized_lessons(self):

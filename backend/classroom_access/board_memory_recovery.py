@@ -21,7 +21,6 @@ from teaching.services import end_teaching_session
 
 from .lobby_views import no_store_response
 from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
-from .teaching_services import nepal_day
 
 
 def verified_turn(session):
@@ -55,8 +54,7 @@ def can_recover_board_lesson(session, shift, state, now=None):
     if state.current_teacher_id is None:
         return state.started_at is None
     if (not classroom_accepts_changes(shift.classroom)
-            or shift.status != ClassShift.Status.ACTIVE or nepal_day(now) != shift.local_date
-            or not (shift.opens_at <= now < shift.closes_at)):
+            or shift.status != ClassShift.Status.ACTIVE):
         return True
     room_session = state.room_session
     lobby_session = state.lobby_session

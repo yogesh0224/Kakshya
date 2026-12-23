@@ -262,7 +262,7 @@ def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
     class-scoped teaching grant. Planned shifts may open *atomically* on paired
     physical boards. Legacy class-login boards still need QR approval.
     """
-    if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4}", pin):
+    if not isinstance(pin, str) or not re.fullmatch(r"(?:[0-9]{4}|[0-9]{12})", pin):
         return False
     if not isinstance(on_date, date) or hasattr(on_date, "hour"):
         return False
@@ -294,6 +294,9 @@ def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
         memberships__status="active",
     ).exists():
         return False
+    if len(pin) == 12:
+        from .portable_pin import matches_portable_pin
+        return matches_portable_pin(teacher, on_date, pin)
     return hmac.compare_digest(
         record.pin_verifier, _pin_hmac(institution.pk, on_date, pin),
     )

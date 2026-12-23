@@ -39,7 +39,7 @@ test('teacher home has classes ahead of classroom setup and no duplicated tab na
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   const start = page.indexOf("activeTab === 'home'")
   const classes = page.indexOf('id="teacher-home-classes"', start)
-  const pin = page.indexOf("Today's PIN", start)
+  const pin = page.indexOf("Daily board PIN", start)
   const approval = page.indexOf('Approve a classroom', start)
   assert.ok(start >= 0 && classes > start && pin > classes && approval > pin)
   assert.match(page, /data\.classes\.slice\(0, 4\)/)

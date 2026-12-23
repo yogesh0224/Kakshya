@@ -85,10 +85,10 @@ test('coordinator launch-all is institution-wide and explains skipped rooms', ()
 
 test("room\'s first QR and later roster have distinct instructions", () => {
   const ui = read('src/components/ClassBoardDayView.jsx')
-  assert.match(ui, /Assigned teacher: approve this class opening/)
-  assert.match(ui, /This room was verified earlier today/)
-  assert.match(ui, /No new QR is needed|no new QR is needed/)
-  assert.match(ui, /Choose your name/)
+  assert.match(ui, /Scan to open this class/)
+  assert.match(ui, /Select your name to start or resume teaching/)
+  assert.match(ui, /Enter your daily PIN/)
+  assert.match(ui, /Select teacher/)
 })
 
 test('Today dashboard and bulk preparation bind to Nepal live date instead of browsed timetable', () => {

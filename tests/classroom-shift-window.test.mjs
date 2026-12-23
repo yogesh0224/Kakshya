@@ -23,10 +23,10 @@ test('invalid times cannot expose a QR action', () => {
 })
 
 
-test('grouped shift waits until five minutes before its first scheduled period', () => {
+test('grouped shift waits until ten minutes before its first scheduled period', () => {
   const grouped = {
     ...shift, auto_prepare: true,
-    auto_ready_at: '2026-11-08T07:05:00+05:45',
+    auto_ready_at: '2026-11-08T07:00:00+05:45',
   }
   const ready = Date.parse(grouped.auto_ready_at)
   assert.equal(shiftQrAvailability(grouped, open), 'early')

@@ -350,7 +350,7 @@ export default function ClassBoardPage() {
     event.preventDefault()
     const current = selectBoardView(lobby?.shifts, Date.now(), selectedShiftId)
     if (busy || offline || actionLock.current || current.shift?.id !== shift.id ||
-        !boardTeacherEntryAllowed(current, teacherEntry) || !/^[0-9]{4}$/.test(teacherEntry.pin)) return
+        !boardTeacherEntryAllowed(current, teacherEntry) || !/^(?:[0-9]{4}|[0-9]{12})$/.test(teacherEntry.pin)) return
     actionLock.current = true
     const entry = teacherEntry
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
@@ -618,7 +618,7 @@ export default function ClassBoardPage() {
         <p className="mt-1 text-[13px] text-muted">{localClock()}</p>
       </div>
       {boardView.mode !== 'teaching' && <details className="group">
-        <summary className={outline + ' cursor-pointer list-none'}>Board options</summary>
+        <summary className={outline + ' cursor-pointer list-none'}>Board settings</summary>
         {updatedAt && <p className="mt-2 text-right text-xs text-muted">Last update · {updatedAt}</p>}
         <div className="mt-2 flex flex-wrap justify-end gap-2">
           <button type="button" onClick={() => { setError(''); void refresh() }} className={outline}
@@ -661,23 +661,22 @@ export default function ClassBoardPage() {
 
 
     {challenge && (lobby.board_mode !== 'room' || challenge.board_transfer) && !offline && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
-      <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[440px] rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-7">
+      <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[480px] max-h-[90dvh] overflow-y-auto rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-6">
         <div className="flex items-center justify-between">
           <p className="text-[12px] font-semibold text-muted">{challenge.board_transfer ? 'Move class shift to this board' : 'Open class shift'}</p>
           <button ref={qrCloseRef} type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted" aria-label="Close QR"><X size={19}/></button>
         </div>
         <h2 id="shift-qr-heading" className="mt-2 text-[22px] font-bold text-ink">{challenge.className ? challenge.className + ' · ' : ''}{challenge.shiftLabel}</h2>
         <p id="shift-qr-instructions" className="mt-2 text-[13px] text-muted">{challenge.board_transfer
-          ? 'An assigned teacher must explicitly approve moving this idle shift from the previous board session. Scan the QR or enter the code from a signed-in personal account.'
-          : 'An assigned teacher scans the QR or enters the opening code in their signed-in Kakshya account.'}</p>
+          ? 'Approve the move from your signed-in teacher device.'
+          : 'Scan with your teacher device or enter the code in Kakshya.'}</p>
         {remaining > 0 && qrLink ? <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-white p-4"><QRCodeSVG value={qrLink} size={224} marginSize={4} level="M" title="Scan to approve this class shift"/></div>
           : remaining <= 0 && <div className="mx-auto mt-5 grid h-[256px] w-[256px] place-items-center rounded-xl border border-dashed border-line bg-subtle p-5 text-[13px] text-muted">Opening code expired. Generate a new one.</div>}
         {remaining > 0 && challenge.manual_code && <div className="mt-4 rounded-xl border border-brand/20 bg-brand-soft px-4 py-3">
-          <p className="text-[12px] font-semibold text-ink">No camera? Enter this code on your signed-in teacher device</p>
+          <p className="text-[12px] font-semibold text-ink">Or enter this opening code</p>
           <p className="mt-1 select-all font-mono text-[25px] font-bold tracking-[0.13em] text-ink" aria-label="Manual opening code">{challenge.manual_code}</p>
-          <p className="mt-1 text-[11px] text-muted">One-use shift opening only. Not your daily four-digit teaching PIN.</p>
         </div>}
-        <p className="mt-3 font-mono text-[12px] text-muted">{remaining ? 'Expires in ' + remaining + ' seconds' : 'Expired'}</p>
+        <p className="mt-3 font-mono text-[12px] text-muted">{remaining ? 'Expires in ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') : 'Expired'}</p>
         {remaining > 0 && qrNotice && <p role="status" className="mt-3 rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">{qrNotice}</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           <button type="button" className={outline + ' flex-1'} onClick={() => setChallenge(null)}>Close</button>

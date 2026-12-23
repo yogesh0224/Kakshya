@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from uuid import UUID
+from datetime import timedelta
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -29,7 +30,7 @@ from .board_materials import (
     _resource_or_denied, board_owned_resources, current_board_material_owner,
 )
 from .models import ClassShift, ShiftTeachingState, TeachingPeriod, TeacherDailyPin, ShiftTeacherPinUse
-from .teaching_services import end_shift_teacher, _require_board_binding, nepal_day
+from .teaching_services import end_shift_teacher, _require_board_binding
 from .services import eligible_teacher
 
 MAX_PAYLOAD_BYTES = 1_500_000
@@ -516,13 +517,13 @@ def _confirmed_finished_board_receipt(*, shift_id, board, expected_revision, exp
     # savepoint. Reacquire them in the established order before confirming.
     shift, state = _lock_checkpoint_scope(shift_id=shift_id, board=board)
     now = timezone.now()
-    if (shift.local_date != nepal_day(now) or not classroom_accepts_changes(shift.classroom)
+    if (not classroom_accepts_changes(shift.classroom)
             or state.current_teacher_id is not None or state.started_at is not None):
         raise PermissionDenied("The original board finish could not be verified.")
     _require_board_binding(state, now=now, **board)
     lesson = TeachingSession.objects.select_for_update().filter(
         pk=expected_session_id, classroom=shift.classroom,
-        status=TeachingSession.Status.ENDED, ended_at__isnull=False,
+        status=TeachingSession.Status.ENDED, ended_at__gte=now - timedelta(days=1),
     ).first()
     if lesson is None or not eligible_teacher(lesson.started_by, shift.classroom):
         raise PermissionDenied("The original board finish could not be verified.")

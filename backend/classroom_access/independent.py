@@ -141,19 +141,54 @@ class IndependentClaimView(RestrictedBoardAPIView):
         denied = no_store_response({"detail": "Invalid, expired or already used PIN."}, 403)
         if not isinstance(pin, str) or len(pin) != 12 or not pin.isascii() or not pin.isdecimal():
             return denied
-        pending = IndependentBoardPass.objects.filter(pin_digest=digest("pin", pin), session=None)
-        room_id = pending.values_list("classroom_id", flat=True).first()
-        if not room_id:
-            return denied
-        room = Classroom.objects.select_for_update().get(pk=room_id)
-        grant = pending.select_for_update().filter(classroom=room).first()
+        if request.COOKIES.get(COOKIE):
+            try:
+                board_access(request)
+            except PermissionDenied:
+                pass
+            else:
+                return no_store_response({"detail": "Finish the current board lesson first."}, 409)
+        class_code = request.data.get("class_code")
+        portable = isinstance(class_code, str) and bool(class_code.strip())
         now = timezone.now()
-        if not grant or grant.expires_at <= now or not eligible(room, grant.teacher):
-            return denied
+        if portable:
+            from .portable_pin import teacher_for_pin
+            teacher = teacher_for_pin(now.astimezone(NEPAL).date(), pin)
+            if teacher is None:
+                return denied
+            room = Classroom.objects.select_for_update().filter(
+                class_code__iexact=class_code.strip(), organization__isnull=True,
+            ).first()
+            if room is None or not eligible(room, teacher):
+                return denied
+            # Never replace a live lesson, including a personal-device lesson.
+            finish_expired_boards(room)
+            if TeachingSession.objects.filter(classroom=room, status="active").exists():
+                return no_store_response({"detail": "Finish the current lesson first."}, 409)
+            existing = IndependentBoardPass.objects.select_for_update().filter(
+                classroom=room, teacher=teacher,
+            ).first()
+            if existing:
+                existing.delete()
+            grant = IndependentBoardPass.objects.create(
+                classroom=room, teacher=teacher, expires_at=now + timedelta(hours=24),
+            )
+        else:
+            pending = IndependentBoardPass.objects.filter(pin_digest=digest("pin", pin), session=None)
+            room_id = pending.values_list("classroom_id", flat=True).first()
+            if not room_id:
+                return denied
+            room = Classroom.objects.select_for_update().get(pk=room_id)
+            grant = pending.select_for_update().filter(classroom=room).first()
+            now = timezone.now()
+            if not grant or grant.expires_at <= now or not eligible(room, grant.teacher):
+                return denied
         finish_expired_boards(room)
         try:
             lesson = start_teaching_session(classroom=room, user=grant.teacher, mode="classroom")
         except ValidationError:
+            if portable:
+                grant.delete()
             return no_store_response({"detail": "Finish the current lesson first."}, 409)
         lesson.current_stage = {"board_turn": {"independent": str(grant.pk)}}
         lesson.save(update_fields=["current_stage"])
@@ -161,7 +196,8 @@ class IndependentClaimView(RestrictedBoardAPIView):
         grant.session = lesson
         grant.pin_digest = None
         grant.token_digest = digest("token", token)
-        grant.expires_at = min(grant.expires_at, now + timedelta(hours=4))
+        if not portable:
+            grant.expires_at = min(grant.expires_at, now + timedelta(hours=4))
         grant.save()
         if SESSION_KEY in request._request.session:
             logout(request._request)
