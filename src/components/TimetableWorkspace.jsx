@@ -12,9 +12,10 @@ import {
 import { scheduleForDate, lessonStatusLabel } from '../lib/classroomDaySchedule'
 import {
   WEEK_DAYS, weekDates, weekStart, addDays, shortDate, validIsoDay,
-  futureTimetableDraft, editableWeeklyRules, verifiedWeeklySaveReceipt, timetablePayload, validateTimetable, clockMinutes,
+  addLessonToDay, routinePreviewDate, futureTimetableDraft, editableWeeklyRules, verifiedWeeklySaveReceipt, timetablePayload, validateTimetable, clockMinutes,
 } from '../lib/timetableModel'
 import { timetableTeacherCandidates } from '../lib/institutionClasses'
+import WeeklyRoutine from './WeeklyRoutine'
 import TimetableEditor from './TimetableEditor'
 import TimetableDatePage from './TimetableDatePage'
 
@@ -76,6 +77,8 @@ export default function TimetableWorkspace({
   const [notice, setNotice] = useState('')
   const [draft, setDraft] = useState(null)
   const [extraDraft, setExtraDraft] = useState(null)
+  const [classQuery, setClassQuery] = useState('')
+  const [byDate, setByDate] = useState(false)
   const [blockId, setBlockId] = useState('')
   const versionRef = useRef(0)
   const openRef = useRef(0)
@@ -139,7 +142,7 @@ export default function TimetableWorkspace({
   }, [orgId])
 
   useEffect(() => {
-    setDraft(null); setExtraDraft(null); setBlockId('')
+    setDraft(null); setExtraDraft(null); setBlockId(''); setClassQuery('')
     setError(''); setNotice(''); baselineRef.current = ''
   }, [classroom?.id, orgId])
 
@@ -213,7 +216,7 @@ export default function TimetableWorkspace({
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [draft, extraDraft, dateDirty, view, saving])
-  const beginEdit = (newBlock = false, skipExtraGuard = false) => {
+  const beginEdit = (newBlock = false, skipExtraGuard = false, weekday = null) => {
     if (!classroom || saving || saveLock.current) return
     if (!routinesReady) { setError('Load the existing timetable before editing.'); return }
     if (!shiftsReady) { setError('Wait for classroom records to load before editing.'); return }
@@ -221,13 +224,21 @@ export default function TimetableWorkspace({
     const initial = futureTimetableDraft(newBlock ? null : selectedRule, {
       classroom, rooms, selectedDate: targetDate,
     })
+    const beforeDayEdit = payloadDirty(initial)
+    if (weekday !== null && initial.id) {
+      initial.selectedDay = weekday
+      if (!initial.activeDays.includes(weekday)) {
+        initial.activeDays.push(weekday)
+        initial.byDay = addLessonToDay(initial.byDay, weekday)
+      }
+    }
     if (newBlock && classRoutines.length) {
       initial.label = 'Afternoon classes'
       initial.byDay[initial.selectedDay] = [{
         start_time: '12:00', end_time: '12:40', subject: '', teacher_id: '',
       }]
     }
-    baselineRef.current = payloadDirty(initial)
+    baselineRef.current = weekday === null ? payloadDirty(initial) : beforeDayEdit
     setDraft(initial); setExtraDraft(null); setError(''); setNotice('')
     setView('weekly')
   }
@@ -290,7 +301,9 @@ export default function TimetableWorkspace({
       baselineRef.current = ''
       setDraft(null)
       setBlockId(result.data.id)
-      setNotice('Timetable saved from ' + payload.effective_from + '.')
+      const preview = routinePreviewDate(draft, date)
+      onDateChange(preview)
+      setNotice('Timetable saved from ' + payload.effective_from + (draft.enabled ? '.' : '. This timetable is paused.'))
       setView('overview')
       await reloadAll()
     } catch {
@@ -480,7 +493,7 @@ export default function TimetableWorkspace({
       loading={loading} saving={saving} error={error}
       extraDraft={extraDraft} onSetExtraDraft={setExtraDraft} onOpenExtra={openExtra}
       onCloseExtra={() => setExtraDraft(null)} onSaveExtra={saveExtra}
-      onBack={() => { dateDirtyRef.current = false; setExtraDraft(null); setError(''); onDateChange(targetDate); setView('overview') }}
+      onBack={() => { dateDirtyRef.current = false; setExtraDraft(null); setError(''); setByDate(true); onDateChange(targetDate); setView('overview') }}
       onSaveDate={saveDate} onSkip={skipDay} onRestore={restoreDay} onRestoreRegular={restoreRegular}
       onCancelExtra={cancelExtra} canChange={dateEditable} canRestore={dateRestorable}
       shiftsReady={shiftsReady}
@@ -488,34 +501,55 @@ export default function TimetableWorkspace({
       onEditWeekly={() => { dateDirtyRef.current = false; setExtraDraft(null); beginEdit(false, true) }}/>
   </section>
 
+  const showRoutine = selectedRule && !byDate && routinesReady
   const current = days.find((d) => d.date === date) || { date, rows: [] }
   const lessons = current.rows.flatMap((row) => row.status === 'cancelled'
     ? [] : (row.lessonPeriods || []).map((item) => ({ ...item, owner: row })))
     .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
   const extraRows = current.rows.filter((row) => row.kind === 'one-time' && row.status !== 'cancelled')
   const week = weekStart(date)
+  const switchClass = id => {
+    if (extraDraft && !window.confirm('Discard the extra class form?')) return
+    setClassQuery('')
+    onSelectClass?.(id)
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.set('ttClass', id)
+      return next
+    })
+  }
+  const query = classes.length > 5 ? classQuery.trim().toLowerCase() : ''
+  const matchingClasses = query ? classes.filter(item => item.name.toLowerCase().includes(query)) : []
+  const scheduled = new Set(editableWeeklyRules(routines, nepalDate()).filter(r => r.enabled !== false).map(r => String(r.class_id)))
   const weekLabel = shortDate(week) + ' – ' +
     shortDate(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })
   return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3" aria-label="Timetable workspace">
     {dailyDataStatus}
+    {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[13px] font-medium text-emerald-800">{notice}</p>}
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-[23px] font-bold tracking-tight text-ink">Timetable</h2>
         <p className="mt-1 text-[12px] text-muted">{classroom.name} · Nepal time</p>
       </div>
-      <button type="button" className={primary} disabled={loading || saving || !shiftsReady} onClick={() => beginEdit(false)}>
+      <div className="flex flex-wrap items-center gap-2">
+      {selectedRule && <div className="inline-flex rounded-lg border border-line bg-white p-1" role="group" aria-label="Timetable view">
+        {['Weekly routine', 'By date'].map((label, i) => <button key={label} type="button" aria-pressed={byDate === Boolean(i)}
+          className={'focus-ring min-h-9 rounded-md px-3 text-[13px] font-semibold ' + (byDate === Boolean(i) ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}
+          onClick={() => setByDate(Boolean(i))}>{label}</button>)}
+      </div>}
+      {(!selectedRule || showRoutine) && <button type="button" className={primary} disabled={loading || saving || !shiftsReady} onClick={() => beginEdit(false)}>
         <Pencil size={15}/> {selectedRule ? 'Edit weekly timetable' : 'Set up timetable'}
-      </button>
+      </button>}
+      </div>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {classes.length > 1 && <select aria-label="Choose class" className={field}
-          value={classroom.id} onChange={(event) => {
-            onSelectClass?.(event.target.value)
-            setParams((p) => { const q = new URLSearchParams(p); q.set('ttClass', event.target.value); return q })
-          }}>
-          {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        {classes.length > 1 && <select aria-label="Choose class" className={field + ' max-w-full'}
+          value={classroom.id} disabled={saving} onChange={event => switchClass(event.target.value)}>
+          {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>}
+        {classes.length > 5 && <input type="search" className={field + ' max-w-full'} aria-label="Find class routine"
+          placeholder="Find a class…" value={classQuery} onChange={event => setClassQuery(event.target.value)}/>}
         {editableRoutines.length > 1 && <select aria-label="Choose teaching block" className={field}
           value={selectedRule?.id || ''} onChange={(event) => setBlockId(event.target.value)}>
           {editableRoutines.map((r) => <option key={r.id} value={r.id}>
@@ -524,7 +558,7 @@ export default function TimetableWorkspace({
         </select>}
         {selectedRule?.room_name && <span className="text-[12px] text-muted">Weekly room · {selectedRule.room_name}</span>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      {!showRoutine && <div className="flex flex-wrap items-center gap-2">
         <button type="button" aria-label="Previous week" className={outline + ' !px-2'}
           onClick={() => onDateChange(addDays(date, -7))}><ChevronLeft size={17}/></button>
         <span className="min-w-[145px] text-center text-[12px] font-semibold text-ink">{weekLabel}</span>
@@ -538,9 +572,20 @@ export default function TimetableWorkspace({
             className="absolute inset-0 cursor-pointer opacity-0"
             onChange={(e) => { if (e.target.value) onDateChange(e.target.value) }}/>
         </label>
-      </div>
+      </div>}
     </div>
 
+    {query && <section aria-label="Matching classes" className="max-h-56 divide-y divide-line overflow-auto rounded-xl border border-line bg-white">
+      {matchingClasses.map(item => <button key={item.id} type="button" disabled={saving}
+        className="focus-ring flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left text-[13px] font-semibold hover:bg-subtle"
+        onClick={() => switchClass(item.id)}>
+        <span className="break-words">{item.name}</span>
+        <span className="shrink-0 text-xs text-muted">{scheduled.has(String(item.id)) ? 'Weekly routine' : 'No active routine'}</span>
+      </button>)}
+      {!matchingClasses.length && <p role="status" className="p-3 text-sm text-muted">No matching classes</p>}
+    </section>}
+    {showRoutine ? <WeeklyRoutine rule={selectedRule} teachers={teachers} disabled={loading || saving || !shiftsReady}
+      onEdit={day => beginEdit(false, false, day)}/> : <>
     <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-[#E0E8F3] bg-white" aria-label="Timetable dates">
       {days.map((item, i) => {
         const count = item.rows.reduce((n, r) => n + (r.status === 'cancelled' ? 0 : r.periodCount), 0)
@@ -613,11 +658,11 @@ export default function TimetableWorkspace({
           {current.rows.some(r => r.roomSource === 'unknown') && <span>Room information is missing from some class records.</span>}
         </footer>}
     </section>
-    {classRoutines.length > 0 && <button type="button" disabled={!shiftsReady} onClick={() => beginEdit(true)}
+    </>}
+    {showRoutine && <button type="button" disabled={!shiftsReady} onClick={() => beginEdit(true)}
       className="focus-ring text-[12px] font-semibold text-[#456A98] hover:text-brand">
       <Plus size={13} className="mr-1 inline"/> Add another teaching block
     </button>}
-    {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
     {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] font-semibold text-danger-strong">
       {error} <button className="ml-1 underline" type="button" onClick={refreshRoutines}>Retry</button>
     </p>}

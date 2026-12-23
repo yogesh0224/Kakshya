@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   WEEK_DAYS, SCHOOL_DAYS, weekDates, weekdayOf,
-  timetableDraft, timetablePayload, validateTimetable,
+  timetableDraft, timetablePayload, validateTimetable, repeatRoutine, routinePreviewDate,
   copyLessonsBetweenDays, addLessonToDay, copyWouldReplaceLessons, lessonEntryDefaults,
 } from '../src/lib/timetableModel.js'
 
@@ -157,4 +157,37 @@ test('weekly editing defaults to a future date and excludes historical predecess
   }
   assert.equal(verifiedWeeklySaveReceipt({ ...payload, id: 'old', revision: 4 }, draft, payload, today), false)
   assert.equal(verifiedWeeklySaveReceipt({ ...payload, id: 'old', revision: 4 }, { ...draft, original_effective_from: tomorrow }, payload, today), true)
+})
+
+test('selecting new repeat days keeps typed lessons and removes the initial day', () => {
+  const initial = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
+  initial.byDay[1] = [lesson()]
+  const empty = repeatRoutine(initial, [])
+  assert.ok(validateTimetable(empty))
+  const next = repeatRoutine(empty, [0, 2, 4])
+  assert.equal(validateTimetable(next), null)
+  assert.deepEqual(next.byDay[1], [])
+  assert.deepEqual(next.byDay[4], [lesson()])
+  assert.equal(next.selectedDay, 0)
+  assert.deepEqual(timetablePayload(next).periods[0].weekdays, [0, 2, 4])
+  assert.notEqual(next.byDay[0][0], next.byDay[4][0])
+  assert.deepEqual(initial.activeDays, [1])
+})
+
+test('the shared routine never replaces a customized or existing schedule', () => {
+  const draft = repeatRoutine(timetableDraft(null, { classroom, rooms }), SCHOOL_DAYS)
+  assert.equal(draft.activeDays.length, 6)
+  for (const other of [{ ...draft, repeatTogether: false }, { ...draft, id: 'saved' }]) {
+    other.byDay[0] = [lesson('English')]
+    assert.equal(repeatRoutine(other, [2]), other)
+    assert.equal(other.byDay[0][0].subject, 'English')
+  }
+})
+
+test('saving shows a scheduled day within the effective dates', () => {
+  const draft = { enabled: true, effective_from: '2026-11-17', activeDays: [0, 2] }
+  assert.equal(routinePreviewDate(draft, '2026-11-16'), '2026-11-18')
+  assert.equal(routinePreviewDate(draft, '2026-11-23'), '2026-11-23')
+  assert.equal(routinePreviewDate({ ...draft, effective_until: '2026-11-20' }, '2026-11-19'), '2026-11-18')
+  assert.equal(routinePreviewDate({ ...draft, enabled: false }, '2026-11-19'), '2026-11-19')
 })

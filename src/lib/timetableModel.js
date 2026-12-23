@@ -89,6 +89,7 @@ export function timetableDraft(rule, { classroom, rooms = [], selectedDate = nep
     room_id: rule?.room_id || room?.id || '',
     label: rule?.label || 'Weekly classes',
     activeDays,
+    repeatTogether: !rule,
     selectedDay: defaultDay,
     byDay,
     effective_from: rule?.effective_from || nepalDate(),
@@ -240,4 +241,32 @@ export function verifiedWeeklySaveReceipt(value, draft, payload, decisionDay = n
   return value.id !== draft.id && value.supersedes_id === draft.id && value.revision === 0 &&
     value.previous_revision === draft.revision + 1 &&
     value.previous_effective_until === addDays(payload.effective_from, -1)
+}
+
+// The first draft is one lesson list with a set of weekdays. Materialize
+// independent rows so validation, teacher assignment and saving use one model.
+export function repeatRoutine(draft, days = draft.activeDays) {
+  if (draft.id || !draft.repeatTogether) return draft
+  const selected = WEEK_DAYS.map(day => day.index).filter(day => days.includes(day))
+  const source = draft.byDay[draft.selectedDay]
+  const byDay = blankDayMap()
+  const selectedDay = selected.includes(draft.selectedDay) ? draft.selectedDay : selected[0] ?? draft.selectedDay
+  // Keep the unsaved lesson list while switching the only selected day.
+  for (const day of selected.length ? selected : [selectedDay]) byDay[day] = source.map(cloneLesson)
+  return { ...draft, byDay, selectedDay, activeDays: selected }
+}
+
+export function routinePreviewDate(draft, browsingDate) {
+  const start = draft.effective_from
+  const end = draft.effective_until
+  if (!draft.enabled || !validIsoDay(start)) return browsingDate
+  const anchor = browsingDate >= start && (!end || browsingDate <= end) ? browsingDate : start
+  for (const base of [anchor, start]) {
+    for (let offset = 0; offset < 7; offset++) {
+      const date = addDays(base, offset)
+      if (end && date > end) break
+      if (draft.activeDays.includes(weekdayOf(date))) return date
+    }
+  }
+  return browsingDate
 }

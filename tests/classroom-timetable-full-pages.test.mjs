@@ -123,7 +123,7 @@ test('weekly save is blocked if classroom records become unavailable mid-edit', 
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(workspace, /if \(!shiftsReady\) \{/)
   assert.match(workspace, /canSave=\{shiftsReady\}/)
-  assert.ok(editor.includes('disabled={saving || !canSave || teacherPicker.busy || Boolean(teacherPicker.error) || !teacherPicker.assigned.length}'))
+  assert.ok(editor.includes('disabled={saving || !draft.activeDays.length || !canSave || teacherPicker.busy || Boolean(teacherPicker.error) || !teacherPicker.assigned.length}'))
   assert.match(coordinator, /Could not load classroom records\. Please retry/)
 })
 

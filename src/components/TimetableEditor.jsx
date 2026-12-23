@@ -4,7 +4,7 @@ import {
   ArrowLeft, Check, ChevronDown, Copy, Ellipsis, Plus, Trash2, X,
 } from 'lucide-react'
 import {
-  WEEK_DAYS, SCHOOL_DAYS, addLessonToDay, clockMinutes, clockString,
+  repeatRoutine, WEEK_DAYS, SCHOOL_DAYS, addLessonToDay, clockMinutes, clockString,
   copyLessonsBetweenDays, validateTimetable, copyWouldReplaceLessons, lessonEntryDefaults, addDays,
 } from '../lib/timetableModel'
 
@@ -18,7 +18,7 @@ const duration = (from, to) => {
 }
 
 export default function TimetableEditor({
-  draft, setDraft, classroom, rooms, teacherPicker, saving, error, canSave = true,
+  draft, setDraft: updateDraft, classroom, rooms, teacherPicker, saving, error, canSave = true,
   onClose, onSave, onOpenRooms,
 }) {
   const [copyOpen, setCopyOpen] = useState(false)
@@ -30,6 +30,12 @@ export default function TimetableEditor({
   const [breakLength, setBreakLength] = useState('0')
   if (!draft) return null
 
+  const together = draft.repeatTogether && !draft.id
+  const setDraft = change => updateDraft(previous => previous ? repeatRoutine(change(previous)) : previous)
+  const setDays = days => {
+    updateDraft(previous => repeatRoutine(previous, days))
+    setLocalError(''); setRowMenu(-1)
+  }
   const day = WEEK_DAYS.find((d) => d.index === draft.selectedDay) || WEEK_DAYS[0]
   const active = draft.activeDays.includes(day.index)
   const rows = draft.byDay[day.index] || []
@@ -131,7 +137,7 @@ export default function TimetableEditor({
         <h2 className="text-[21px] font-bold tracking-tight text-ink lg:text-[19px]">
           {draft.id ? 'Edit weekly timetable' : 'Set up weekly timetable'}
         </h2>
-        <p className="text-[12px] text-muted">{classroom.name} · {day.name} · Repeats every week</p>
+        <p className="text-[12px] text-muted">{together ? classroom.name : <>{classroom.name} · {day.name} · Repeats every week</>}</p>
         {draft.id && <p className="text-[12px] text-muted">Earlier dates and recorded lessons stay unchanged.</p>}
         {draft.id && <label className="block text-[12px] font-semibold text-[#52637D]">Apply changes from
           <input aria-label="Apply changes from" className={field + ' mt-1'} type="date" min={addDays(nepalToday(), 1)}
@@ -153,7 +159,35 @@ export default function TimetableEditor({
     <fieldset disabled={saving} className="min-w-0 border-0 p-0">
     <div className="grid min-w-0 grid-cols-1 gap-3">
       <nav aria-label="Edit timetable weekday" className="min-w-0">
-        <div className="grid grid-cols-7 gap-0.5 rounded-xl border border-line bg-white p-1 sm:gap-1">
+        {together ? <section className="space-y-2 rounded-xl border border-line bg-white p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-ink">Repeat every week</h3>
+            <button type="button" onClick={() => setDays(SCHOOL_DAYS)}
+              className="focus-ring min-h-9 rounded-lg px-2 text-[13px] font-semibold text-brand hover:bg-brand-soft">Select Sun–Fri</button>
+          </div>
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
+            {WEEK_DAYS.map(item => {
+              const checked = draft.activeDays.includes(item.index)
+              return <button key={item.index} type="button" aria-label={item.name} aria-pressed={checked}
+                onClick={() => setDays(checked ? draft.activeDays.filter(d => d !== item.index) : [...draft.activeDays, item.index])}
+                className={'focus-ring flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg border text-[11px] font-semibold sm:text-sm ' +
+                  (checked ? 'border-brand bg-brand text-white' : 'border-line text-muted hover:bg-subtle')}>
+                {checked && <Check aria-hidden="true" size={14} className="hidden sm:block"/>}
+                {item.short}
+              </button>
+            })}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-[13px]">
+            <p role="status" className={draft.activeDays.length ? 'text-muted' : 'text-danger-strong'}>
+              {draft.activeDays.length ? 'The lessons below repeat on each selected day.' : 'Select at least one day.'}
+            </p>
+            <button type="button" disabled={!draft.activeDays.length}
+              className="focus-ring min-h-10 rounded font-semibold text-brand disabled:opacity-50"
+              onClick={() => { setDraft(p => ({ ...p, repeatTogether: false })); setRowMenu(-1) }}>
+              Customize individual days
+            </button>
+          </div>
+        </section> : <div className="grid grid-cols-7 gap-0.5 rounded-xl border border-line bg-white p-1 sm:gap-1">
           {WEEK_DAYS.map((item) => {
             const on = draft.activeDays.includes(item.index)
             const count = draft.byDay[item.index]?.length || 0
@@ -170,22 +204,22 @@ export default function TimetableEditor({
               </span>
             </button>
           })}
-        </div>
+        </div>}
       </nav>
 
       <div className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <h3 className="text-[18px] font-bold tracking-tight text-ink">{day.name}</h3>
+            <h3 className="text-[18px] font-bold tracking-tight text-ink">{together ? 'Lessons' : day.name}</h3>
 
           </div>
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-[#F7F9FD] px-3 py-2 text-[12px] font-semibold text-[#50617B]">
+          {!together && <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-[#F7F9FD] px-3 py-2 text-[12px] font-semibold text-[#50617B]">
             <input type="checkbox" disabled={saving} checked={active} onChange={toggleDay} className="h-4 w-4 accent-[#155EEF]"/>
             Classes on this day
-          </label>
+          </label>}
         </div>
 
-        {!active ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#DBE4F0] bg-[#FAFBFE] px-4 py-8">
+        {!active && !together ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#DBE4F0] bg-[#FAFBFE] px-4 py-8">
           <span className="text-[13px] text-muted">No classes on {day.name}.</span>
           <button type="button" className={outline} onClick={toggleDay}><Plus size={15}/> Add classes</button>
         </div> : <>
@@ -253,7 +287,7 @@ export default function TimetableEditor({
             </details>
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <button type="button" className={outline} onClick={() => append(null)} disabled={saving}><Plus size={15}/> Add lesson</button>
-              <button type="button" className={outline} onClick={openCopy} disabled={saving || !rows.length}><Copy size={14}/> Copy to other days</button>
+              {!together && <button type="button" className={outline} onClick={openCopy} disabled={saving || !rows.length}><Copy size={14}/> Copy to other days</button>}
               {copyNotice && <span role="status" className="text-[11px] font-semibold text-[#23764E]"><Check size={13} className="mr-1 inline"/>{copyNotice}</span>}
             </div>
           </div>
@@ -312,7 +346,7 @@ export default function TimetableEditor({
           </p>
           <div className="flex items-center gap-2">
             <button type="button" onClick={onClose} className={outline} disabled={saving}>Cancel</button>
-            <button type="button" onClick={onSave} className={primary} disabled={saving || !canSave || teacherPicker.busy || Boolean(teacherPicker.error) || !teacherPicker.assigned.length}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
+            <button type="button" onClick={onSave} className={primary} disabled={saving || !draft.activeDays.length || !canSave || teacherPicker.busy || Boolean(teacherPicker.error) || !teacherPicker.assigned.length}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
           </div>
         </footer>
       </div>
