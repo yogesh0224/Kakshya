@@ -31,7 +31,7 @@ test('teacher home has one lesson-history surface and keeps retries and teaching
   const app = source('App.jsx')
   assert.match(teacher, /function TeachingHomeHero/)
   assert.match(teacher, /Ready to teach\?/)
-  assert.match(teacher, /Prepare to teach/)
+  assert.match(teacher, /Teach on this device/)
   assert.match(teacher, /function RecentLessonsCard/)
   assert.match(teacher, /memories\.length > 0 \|\| memoryLoading \|\| memoryError/)
   assert.match(teacher, /Saved lesson history could not be verified/)

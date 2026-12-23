@@ -209,14 +209,9 @@ export async function startServerTeachingSession(classId, mode) {
       }
     }
 
-    if (response.status === 400 || response.status === 409) {
-      const retryActive = await fetchActiveTeachingSession(classId)
-      if (retryActive.ok && retryActive.session) return { ...retryActive, resumed: true }
-    }
-
     return {
       ok: false,
-      error: apiError(payload, 'Could not start this teaching session.'),
+      error: apiError(payload, response.status >= 500 ? 'The teaching server could not open this lesson. Check the backend logs and database migrations, then retry.' : 'Could not start this teaching session (HTTP ' + response.status + ').'),
     }
   } catch {
     return { ok: false, error: 'Could not reach the teaching service.' }

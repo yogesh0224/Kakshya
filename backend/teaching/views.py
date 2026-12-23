@@ -137,15 +137,16 @@ def member_session_or_403(request, session_id):
 
 
 class StartTeachingSessionView(PrivateClassroomResponseMixin, APIView):
+    @transaction.atomic
     def post(self, request, class_id):
-        classroom = get_object_or_404(Classroom, id=class_id)
+        classroom = get_object_or_404(Classroom.objects.select_for_update(), id=class_id)
         if not has_teaching_entitlement(request.user):
             return Response(
                 {"detail": "Teaching access is required to start a teaching session."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         if not active_teacher_membership(request.user, classroom):
-            return Response(status=status.HTTP_403_FORBIDDEN)
+            return Response({"detail": "You are not an active teacher of this class."}, status=status.HTTP_403_FORBIDDEN)
         # A personal account is not a substitute for scheduled board approval.
         if classroom.organization_id:
             return Response(

@@ -39,7 +39,7 @@ test('curriculum uses the existing teacher access boundary and does not write pr
   const app = read('src/App.jsx'), header = read('src/components/ClassWorkspaceHeader.jsx')
   const page = read('src/pages/ClassCurriculumPage.jsx')
   assert.match(app, /path="\/classes\/:classId\/curriculum" element=\{<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassCurriculumPage \/>/)
-  assert.match(header, /label: 'Curriculum', suffix: '\/curriculum'/)
+  assert.doesNotMatch(header, /label: 'Curriculum', suffix: '\/curriculum'/)
   assert.match(page, /getNebCourse\(params.get\('grade'\)\)/)
   assert.match(page, /No class progress is recorded/)
   assert.doesNotMatch(page, /localStorage|sessionStorage|requestKakshya|fetch\(/)

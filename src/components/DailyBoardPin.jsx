@@ -65,7 +65,7 @@ export default function DailyBoardPin({ item, label = 'Daily board PIN' }) {
         <h2 id={id} className="text-xl font-semibold">Your daily PIN</h2>
         <button type="button" aria-label="Close" onClick={() => modal.current.close()} className="focus-ring rounded-lg p-2 text-muted"><X size={20}/></button>
       </div>
-      <p className="mt-2 text-sm text-muted">Use the same PIN at your personal classes and assigned institution boards.</p>
+      <p className="mt-2 text-sm text-muted">On a shared board, enter this PIN to open a personal class or an assigned institution lesson. On your own device, simply start teaching.</p>
       {pin ? <div className="my-5 rounded-xl bg-brand-soft p-4 text-center">
         <p className="select-all font-mono text-2xl font-semibold tracking-wide text-brand">{pin.match(/.{4}/g).join(' ')}</p>
         <p className="mt-2 text-xs text-muted">Valid on {date} · Nepal time</p>
@@ -74,7 +74,7 @@ export default function DailyBoardPin({ item, label = 'Daily board PIN' }) {
       {error && <p role="alert" className="my-3 text-sm text-danger-strong">{error}</p>}
       {item && <div className="rounded-lg border border-line p-3">
         <p className="text-sm font-semibold">{item.name || item.title}</p>
-        <p className="mt-1 break-all text-sm text-muted">Open {window.location.host}/board · class code <strong className="select-all text-ink">{item.joinCode || item.classCode || 'See class overview'}</strong></p>
+        <p className="mt-1 break-all text-sm text-muted">Open {window.location.host}/board, enter your PIN and choose this class.</p>
       </div>}
       {boardPass?.connected && <div className="mt-3 rounded-lg border border-line p-3 text-sm">
         <p className="font-semibold">Board connected</p>

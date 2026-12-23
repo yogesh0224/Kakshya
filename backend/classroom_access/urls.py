@@ -1,6 +1,7 @@
 """Coordinator preparation routes only; no board authorization endpoints."""
 from django.urls import path
 from .portable_pin import PortableTeacherPinView
+from .personal_routine import PersonalRoutineView, PersonalRoutineDetailView
 
 from .lobby_views import (
     ClassCsrfView, ClassLoginView, ClassLobbyView, ClassLogoutView,
@@ -49,6 +50,8 @@ from .independent import TeacherBoardPassView, IndependentClaimView, Independent
 independent = "classroom-access/independent/"
 desk = independent + "<uuid:shift_id>/teaching/"
 urlpatterns = [
+    path("classroom-access/personal-routine/", PersonalRoutineView.as_view()),
+    path("classroom-access/personal-routine/<uuid:slot_id>/", PersonalRoutineDetailView.as_view()),
     path("classroom-access/teacher-daily-pin/", PortableTeacherPinView.as_view(), name="portable-teacher-pin"),
     path("classes/<uuid:class_id>/board-pin/", TeacherBoardPassView.as_view()),
     path(independent + "claim/", IndependentClaimView.as_view()),

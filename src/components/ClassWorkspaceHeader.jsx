@@ -1,4 +1,3 @@
-import BoardPinButton from './BoardPinButton'
 import { useState } from 'react'
 import {
   Check,
@@ -12,9 +11,7 @@ import { Link, NavLink } from 'react-router-dom'
 const tabs = [
   { label: 'Overview', suffix: '' },
   { label: 'Resources', suffix: '/resources' },
-  { label: 'Curriculum', suffix: '/curriculum' },
   { label: 'Past lessons', suffix: '/memories' },
-  { label: 'Students', suffix: '/students' },
 ]
 
 function ClassWorkspaceHeader({ item, showActions = true }) {
@@ -83,7 +80,6 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
 
           {showActions && (!item.operationalStatus || item.operationalStatus === 'active') ? (
             <div className="flex flex-wrap items-center gap-2 max-[369px]:w-full max-[369px]:flex-col max-[369px]:items-stretch">
-              <BoardPinButton key={item.id} item={item} />
               <Link
                 to={item.serverBacked && item.organizationId
                   ? '/institution-workspace/' + encodeURIComponent(item.organizationId)

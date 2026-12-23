@@ -19,7 +19,6 @@ import {
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import DailyBoardPin from '../components/DailyBoardPin'
-import BoardPinButton from '../components/BoardPinButton'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
@@ -205,7 +204,7 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
             ? <Radio size={16} strokeWidth={1.9} className="text-success" aria-hidden="true" />
             : <CalendarDays size={16} strokeWidth={1.9} className="text-brand" aria-hidden="true" />}
           <p className="text-[12px] font-semibold text-ink">
-            {live && !item.serverBacked ? 'Happening now' : learning ? 'Continue learning' : 'Continue teaching'}
+            {live && !item.serverBacked ? 'Happening now' : learning ? 'Continue learning' : 'Your class'}
           </p>
         </div>
       </div>
@@ -243,9 +242,8 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
           >
             {live ? <Video size={16} strokeWidth={2} /> : <ArrowRight size={15} strokeWidth={2} />}
             {managed ? 'Board access & PIN' : learning ? live ? 'Join live class' : 'Open class'
-              : live && !item.serverBacked ? 'Open live class' : 'Prepare to teach'}
+              : live && !item.serverBacked ? 'Open live class' : 'Teach on this device'}
           </Link>
-          {!learning && !live && !managed && <BoardPinButton key={item.id} item={item} />}
           {!learning && latestMemory ? (
             <Link to={'/classes/' + item.id + '/memory/' + latestMemory.id}
               title={'Review: ' + getReadableMemoryTitle(latestMemory, item.subject)}
@@ -492,7 +490,8 @@ function WorkspaceHome() {
     ? getTeachingClassIds(session?.userId).map(resolveClass).filter(Boolean)
     : []
   const learning = getLearningClassIds(session?.userId).map(resolveClass).filter(Boolean)
-  const focus = chooseFocus(teaching, learning)
+  const candidateFocus = chooseFocus(teaching, learning)
+  const focus = teaching.length > 1 && candidateFocus?.mode === 'teaching' && candidateFocus.item.state !== 'live' ? null : candidateFocus
   const creationAvailable = canCreateClass(session?.userId)
   const [memoryRevision, setMemoryRevision] = useState(0)
   const [memoryState, setMemoryState] = useState(null)
@@ -534,7 +533,7 @@ function WorkspaceHome() {
     : getLatestClassMemory(focusedClassId)
   void memoryRevision
 
-  const primaryMode = focus?.mode || (learning.length ? 'learning' : teaching.length ? 'teaching' : 'learning')
+  const primaryMode = focus?.mode || (teaching.length ? 'teaching' : 'learning')
   const primarySource = primaryMode === 'teaching' ? teaching : learning
   const primaryItems = focus?.item
     ? [
@@ -573,14 +572,14 @@ function WorkspaceHome() {
           <h1 className="ui-page-title min-w-0 break-words text-ink">
             {greetingForNow()}, {session?.name?.split(' ')[0] || 'there'}.
           </h1>
-          <div className="flex flex-wrap items-center gap-2">{teachingEnabled && <DailyBoardPin/>}<WorkspaceSummary teaching={teaching} learning={learning} /></div>
+          <div className="flex flex-wrap items-center gap-2">{teachingEnabled && <><Link to="/my-routine" className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-sm font-semibold text-brand"><CalendarDays size={16}/> My routine</Link><DailyBoardPin/></>}</div>
         </header>
 
-        <div className="app-stagger">
+        {focus && <div className="app-stagger">
           <FocusPanel focus={focus}
             latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError}
             onRetryMemory={() => setMemoryRetry((value) => value + 1)} />
-        </div>
+        </div>}
 
         {primaryItems.length ? (
           <div className="app-stagger mt-3.5 grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(240px,30%)] lg:items-start">

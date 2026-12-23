@@ -1740,10 +1740,11 @@ test('teachers can browse all committed memories and recover from API failures',
   assert.match(memory, /Teach again with these materials/)
 })
 
-test('in-person preflight shows materials and past lessons instead of disabled remote choices', () => {
+test('personal preflight shows materials and clear own-device access instead of disabled remote choices', () => {
   const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   assert.match(preflight, /Prepare lesson/)
-  assert.match(preflight, /Past lessons/)
+  assert.match(preflight, /Teaching on this device · no PIN needed/)
+  assert.doesNotMatch(preflight, /BoardPinButton|Past lessons/)
   assert.match(preflight, /Teaching materials/)
   assert.match(preflight, /No materials selected — start directly on a whiteboard/)
   assert.match(preflight, /<StartSummary/)
@@ -3577,7 +3578,7 @@ test('teacher prep batch prioritizes an authorized teaching action over learner 
   assert.match(source, /verifiedScope && memoryState\.status === 'ready' \? memoryState\.memory : null/)
   assert.match(source, /to=\{'\/classes\/' \+ item\.id \+ '\/memory\/' \+ latestMemory\.id\}/)
   assert.match(source, /Retry lessons/)
-  assert.match(source, /Prepare to teach/)
+  assert.match(source, /Teach on this device/)
   assert.match(source, /Review: \{getReadableMemoryTitle/)
   assert.match(source, /Could not verify your classes/)
   assert.doesNotMatch(source, /\{learning\.length \? <MaterialsPanel/)

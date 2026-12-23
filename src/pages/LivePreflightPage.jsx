@@ -8,7 +8,6 @@ import {
   ArrowDown,
   FileText,
   Layers,
-  NotebookTabs,
   Mic,
   MicOff,
   School,
@@ -18,7 +17,6 @@ import {
   VideoOff,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import BoardPinButton from '../components/BoardPinButton'
 import ResourceGlyph from '../components/ResourceGlyph'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
@@ -139,13 +137,13 @@ function StartSummary({
             : <Check size={17} strokeWidth={2.1} aria-hidden="true" />}
         </span>
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold text-ink">{blockers.length ? 'Check your setup' : 'Teaching desk ready'}</h2>
+          <h2 className="text-[17px] font-semibold text-ink">{blockers.length ? 'Check your setup' : 'Ready to teach'}</h2>
           <p className="mt-0.5 ui-meta text-muted">
             {blockers.length
               ? blockers[0]
               : micMutedWarning
                 ? micMutedWarning
-                : mode.shortLabel + ' · ' + selectedCount + ' ' + (selectedCount === 1 ? 'material' : 'materials')}
+                : 'This device · ' + selectedCount + ' ' + (selectedCount === 1 ? 'material' : 'materials')}
           </p>
         </div>
       </div>
@@ -584,14 +582,7 @@ function LivePreflightPage() {
               Prepare lesson
             </h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2 max-[370px]:w-full max-[370px]:[&>a]:w-full max-[370px]:[&>a]:justify-center max-[370px]:[&>button]:w-full">
-            {item.serverBacked && !item.organizationId && (!item.operationalStatus || item.operationalStatus === 'active') &&
-              <BoardPinButton key={item.id} item={item} />}
-            <Link to={'/classes/' + item.id + '/memories'}
-              className="focus-ring inline-flex h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
-              <NotebookTabs size={15} aria-hidden="true" /> Past lessons
-            </Link>
-          </div>
+          <p className="text-sm text-muted">Teaching on this device · no PIN needed</p>
         </div>
 
         {reuseSelection ? (

@@ -38,13 +38,12 @@ function shortLessonDate(value) {
 }
 
 function TeachingHomeHero({ item }) {
-  const memoryPath = '/classes/' + item.id + '/memories'
   return (
     <section className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-brand/20 bg-gradient-to-r from-brand-soft via-white to-white p-5 shadow-panel">
       <div className="min-w-0 flex-[1_1_270px]">
         <h2 className="ui-section-title text-ink">Ready to teach?</h2>
         <p className="mt-1 text-[13px] text-muted">
-          {item.serverBacked && item.organizationId ? 'Prepare materials here and teach from the paired board.' : 'Prepare your class or revisit a saved lesson.'}
+          {item.serverBacked && item.organizationId ? 'Prepare materials here and teach from the paired board.' : 'Start on your own device, or use your daily PIN on a shared board.'}
         </p>
       </div>
       <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>a]:w-full max-sm:[&>button]:w-full">
@@ -54,24 +53,19 @@ function TeachingHomeHero({ item }) {
             : '/classes/' + item.id + '/start'}
             className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong">
             <Play size={15} fill="currentColor" aria-hidden="true"/>
-            {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Prepare to teach'}
+            {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Teach on this device'}
           </Link>
         ) : (
           <span role="status" className="inline-flex items-center rounded-[9px] bg-attention-soft px-4 py-2 text-[12px] font-semibold text-attention-strong">
             Teaching unavailable · {item.operationalStatus}
           </span>
         )}
-        {item.serverBacked && !item.organizationId && (!item.operationalStatus || item.operationalStatus === 'active') &&
-          <BoardPinButton key={item.id} item={item} />}
+
         {item.serverBacked && item.organizationId && <Link to={'/classes/' + encodeURIComponent(item.id) + '/resources'}
           className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-brand hover:bg-subtle">
           Prepare materials
         </Link>}
-        <Link to={memoryPath}
-          className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
-          <NotebookTabs size={15} aria-hidden="true"/>
-          Past lessons
-        </Link>
+
       </div>
     </section>
   )
@@ -102,7 +96,7 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
       ) : null}
       {memories.length ? (
         <div className="divide-y divide-line">
-          {memories.slice(0, 3).map((memory) => {
+          {memories.slice(0, 2).map((memory) => {
             const reuse = memory.summaryOnly ? null : buildLessonReuseRequest(memory, item.id)
             return (
               <div key={memory.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -123,12 +117,7 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
                   </div>
                 </div>
                 <div className="ml-[52px] flex shrink-0 flex-wrap gap-2 sm:ml-0">
-                  {memory.summaryOnly ? (
-                    <Link to={basePath + '/memory/' + memory.id}
-                      className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-[12px] font-semibold text-[#475467] hover:bg-subtle">
-                      <Repeat2 size={14} aria-hidden="true" /> Review to reuse
-                    </Link>
-                  ) : reuse && !(item.serverBacked && item.organizationId) ? (
+                  {memory.summaryOnly ? null : reuse && !(item.serverBacked && item.organizationId) ? (
                     <Link to={basePath + '/start'} state={{ lessonReuse: reuse }}
                       className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-[12px] font-semibold text-[#475467] hover:bg-subtle">
                       <Repeat2 size={14} aria-hidden="true" /> Teach again
@@ -510,6 +499,9 @@ function ClassOverviewPage() {
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)] lg:items-start">
             <div className="min-w-0 space-y-4">
+              <ResourcesCard item={item} resources={resources}
+                loading={resourceLoading} error={resourceError}
+                onRetry={() => setResourceRetry((count) => count + 1)} />
               {(memories.length > 0 || memoryLoading || memoryError) ? (
                 <RecentLessonsCard
                   item={item}
@@ -519,17 +511,20 @@ function ClassOverviewPage() {
                   onRetry={retryMemories}
                 />
               ) : null}
-              <ResourcesCard item={item} resources={resources}
-                loading={resourceLoading} error={resourceError}
-                onRetry={() => setResourceRetry((count) => count + 1)} />
             </div>
             <div className="min-w-0 space-y-4">
+              <details className="rounded-panel border border-line bg-white p-4">
+                <summary className="cursor-pointer text-sm font-semibold text-ink">Class settings & access</summary>
+                <div className="mt-4 space-y-3">
               <AnnouncementCard
                 announcement={item.serverBacked && announcement?.classId !== item.id ? null : announcement}
                 onPost={postAnnouncement}
                 busy={announcementBusy} loading={announcementLoading} error={announcementError}
                 onRetry={() => setAnnouncementRefresh((count) => count + 1)} />
               <ClassAccessCard item={item} />
+              {item.serverBacked && !item.organizationId && <BoardPinButton key={item.id} item={item} />}
+                </div>
+              </details>
             </div>
           </div>
         </div>

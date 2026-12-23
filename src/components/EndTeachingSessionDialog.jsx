@@ -31,11 +31,11 @@ export default function EndTeachingSessionDialog({ board = false, open, elapsedL
             buttons[0].focus()
           }
         }}
-        className="live-sheet-enter w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
+        className="live-sheet-enter w-full max-w-[430px] rounded-[16px] border border-line bg-white p-6 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
 
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
-        <p id="end-class-description" className="mt-1 text-[12px] leading-4 text-muted">
-          Your handwriting and final view will be saved to Class Memory. {board ? "You can start again with your daily PIN while your period is available." : "If saving fails, you can retry without losing work."}
+        <p id="end-class-description" className="mt-2 text-sm leading-6 text-muted">
+          Your handwriting and final view will be saved to Class Memory. {board ? "You can use your daily PIN to open another eligible lesson." : "If saving fails, you can retry without losing work."}
         </p>
 
         {saving && progress && <p role="status" className="mt-3 ui-label text-brand">{progress}</p>}
@@ -45,25 +45,12 @@ export default function EndTeachingSessionDialog({ board = false, open, elapsedL
           </p>
         ) : null}
 
-        {!board && <div className="mt-4 grid grid-cols-3 gap-2">
-          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
-            <p className="text-[13px] font-semibold text-ink tabular-nums">{elapsedLabel}</p>
-            <p className="mt-0.5 text-[12px] text-muted">Duration</p>
-          </div>
-          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
-            <p className="text-[13px] font-semibold text-ink">{participantCount}</p>
-            <p className="mt-0.5 text-[12px] text-muted">Following</p>
-          </div>
-          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
-            <p className="text-[13px] font-semibold text-ink">{resourcesUsed}</p>
-            <p className="mt-0.5 text-[12px] text-muted">Resources</p>
-          </div>
-        </div>}
+        {!board && elapsedLabel && <p className="mt-3 text-sm text-muted">Lesson duration <strong className="font-semibold text-ink tabular-nums">{elapsedLabel}</strong></p>}
 
-        <div className="mt-4 grid grid-cols-[1fr_130px] gap-2">
+        <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_130px]">
           <button type="button" onClick={onEnd} disabled={saving}
             aria-busy={saving}
-            className="focus-ring h-10 rounded-control bg-danger text-[12px] font-semibold text-white hover:bg-danger-strong disabled:cursor-wait disabled:opacity-60">
+            className="focus-ring h-10 rounded-control bg-brand text-[13px] font-semibold text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-60">
             {saving ? 'Saving lesson…' : board ? 'Save & close board' : 'Save, end & review'}
           </button>
           <button ref={cancelRef} type="button" disabled={saving} onClick={onCancel}

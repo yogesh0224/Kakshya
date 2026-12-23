@@ -556,3 +556,25 @@ class PortableTeacherPin(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["teacher", "local_date"], name="one_portable_teacher_pin_per_day"),
         ]
+
+
+class PersonalTeachingSlot(models.Model):
+    """Teacher-managed reminders; never authorize a managed room or lesson."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    classroom = models.ForeignKey("classrooms.Classroom", on_delete=models.CASCADE)
+    date = models.DateField(null=True, blank=True)
+    weekday = models.PositiveSmallIntegerField(null=True, blank=True)
+    starts_at = models.TimeField()
+    ends_at = models.TimeField()
+    location = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["starts_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=(
+                models.Q(date__isnull=False, weekday__isnull=True)
+                | models.Q(date__isnull=True, weekday__gte=0, weekday__lte=6, weekday__isnull=False)
+            ), name="personal_slot_date_or_weekday"),
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")), name="personal_slot_positive_duration"),
+        ]

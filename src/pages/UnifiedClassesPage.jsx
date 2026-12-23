@@ -8,7 +8,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import BoardPinButton from '../components/BoardPinButton'
+import DailyBoardPin from '../components/DailyBoardPin'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
 import ClassRequestList from '../components/ClassRequestList'
@@ -176,6 +176,7 @@ function UnifiedClassesPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="ui-page-title text-ink">Classes</h1>
           <div className="flex flex-wrap gap-2">
+            {teachingEnabled && <><Link to="/my-routine" className="focus-ring inline-flex min-h-10 items-center rounded-lg border border-line bg-white px-3 text-sm font-semibold text-brand">My routine</Link><DailyBoardPin/></>}
             <Link
               to="/join"
               className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle"
@@ -292,7 +293,7 @@ function UnifiedClassesPage() {
                         className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft">
                         Board access &amp; PIN
                       </Link>
-                    ) : <BoardPinButton item={item} />)}
+                    ) : !item.organizationId && (!item.operationalStatus || item.operationalStatus === 'active') && !item.archived ? <Link to={'/classes/'+item.id+'/start'} className="focus-ring rounded-lg border border-line px-3 py-2 text-sm font-semibold text-brand hover:bg-brand-soft">Teach</Link> : null)}
                   </div>
                 )
               })}

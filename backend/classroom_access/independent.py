@@ -149,16 +149,26 @@ class IndependentClaimView(RestrictedBoardAPIView):
             else:
                 return no_store_response({"detail": "Finish the current board lesson first."}, 409)
         class_code = request.data.get("class_code")
-        portable = isinstance(class_code, str) and bool(class_code.strip())
+        class_id = request.data.get("class_id")
+        choose = request.data.get("choose_class") is True
+        portable = choose or bool(class_id) or (isinstance(class_code, str) and bool(class_code.strip()))
         now = timezone.now()
         if portable:
             from .portable_pin import teacher_for_pin
             teacher = teacher_for_pin(now.astimezone(NEPAL).date(), pin)
-            if teacher is None:
+            if teacher is None or not teacher.is_active or not has_teaching_entitlement(teacher):
                 return denied
-            room = Classroom.objects.select_for_update().filter(
-                class_code__iexact=class_code.strip(), organization__isnull=True,
-            ).first()
+            from .personal_routine import personal_classes
+            if choose:
+                return no_store_response({"classes": list(personal_classes(teacher).values(
+                    "id", "name", "institution",
+                ))})
+            rooms = Classroom.objects.select_for_update().filter(organization__isnull=True)
+            try:
+                room = (rooms.filter(pk=class_id) if class_id else
+                        rooms.filter(class_code__iexact=class_code.strip())).first()
+            except (ValidationError, ValueError, TypeError):
+                return denied
             if room is None or not eligible(room, teacher):
                 return denied
             # Never replace a live lesson, including a personal-device lesson.
