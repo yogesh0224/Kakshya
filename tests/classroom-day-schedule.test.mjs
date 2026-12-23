@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scheduleForDate } from '../src/lib/classroomDaySchedule.js'
+import { scheduleForDate, lessonStatusLabel } from '../src/lib/classroomDaySchedule.js'
 
 const routines = [{
   id: 'r1', class_id: 'c1', label: 'Morning shift', room_name: '204',
@@ -221,4 +221,17 @@ test('recorded periods survive disabled, changed or missing weekly rules without
     assert.deepEqual(rows[0].lessonPeriods, [])
   }
   assert.equal(scheduleForDate({ date: actual.local_date, classroomId: 'c1', routines, shifts: [{ ...actual, classroom_id: 'other' }] })[0].recorded, false)
+})
+
+test('a single active board can contain both scheduled and completed lessons', () => {
+  const owner = { recorded: true, status: 'active' }
+  const label = status => lessonStatusLabel({ owner, status }, false)
+  assert.equal(label('scheduled'), 'Scheduled')
+  assert.equal(label('active'), 'In progress')
+  assert.equal(label('completed'), 'Completed')
+  assert.equal(label('cancelled'), 'Cancelled')
+  assert.equal(label('interrupted'), 'Interrupted')
+  assert.equal(lessonStatusLabel({ owner, status: 'scheduled' }, true), 'No completion recorded')
+  assert.equal(lessonStatusLabel({ owner: { recorded: false } }, true), 'No lesson record')
+  assert.equal(lessonStatusLabel({ owner: { recorded: false } }, false), 'Planned')
 })

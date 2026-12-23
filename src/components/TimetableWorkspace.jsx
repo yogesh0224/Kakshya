@@ -9,7 +9,7 @@ import {
   restoreWeeklyRoutineDate, createClassShift, updateClassShift, cancelClassShift,
   nepalDate, nepalIso,
 } from '../lib/classroomAccessApi'
-import { scheduleForDate } from '../lib/classroomDaySchedule'
+import { scheduleForDate, lessonStatusLabel } from '../lib/classroomDaySchedule'
 import {
   WEEK_DAYS, weekDates, weekStart, addDays, shortDate, validIsoDay,
   futureTimetableDraft, editableWeeklyRules, verifiedWeeklySaveReceipt, timetablePayload, validateTimetable, clockMinutes,
@@ -480,7 +480,7 @@ export default function TimetableWorkspace({
       loading={loading} saving={saving} error={error}
       extraDraft={extraDraft} onSetExtraDraft={setExtraDraft} onOpenExtra={openExtra}
       onCloseExtra={() => setExtraDraft(null)} onSaveExtra={saveExtra}
-      onBack={() => { dateDirtyRef.current = false; setExtraDraft(null); setError(''); setView('overview') }}
+      onBack={() => { dateDirtyRef.current = false; setExtraDraft(null); setError(''); onDateChange(targetDate); setView('overview') }}
       onSaveDate={saveDate} onSkip={skipDay} onRestore={restoreDay} onRestoreRegular={restoreRegular}
       onCancelExtra={cancelExtra} canChange={dateEditable} canRestore={dateRestorable}
       shiftsReady={shiftsReady}
@@ -496,13 +496,12 @@ export default function TimetableWorkspace({
   const week = weekStart(date)
   const weekLabel = shortDate(week) + ' – ' +
     shortDate(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })
-  return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-5" aria-label="Timetable workspace">
+  return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3" aria-label="Timetable workspace">
     {dailyDataStatus}
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-[23px] font-bold tracking-tight text-ink">Timetable</h2>
         <p className="mt-1 text-[12px] text-muted">{classroom.name} · Nepal time</p>
-        <p className="mt-1 text-[13px] text-muted">View daily lessons or edit the repeating weekly schedule.</p>
       </div>
       <button type="button" className={primary} disabled={loading || saving || !shiftsReady} onClick={() => beginEdit(false)}>
         <Pencil size={15}/> {selectedRule ? 'Edit weekly timetable' : 'Set up timetable'}
@@ -523,7 +522,7 @@ export default function TimetableWorkspace({
             {r.label} · from {r.effective_from}{r.effective_until ? ' to ' + r.effective_until : ''}{r.enabled === false ? ' (paused)' : ''}
           </option>)}
         </select>}
-        {selectedRule?.room_name && <span className="text-[12px] text-muted">{selectedRule.room_name}</span>}
+        {selectedRule?.room_name && <span className="text-[12px] text-muted">Weekly room · {selectedRule.room_name}</span>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" aria-label="Previous week" className={outline + ' !px-2'}
@@ -557,7 +556,7 @@ export default function TimetableWorkspace({
             {new Date(item.date + 'T00:00:00Z').getUTCDate()}
           </span>
           <span className={'hidden text-[10px] sm:block ' + (active ? 'text-white/85' : 'text-[#91A0B4]')}>
-            {!shiftsReady ? 'Partial' : count ? count + (count === 1 ? ' lesson' : ' lessons') : item.rows.some((row) => row.skipped) ? 'Skipped' : 'No lessons'}
+            {!shiftsReady ? 'Partial' : count ? count + (count === 1 ? ' lesson' : ' lessons') : item.rows.some((row) => row.skipped) ? 'Skipped' : '—'}
           </span>
         </button>
       })}
@@ -582,15 +581,18 @@ export default function TimetableWorkspace({
               {gap && <div className="grid grid-cols-[105px_minmax(0,1fr)] bg-[#F9FAFD] py-2 text-[11px] text-muted sm:grid-cols-[150px_1fr_1fr]">
                 <span>{previous.end}–{lesson.start}</span><span className="italic">Break</span><span className="hidden sm:block"/>
               </div>}
-              <div className="grid grid-cols-[105px_minmax(0,1fr)] items-center gap-2 py-3.5 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
-                <span className="text-[12px] font-semibold tabular-nums text-[#4F627E]">{lesson.start}–{lesson.end}</span>
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-semibold text-ink">{lesson.subject}</p>
-                  <p className="text-[11px] text-muted">{lesson.owner.recorded ? 'Recorded · ' + lesson.owner.status : 'Template projection · not recorded'}</p>
-                  <p className="truncate text-[11px] text-muted sm:hidden">{lesson.teacher || 'Teacher unassigned'}</p>
-                  {(lesson.owner.room || lesson.owner.label) && <p className="break-words text-[11px] text-muted">{lesson.owner.roomSource === 'unknown' ? 'Room not historically verified' : lesson.owner.room || lesson.owner.label}</p>}
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-4 md:grid-cols-[120px_minmax(0,1.2fr)_minmax(0,1fr)_auto]">
+                <span className="text-[13px] font-semibold tabular-nums text-brand">{lesson.start}–{lesson.end}</span>
+                <div className="col-start-1 min-w-0 md:col-auto">
+                  <p className="break-words text-[15px] font-semibold text-ink">{lesson.subject}</p>
+                  {lesson.owner.roomSource === 'scheduled' && lesson.owner.room &&
+                    <p className="mt-0.5 break-words text-xs text-muted">Scheduled room · {lesson.owner.room}</p>}
                 </div>
-                <span className="hidden truncate text-[12px] text-[#536985] sm:block">{lesson.teacher || 'Teacher unassigned'}</span>
+                <span className="col-start-1 break-words text-[13px] text-muted md:col-auto">{lesson.teacher || 'Teacher unassigned'}</span>
+                <span className={'col-start-2 row-start-1 rounded-md px-2 py-1 text-xs font-medium md:col-auto md:row-auto ' +
+                  (lesson.owner.recorded && lesson.status === 'active' ? 'bg-emerald-50 text-emerald-800' : 'bg-subtle text-muted')}>
+                  {lessonStatusLabel(lesson, date < nepalDate())}
+                </span>
               </div>
             </div>
           })}
@@ -604,11 +606,12 @@ export default function TimetableWorkspace({
         <span className="font-semibold text-ink">{row.label}</span>
         <span className="text-muted">{row.start}–{row.end} · Extra class</span>
       </div>)}
-      <footer className="border-t border-[#EDF1F6] px-4 py-3 sm:px-5">
-        <span className="text-[11px] text-muted">
-          {!shiftsReady ? 'Daily status unavailable' : current.rows.some((r) => r.changed) ? 'Changed for this date' : 'Weekly timetable and one-time classes'}
-        </span>
-      </footer>
+      {(!shiftsReady || current.rows.some(r => r.changed || r.roomSource === 'unknown')) &&
+        <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-3 text-xs text-muted sm:px-5">
+          {!shiftsReady && <span>Daily status unavailable</span>}
+          {current.rows.some(r => r.changed) && <span>Changed for this date</span>}
+          {current.rows.some(r => r.roomSource === 'unknown') && <span>Room information is missing from some class records.</span>}
+        </footer>}
     </section>
     {classRoutines.length > 0 && <button type="button" disabled={!shiftsReady} onClick={() => beginEdit(true)}
       className="focus-ring text-[12px] font-semibold text-[#456A98] hover:text-brand">

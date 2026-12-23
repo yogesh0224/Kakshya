@@ -610,16 +610,16 @@ export default function ClassBoardPage() {
   </Shell>
 
   return <Shell teaching={boardView.mode === 'teaching'}>
-    <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <p className="text-[12px] font-semibold text-brand">Classroom board</p>
-        <h1 className="mt-1 text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">{lobby.room_name
+    <header className={'mx-auto mb-5 flex flex-wrap items-center justify-between gap-3 ' + (boardView.mode === 'handoff' ? 'max-w-[820px]' : '')}>
+      <div className="min-w-0">
+        <h1 className="break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">{lobby.room_name
           ? (/^room\b/i.test(lobby.room_name) ? lobby.room_name : 'Room ' + lobby.room_name)
           : lobby.class_name}</h1>
         <p className="mt-1 text-[13px] text-muted">{localClock()}</p>
       </div>
       {boardView.mode !== 'teaching' && <details className="group">
         <summary className={outline + ' cursor-pointer list-none'}>Board options</summary>
+        {updatedAt && <p className="mt-2 text-right text-xs text-muted">Last update · {updatedAt}</p>}
         <div className="mt-2 flex flex-wrap justify-end gap-2">
           <button type="button" onClick={() => { setError(''); void refresh() }} className={outline}
             disabled={Boolean(busy)}><RefreshCw size={17}/> Refresh</button>
@@ -658,8 +658,7 @@ export default function ClassBoardPage() {
         setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
       }}
     />
-    {updatedAt && boardView.mode !== 'teaching' &&
-      <p className="mt-5 text-right text-[11px] text-muted">Updated: {updatedAt}</p>}
+
 
     {challenge && (lobby.board_mode !== 'room' || challenge.board_transfer) && !offline && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
       <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[440px] rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-7">

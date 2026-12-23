@@ -45,6 +45,7 @@ test('deep links preserve institution class and selected date without touching t
   assert.match(parent, /setupSection === 'schedule' && <TimetableWorkspace/)
   assert.match(parent, /!fullSchedulePage && <nav/)
   assert.match(workspace, /params\.get\('ttDate'\)/)
+  assert.ok(workspace.includes("onDateChange(targetDate); setView('overview')"))
   assert.match(workspace, /nextParams\.set\('ttView', next\)/)
   assert.match(workspace, /nextParams\.set\('ttClass', String\(classroom\.id\)\)/)
   assert.match(workspace, /setView\('date', localDate\)/)

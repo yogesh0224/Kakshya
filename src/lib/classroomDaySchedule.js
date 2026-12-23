@@ -135,3 +135,16 @@ export function scheduleForDate({
   return [...recurring, ...unmatched, ...oneTime].sort((a, b) =>
     (a.start || '').localeCompare(b.start || '') || a.label.localeCompare(b.label))
 }
+
+// A board opening can cover several lessons. Its status never proves teaching.
+export function lessonStatusLabel(lesson, isPast) {
+  if (!lesson.owner.recorded) return isPast ? 'No lesson record' : 'Planned'
+  switch (lesson.status) {
+    case 'active': return 'In progress'
+    case 'completed': return 'Completed'
+    case 'interrupted': return 'Interrupted'
+    case 'cancelled': return 'Cancelled'
+    case 'finalizing': return 'Finishing'
+    default: return isPast ? 'No completion recorded' : 'Scheduled'
+  }
+}

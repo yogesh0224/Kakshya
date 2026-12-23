@@ -87,7 +87,7 @@ export function timetableDraft(rule, { classroom, rooms = [], selectedDate = nep
     revision: rule?.revision,
     class_id: classroom?.id || '',
     room_id: rule?.room_id || room?.id || '',
-    label: rule?.label || 'Morning classes',
+    label: rule?.label || 'Weekly classes',
     activeDays,
     selectedDay: defaultDay,
     byDay,
