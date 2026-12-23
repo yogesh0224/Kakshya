@@ -43,7 +43,7 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /aria-expanded=\{classToolsOpen\}/)
   assert.match(ui, /nextSetupStep\.name/)
   assert.match(ui, /All setup steps/)
-  assert.match(ui, /No planned class openings need checking/)
+  assert.match(ui, /No boards need preparation right now/)
   assert.match(ui, /Manage one class/)
   assert.match(ui, /classToolsOpen && selected && <section/)
   assert.match(ui, /nextSetupStep\.action/)
@@ -86,8 +86,8 @@ test('class-to-room changes require explicit edit and save', () => {
 test('room pairing is not misrepresented as online connectivity', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /Paired · connection unknown/)
-  assert.match(ui, /Online · board reporting/)
-  assert.match(ui, /Offline · no recent heartbeat/)
+  assert.match(ui, /Paired · Online/)
+  assert.match(ui, /Paired · Offline/)
   assert.match(ui, /Needs pairing/)
   assert.doesNotMatch(ui, /\? 'Board connected' : 'Board not connected'/)
   assert.match(ui, /Legacy class login/)
@@ -200,4 +200,12 @@ test('legacy editors open Schedule and unknown destinations fall back to Today',
   }
   assert.equal(classroomSection(new URLSearchParams()), 'today')
   assert.equal(classroomSection(new URLSearchParams('section=unknown')), 'today')
+})
+
+test('a paired classroom on a quiet day has a timetable link without another setup prompt', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /firstRoomStep.next !== 'schedule' && dayVerified/)
+  assert.doesNotMatch(ui, /Continue setup/)
+  assert.match(ui, /View weekly timetable/)
+  assert.match(ui, /activeRooms.length > 1 \|\| roomSearch \|\| roomFilter !== 'all'/)
 })

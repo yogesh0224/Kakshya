@@ -41,7 +41,7 @@ test('coordinator Today surfaces actions and keeps routine status available on d
   assert.match(component, /Scheduled or prepared/)
   assert.match(component, /Fix setup/)
   assert.match(component, /selectWorkspaceSection\(section, item\.class_id\)/)
-  assert.match(component, /selectWorkspaceSection\('schedule'\)/)
+  assert.match(component, /selectWorkspaceSection\('schedule', firstRoomStep/)
   assert.match(component, /onClick=\{launchAllToday\}/)
   assert.match(component, /launchClass\(item\)/)
   assert.match(component, /onClick=\{\(\) => openSetup\('shift-section-title', \{ newShift: true \}\)\}/)
@@ -76,7 +76,7 @@ test('day preview must verify the requested Nepal date and shape before claiming
   assert.match(ui(), /const dayVerified = !dayPlan.loading && !dayPlan.error && dayPlan.localDate === nepalDate\(\)/)
   assert.match(ui(), /dayPlan.loading \|\| \(!dayPlan.error && !dayVerified\) \?/)
   assert.match(ui(), /dayLaunchLock\.current/)
-  assert.match(ui(), /No planned class openings need checking/)
+  assert.match(ui(), /No boards need preparation right now/)
 })
 
 test('first room guide matches eligible class and room, not an unrelated paired device', () => {

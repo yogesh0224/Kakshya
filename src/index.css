@@ -1248,6 +1248,16 @@ textarea.ui-control {
   }
 }
 
+@container timetable-lesson (min-width: 680px) {
+  .timetable-lesson-fields > [role="alert"] {
+    grid-row: 2;
+  }
+
+  .timetable-lesson-fields {
+    grid-template-columns: 144px 144px minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+}
+
 @container timetable-lesson (min-width: 880px) {
   .timetable-lesson-fields {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr);

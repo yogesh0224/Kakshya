@@ -81,9 +81,11 @@ test('owner landing exposes tasks and consistent section navigation without empt
   assert.doesNotMatch(page, /No saved lessons yet/)
   assert.match(panel, /Academic leadership/)
   assert.match(panel, /Manage school/)
-  for (const title of ['People', 'Classes', 'Classrooms']) {
-    assert.ok(panel.includes('title="' + title + '"'), title)
+  for (const action of ['onRoster(item.id)', 'onTimetable(item.id)', 'onClick={onOpenClassrooms}']) {
+    assert.ok(panel.includes(action), action)
   }
+  assert.match(panel, /classCount > 3/)
+  assert.match(panel, /members.length === 1/)
   assert.match(panel, /<details[^>]*>/)
   assert.match(panel, /Subscription details/)
   assert.match(sidebar, /Teaching at/)

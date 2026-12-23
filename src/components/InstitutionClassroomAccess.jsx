@@ -27,8 +27,8 @@ const button = 'focus-ring inline-flex min-h-11 items-center justify-center gap-
 const outline = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-[#344054] transition-colors hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
 const roomPresenceLabel = (room) => {
   if (!room.paired) return 'Needs pairing'
-  if (room.connection_status === 'online') return 'Online · board reporting'
-  if (room.connection_status === 'offline') return 'Offline · no recent heartbeat'
+  if (room.connection_status === 'online') return 'Paired · Online'
+  if (room.connection_status === 'offline') return 'Paired · Offline'
   return 'Paired · connection unknown'
 }
 const roomLabel = (name) => {
@@ -803,18 +803,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   const firstRoomStep = firstClassRoomStep(firstSetup, roomDevices,
     roomsReady && !roomsLoading && !roomsReadError && roomsOrgRef.current === orgId)
   const dayVerified = !dayPlan.loading && !dayPlan.error && dayPlan.localDate === nepalDate()
-  const showRoomGuide = firstRoomStep && (firstRoomStep.next !== 'schedule'
-    || (dayVerified && !dayPlan.ready.length && !dayPlan.skipped.length))
+  const showRoomGuide = firstRoomStep && firstRoomStep.next !== 'schedule' && dayVerified && !dayPlan.ready.length && !dayPlan.skipped.length
   const roomGuidance = firstRoomStep && {
     unknown: ['Check room records', 'Room setup could not be verified. Retry the room directory.'],
     room: ['Assign a teaching room', 'Choose a physical room for a class with an eligible teacher.'],
     pair: ['Pair the room board', 'Connect the board in the assigned room.'],
-    schedule: ['Review the weekly timetable', 'An eligible class has a paired room. Verify the schedule; pairing is not proof of connectivity or a teaching session.'],
   }[firstRoomStep.next]
   function continueRoomGuide() {
     if (busy || !firstRoomStep) return
     if (firstRoomStep.next === 'unknown') { void refreshRooms(); return }
-    selectWorkspaceSection(firstRoomStep.next === 'schedule' ? 'schedule' : 'rooms', firstRoomStep.classId)
+    selectWorkspaceSection('rooms', firstRoomStep.classId)
   }
   const dayStatusSummary = [
     needsSetup.length > 0 ? needsSetup.length + ' need setup' : '',
@@ -948,12 +946,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
           </div>
           <button type="button" className={outline + ' !min-h-10'} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
         </div>
-        {showRoomGuide && <section className="mt-4 rounded-xl bg-brand-soft p-4" aria-label="First classroom operations guide">
-          <p className="text-[12px] font-semibold text-muted">Next step</p>
+        {showRoomGuide && <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-soft p-3" aria-label="First classroom operations guide">
+          <div>
           <h4 className="mt-1 text-[15px] font-semibold text-ink">{roomGuidance[0]}</h4>
-          <p className="mt-1 text-[13px] text-muted">{roomGuidance[1]}</p>
-          <button type="button" className={button + ' mt-3'} disabled={Boolean(busy) || (firstRoomStep.next === 'unknown' && roomsLoading)}
-            onClick={continueRoomGuide}>{firstRoomStep.next === 'unknown' ? 'Retry rooms' : 'Continue setup'} <ArrowRight size={15}/></button>
+          <p className="mt-1 text-[13px] text-muted">{roomGuidance[1]}</p></div>
+          <button type="button" className={button} disabled={Boolean(busy) || (firstRoomStep.next === 'unknown' && roomsLoading)}
+            onClick={continueRoomGuide}>{firstRoomStep.next === 'unknown' ? 'Retry rooms' : 'Open rooms'} <ArrowRight size={15}/></button>
         </section>}
         {<section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -963,9 +961,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
                 : dayPlan.error ? <p role="alert" className="mt-2 text-[12px] text-danger-strong">{dayPlan.error}</p>
                 : dayPlan.ready.length === 0 && dayPlan.skipped.length === 0
                   ? <div className="mt-2 flex flex-wrap items-center gap-3">
-                      <p className="text-[13px] text-muted">No planned class openings need checking. See Schedule for all lessons.</p>
+                      <p className="text-[13px] text-muted">No boards need preparation right now.</p>
                       <button type="button" className="focus-ring text-[13px] font-semibold text-brand underline"
-                        onClick={() => selectWorkspaceSection('schedule')}>
+                        onClick={() => selectWorkspaceSection('schedule', firstRoomStep?.next === 'schedule' ? firstRoomStep.classId : selected?.id)}>
                         View weekly timetable
                       </button>
                     </div>
@@ -1148,12 +1146,15 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
       {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="board-section-title" tabIndex={-1} className="ui-section-title text-ink">Teaching rooms</h2>
+          <div className="flex items-center gap-2">
+          <button type="button" className="ui-icon-button focus-ring rounded-control border border-line text-muted hover:text-brand" aria-label="Refresh rooms" title="Refresh rooms" disabled={roomsLoading || Boolean(busy)} onClick={refreshRooms}><RefreshCw size={15}/></button>
           <button type="button" className={button} disabled={roomWritesDisabled || !classes.length}
             onClick={() => { setRoomName(''); setRoomClassIds([]); setRoomError(''); setRoomFormOpen(true) }}><Plus size={17}/> Add room</button>
+          </div>
         </header>
         {!classes.length && <p className="text-[13px] text-muted">Create an academic class before adding rooms. <button type="button" className="font-semibold text-brand underline" onClick={onOpenClasses}>Go to Classes</button></p>}
         <section aria-label="Manage rooms" className="overflow-hidden rounded-xl border border-line bg-white">
-          {roomsReady && (activeRooms.length > 0 || roomSearch || roomFilter !== 'all') && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3 sm:p-4">
+          {roomsReady && (activeRooms.length > 1 || roomSearch || roomFilter !== 'all') && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3 sm:p-4">
             <div aria-label="Room setup overview" className="grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto sm:flex-wrap">
               {[{ id: 'all', title: 'All rooms', count: activeRooms.length },
                 { id: 'unpaired', title: 'Needs pairing', count: roomsToPair.length },
@@ -1169,7 +1170,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
               <label className="min-w-0 flex-1 sm:w-[230px]"><span className="sr-only">Find a room</span>
                 <input className={input + ' !min-h-10'} type="search" placeholder="Find room or class" value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)}/>
               </label>
-              <button type="button" className="ui-icon-button focus-ring rounded-control border border-line text-muted hover:text-brand" aria-label="Refresh rooms" title="Refresh rooms" disabled={roomsLoading || Boolean(busy)} onClick={refreshRooms}><RefreshCw size={15}/></button>
             </div>
           </div>}
           {roomsLoading && <p role="status" className="p-5 text-[13px] text-muted">Loading rooms…</p>}
@@ -1180,7 +1180,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><MonitorUp size={21}/></span>
               <div className="min-w-0 flex-1">
                 <h4 className="break-words text-[15px] font-bold text-ink">{roomLabel(room.name)}</h4>
-                <p className={'mt-1 text-[12px] font-medium ' + (room.paired ? 'text-muted' : 'text-attention-strong')}>{roomPresenceLabel(room)}</p>
+                <p className={'mt-1 inline-flex rounded-md px-2 py-1 text-[12px] font-semibold ' + (!room.paired ? 'bg-amber-50 text-amber-800' : room.connection_status === 'online' ? 'bg-emerald-50 text-emerald-800' : 'bg-subtle text-muted')}>{roomPresenceLabel(room)}</p>
                 {room.paired && room.re_pair_by && Date.parse(room.re_pair_by) - Date.now() <= 14 * 24 * 60 * 60 * 1000 &&
                   <p className="mt-1 text-[12px] font-semibold text-attention-strong">Re-pair soon · schedule after classes</p>}
               </div>
@@ -1202,7 +1202,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
             </div>}
             {activeRooms.length > 0 && !visibleRooms.length && <p className="p-6 text-center text-[13px] text-muted">No room matches this filter or search.</p>}
           </div>}
-          {roomsReady && activeRooms.length > 0 && <p className="border-t border-line px-4 py-3 text-[12px] leading-5 text-muted">Paired does not mean currently online. A board can be online before a teacher approves it.</p>}
+
         </section>
         {roomsReady && roomDevices.some((room) => !room.enabled) && <details className="rounded-xl border border-line bg-white p-4">
           <summary className="cursor-pointer text-[13px] font-semibold text-muted">Removed rooms ({roomDevices.filter((room) => !room.enabled).length})</summary>
@@ -1214,6 +1214,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
         </details>}
         <details className="rounded-xl border border-line bg-white p-4">
           <summary className="cursor-pointer text-[13px] font-semibold text-muted">Help & existing board setups</summary>
+          <p className="mt-2 text-[13px] text-muted">Paired does not mean currently online. Online boards still require teacher approval.</p>
           <div className="mt-3 space-y-3 text-[13px] text-muted">
             <p>Open the board screen on the classroom device in its own browser profile. Generate a short connection code and approve it from the room directory.</p>
             <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>Board screen <ArrowRight size={15}/></Link>

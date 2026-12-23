@@ -493,6 +493,15 @@ function InstitutionWorkspace({ accountId }) {
     setDelegatingCoordinator(false)
   }
 
+  function openTimetable(id) {
+    if (!canLeaveInstitution() || peopleWritesDisabled) return
+    chooseClass(id)
+    setOpenClassroomSetup(false)
+    const next = classroomDestination(searchParams, 'schedule', id)
+    next.set('org', selectedId)
+    setSearchParams(next)
+  }
+
   function chooseClass(id) {
     setSelectedClassId(id); setRosterQuery(''); setRosterRole('teacher'); setRosterPage(1)
   }
@@ -514,7 +523,7 @@ function InstitutionWorkspace({ accountId }) {
         {(!list || loading || organizations.length > 0) ? (
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 ref={headingRef} tabIndex={-1} className="ui-page-title break-words text-ink">
+            <h1 ref={headingRef} tabIndex={-1} className="break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">
               {overview?.name || selectedOrganization?.name || 'Institutions'}
             </h1>
             {selectedOrganization && <p className="mt-1 text-[13px] text-muted">
@@ -658,13 +667,15 @@ function InstitutionWorkspace({ accountId }) {
               <section aria-label="Institution overview">
                 <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
                   onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
-                  onCreateClass={() => openModal('create-class')} onOpenClassrooms={(id) => { if (id) chooseClass(id); showTab('classroom'); setOpenClassroomSetup(true) }}/>
+                  onCreateClass={() => openModal('create-class')}/>
                 <InstitutionLeadershipPanel
                   role={overview.role}
                   members={members}
                   pendingInvitations={overview.pending_coordinator_invitations || []}
                   planRecord={overview.owner_plan_record}
-                  classCount={classes.length}
+                  classCount={classes.length} classes={classes}
+                  onRoster={(id) => { chooseClass(id); showTab('classes') }}
+                  onTimetable={openTimetable}
                   actionsDisabled={peopleWritesDisabled}
                   onInviteCoordinator={inviteAcademicCoordinator}
                   onOpenPeople={() => showTab('people')}
@@ -858,13 +869,7 @@ function InstitutionWorkspace({ accountId }) {
                         </div>
                         {['owner', 'coordinator'].includes(overview.role) && selectedClass.status === 'active' &&
                           <div className="flex flex-wrap gap-2">
-                          <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => {
-                            if (!canLeaveInstitution()) return
-                            setOpenClassroomSetup(false)
-                            const next = classroomDestination(searchParams, 'schedule', selectedClass.id)
-                            next.set('org', selectedId)
-                            setSearchParams(next)
-                          }}>Timetable <ArrowRight size={15}/></button>
+                          <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => openTimetable(selectedClass.id)}>Timetable <ArrowRight size={15}/></button>
                           <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => { setSelectedClassId(selectedClass.id); showTab('classroom'); setOpenClassroomSetup(true) }}>
                             <MonitorUp size={15}/> Prepare classroom
                           </button></div>}

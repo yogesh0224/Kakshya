@@ -132,7 +132,7 @@ export default function TimetableEditor({
           {draft.id ? 'Edit weekly timetable' : 'Set up weekly timetable'}
         </h2>
         <p className="text-[12px] text-muted">{classroom.name} · {day.name} · Repeats every week</p>
-        <p className="text-[12px] text-muted">{draft.id ? 'Future recurring changes preserve earlier dates and recorded periods.' : 'Changes apply to the recurring timetable, not just one date.'}</p>
+        {draft.id && <p className="text-[12px] text-muted">Earlier dates and recorded lessons stay unchanged.</p>}
         {draft.id && <label className="block text-[12px] font-semibold text-[#52637D]">Apply changes from
           <input aria-label="Apply changes from" className={field + ' mt-1'} type="date" min={addDays(nepalToday(), 1)}
             disabled={saving} value={draft.effective_from} onChange={(e) => setDraft((p) => ({ ...p, effective_from: e.target.value }))}/>
@@ -151,22 +151,22 @@ export default function TimetableEditor({
     </header>
 
     <fieldset disabled={saving} className="min-w-0 border-0 p-0">
-    <div className="grid min-w-0 gap-5 lg:grid-cols-[184px_minmax(0,1fr)] lg:gap-7">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
       <nav aria-label="Edit timetable weekday" className="min-w-0">
-        <p className="mb-2 text-[12px] font-bold text-ink">Weekdays</p>
-        <div className="flex gap-1.5 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible">
+        <div className="grid grid-cols-7 gap-0.5 rounded-xl border border-line bg-white p-1 sm:gap-1">
           {WEEK_DAYS.map((item) => {
             const on = draft.activeDays.includes(item.index)
             const count = draft.byDay[item.index]?.length || 0
             return <button key={item.index} type="button" aria-current={day.index === item.index ? 'true' : undefined}
               onClick={() => switchDay(item.index)}
-              className={'focus-ring flex min-w-[82px] flex-col rounded-lg border px-3 py-2.5 text-left transition-colors lg:w-full lg:min-w-0 lg:flex-row lg:items-center lg:justify-between ' +
-                (day.index === item.index
-                  ? 'border-[#B4CCF6] bg-[#EBF3FF] text-[#1659B4]'
-                  : 'border-transparent bg-white text-[#55677F] hover:border-[#E3EAF4] hover:bg-[#F8FAFE]')}>
-              <span className="text-[12px] font-semibold">{item.name}</span>
-              <span className="mt-0.5 text-[11px] text-[#7B8CA4] lg:mt-0">
-                {!on ? 'Off' : count ? count + (count === 1 ? ' lesson' : ' lessons') : 'Draft'}
+              aria-label={item.name + ' · ' + (!on ? 'Off' : count ? count + (count === 1 ? ' lesson' : ' lessons') : 'Draft')}
+              className={'focus-ring flex min-w-0 flex-col items-center rounded-lg py-2 transition-colors ' +
+                (day.index === item.index ? 'bg-brand text-white' : 'text-ink hover:bg-subtle')}>
+              <span className="text-xs font-semibold sm:text-[13px]">
+                <span className="hidden lg:inline">{item.name}</span><span className="lg:hidden">{item.short}</span>
+              </span>
+              <span className={'mt-1 text-[11px] ' + (day.index === item.index ? 'text-white' : 'text-muted')}>
+                {!on ? 'Off' : count ? <>{count}<span className="hidden sm:inline">{count === 1 ? ' lesson' : ' lessons'}</span></> : 'Draft'}
               </span>
             </button>
           })}
@@ -177,7 +177,7 @@ export default function TimetableEditor({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
             <h3 className="text-[18px] font-bold tracking-tight text-ink">{day.name}</h3>
-            <p className="text-[11px] text-muted">{active ? 'Teaching day' : 'No classes scheduled'}</p>
+
           </div>
           <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-[#F7F9FD] px-3 py-2 text-[12px] font-semibold text-[#50617B]">
             <input type="checkbox" disabled={saving} checked={active} onChange={toggleDay} className="h-4 w-4 accent-[#155EEF]"/>
@@ -191,10 +191,14 @@ export default function TimetableEditor({
         </div> : <>
           <div className="space-y-3">
             <div className="space-y-2">
-              {rows.map((row, i) => <div key={i} className="timetable-lesson-card rounded-xl border border-[#E4EBF4] bg-white p-3">
+              {rows.map((row, i) => {
+                const minutes = clockMinutes(row.end_time) - clockMinutes(row.start_time)
+                const reversed = minutes <= 0
+                return <div key={i} className="timetable-lesson-card rounded-xl border border-[#E4EBF4] bg-white p-3">
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <span className="text-[12px] font-bold text-[#527093]">
                     Lesson {String(i + 1).padStart(2, '0')}
+                    {minutes > 0 && <span className="ml-2 font-medium text-muted">{minutes} min</span>}
                   </span>
                   <button type="button" aria-label={'Lesson ' + (i + 1) + ' actions'}
                     aria-expanded={rowMenu === i}
@@ -213,9 +217,13 @@ export default function TimetableEditor({
                   <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
                     To
                     <input aria-label={'Lesson ' + (i + 1) + ' end'} type="time" required
+                      aria-invalid={reversed} aria-describedby={reversed ? 'lesson-time-' + i : undefined}
                       value={row.end_time} className={field + ' mt-1 !px-2.5'}
                       onChange={(e) => edit(i, 'end_time', e.target.value)}/>
                   </label>
+                  {reversed && <p role="alert" id={'lesson-time-' + i} className="col-span-full text-[13px] font-medium text-danger-strong">
+                    End time must be later on the same day. Check AM and PM.
+                  </p>}
                   <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
                     Subject
                     <input aria-label={'Lesson ' + (i + 1) + ' subject'} maxLength={180} required
@@ -231,17 +239,18 @@ export default function TimetableEditor({
                   <button type="button" className={outline + ' text-[#A04D55]'} onClick={() =>
                     editAll((items) => items.filter((_, n) => n !== i))}><Trash2 size={13}/> Remove</button>
                 </div>}
-              </div>)}
+              </div>
+              })}
             </div>
             {!rows.length && <p className="rounded-lg bg-[#FAFBFD] px-3 py-5 text-[12px] text-muted">No lessons yet.</p>}
-            <div className="rounded-lg border border-line bg-white p-3">
-              <p className="text-[12px] font-semibold text-ink">Next lesson defaults</p>
+            <details className="text-[12px] text-muted">
+              <summary className="focus-ring w-fit cursor-pointer rounded py-1 font-semibold">Next lesson defaults · {lessonLength === 'auto' ? 'Same duration' : lessonLength + ' min'} · {Number(breakLength) ? breakLength + ' min break' : 'No break'}</summary>
               <p className="mt-1 text-[11px] text-muted">Applies only to new lessons. Existing times stay unchanged.</p>
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="text-[12px] text-muted">Duration<select className={field + ' mt-1'} value={lessonLength} onChange={(event) => setLessonLength(event.target.value)}><option value="auto">Same as last lesson</option>{[30,35,40,45,50,60,90].map((minutes) => <option key={minutes} value={minutes}>{minutes} min</option>)}</select></label>
                 <label className="text-[12px] text-muted">Break before next lesson<select className={field + ' mt-1'} value={breakLength} onChange={(event) => setBreakLength(event.target.value)}>{[0,5,10,15,20,30,45,60].map((minutes) => <option key={minutes} value={minutes}>{minutes ? minutes + ' min' : 'No break'}</option>)}</select></label>
               </div>
-            </div>
+            </details>
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <button type="button" className={outline} onClick={() => append(null)} disabled={saving}><Plus size={15}/> Add lesson</button>
               <button type="button" className={outline} onClick={openCopy} disabled={saving || !rows.length}><Copy size={14}/> Copy to other days</button>

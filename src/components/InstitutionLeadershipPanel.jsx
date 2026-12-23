@@ -1,4 +1,4 @@
-import { BookOpen, MonitorUp, UserPlus, UsersRound } from 'lucide-react'
+import { ArrowRight, CalendarDays, BookOpen, MonitorUp, UserPlus, UsersRound } from 'lucide-react'
 
 const action = 'focus-ring flex min-h-[78px] w-full items-center gap-3 rounded-xl border border-line bg-white p-4 text-left transition-colors hover:border-brand/40 hover:bg-subtle'
 
@@ -26,7 +26,7 @@ function SchoolAction({ title, detail, icon: Icon, onClick }) {
 export default function InstitutionLeadershipPanel({
   role, members = [], pendingInvitations = [], planRecord = null,
   classCount = 0, actionsDisabled = false, onInviteCoordinator, onOpenPeople, onOpenClasses,
-  onOpenClassrooms, onCreateClass,
+  onOpenClassrooms, onCreateClass, classes = [], onTimetable, onRoster,
 }) {
   const coordinators = members.filter((person) => person.role === 'coordinator' && person.active && person.is_active === true)
   const unavailableCoordinators = members.filter((person) => person.role === 'coordinator' && person.active && person.is_active !== true)
@@ -36,24 +36,42 @@ export default function InstitutionLeadershipPanel({
   if (role === 'owner') {
     return (
       <div className="mt-5 space-y-5" aria-label="School home">
-        <section aria-label="Manage school">
-          <h2 className="mb-3 text-[16px] font-semibold text-ink">Manage school</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <SchoolAction title="People" detail={members.length + ' members'} icon={UsersRound}
-              onClick={onOpenPeople}/>
-            <SchoolAction title="Classes" detail={classCount + (classCount === 1 ? ' class' : ' classes')}
-              icon={BookOpen} onClick={onOpenClasses}/>
-            <SchoolAction title="Classrooms" detail="Teaching & schedules"
-              icon={MonitorUp} onClick={onOpenClassrooms}/>
+        <section aria-label="Manage school" className="overflow-hidden rounded-xl border border-line bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+            <div>
+              <h2 className="text-[17px] font-bold text-ink">Class overview</h2>
+              <p className="mt-1 text-[13px] text-muted">
+                {classCount} {classCount === 1 ? 'class' : 'classes'} · {members.length} {members.length === 1 ? 'member' : 'members'}
+              </p>
+            </div>
+            <button type="button" className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white" onClick={onOpenClassrooms}>
+              <MonitorUp size={16}/> Today’s classes
+            </button>
           </div>
+          {classes.slice(0, 3).map(item =>
+            <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 sm:px-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="rounded-lg bg-brand-soft p-2.5 text-brand"><BookOpen size={18}/></span>
+                <div className="min-w-0">
+                  <h3 className="break-words text-sm font-semibold text-ink">{item.name}</h3>
+                  <p className="mt-1 text-xs text-muted">{item.status !== 'active' ? 'Archived · ' : ''}{item.teachers.length} {item.teachers.length === 1 ? 'teacher' : 'teachers'} · {item.student_count} {item.student_count === 1 ? 'student' : 'students'}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="focus-ring min-h-10 rounded-lg px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft" onClick={() => onRoster(item.id)}>View roster</button>
+                {item.status === 'active' && <button type="button" disabled={actionsDisabled} onClick={() => onTimetable(item.id)}
+                  className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-[13px] font-semibold text-ink disabled:opacity-50"><CalendarDays size={15}/> Timetable</button>}
+              </div>
+            </div>)}
+          {classCount > 3 && <button type="button" onClick={onOpenClasses} className="focus-ring flex w-full items-center justify-center gap-2 border-t border-line py-3 text-[13px] font-semibold text-brand">View all classes <ArrowRight size={15}/></button>}
         </section>
 
         <section className="rounded-xl border border-line bg-white p-4" aria-labelledby="academic-team-heading">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 w-full sm:flex-1">
               <h2 id="academic-team-heading" className="text-[15px] font-semibold text-ink">Academic leadership</h2>
-              {coordinators.length ? <p className="mt-1 break-words text-[13px] text-ink">Academic coordinator: <strong>{coordinators.map((person) => person.name).join(', ')}</strong></p>
-                : <p className="mt-1 text-[13px] text-muted">No academic coordinator yet. You can manage the school yourself or delegate classroom operations.</p>}
+              {coordinators.length ? <p className="mt-1 break-words text-[13px] text-ink"><strong>{coordinators.map((person) => person.name).join(', ')}</strong></p>
+                : <p className="mt-1 text-[13px] text-muted">No academic coordinator yet. You can manage the school yourself.</p>}
               {pending.length > 0 && <p className="mt-1 text-[12px] text-muted">Invitation pending · Access starts only after acceptance in Kakshya.</p>}
               {unavailableCoordinators.length > 0 && <p className="mt-1 text-[12px] text-muted">{unavailableCoordinators.length} coordinator account{unavailableCoordinators.length === 1 ? ' needs' : 's need'} review. <button type="button" onClick={onOpenPeople} className="font-semibold text-brand underline">View People</button></p>}
             </div>

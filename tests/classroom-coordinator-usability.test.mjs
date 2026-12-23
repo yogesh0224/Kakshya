@@ -23,7 +23,7 @@ test('coordinator Today shows classroom readiness and launches without entering 
   assert.match(ui, /launchClass\(item\)/)
   assert.doesNotMatch(ui, /Setup & manage/)
   assert.match(ui, /classToolsOpen && selected && <section/)
-  assert.match(ui, /No planned class openings need checking/)
+  assert.match(ui, /No boards need preparation right now/)
   assert.match(ui, /coordinatorMode === 'manage' && <>/)
 })
 

@@ -1,12 +1,12 @@
 import { CheckCircle2, Circle, ArrowRight } from 'lucide-react'
 import { firstClassSetup } from '../lib/institutionFirstClass'
 
-export default function InstitutionFirstClassGuide({ overview, disabled, onOpenPeople, onOpenClasses, onCreateClass, onOpenClassrooms }) {
+export default function InstitutionFirstClassGuide({ overview, disabled, onOpenPeople, onOpenClasses, onCreateClass }) {
   if (!['owner', 'coordinator'].includes(overview?.role)) return null
   const setup = disabled ? null : firstClassSetup(overview)
   // Routine schools already have an assigned class; keep their overview compact.
   // The actual room, schedule and PIN checks remain in Classroom operations.
-  if (setup?.hasAssignedTeacher && !onOpenClassrooms) return null
+  if (setup?.hasAssignedTeacher) return null
   const steps = setup ? [
     { label: 'Create an active academic class', done: setup.hasClass },
     { label: 'Add an eligible teacher', done: setup.hasTeacher },
@@ -16,13 +16,12 @@ export default function InstitutionFirstClassGuide({ overview, disabled, onOpenP
     'create-class': ['Create first class', onCreateClass],
     people: ['Review teacher access in People', onOpenPeople],
     'assign-teacher': ['Assign teacher in Classes', () => onOpenClasses?.(setup.targetClassId)],
-    classrooms: ['Check classroom operations', onOpenClassrooms && (() => onOpenClassrooms(setup.targetClassId))],
   }
   const next = setup && actions[setup.next]
   return <section aria-label="First classroom setup" className="mt-5 rounded-xl border border-line bg-white p-4 sm:p-5">
-    <details open={setup ? !setup.hasAssignedTeacher : true}>
+    <details open>
       <summary className="focus-ring cursor-pointer text-[16px] font-semibold text-ink">First classroom setup</summary>
-      <p className="mt-2 text-[13px] text-muted">Start with one class. Institution approval alone does not mean the classroom is ready to teach.</p>
+      <p className="mt-2 text-[13px] text-muted">Create a class and assign a teacher to begin.</p>
       {!setup ? <p role="status" className="mt-3 text-[13px] text-muted">Setup records are being checked or could not be verified. Refresh institution records before proceeding.</p> : <>
         <ol className="mt-3 space-y-2">
           {steps.map(step => <li key={step.label} className="flex items-center gap-2 text-[13px] text-ink">
@@ -34,11 +33,11 @@ export default function InstitutionFirstClassGuide({ overview, disabled, onOpenP
           className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white disabled:opacity-50">
           {next[0]} <ArrowRight size={15}/>
         </button>}
-        <div className="mt-4 border-t border-line pt-3 text-[13px] text-muted">
-          <p className="font-semibold text-ink">Before the first lesson</p>
+        <details className="mt-4 border-t border-line pt-3 text-[13px] text-muted">
+          <summary className="cursor-pointer font-semibold text-ink">Before the first lesson</summary>
           <p className="mt-1">In Classrooms, assign a room and pair its dedicated board, then set the timetable and check teacher access. The teacher prepares materials on their own account, approves the board and enters their daily PIN. Finish a test lesson and check Class Memory.</p>
           <p className="mt-2">Room connection, schedule, PIN and saved lesson are not verified by this checklist.</p>
-        </div>
+        </details>
       </>}
     </details>
   </section>

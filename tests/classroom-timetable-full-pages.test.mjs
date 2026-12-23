@@ -182,3 +182,12 @@ test('weekly entry is explicit and saved drafts cannot change during submission'
   assert.match(workspace, /Daily schedule is not fully verified/)
   assert.match(workspace, /Array\.isArray\(response\.data\?\.routines\)/)
 })
+
+test('weekly editor flags a reversed clock range in the affected lesson', () => {
+  const editor = read('src/components/TimetableEditor.jsx')
+  assert.match(editor, /clockMinutes\(row.end_time\) - clockMinutes\(row.start_time\)/)
+  assert.match(editor, /const reversed = minutes <= 0/)
+  assert.match(editor, /aria-invalid=\{reversed\} aria-describedby=\{reversed \? 'lesson-time-' \+ i/)
+  assert.match(editor, /id=\{'lesson-time-' \+ i\}/)
+  assert.match(editor, /Check AM and PM/)
+})
