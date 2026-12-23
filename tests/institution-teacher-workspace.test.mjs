@@ -78,13 +78,13 @@ test('single timetable replaces legacy morning-afternoon shift configuration', (
   assert.doesNotMatch(coordinator, /'Teaching day', start: '08:00', end: '17:00'/)
 })
 
-test('teacher home prioritizes assigned classes and keeps PIN and opening code distinct', () => {
+test('teacher home prioritizes classroom access and the agenda, with distinct PIN and opening code', () => {
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   const home = page.indexOf("activeTab === 'home'")
   const classes = page.indexOf('id="teacher-home-classes"', home)
   const pin = page.indexOf("Daily board PIN", home)
   const approval = page.indexOf('Approve a classroom', home)
-  assert.ok(home >= 0 && classes > home && pin > classes && approval > pin)
+  assert.ok(home >= 0 && pin > home && approval > pin && classes > approval)
   assert.match(page, /data\.classes\.slice\(0, 4\)/)
   assert.match(page, /data\.shifts\?\.length > 0/)
   assert.match(page, /getInstitutionTeacherWorkspace\(orgId\)/)
@@ -150,4 +150,20 @@ test('teacher agenda is a separate personal read-only projection, never a board 
   assert.match(service, /_periods_for_day\(rule, day, override\)/)
   assert.match(service, /item\["routine_id"\] not in recorded_ids/)
   assert.doesNotMatch(service, /ensure_weekly_day\(|select_for_update\(|\.objects\.(?:create|bulk_create|update)\(|\.save\(|\.delete\(/)
+})
+
+test('teacher workspace keeps approval in a private dismissible dialog and secondary details out of the main flow', () => {
+  const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
+  const home = page.indexOf("activeTab === 'home'")
+  const agenda = page.indexOf('id="teacher-daily-agenda"', home)
+  const classes = page.indexOf('id="teacher-home-classes"', home)
+  const secondary = page.indexOf('Board settings & opening records', home)
+  const form = page.indexOf('id="manual-classroom-open-code"', home)
+  const dialog = page.indexOf('<dialog ref={approvalDialog}', home)
+  assert.ok(home < agenda && agenda < classes && classes < secondary && secondary < dialog && dialog < form)
+  assert.match(page, /approvalDialog\.current\?\.showModal\(\)/)
+  assert.match(page, /onCancel=\{clearApproval\} onClose=\{\(\) => \{ clearApproval\(\); approvalTrigger\.current\?\.focus\(\) \}\}/)
+  assert.match(page, /function clearApproval\(\) \{[\s\S]*?manualVersion\.current \+= 1[\s\S]*?setManualCode\(''\)[\s\S]*?setScanner\(false\)/)
+  assert.match(page, /if \(!event\.currentTarget\.open\) \{ setPrivatePin\(''\); pinDisclosureVersion\.current \+= 1 \}/)
+  assert.match(page, /<TeacherClassList classes=\{data\.classes\.slice\(0, 4\)\} compact\/>/)
 })

@@ -2,7 +2,7 @@ import DailyBoardPin from '../components/DailyBoardPin'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight, Building2, Camera, CalendarDays,
+  ArrowRight, Camera, CalendarDays, ChevronRight, BookOpen, Monitor,
   FolderOpen, Loader2, LockKeyhole, RefreshCw, X,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -95,8 +95,18 @@ function ScanQr({ onClose }) {
   </div>
 }
 
-function TeacherClassList({ classes, preparation = false }) {
-  if (!classes.length) return <p className="py-4 text-[13px] text-muted">No classes assigned yet.</p>
+function TeacherClassList({ classes, preparation = false, compact = false }) {
+  if (!classes.length) return <p className="px-4 py-5 text-[13px] text-muted">No classes assigned yet.</p>
+  if (compact) return <ul className="divide-y divide-line">
+    {classes.map(entry => <li key={entry.id} className="px-4 py-3">
+      <Link to={'/classes/' + encodeURIComponent(entry.id)} className="focus-ring flex items-center gap-3 text-ink hover:text-brand">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><BookOpen size={17} aria-hidden="true"/></span>
+        <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{entry.name}</p>{entry.subject && <p className="mt-0.5 text-xs text-muted">{entry.subject}</p>}</div>
+        <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden="true"/>
+      </Link>
+      <Link to={'/classes/' + encodeURIComponent(entry.id) + '/resources'} className="focus-ring ml-12 mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"><FolderOpen size={14} aria-hidden="true"/> Prepare materials</Link>
+    </li>)}
+  </ul>
   return <div className="divide-y divide-line">
     {classes.map((entry) => <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="min-w-0">
@@ -132,6 +142,23 @@ function TeacherWorkspace({ orgId }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [scanner, setScanner] = useState(false)
+  const approvalDialog = useRef(null)
+  const approvalTrigger = useRef(null)
+
+  function clearApproval() {
+    manualVersion.current += 1
+    manualLock.current = false
+    setManualBusy(false)
+    setManualCode('')
+    setManualError('')
+    setScanner(false)
+  }
+  function openApproval() {
+    clearApproval()
+    setPrivatePin('')
+    pinDisclosureVersion.current += 1
+    approvalDialog.current?.showModal()
+  }
   const [manualCode, setManualCode] = useState('')
   const [manualError, setManualError] = useState('')
   const [manualBusy, setManualBusy] = useState(false)
@@ -153,7 +180,6 @@ function TeacherWorkspace({ orgId }) {
   const pinLock = useRef(false)
   const pinDisclosureVersion = useRef(0)
   const recoveryLock = useRef(false)
-  const [recoveryLoading, setRecoveryLoading] = useState(true)
   const currentScope = () => getAuthSession()?.userId || ''
   const isCurrent = (epoch, account) => epoch === authEpoch.current && account === currentScope()
 
@@ -172,6 +198,7 @@ function TeacherWorkspace({ orgId }) {
     setPinBusy(false)
     setData(null)
     setError('')
+    approvalDialog.current?.close()
     setScanner(false)
     setManualCode('')
     setManualError('')
@@ -202,13 +229,11 @@ function TeacherWorkspace({ orgId }) {
   useEffect(() => {
     let alive = true
     const startedEpoch = authEpoch.current, account = currentScope()
-    setRecoveryLoading(true)
     setRecoveryError('')
     setRecoveryNotice('')
     setInterruptedLessons([])
     void loadInterruptedBoardLessons().then((result) => {
       if (!alive || !isCurrent(startedEpoch, account)) return
-      setRecoveryLoading(false)
       if (!result.ok || !Array.isArray(result.data?.lessons)) {
         setRecoveryError(result.error || 'Could not check interrupted classroom lessons.')
         return
@@ -239,6 +264,7 @@ function TeacherWorkspace({ orgId }) {
         pinDisclosureVersion.current += 1
         manualVersion.current += 1; manualLock.current = false
         setPrivatePin(''); setManualBusy(false); setScanner(false)
+        approvalDialog.current?.close()
       }
       checkDate()
     }
@@ -252,6 +278,7 @@ function TeacherWorkspace({ orgId }) {
     manualVersion.current += 1; manualLock.current = false
     pinDisclosureVersion.current += 1
     setManualBusy(false); setPrivatePin(''); setScanner(false)
+    approvalDialog.current?.close()
   }, [activeTab, localDate])
 
   const showTab = (id) => {
@@ -354,14 +381,14 @@ function TeacherWorkspace({ orgId }) {
   }
 
   return <WorkspaceShell mode="study" label="Teaching workspace">
-    <div className="app-page-enter ui-container-standard ui-page pb-14">
+    <div className="app-page-enter ui-container-standard ui-page pb-10">
       <header className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-medium text-muted">Teaching at</p>
-          <h1 className="mt-1 ui-page-title break-words text-ink">{data?.display_name || 'My institution'}</h1>
+          <p className="text-[12px] font-medium text-muted">Teaching workspace</p>
+          <h1 className="mt-1 text-[24px] font-semibold tracking-tight break-words text-ink sm:text-[28px]">{data?.display_name || 'My institution'}</h1>
         </div>
         <button type="button" aria-label="Refresh institution workspace" title="Refresh"
-          disabled={manualBusy || pinBusy || Boolean(recoveryBusy)} onClick={() => { setPrivatePin(''); setScanner(false); setRevision((x) => x + 1) }}
+          disabled={manualBusy || pinBusy || Boolean(recoveryBusy)} onClick={() => { setPrivatePin(''); approvalDialog.current?.close(); setScanner(false); setRevision((x) => x + 1) }}
           className="ui-icon-button focus-ring shrink-0 rounded-control border border-line bg-white text-muted hover:text-brand">
           <RefreshCw size={17} aria-hidden="true"/>
         </button>
@@ -376,45 +403,85 @@ function TeacherWorkspace({ orgId }) {
       {error && <div role="alert" className="mt-6 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">{error}</div>}
 
       {data && data.local_date === localDate && localDate === nepalDate() && activeTab === 'home' && <div className="mt-5 space-y-4">
-        <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="teacher-home-classes">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-baseline gap-2">
-              <h2 id="teacher-home-classes" className="text-[17px] font-semibold text-ink">My classes</h2>
-              <span className="text-[12px] text-muted">{data.classes.length} assigned</span>
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 sm:px-5" aria-label="Classroom access">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Monitor size={20} aria-hidden="true"/></span>
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Classroom access</h2>
+              <p className="mt-0.5 text-xs text-muted">Board access requires separate approval for a new opening.</p>
             </div>
-            {data.classes.length > 4 && <button type="button" onClick={() => showTab('classes')}
-              className="focus-ring min-h-10 rounded-lg px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft">View all</button>}
           </div>
-          <TeacherClassList classes={data.classes.slice(0, 4)}/>
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
+            <DailyBoardPin label="Daily board PIN"/>
+            <button ref={approvalTrigger} type="button" aria-haspopup="dialog" disabled={pinBusy || manualBusy || Boolean(recoveryBusy)} onClick={openApproval}
+              className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50">
+              <Camera size={16} aria-hidden="true"/> Approve a classroom
+            </button>
+          </div>
         </section>
 
-        <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="teacher-daily-agenda">
-          <div className="flex items-center gap-2"><CalendarDays size={18} className="text-brand"/>
-            <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">Today’s lessons</h2></div>
-          <p className="mt-2 text-[12px] text-muted">{localDate} · Nepal time{data.agenda.length > 0 && ' · Board access requires separate approval.'}</p>
-          {!data.agenda.length ? <p className="mt-3 text-[13px] text-muted">No lessons scheduled today.</p>
-            : <div className="mt-3 divide-y divide-line">
-              {data.agenda.map(period => <div key={period.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="text-[15px] font-semibold text-ink">{period.subject}</p>
-                  <p className="mt-1 text-[13px] text-muted">{data.classes.find(item => item.id === period.classroom_id)?.name} · {period.label}</p>
-                  <p className="mt-1 text-[12px] text-muted">{period.room_source === 'unknown' ? 'Room not confirmed — check with coordinator' : (period.room_source === 'bound' ? 'Recorded board: ' : 'Scheduled room: ') + period.room_name}</p>
-                </div>
-                <div className="text-right text-[12px] text-muted">
-                  <p className="font-semibold text-ink">{nepalTime(period.effective_start_at)} – {nepalTime(period.effective_end_at)}</p>
-                  {(Date.parse(period.effective_start_at) !== Date.parse(period.scheduled_start_at) || Date.parse(period.effective_end_at) !== Date.parse(period.scheduled_end_at)) &&
-                    <p>Originally {nepalTime(period.scheduled_start_at)} – {nepalTime(period.scheduled_end_at)}</p>}
-                  <p>{teacherAgendaStatus(period)}</p>
-                </div>
-              </div>)}
-            </div>}
-        </section>
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
+          <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="teacher-daily-agenda">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+              <div>
+                <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">Today’s lessons</h2>
+                <p className="mt-1 text-xs text-muted">{new Date(localDate + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kathmandu' })} · Nepal time</p>
+              </div>
+              <span className="rounded-md bg-subtle px-2.5 py-1.5 text-xs font-medium text-muted">{data.agenda.length} {data.agenda.length === 1 ? 'lesson' : 'lessons'}</span>
+            </div>
+            {!data.agenda.length ? <div className="flex items-center gap-3 px-5 py-8">
+              <CalendarDays size={22} className="shrink-0 text-muted" aria-hidden="true"/>
+              <div><p className="text-sm font-semibold text-ink">No lessons scheduled today</p><p className="mt-1 text-xs text-muted">Prepare resources for your assigned classes.</p></div>
+            </div> : <>
+              <div className="hidden grid-cols-[100px_minmax(0,1fr)_minmax(100px,auto)] gap-4 border-b border-line bg-subtle/60 px-5 py-2 text-xs font-medium text-muted sm:grid">
+                <span>Time</span><span>Lesson & room</span><span className="text-right">Status</span>
+              </div>
+              <ul className="divide-y divide-line">
+                {data.agenda.map(period => {
+                  const status = teacherAgendaStatus(period)
+                  const isTeaching = status === 'Teaching in progress'
+                  const isCompleted = status === 'Completed'
+                  const attention = status === 'Recovery required' || status === 'Finishing'
+                  const hasTimeChange = Date.parse(period.effective_start_at) !== Date.parse(period.scheduled_start_at) || Date.parse(period.effective_end_at) !== Date.parse(period.scheduled_end_at)
+                  const className = data.classes.find(item => item.id === period.classroom_id)?.name
+                  return <li key={period.id} className="grid grid-cols-[78px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3.5 sm:grid-cols-[100px_minmax(0,1fr)_minmax(100px,auto)] sm:gap-4 sm:px-5">
+                    <div className="tabular-nums">
+                      <p className="text-sm font-semibold text-ink">{nepalTime(period.effective_start_at)}</p>
+                      <p className="mt-0.5 text-xs text-muted">to {nepalTime(period.effective_end_at)}</p>
+                      {hasTimeChange && <p className="mt-1 text-xs text-muted">Originally {nepalTime(period.scheduled_start_at)} – {nepalTime(period.scheduled_end_at)}</p>}
+                    </div>
+                    <div className="min-w-0">
+                      <Link to={'/classes/' + encodeURIComponent(period.classroom_id)} className="focus-ring break-words text-sm font-semibold text-ink hover:text-brand">{period.subject}</Link>
+                      <p className="mt-0.5 break-words text-xs text-muted">{className}</p>
+                      <p className="mt-1 break-words text-xs text-muted">{period.room_source === 'unknown' ? 'Room not confirmed' : (period.room_source === 'bound' ? 'Board: ' : 'Room: ') + period.room_name}</p>
+                      {period.room_source === 'unknown' && <span className="sr-only">Check with coordinator</span>}
+                    </div>
+                    <div className="col-start-2 sm:col-auto sm:text-right">
+                      <span className={'inline-block rounded-md px-2 py-1 text-xs font-medium leading-4 ' + (isTeaching || isCompleted ? 'bg-success-soft text-success-strong' : attention ? 'bg-attention-soft text-attention-strong' : 'bg-subtle text-muted')} title={status}>
+                        {status === 'Scheduled · not yet recorded' ? 'Scheduled · pending opening' : status === 'Scheduled · recorded' ? 'Scheduled' : status}
+                      </span>
+                    </div>
+                  </li>
+                })}
+              </ul>
+            </>}
 
-        {(recoveryLoading || interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
+          </section>
+
+          <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="teacher-home-classes">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3.5">
+              <h2 id="teacher-home-classes" className="text-[17px] font-semibold text-ink">My classes <span className="ml-1 text-xs font-normal text-muted">{data.classes.length}</span></h2>
+              {data.classes.length > 4 && <button type="button" onClick={() => showTab('classes')} className="focus-ring rounded px-2 py-1 text-xs font-semibold text-brand">View all</button>}
+            </div>
+            <TeacherClassList classes={data.classes.slice(0, 4)} compact/>
+            <div className="border-t border-line px-4 py-3"><Link to="/library" className="focus-ring inline-flex items-center gap-2 text-xs font-semibold text-brand"><FolderOpen size={15} aria-hidden="true"/> My Library <ArrowRight size={14} aria-hidden="true"/></Link></div>
+          </section>
+        </div>
+
+        {(interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
           <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-label="Interrupted teaching recovery">
             <h2 className="text-[17px] font-semibold text-ink">Recover interrupted teaching</h2>
             <p className="mt-2 text-[13px] text-muted">Save the last synced lesson checkpoint. Unsaved work cannot be restored.</p>
-            {recoveryLoading && <p role="status" className="mt-2 text-[12px] text-muted">Checking for interrupted lessons…</p>}
             {recoveryError && <p role="alert" className="mt-3 text-[13px] text-danger">{recoveryError}</p>}
             {recoveryNotice && <p role="status" className="mt-3 text-[13px] text-success-strong">{recoveryNotice}</p>}
             {interruptedLessons.map((lesson) => <div key={lesson.session_id}
@@ -433,13 +500,21 @@ function TeacherWorkspace({ orgId }) {
             </div>)}
           </section>}
 
-        <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
-          <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Daily board PIN</h2>
-          </div>
-          <div className="mt-3"><DailyBoardPin label="Get today’s PIN"/></div>
-          <details className="mt-3"><summary className="cursor-pointer text-xs text-muted">Institution-only PIN (legacy)</summary>
+
+        <details className="overflow-hidden rounded-xl border border-line bg-white" onToggle={event => {
+          if (!event.currentTarget.open) { setPrivatePin(''); pinDisclosureVersion.current += 1 }
+        }}>
+          <summary className="focus-ring cursor-pointer px-4 py-3 text-sm font-medium text-muted">Board settings & opening records</summary>
+          <details className="border-t border-line px-4 py-3">
+            <summary className="focus-ring cursor-pointer text-sm font-medium text-muted">Classroom opening records{data.shifts?.length > 0 ? ' (' + data.shifts.length + ')' : ''}</summary>
+            {data.shifts?.length > 0 ? <div className="mt-3 divide-y divide-line">
+              {data.shifts.map(window => <div key={window.id} className="flex flex-wrap justify-between gap-2 py-2.5">
+                <div className="min-w-0"><p className="text-sm font-medium text-ink">{data.classes.find(item => item.id === window.classroom_id)?.name || 'Class'}</p><p className="text-xs text-muted">{window.label}</p></div>
+                <div className="text-right text-xs text-muted"><p>{nepalTime(window.opens_at)} – {nepalTime(window.closes_at)}</p><p>{teachingWindowLabel(window.status)}</p></div>
+              </div>)}
+            </div> : <p className="mt-2 text-xs text-muted">No opening records today. Scheduled lessons may still be awaiting preparation.</p>}
+          </details>
+          <details className="border-t border-line px-4 py-3" onToggle={event => { if (!event.currentTarget.open) { setPrivatePin(''); pinDisclosureVersion.current += 1 } }}><summary className="focus-ring cursor-pointer text-sm font-medium text-muted">Institution-only PIN (legacy)</summary>
           <p className="mt-2 text-[13px] text-muted">Use your private four-digit PIN on a paired classroom board. Valid on {localDate} in Nepal.</p>
           {privatePin ? <div className="mt-4">
             <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
@@ -462,23 +537,25 @@ function TeacherWorkspace({ orgId }) {
           {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
           {privatePin && <p className="mt-2 text-[12px] text-muted">Hides after 30 seconds.</p>}
           </details>
-          <details className="mt-3 text-[12px] text-muted">
+          <details className="border-t border-line px-4 py-3 text-sm text-muted">
             <summary className="focus-ring cursor-pointer font-medium hover:text-ink">What can the board access?</summary>
-            <p className="mt-2">Only class-shared materials are available on the board. Present-only files are for the authorized teaching turn; shared files are also available to students. Your personal Library and teacher-private files stay locked.</p>
+            <p className="mt-2">Only class-shared materials are available on the board. Present-only files are available during your authorized lesson; shared files are also available to students. Your personal Library and teacher-private files stay locked.</p>
           </details>
-        </section>
-        <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
-          <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Approve a classroom</h2></div>
-          <p className="mt-2 text-[13px] text-muted">Scan the QR on the board or enter its opening code here.</p>
+        </details>
+
+        <dialog ref={approvalDialog} aria-labelledby="approval-title" onCancel={clearApproval} onClose={() => { clearApproval(); approvalTrigger.current?.focus() }}
+          className="m-auto max-h-[90dvh] w-[min(92vw,440px)] overflow-y-auto rounded-2xl border border-line bg-white p-5 text-ink shadow-app backdrop:bg-black/40 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="approval-title" className="text-lg font-semibold text-ink">Approve a classroom</h2>
+            <button type="button" aria-label="Close approval" onClick={() => approvalDialog.current?.close()} className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle"><X size={20}/></button>
+          </div>
+          <p className="mt-2 text-sm text-muted">Scan the QR displayed on your institution board or enter its opening code.</p>
           <button type="button" disabled={manualBusy || pinBusy} onClick={() => { setPrivatePin(''); setScanner((s) => !s) }}
-            className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
+            className="focus-ring mt-4 flex w-full min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-subtle">
             <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan board QR'}
           </button>
           {scanner && <ScanQr onClose={() => setScanner(false)}/>}
-          <details className="mt-3" onToggle={event => { if (event.currentTarget.open) setScanner(false) }}>
-            <summary className="focus-ring w-fit cursor-pointer rounded py-2 text-[13px] font-semibold text-brand">Enter opening code instead</summary>
-          <form onSubmit={submitManualCode} className="mt-4 border-t border-line pt-4">
+          {!scanner && <form onSubmit={submitManualCode} className="mt-4 border-t border-line pt-4">
             <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Board opening code</label>
             <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
               className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
@@ -489,27 +566,10 @@ function TeacherWorkspace({ orgId }) {
               className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
               {manualBusy ? 'Checking code…' : 'Review opening'}
             </button>
-            <p className="mt-2 text-[11px] text-muted">Use your daily PIN on the board after approval.</p>
-          </form>
-          </details>
-        </section>
-        </div>
-        {data.shifts?.length > 0 && (
-        <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
-          <div className="flex items-center gap-2"><CalendarDays size={18} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Today's classroom windows</h2></div>
-          <p className="mt-2 text-[12px] text-muted">Recorded shifts for your assigned classes, not your personal lesson timetable. Nepal time.</p>
-          <div className="mt-3 divide-y divide-line">
-            {data.shifts.map((window) => <div key={window.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <span className="text-[14px] font-medium text-ink">
-                {data.classes.find((item) => item.id === window.classroom_id)?.name || 'Class'} · {window.label}
-              </span>
-              <div className="text-right text-[12px] text-muted"><p>{nepalTime(window.opens_at)} – {nepalTime(window.closes_at)}</p><p>{teachingWindowLabel(window.status)}</p></div>
-            </div>)}
-          </div>
-        </section>
-        )}
-        {!data.shifts?.length && <p className="rounded-xl border border-line bg-white p-4 text-[13px] text-muted">No classroom opening records for your assigned classes today. Scheduled lessons above can still be awaiting preparation.</p>}
+          </form>}
+          <p className="mt-3 text-xs text-muted">Use your daily PIN on the board after approval.</p>
+
+        </dialog>
       </div>}
 
       {data && activeTab === 'classes' && <section className="mt-5 rounded-xl border border-line bg-white p-5">

@@ -35,13 +35,13 @@ test('library preserves upload, class sharing, storage disclosure, and managemen
   assert.match(page, /Upload a file or add a link/)
 })
 
-test('teacher home has classes ahead of classroom setup and no duplicated tab navigation', () => {
+test('teacher home has classroom access and agenda ahead of assigned classes and no duplicate navigation', () => {
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   const start = page.indexOf("activeTab === 'home'")
   const classes = page.indexOf('id="teacher-home-classes"', start)
   const pin = page.indexOf("Daily board PIN", start)
   const approval = page.indexOf('Approve a classroom', start)
-  assert.ok(start >= 0 && classes > start && pin > classes && approval > pin)
+  assert.ok(start >= 0 && pin > start && approval > pin && classes > approval)
   assert.match(page, /data\.classes\.slice\(0, 4\)/)
   assert.match(page, /data\.shifts\?\.length > 0/)
   assert.match(page, /validTabs\.includes\(params\.get\('tab'\)\)/)

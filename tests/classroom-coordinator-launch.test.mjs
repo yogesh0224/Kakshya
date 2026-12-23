@@ -85,8 +85,8 @@ test("teacher's personal Home makes QR approval and daily PIN visible", () => {
   const classes = page.indexOf('id="teacher-home-classes"', home)
   const pin = page.indexOf("Daily board PIN", home)
   const opening = page.indexOf('Approve a classroom', home)
-  assert.ok(home >= 0 && classes > home && pin > classes && opening > pin,
-    'Assigned classes lead; daily PIN and board approval remain visible')
+  assert.ok(home >= 0 && pin > home && opening > pin && classes > opening,
+    'Daily PIN and board approval lead; assigned classes remain visible')
   assert.match(page, /Scan board QR/)
   assert.match(page, /Review opening/)
   assert.match(page, /Only class-shared materials are available on the board/)

@@ -189,7 +189,13 @@ export const manageBoardPin = (classId, method = 'GET', id) => personal(
 export const getPortableTeacherPin = (rotate = false) => personal(
   "/api/classroom-access/teacher-daily-pin/", { method: "POST", csrf: true, body: { rotate } },
 )
-export const loadPersonalRoutine = () => personal('/api/classroom-access/personal-routine/')
+export async function loadPersonalRoutine() {
+  const result = await personal('/api/classroom-access/personal-routine/')
+  if (!result.ok && result.status >= 500 && import.meta.env?.DEV) {
+    return { ...result, error: 'The local backend could not load your routine. Check pending classroom_access migrations and Django logs, then retry.' }
+  }
+  return result
+}
 export const savePersonalRoutine = (data, id) => personal('/api/classroom-access/personal-routine/' + (id ? encodeURIComponent(id) + '/' : ''), { method: id ? 'PUT' : 'POST', csrf: true, body: data })
 export const deletePersonalRoutine = id => personal('/api/classroom-access/personal-routine/' + encodeURIComponent(id) + '/', { method: 'DELETE', csrf: true })
 export async function independentBoard(pin, classCode, options = {}) {
