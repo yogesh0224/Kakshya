@@ -5,7 +5,7 @@ from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
 
-from django.contrib.auth.tokens import default_token_generator
+from .tokens import password_reset_tokens
 from django.core import mail
 from django.core.cache import cache
 from django.db import close_old_connections, connection, connections
@@ -33,7 +33,7 @@ def verified_user():
 def reset_payload(user, password="Replacement-Horse-82!"):
     return {
         "uid": urlsafe_base64_encode(force_bytes(user.pk)),
-        "token": default_token_generator.make_token(user),
+        "token": password_reset_tokens.make_token(user),
         "password": password,
     }
 
@@ -107,8 +107,8 @@ class AuthHardeningTests(APITestCase):
     def test_reset_token_expires_after_thirty_minutes(self):
         user = verified_user()
         proof = reset_payload(user)
-        with patch.object(default_token_generator, "_now",
-                          return_value=default_token_generator._now() + timedelta(seconds=1801)):
+        with patch.object(password_reset_tokens, "_now",
+                          return_value=password_reset_tokens._now() + timedelta(seconds=1801)):
             response = self.client.post("/api/auth/password-reset/confirm/", proof, format="json")
         self.assertEqual(response.status_code, 400)
 
@@ -160,3 +160,153 @@ class PasswordResetRaceTests(TransactionTestCase):
         self.assertEqual(sorted(status for status, _ in results), [204, 400])
         user.refresh_from_db()
         self.assertTrue(user.check_password(next(password for status, password in results if status == 204)))
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class AccountRevocationTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = verified_user()
+        self.staff = APIClient()
+        self.staff.force_login(User.objects.create_user(
+            username="account-operator", email="operator@example.test", is_staff=True,
+        ))
+        self.admin_url = f"/api/admin/users/{self.user.pk}/"
+        self.old = APIClient()
+        self.old.force_login(self.user)
+        self.user.refresh_from_db()
+        self.assertEqual(self.old.get("/api/auth/me/").status_code, 200)
+
+    def suspend_restore(self):
+        for enabled in (False, True):
+            response = self.staff.patch(self.admin_url, {"is_active": enabled}, format="json")
+            self.assertEqual(response.status_code, 200, response.data)
+
+    def test_unvisited_old_session_stays_revoked_after_reactivation(self):
+        # No request is made with the old session during the suspension.
+        self.suspend_restore()
+        self.assertIn(self.old.get("/api/auth/me/").status_code, (401, 403))
+        fresh = APIClient()
+        self.user.refresh_from_db()
+        fresh.force_login(self.user)
+        self.assertEqual(fresh.get("/api/auth/me/").status_code, 200)
+
+    def test_recovery_link_issued_before_suspension_stays_revoked(self):
+        proof = reset_payload(self.user)
+        self.suspend_restore()
+        self.assertEqual(self.client.post("/api/auth/password-reset/confirm/", proof, format="json").status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Original-Horse-76!"))
+        renewed = reset_payload(self.user)
+        self.assertEqual(self.client.post("/api/auth/password-reset/confirm/", renewed, format="json").status_code, 204)
+
+    def test_password_reset_cancels_pending_recovery_email_change(self):
+        from urllib.parse import unquote
+        changed = self.old.patch("/api/auth/me/", {
+            "name": "Teacher", "email": "pending@example.test", "current_password": "Original-Horse-76!",
+        }, format="json")
+        self.assertEqual(changed.status_code, 200, changed.data)
+        token = unquote(mail.outbox[-1].body.split("#token=", 1)[1].split()[0])
+        proof = reset_payload(self.user)
+        self.assertEqual(self.client.post("/api/auth/password-reset/confirm/", proof, format="json").status_code, 204)
+        self.user.refresh_from_db()
+        fresh = APIClient()
+        fresh.force_login(self.user)
+        self.assertEqual(fresh.get("/api/auth/me/").data["pending_email"], "")
+        rejected = fresh.post("/api/auth/verification/confirm/", {"token": token}, format="json")
+        self.assertEqual(rejected.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "recovery-target@example.test")
+
+    def test_admin_email_roundtrip_cannot_restore_old_verified_address_claim(self):
+        for address in ("replacement@example.test", self.user.email):
+            result = self.staff.patch(self.admin_url, {"email": address}, format="json")
+            self.assertEqual(result.status_code, 200, result.data)
+        self.user.refresh_from_db()
+        fresh = APIClient()
+        fresh.force_login(self.user)
+        self.assertFalse(fresh.get("/api/auth/me/").data["email_verified"])
+        self.assertIn(self.old.get("/api/auth/me/").status_code, (401, 403))
+        self.client.post("/api/auth/password-reset/", {"email": self.user.email}, format="json")
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS=0)
+    def test_verified_email_change_revokes_other_sessions_and_old_reset_links(self):
+        from urllib.parse import unquote
+        other = APIClient()
+        other.force_login(self.user)
+        self.user.refresh_from_db()
+        proof = reset_payload(self.user)
+        for email in ("replacement@example.test", self.user.email):
+            changed = self.old.patch("/api/auth/me/", {"name": "Teacher", "email": email,
+                "current_password": "Original-Horse-76!"}, format="json")
+            self.assertEqual(changed.status_code, 200, changed.data)
+            token = unquote(mail.outbox[-1].body.split("#token=", 1)[1].split()[0])
+            confirmed = self.old.post("/api/auth/verification/confirm/", {"token": token}, format="json")
+            self.assertEqual(confirmed.status_code, 200, confirmed.data)
+            self.assertEqual(self.old.get("/api/auth/me/").data["email"], email)
+        self.assertIn(other.get("/api/auth/me/").status_code, (401, 403))
+        self.assertEqual(self.client.post("/api/auth/password-reset/confirm/", proof, format="json").status_code, 400)
+
+    def test_unaffected_accounts_keep_legacy_session_and_reset_compatibility(self):
+        from django.contrib.auth.base_user import AbstractBaseUser
+        from django.contrib.auth.tokens import default_token_generator
+        self.assertEqual(self.user.get_session_auth_hash(), AbstractBaseUser._get_session_auth_hash(self.user))
+        self.assertTrue(password_reset_tokens.check_token(self.user, default_token_generator.make_token(self.user)))
+        self.assertEqual(self.old.get("/api/auth/me/").status_code, 200)
+
+    def test_staff_managed_password_reset_cancels_pending_recovery_email(self):
+        changed = self.old.patch("/api/auth/me/", {
+            "name": "Teacher", "email": "pending@example.test", "current_password": "Original-Horse-76!",
+        }, format="json")
+        self.assertEqual(changed.status_code, 200, changed.data)
+        result = self.staff.post(f"/api/admin/accounts/{self.user.pk}/password/", {
+            "temporary_password": "Managed-Recovery-95!",
+        }, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.user.refresh_from_db()
+        state = EmailVerificationState.objects.get(user=self.user)
+        self.assertEqual(state.pending_email, "")
+        self.assertEqual(state.token_nonce, "")
+        self.assertTrue(state.verified_at)
+        self.assertIn(self.old.get("/api/auth/me/").status_code, (401, 403))
+
+    def test_inflight_profile_request_with_revoked_authentication_is_denied(self):
+        # Emulate a request that authenticated before the account row lock.
+        stale = APIClient()
+        stale.force_authenticate(user=self.user)
+        self.suspend_restore()
+        response = stale.patch("/api/auth/me/", {"name": "Unauthorized edit"}, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.user.refresh_from_db()
+        self.assertNotEqual(self.user.display_name, "Unauthorized edit")
+
+    def test_django_admin_role_changes_require_new_account_session(self):
+        from types import SimpleNamespace
+        from django.contrib import admin
+        from .admin import UserAdmin
+        user_admin = UserAdmin(User, admin.site)
+        for is_staff in (True, False):
+            target = User.objects.get(pk=self.user.pk)
+            target.is_staff = is_staff
+            user_admin.save_model(None, target, SimpleNamespace(changed_data=["is_staff"]), True)
+        self.assertIn(self.old.get("/api/auth/me/").status_code, (401, 403))
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_staff)
+
+    def test_django_admin_password_change_cancels_pending_email_proof(self):
+        from .admin import RevocableAdminPasswordChangeForm
+        self.assertEqual(self.old.patch("/api/auth/me/", {
+            "name": "Teacher", "email": "pending@example.test", "current_password": "Original-Horse-76!",
+        }, format="json").status_code, 200)
+        form = RevocableAdminPasswordChangeForm(self.user, {
+            "usable_password": "true", "password1": "Admin-Replacement-96!",
+            "password2": "Admin-Replacement-96!",
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        state = EmailVerificationState.objects.get(user=self.user)
+        self.assertEqual(state.pending_email, "")
+        self.assertEqual(state.token_nonce, "")
+        self.assertIn(self.old.get("/api/auth/me/").status_code, (401, 403))

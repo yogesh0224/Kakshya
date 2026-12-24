@@ -107,6 +107,9 @@ class IndependentTests(APITestCase):
             self.assertEqual(result.status_code, 200, result.data)
             self.assertEqual(self.board.get(root + "memory/").status_code, 403)
         self.assertEqual(TeachingSession.objects.get().status, "active")
+        # Account suspension also revoked the teacher account session.
+        self.teacher.refresh_from_db()
+        self.client.force_login(self.teacher)
         current = self.client.get(self.url).data
         self.assertEqual(self.client.delete(self.url, {"id": current["id"]}, format="json").status_code, 200)
         self.assertEqual(TeachingSession.objects.get().status, "ended")

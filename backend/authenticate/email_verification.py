@@ -44,6 +44,20 @@ def _make_nonce():
     return secrets.token_urlsafe(32)
 
 
+def invalidate_email_challenge(user, *, address_replaced=False):
+    """Caller holds the User row lock; cancel earlier pending proofs.
+
+    A password reset must not remove the verified recovery address. An
+    administrator replacing the address must retire its old ownership proof.
+    """
+    changes = {"pending_email": "", "token_nonce": "", "last_sent_at": None}
+    if address_replaced:
+        changes.update(verified_at=None, verified_email="")
+    if user.is_active:
+        changes["required_for_activation"] = False
+    EmailVerificationState.objects.filter(user=user).update(**changes)
+
+
 def _destination(user, state, purpose):
     return state.pending_email if purpose == "change" else (user.email or "")
 
@@ -127,7 +141,7 @@ def read_verification_token(raw):
 
 
 @transaction.atomic
-def confirm_verified_email(payload):
+def confirm_verified_email(payload, *, account_hash=None):
     """Apply a proof under row locks; return False for expired/replayed state."""
     if not payload:
         return False
@@ -135,6 +149,10 @@ def confirm_verified_email(payload):
     try:
         user = User.objects.select_for_update().get(pk=payload["uid"])
     except (User.DoesNotExist, ValidationError, ValueError, TypeError):
+        return False
+
+    if payload["purpose"] != "signup" and (not account_hash or not secrets.compare_digest(
+            account_hash, user.get_session_auth_hash())):
         return False
 
     state = EmailVerificationState.objects.select_for_update().filter(user=user).first()
@@ -166,7 +184,8 @@ def confirm_verified_email(payload):
             return False
         previous = user.email
         user.email = state.pending_email
-        user.save(update_fields=["email"])
+        user.rotate_account_credentials()
+        user.save(update_fields=["email", "account_credential_epoch"])
         state.pending_email = ""
         # Inform the old address, without treating notice delivery as proof
         # of ownership or leaking the new verification link.

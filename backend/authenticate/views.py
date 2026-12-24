@@ -6,13 +6,14 @@ import uuid
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.tokens import default_token_generator
+from .tokens import password_reset_tokens
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.core.cache import cache
 from django.core.validators import validate_email
 from django.middleware.csrf import get_token
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.db import IntegrityError, transaction
 from django.utils.decorators import method_decorator
 from django.utils.encoding import force_bytes
@@ -28,6 +29,7 @@ from .models import EmailVerificationState, TeachingAccessRequest, TeachingEntit
 from .email_verification import (
     GENERIC_MESSAGE, confirm_verified_email, read_verification_token,
     send_verification_link, within_resend_cooldown, is_blocked_disposable_email,
+    invalidate_email_challenge,
 )
 from .access import can_create_personal_class
 from .login_security import record_failed_login_attempt, reserve_reset_delivery
@@ -36,6 +38,12 @@ logger = logging.getLogger(__name__)
 MAX_PASSWORD_LENGTH = 512
 RESET_REQUEST_MESSAGE = "If the email matches a Kakshya account, a reset link has been sent."
 INVALID_RESET_MESSAGE = "This password reset link is invalid or has expired."
+
+
+def current_account_authority(authenticated_user, locked_user):
+    return (locked_user.is_active and constant_time_compare(
+        authenticated_user.get_session_auth_hash(), locked_user.get_session_auth_hash(),
+    ))
 
 
 def serialize_user(user):
@@ -247,6 +255,8 @@ class EmailVerificationResendView(APIView):
         try:
             with transaction.atomic():
                 user = User.objects.select_for_update().get(pk=user_id)
+                if purpose != "signup" and not current_account_authority(current, user):
+                    return Response({"detail": GENERIC_MESSAGE})
                 proof, _ = EmailVerificationState.objects.select_for_update().get_or_create(user=user)
                 if within_resend_cooldown(proof):
                     return Response({"detail": GENERIC_MESSAGE})
@@ -273,6 +283,7 @@ class EmailVerificationConfirmView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth_email_verification_confirm"
 
+    @transaction.atomic
     def post(self, request):
         token = request.data.get("token", "") if isinstance(request.data, dict) else ""
         proof = read_verification_token(token)
@@ -283,7 +294,10 @@ class EmailVerificationConfirmView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
         try:
-            confirmed = confirm_verified_email(proof)
+            confirmed = confirm_verified_email(
+                proof, account_hash=(request.user.get_session_auth_hash()
+                                     if proof and proof["purpose"] != "signup" else None),
+            )
         except IntegrityError:
             confirmed = False
         if not confirmed:
@@ -291,8 +305,13 @@ class EmailVerificationConfirmView(APIView):
                 {"detail": "The verification link is invalid, expired or already used."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if proof["purpose"] == "change":
+            # Retain the confirming account session only; other devices must
+            # sign in again. The User lock from confirmation is still held.
+            request.user.refresh_from_db()
+            update_session_auth_hash(request, request.user)
         # A valid, single-use proof can safely return its verified address
-        # so the next sign-in screen can prefill it. This creates no session.
+        # so the next sign-in screen can prefill it. Signup creates no session.
         return Response({
             "detail": "Email verified. You can now sign in.",
             "email": proof["email"],
@@ -395,7 +414,7 @@ class ChangePasswordView(APIView):
         # Re-read under the same row lock as recovery so stale requests
         # cannot overwrite a password changed by another request.
         user = User.objects.select_for_update().get(pk=request.user.pk)
-        if not user.is_active or not user.check_password(current_password):
+        if not current_account_authority(request.user, user) or not user.check_password(current_password):
             return Response(
                 {"detail": "Current password is incorrect."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -418,6 +437,7 @@ class ChangePasswordView(APIView):
         user.set_password(new_password)
         user.must_change_password = False
         user.save(update_fields=["password", "must_change_password"])
+        invalidate_email_challenge(user)
         update_session_auth_hash(request, user)
         return Response(serialize_user(user))
 
@@ -448,7 +468,7 @@ class PasswordResetRequestView(APIView):
         ).exists())
         if verified and user.email and reserve_reset_delivery(email):
             uid = urlsafe_base64_encode(force_bytes(user.pk))
-            token = default_token_generator.make_token(user)
+            token = password_reset_tokens.make_token(user)
             reset_url = (
                 f"{settings.FRONTEND_ORIGIN.rstrip('/')}"
                 f"/auth/reset-password#uid={uid}&token={token}"
@@ -501,7 +521,7 @@ class PasswordResetConfirmView(APIView):
         verified = EmailVerificationState.objects.filter(
             user=user, verified_at__isnull=False, verified_email__iexact=user.email,
         ).exists()
-        if not verified or not default_token_generator.check_token(user, token):
+        if not verified or not password_reset_tokens.check_token(user, token):
             return Response({"detail": INVALID_RESET_MESSAGE}, status=400)
         try:
             validate_password(password, user=user)
@@ -511,6 +531,7 @@ class PasswordResetConfirmView(APIView):
         user.set_password(password)
         user.must_change_password = False
         user.save(update_fields=["password", "must_change_password"])
+        invalidate_email_challenge(user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -593,6 +614,8 @@ class MeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not current_account_authority(request.user, user):
+            return Response({"detail": "Sign in again to update your account."}, status=403)
         name = request.data.get("name", user.display_name)
         email = request.data.get("email", user.email or "")
         phone = request.data.get("phone", user.phone)

@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
+from authenticate.email_verification import invalidate_email_challenge
 from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
 from teaching.models import ClassMemory, TeachingSession
 
@@ -297,6 +298,8 @@ class AdminUserDetailView(APIView):
 
     @transaction.atomic
     def patch(self, request, user_id):
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Invalid account update."}, status=400)
         # Acquire institution locks before user/entitlement writes, matching
         # board PIN claims and issuance. Include historical unrevoked PINs.
         from classroom_access.models import TeacherDailyPin
@@ -384,6 +387,10 @@ class AdminUserDetailView(APIView):
             identity_update_fields.append("email")
         if "username" in changes:
             identity_update_fields.append("username")
+        if "email" in changes:
+            user.rotate_account_credentials()
+            identity_update_fields.append("account_credential_epoch")
+            invalidate_email_challenge(user, address_replaced=True)
         if identity_update_fields:
             user.save(update_fields=identity_update_fields)
 
@@ -443,7 +450,9 @@ class AdminUserDetailView(APIView):
             if user.is_active != is_active:
                 before_active = user.is_active
                 user.is_active = is_active
-                user.save(update_fields=["is_active"])
+                user.rotate_account_credentials()
+                user.save(update_fields=["is_active", "account_credential_epoch"])
+                invalidate_email_challenge(user)
                 changes["is_active"] = {"from": before_active, "to": is_active}
 
         # Do not automatically finish or erase an active board lesson. Revoke

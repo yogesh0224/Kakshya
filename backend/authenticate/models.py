@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 
 class User(AbstractUser):
@@ -14,6 +15,21 @@ class User(AbstractUser):
     institution = models.CharField(max_length=180, blank=True)
     must_change_password = models.BooleanField(default=False)
     board_credential_epoch = models.UUIDField(default=uuid.uuid4, editable=False)
+    # Empty for existing accounts so unaffected sessions survive migration.
+    account_credential_epoch = models.CharField(max_length=32, blank=True, default="", editable=False)
+
+    def rotate_account_credentials(self):
+        self.account_credential_epoch = uuid.uuid4().hex
+
+    def _get_session_auth_hash(self, secret=None):
+        if not self.account_credential_epoch:
+            return super()._get_session_auth_hash(secret=secret)
+        return salted_hmac(
+            "kakshya.account-session.v2",
+            f"{self.password}:{self.account_credential_epoch}",
+            secret=secret, algorithm="sha256",
+        ).hexdigest()
+
 
     def __str__(self):
         return self.display_name or self.email or self.username

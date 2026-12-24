@@ -614,6 +614,8 @@ class AdminOperationsApiTests(APITestCase):
         ).count(), 2)
 
     def test_class_suspension_ends_live_session_and_locks_teacher_changes(self):
+        # Exercise the classroom moderation guard, not the entitlement guard.
+        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
         self.client.force_authenticate(self.admin)
 
         moderated = self.client.patch(

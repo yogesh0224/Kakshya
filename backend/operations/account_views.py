@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authenticate.models import TeachingEntitlement, User
+from authenticate.email_verification import invalidate_email_challenge
 
 from .models import Institution, InstitutionMembership, Subscription
 from .services import record_admin_action
@@ -208,7 +209,9 @@ class AdminManagedPasswordResetView(APIView):
 
     @transaction.atomic
     def post(self, request, user_id):
-        user = User.objects.filter(id=user_id).first()
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Invalid password reset."}, status=400)
+        user = User.objects.select_for_update().filter(id=user_id).first()
         if not user:
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
         if user.is_staff:
@@ -228,6 +231,7 @@ class AdminManagedPasswordResetView(APIView):
         user.set_password(temporary_password)
         user.must_change_password = True
         user.save(update_fields=["password", "must_change_password"])
+        invalidate_email_challenge(user)
 
         record_admin_action(
             actor=request.user,
