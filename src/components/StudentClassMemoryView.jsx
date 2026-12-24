@@ -37,7 +37,6 @@ export default function StudentClassMemoryView({
   )
 
   const sections = useMemo(() => buildLessonSections(navigation.moments, memory), [navigation.moments, memory])
-  const historyMode = searchParams.get('view') === 'history'
   const requestedMoment = searchParams.get('moment')
   const hasValidDeepLink = requestedMoment !== null && /^\d+$/.test(requestedMoment)
     && Number(requestedMoment) < navigation.moments.length
@@ -46,10 +45,10 @@ export default function StudentClassMemoryView({
   ) : 0
   // Explicit links always win; otherwise resume the student's last visited
   // teaching moment on this device.
-  const startingIndex = hasValidDeepLink ? Number(requestedMoment) : (historyMode ? storedIndex : sections.find(section => section.visits.includes(storedIndex))?.preferred.visitIndex ?? storedIndex)
+  const startingIndex = hasValidDeepLink ? Number(requestedMoment) : (sections.find(section => section.visits.includes(storedIndex))?.preferred.visitIndex ?? storedIndex)
   // Old moment-only links and teacher bookmarks mean the final saved visit.
   // New links can additionally identify a captured checkpoint.
-  const replayRequest = hasValidDeepLink ? searchParams.get('checkpoint') ?? 'final' : historyMode ? 'start' : sections.find(section => section.visits.includes(storedIndex))?.preferred.checkpoint ?? 'final'
+  const replayRequest = hasValidDeepLink ? searchParams.get('checkpoint') ?? 'final' : sections.find(section => section.visits.includes(storedIndex))?.preferred.checkpoint ?? 'final'
   const [localStudyTarget, setStudyTarget] = useState('moment:' + startingIndex)
   // Resolve the visit and checkpoint from the same URL in the same render.
   const studyTarget = hasValidDeepLink ? 'moment:' + Number(requestedMoment) : localStudyTarget
@@ -60,10 +59,16 @@ export default function StudentClassMemoryView({
   useEffect(() => {
     // Pin the representative's original index so teacher bookmarks and
     // links refer to the exact saved view, even on the first opening.
-    if (!hasValidDeepLink && navigation.moments.length) {
-      setSearchParams({moment:String(startingIndex), checkpoint:String(replayRequest), ...(historyMode ? {view:'history'} : {})}, {replace:true})
+    if ((!hasValidDeepLink && navigation.moments.length) || searchParams.get('view') === 'history') {
+      const params = new URLSearchParams(searchParams)
+      params.delete('view')
+      if (!hasValidDeepLink && navigation.moments.length) {
+        params.set('moment', String(startingIndex))
+        params.set('checkpoint', String(replayRequest))
+      }
+      setSearchParams(params, {replace:true})
     }
-  }, [hasValidDeepLink, navigation.moments.length, startingIndex, replayRequest, historyMode, setSearchParams])
+  }, [hasValidDeepLink, navigation.moments.length, startingIndex, replayRequest, searchParams, setSearchParams])
   useEffect(() => {
     if (!studyTarget.startsWith('moment:')) return
     if (rememberPosition) {
@@ -80,17 +85,8 @@ export default function StudentClassMemoryView({
     setStudyTarget(key)
     if (key.startsWith('page:')) setSelectedPage(Number(key.slice(5)))
     setSearchParams(key.startsWith('moment:')
-      ? { moment: key.slice(7), checkpoint: String(checkpoint), ...(historyMode ? {view:'history'} : {}) }
+      ? { moment: key.slice(7), checkpoint: String(checkpoint) }
       : { page: key.slice(5) }, { replace: true })
-  }
-
-  function setHistoryMode(enabled) {
-    const params = new URLSearchParams(searchParams)
-    params.set('moment', studyTarget.slice(7))
-    params.set('checkpoint', replayRequest || 'final')
-    if (enabled) params.set('view', 'history')
-    else params.delete('view')
-    setSearchParams(params, {replace:true})
   }
 
   const resource = {
@@ -108,8 +104,6 @@ export default function StudentClassMemoryView({
     <StudentStudyWorkspace
       fullMemoryMode
       lessonSections={sections}
-      historyMode={historyMode}
-      onHistoryMode={setHistoryMode}
       teacherTools={teacherTools}
       readerContext={readerContext}
       backTo={backTo || '/student/classes/' + classId + '/notebook'}

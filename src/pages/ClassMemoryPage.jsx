@@ -129,7 +129,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   const requestedMoment = searchParams.get('moment')
   const activeMoment = requestedMoment !== null && /^\d+$/.test(requestedMoment) && Number(requestedMoment) < trace.length ? Number(requestedMoment) : 0
   function setActiveMoment(index) {
-    if (Number.isInteger(index) && index >= 0 && index < trace.length) setSearchParams({ moment: String(index), ...(searchParams.get('view') === 'history' ? {view:'history'} : {}) }, { replace: true })
+    if (Number.isInteger(index) && index >= 0 && index < trace.length) setSearchParams({ moment: String(index) }, { replace: true })
   }
   const [topicBookmarks, setTopicBookmarks] = useState([])
   const [topicLabel, setTopicLabel] = useState('')

@@ -3032,7 +3032,7 @@ test('student study experience offers a consistent last-position return path', (
   const view = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
   const classPage = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
-  assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : \(historyMode \? storedIndex : sections.find/)
+  assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : \(sections.find/)
   assert.match(view, /saveStudyProgress\(classId, memory\.id, Number\(studyTarget\.slice\(7\)\), navigation\.moments\.length\)/)
   assert.match(classPage, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
   assert.match(notebook, /Continue where you left off/)
@@ -4337,8 +4337,9 @@ test('a reused lesson material order is editable without mutating past memory', 
   assert.match(page, /checked=\{effectiveSelectedResources\.includes\(resource\.id\)\}/)
 })
 
-test('teacher and student Class Memory moment navigation supports keyboard history', () => {
+test('Class Memory section and individual resource visit navigation support keyboard shortcuts', () => {
   const page = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(page, /function handleSectionKeyboard\(event\)/)
   assert.match(page, /function handleMomentKeyboard\(event\)/)
   assert.match(page, /onKeyDown=\{handleMomentKeyboard\}/)
   assert.match(page, /data-moment-index=\{momentIndex\}/)
@@ -5202,8 +5203,9 @@ test('checkpoint replay preserves visit bookmarks and uses frozen ink for sequen
   assert.match(route, /searchParams.get\('checkpoint'\) \?\? 'final'/)
   assert.match(route, /const studyTarget = hasValidDeepLink \? 'moment:' \+ Number\(requestedMoment\) : localStudyTarget/)
   assert.match(route, /moment: key.slice\(7\), checkpoint: String\(checkpoint\)/)
-  assert.match(reader, /aria-label="Lesson replay mode"/)
-  assert.match(reader, /aria-label="Captured views of this visit"/)
+  assert.doesNotMatch(reader, /aria-label="Lesson replay mode"|aria-label="Lesson navigation mode"|historyMode/)
+  assert.match(reader, /aria-label="Saved views of this section"/)
+  assert.match(route, /params.delete\('view'\)/)
   assert.match(reader, /navigateStep\(next\)/)
   assert.match(reader, /navigateStep\(previous\)/)
   assert.match(reader, /firstWrittenReplayStep\(replaySequence,nextWritten\)/)

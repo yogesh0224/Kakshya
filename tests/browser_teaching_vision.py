@@ -234,14 +234,13 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                            full_page=True, animations="disabled")
         teacher.reload()
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
-        teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}?view=history")
+        teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}?moment=1")
         # The actual teaching moment is now the first content on the page.
         expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=20000)
-        moments = teacher.get_by_role("group", name="Teaching moments in chronological order")
-        final = moments.locator('button[data-moment-index="1"]')
+        moments = teacher.get_by_role("group", name="Lesson notes")
+        final = moments.locator('button[aria-current="location"]')
         expect(final).to_be_visible()
-        final.click()
-        expect(final).to_have_attribute("aria-current", "step")
+        expect(final).to_have_attribute("aria-current", "location")
         teacher.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
         teacher.screenshot(path=str(ARTIFACTS / "vision-memory-review-1440.png"),
                            full_page=True, animations="disabled")
