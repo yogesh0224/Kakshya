@@ -1,4 +1,5 @@
-import { boardPalmEraserRadius } from '../lib/inkStroke'
+import { createPortal } from 'react-dom'
+import { boardPalmEraserRadius, smoothBoardInkPoints } from '../lib/inkStroke'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appendViewportSnapshot, buildViewportUpdates, currentMaterialVisit } from '../lib/viewportHistory'
 import {
@@ -89,7 +90,7 @@ import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudio
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
-import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
+import { HIGHLIGHT_COLORS, PEN_COLORS, BOARD_PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkDraftSamples, snapshotInkDraft, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
 import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, BOARD_MAX_ERASER_RADIUS, normalizeEraserRadius, createInkEraserGesture } from '../lib/annotationEraser'
@@ -905,7 +906,7 @@ export function AnnotationLayer({
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null
       const draft = draftRef.current
-      setPreview(draft ? snapshotInkDraft(draft.stroke) : null)
+      setPreview(draft ? snapshotInkDraft(boardTouch ? { ...draft.stroke, points: smoothBoardInkPoints(draft.stroke.points, draft.rect, writingFrame?.viewBox) } : draft.stroke) : null)
     })
   }
 
@@ -1061,7 +1062,7 @@ export function AnnotationLayer({
 
     const stroke = {
       ...draft.stroke,
-      points: sanitizeInkPoints(finalPoints, draft.stroke.space),
+      points: sanitizeInkPoints(boardTouch ? smoothBoardInkPoints(finalPoints, draft.rect, writingFrame?.viewBox) : finalPoints, draft.stroke.space),
     }
     draftRef.current = null
     if (frameRef.current !== null) {
@@ -1225,6 +1226,7 @@ export function PresenterToolbar({
   classroom = false,
   boardDock = false,
   boardActive = true,
+  dockTarget = null,
   palmErase = false,
   onPalmEraseChange,
   focusMode = false,
@@ -1271,6 +1273,7 @@ export function PresenterToolbar({
   canUndo,
   canRedo,
   viewZoom = 1,
+  maxViewZoom = 2.5,
   onZoomIn,
   onZoomOut,
   onFitView,
@@ -1288,7 +1291,7 @@ export function PresenterToolbar({
   ]
   const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
   const resizableTool = drawingTool || activeTool === 'eraser'
-  const stylePopover = useTeachingPopover({ width: 306, align: 'end' })
+  const stylePopover = useTeachingPopover({ width: boardDock ? 348 : 306, align: 'end' })
   const styleOpen = stylePopover.open
   const setStyleOpen = stylePopover.setOpen
   const styleButtonRef = stylePopover.triggerRef
@@ -1297,9 +1300,11 @@ export function PresenterToolbar({
   useEffect(() => {
     setStyleOpen(false)
   }, [activeTool, mode, boardActive])
-  const palette = activeTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS
+  const palette = activeTool === 'highlight' ? HIGHLIGHT_COLORS : boardDock ? BOARD_PEN_COLORS : PEN_COLORS
   const selectedColor = activeTool === 'highlight' ? highlightColor : penColor
-  const sizes = drawingTool ? STROKE_SIZES[activeTool] : []
+  const sizes = drawingTool ? boardDock && activeTool === 'pen'
+    ? [1, 2, 4, 8, 16].map(width => ({ id: String(width), label: width + ' px', width }))
+    : STROKE_SIZES[activeTool] : []
   const selectedSize = activeTool === 'highlight' ? highlightSize : penSize
   const memoryEligible = mode !== 'resource' || isResourceEligibleForClassMemory(resource)
 
@@ -1326,11 +1331,11 @@ export function PresenterToolbar({
     else onPenSizeChange(value)
   }
 
-  return (
-    <div className={boardDock ? "board-ink-dock order-last shrink-0 border-t border-line bg-white" : "shrink-0 border-b border-[#DDE4EE] bg-white [container:lesson/inline-size]"}
+  const toolbar = (
+    <div className={boardDock ? "board-ink-dock min-w-0" : "shrink-0 border-b border-[#DDE4EE] bg-white [container:lesson/inline-size]"}
       data-presentation-focus-toolbar={focusMode ? '' : undefined}>
     <div className={'flex items-center justify-between gap-3 ' +
-      (boardDock ? 'board-ink-row min-h-[60px] px-3 py-1.5 ' : focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'lesson-toolbar min-h-[58px] px-3 py-2 ')}>
+      (boardDock ? 'board-ink-row min-h-[54px] ' : focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'lesson-toolbar min-h-[58px] px-3 py-2 ')}>
       <div className={focusMode || boardDock ? 'hidden' : 'min-w-0 max-w-[300px]'}>
         {/* Desktop teachers already have the Materials desk. Don't show
             a second document menu beside its exact same resource list. */}
@@ -1440,12 +1445,12 @@ export function PresenterToolbar({
               title="Reset zoom / fit presentation"
               className="focus-ring min-w-[58px] rounded-[8px] px-2 py-2 text-[11px] font-semibold tabular-nums text-[#42516A] hover:bg-white"
             >
-              {Math.round(viewZoom * 100)}%
+              {boardDock ? 'Fit page' : Math.round(viewZoom * 100) + '%'}
             </button>
             <button
               type="button"
               onClick={onZoomIn}
-              disabled={viewZoom >= 2.5}
+              disabled={viewZoom >= maxViewZoom}
               aria-label="Zoom in"
               title="Zoom in"
               className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
@@ -1459,7 +1464,7 @@ export function PresenterToolbar({
               title="Fit document to width (Shift+F)"
               className="focus-ring h-9 rounded-[8px] border-l border-line px-2 text-[11px] font-semibold text-[#42516A] hover:bg-white"
             >
-              Width
+              {boardDock ? 'Fit width' : 'Width'}
             </button>
           </div>
         ) : null}
@@ -1610,7 +1615,7 @@ export function PresenterToolbar({
         <span className="shrink-0 text-[12px] font-semibold text-muted">
           {activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
         </span>
-        <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
+        <div role="group" aria-label="Color choices" className={boardDock ? "grid grid-cols-5 gap-1" : "flex flex-wrap items-center gap-1"}>
             {palette.map((option, index) => (
               <button
                 data-popover-first={index === 0 ? '' : undefined}
@@ -1627,7 +1632,7 @@ export function PresenterToolbar({
               >
                 <span
                   className={
-                    'block rounded-full border border-black/10 ' +
+                    (boardDock ? 'block rounded-full border border-black/20 !h-7 !w-7 ' : 'block rounded-full border border-black/10 ') +
                     (selectedColor === option.value ? 'h-5 w-5 ring-2 ring-brand/30 ring-offset-1' : 'h-4 w-4')
                   }
                   style={{ backgroundColor: option.value }}
@@ -1642,6 +1647,7 @@ export function PresenterToolbar({
           <input id="board-stroke-width" type="range" min={1} max={activeTool === 'highlight' ? 64 : 40} step={1} value={selectedSize}
             onChange={event => chooseSize(Number(event.currentTarget.value))} className="h-10 w-full accent-brand" />
           <div className="flex justify-between text-xs text-muted"><span>Fine</span><span>Broad</span></div>
+          <div className="grid h-9 place-items-center rounded-lg bg-subtle"><span className="block w-24 rounded-full" style={{ height: Math.min(selectedSize, 30), background: selectedColor }}/></div>
         </div>}
         <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
 
@@ -1680,6 +1686,7 @@ export function PresenterToolbar({
     ) : null}
     </div>
   )
+  return boardDock ? (boardActive && dockTarget ? createPortal(toolbar, dockTarget) : null) : toolbar
 }
 
 function ParticipantRail({
@@ -3246,12 +3253,14 @@ function LiveTeachingPage() {
     if (serverBacked && !serverHydrated) return
     const number = boards.length + 1
     const name = 'Whiteboard ' + number
+    const backgroundStyle = normalizeWhiteboardBackground(activeBoard?.backgroundStyle)
 
     if (serverBacked && liveSessionId) {
       const result = await liveWriteQueue.enqueue(() =>
         createServerWhiteboard(liveSessionId, {
           name,
           clientKey: 'board-' + number,
+          backgroundStyle,
         }),
       )
       if (!result.ok || !result.whiteboard) {
@@ -3270,7 +3279,7 @@ function LiveTeachingPage() {
 
     const board = {
       id: 'board-' + Date.now(),
-      name,
+      name, backgroundStyle,
     }
     setBoards((current) => [...current, board])
     setActiveBoardId(board.id)

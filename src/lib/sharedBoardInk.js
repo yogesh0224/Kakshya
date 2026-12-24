@@ -1,12 +1,13 @@
+import { normalizeWhiteboardBackground } from './whiteboardBackground'
 // Immutable whiteboard edit operations for a restricted shared board.
 // The parent teaching desk checkpoints the resulting stroke state into the
 // normal Django TeachingSession; these functions alone do not persist data.
-export function temporaryBoardSheet(number) {
+export function temporaryBoardSheet(number, backgroundStyle = 'grid') {
   if (!Number.isInteger(number) || number < 1) throw new Error('Invalid board number')
   return {
     id: 'board-' + number,
     name: 'Whiteboard ' + number,
-    backgroundStyle: 'grid',
+    backgroundStyle: normalizeWhiteboardBackground(backgroundStyle),
     strokes: [],
     undo: [],
     redo: [],

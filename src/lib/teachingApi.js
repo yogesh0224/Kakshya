@@ -335,7 +335,7 @@ export async function fetchSessionWhiteboards(sessionId) {
   }
 }
 
-export async function createServerWhiteboard(sessionId, { name, clientKey }) {
+export async function createServerWhiteboard(sessionId, { name, clientKey, backgroundStyle }) {
   try {
     const { response, payload } = await requestKakshya(
       '/api/teaching-sessions/' + sessionId + '/whiteboards/',
@@ -343,7 +343,7 @@ export async function createServerWhiteboard(sessionId, { name, clientKey }) {
         method: 'POST',
         csrf: true,
         timeoutMs: LESSON_WRITE_TIMEOUT_MS,
-        body: { name, client_key: clientKey },
+        body: { name, client_key: clientKey, ...(backgroundStyle ? {background_style: backgroundStyle} : {}) },
       },
     )
     if (!response.ok) {

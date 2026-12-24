@@ -179,3 +179,12 @@ test('board eraser supports large tips without changing private teaching default
   assert.equal(normalizeEraserRadius(85, BOARD_MAX_ERASER_RADIUS), 85)
   assert.equal(normalizeEraserRadius(120, BOARD_MAX_ERASER_RADIUS), 100)
 })
+
+test('new shared sheets inherit the active sheet theme without changing earlier sheets', () => {
+  const previous = temporaryBoardSheet(1, 'dark')
+  const next = temporaryBoardSheet(2, previous.backgroundStyle)
+  assert.equal(next.backgroundStyle, 'dark')
+  assert.equal(temporaryBoardSheet(3, 'invalid').backgroundStyle, 'grid')
+  assert.notEqual(next.id, previous.id)
+  assert.deepEqual(next.strokes, [])
+})

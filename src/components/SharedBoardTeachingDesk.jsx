@@ -30,6 +30,7 @@ export default function SharedBoardTeachingDesk({
   shift, busy, onFinish, onFinishPending, error = '', offline = false,
 }) {
   const rootRef = useRef(null)
+  const [dockTarget, setDockTarget] = useState(null)
   const [sheets, setSheets] = useState(() => [temporaryBoardSheet(1)])
   const [activeId, setActiveId] = useState('board-1')
   const materialsButtonRef = useRef(null)
@@ -414,10 +415,10 @@ export default function SharedBoardTeachingDesk({
       setMessage('This lesson supports up to 20 whiteboard sheets.')
       return
     }
-    const next = temporaryBoardSheet(sheets.length + 1)
+    const next = temporaryBoardSheet(sheets.length + 1, active.backgroundStyle)
     setSheets((current) => [...current, next])
     setActiveId(next.id)
-  }, [sheets.length])
+  }, [sheets.length, active.backgroundStyle])
   const switchSheet = useCallback((step) => {
     const next = sheets[index + step]
     if (next) setActiveId(next.id)
@@ -542,7 +543,7 @@ export default function SharedBoardTeachingDesk({
       {memoryReady && <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <main aria-label="Shared classroom teaching desk" className={(mode === 'whiteboard' ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#F5F7FA]'}>
           <PresenterToolbar
-            mode="whiteboard" classroom boardDock boardActive={mode === 'whiteboard'}
+            mode="whiteboard" classroom boardDock boardActive={mode === 'whiteboard'} dockTarget={dockTarget}
             focusMode={presentationFocus && mode === 'whiteboard'}
             palmErase={palmErase} onPalmEraseChange={setPalmErase}
             resource={null} resources={materials} boards={sheets}
@@ -598,11 +599,11 @@ export default function SharedBoardTeachingDesk({
           resourcePages={resourcePages} onResourcePagesChange={setResourcePages}
           captureTargetKey={captureTargetKey} onSettledCapture={recordSettledView}
           focusMode={presentationFocus && mode === 'resource'}
-          inkSettings={inkSettings}
+          inkSettings={inkSettings} dockTarget={dockTarget}
         />
       </div>}
-      <nav aria-label="Classroom board controls" className="board-session-dock flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line bg-[#F8FAFC] px-3 py-1.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <nav aria-label="Classroom board controls" className="board-session-dock shrink-0 border-t border-line bg-white px-3 py-1.5">
+        <div className="board-session-navigation flex min-w-0 items-center gap-1">
           <TeachingSurfaceSwitcher compact touch
             triggerRef={materialsButtonRef}
             emptyResourceMessage="No materials shared with this class."
@@ -615,12 +616,13 @@ export default function SharedBoardTeachingDesk({
           <button type="button" className="board-nav-button" disabled={!memoryReady || !materials.length} aria-pressed={mode === 'resource'} onClick={goToMaterial}><Presentation size={20}/> Present</button>
           <button type="button" className="board-nav-button" disabled={!memoryReady} aria-pressed={mode === 'whiteboard'} onClick={() => setMode('whiteboard')}><Pencil size={20}/> Whiteboard</button>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="board-drawing-controls min-w-0" ref={setDockTarget}/>
+        <div className="board-session-actions flex shrink-0 items-center gap-1">
           {presentationFocus && mode === 'resource' && selectedResource?.visibility === 'present-only' && <span className="text-xs text-attention">Present only · not saved</span>}
           {presentationFocus && <TeachingSaveIndicator state={visibleSaveState} compact/>}
-          <button type="button" className="board-nav-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setHelpOpen(true)}><Keyboard size={20}/><span className="hidden lg:inline">Shortcuts</span></button>
-          {presentationFocus ? <button type="button" className="board-nav-button" ref={focusExitButtonRef} aria-label="Exit presentation focus" onClick={exitPresentationFocus}><Minimize2 size={20}/> Exit focus</button>
-            : <button type="button" className="board-nav-button" aria-label="Enter presentation focus" onClick={enterPresentationFocus}><Maximize2 size={20}/> Full screen</button>}
+          <button type="button" className="board-nav-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setHelpOpen(true)}><Keyboard size={20}/></button>
+          {presentationFocus ? <button type="button" className="board-nav-button" ref={focusExitButtonRef} aria-label="Exit presentation focus" onClick={exitPresentationFocus}><Minimize2 size={20}/><span className="sr-only">Exit focus</span></button>
+            : <button type="button" className="board-nav-button" aria-label="Enter presentation focus" onClick={enterPresentationFocus}><Maximize2 size={20}/><span className="sr-only">Full screen</span></button>}
           <button type="button" className="focus-ring min-h-12 rounded-lg bg-danger-strong px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!canFinish} onClick={() => setEndOpen(true)}>{'Finish & hand over'}</button>
         </div>
       </nav>

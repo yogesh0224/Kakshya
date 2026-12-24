@@ -13,12 +13,12 @@ export function validWritingView(g) {
     && Math.abs(g.frameLeft*2+g.frameWidth-1)<0.005
     && Math.abs(g.frameTop*2+g.frameHeight-1)<0.005
     && Math.abs(g.stageAspect*g.frameWidth/g.frameHeight-16/9)<0.03
-    && inRange(g.zoom,0.74,2.51) && inRange(g.panX,-0.33,0.33) && inRange(g.panY,-0.33,0.33))
+    && inRange(g.zoom,0.74,3.51) && inRange(g.panX,-1.26,1.26) && inRange(g.panY,-1.26,1.26))
 }
 export function captureWritingView(frame, pageAspect, pageWidth, matrix, width, height) {
   if (!frame || !matrix || !inRange(width,1,20000) || !inRange(height,1,20000)
     || !inRange(pageAspect,0.05,20) || typeof pageWidth !== 'string' || !pageWidth.endsWith('%')
-    || !inRange(matrix.a,0.74,2.51) || !inRange(matrix.d,0.74,2.51)
+    || !inRange(matrix.a,0.74,3.51) || !inRange(matrix.d,0.74,3.51)
     || !inRange(matrix.b,-0.0001,0.0001) || !inRange(matrix.c,-0.0001,0.0001)
     || !Number.isFinite(matrix.e) || !Number.isFinite(matrix.f) || Math.abs(matrix.a-matrix.d)>0.0001
     || matrix.is2D === false) return null

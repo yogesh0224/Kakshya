@@ -6,6 +6,21 @@ export const PEN_COLORS = [
   { id: 'green', label: 'Green', value: '#079455' },
 ]
 
+// Classroom palette: high-contrast inks and chalk colors, grouped by tone.
+export const BOARD_PEN_COLORS = [
+  ...PEN_COLORS,
+  { id: 'navy', label: 'Navy', value: '#173B78' },
+  { id: 'cyan', label: 'Sky blue', value: '#38BDF8' },
+  { id: 'teal', label: 'Teal', value: '#087F8C' },
+  { id: 'lime', label: 'Lime', value: '#A3E635' },
+  { id: 'amber', label: 'Amber', value: '#FBBF24' },
+  { id: 'orange', label: 'Orange', value: '#EA580C' },
+  { id: 'brown', label: 'Brown', value: '#92400E' },
+  { id: 'purple', label: 'Purple', value: '#7C3AED' },
+  { id: 'pink', label: 'Pink', value: '#DB2777' },
+  { id: 'slate', label: 'Slate', value: '#64748B' },
+]
+
 export const HIGHLIGHT_COLORS = [
   { id: 'yellow', label: 'Yellow', value: '#FEC84B' },
   { id: 'orange', label: 'Orange', value: '#F79009' },

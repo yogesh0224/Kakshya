@@ -16,8 +16,8 @@ def valid_writing_view(g):
     ranges = {"stageAspect": (0.1, 10), "pageAspect": (0.05, 20),
               "pageWidthFraction": (0.01, 1), "frameLeft": (0, 0.5),
               "frameTop": (0, 0.5), "frameWidth": (0.05, 1),
-              "frameHeight": (0.05, 1), "zoom": (0.74, 2.51),
-              "panX": (-0.33, 0.33), "panY": (-0.33, 0.33)}
+              "frameHeight": (0.05, 1), "zoom": (0.74, 3.51),
+              "panX": (-1.26, 1.26), "panY": (-1.26, 1.26)}
     if not all(number(g[key], *bounds) for key, bounds in ranges.items()):
         return False
     return (abs(g["frameLeft"] * 2 + g["frameWidth"] - 1) < 0.005

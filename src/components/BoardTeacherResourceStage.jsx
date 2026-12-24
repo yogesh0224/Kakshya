@@ -4,8 +4,8 @@ import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import {
   PresentationWorkspace, normalizePresentationViewport,
   presentationContentWidth, presentationFitPageWidth,
-  fitPresentationViewportToWidth,
 } from './PresentationWorkspace'
+import { fitBoardDocumentViewport, BOARD_MAX_ZOOM } from '../lib/presentationViewport'
 import { loadBoardTeacherMaterialPreview } from '../lib/classroomAccessApi'
 import { commitTemporaryStrokes, redoTemporaryStrokes, undoTemporaryStrokes } from '../lib/sharedBoardInk'
 
@@ -20,7 +20,7 @@ export default function BoardTeacherResourceStage({
   onSelectResource, materials, onInkChanged,
   resourceInk, onResourceInkChange, resourcePages, onResourcePagesChange,
   captureTargetKey = '', onSettledCapture = null,
-  focusMode = false, inkSettings,
+  focusMode = false, inkSettings, dockTarget,
 }) {
   const pages = resourcePages
   const setPages = onResourcePagesChange
@@ -28,6 +28,8 @@ export default function BoardTeacherResourceStage({
   const ink = resourceInk
   const setInk = onResourceInkChange
   const [viewports, setViewports] = useState({})
+  const [fits, setFits] = useState({})
+  const [stageBounds, setStageBounds] = useState(null)
   const { tool, setTool, penColor, setPenColor, highlightColor, setHighlightColor,
     penSize, setPenSize, highlightSize, setHighlightSize, eraserRadius, setEraserRadius,
     palmErase, setPalmErase } = inkSettings
@@ -41,8 +43,11 @@ export default function BoardTeacherResourceStage({
   const count = Math.max(1, Number(resource?.total || 1))
   const key = id + ':' + page
   const strokes = ink[key] || emptyInk()
-  const currentViewport = normalizePresentationViewport(viewports[id])
   const aspectRatio = aspects[key] || null
+  const fit = fits[id] || 'page'
+  const resourceKind = resource?.kind || 'pdf'
+  const currentViewport = fit === 'manual' ? normalizePresentationViewport(viewports[id], true)
+    : fitBoardDocumentViewport(stageBounds, aspectRatio, resourceKind, fit)
   const pdfOwnerKey = [
     'board', shift.id, shift.current_teacher_id, shift.teaching_started_at,
   ].join(':')
@@ -111,14 +116,16 @@ export default function BoardTeacherResourceStage({
   const setViewport = useCallback((viewport) => {
     if (!id) return
     setViewports((previous) => ({
-      ...previous, [id]: normalizePresentationViewport(viewport),
+      ...previous, [id]: normalizePresentationViewport(viewport, true),
     }))
+    setFits(previous => ({...previous, [id]: 'manual'}))
   }, [id])
+  const fitPage = () => setFits(previous => ({...previous, [id]: 'page'}))
+  const fitWidth = () => { setFits(previous => ({...previous, [id]: 'width'})); setTool('pan') }
   const zoom = (offset) => setViewport({
     ...currentViewport,
     zoom: currentViewport.zoom + offset,
   })
-  const resourceKind = resource?.kind || 'pdf'
   const contentWidth = presentationContentWidth(aspectRatio, resourceKind)
 
   // Stay mounted while switching to the whiteboard: the teacher's temporary
@@ -128,7 +135,7 @@ export default function BoardTeacherResourceStage({
     (active ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
   }>
     <PresenterToolbar
-      mode="resource" classroom boardDock boardActive={active} resource={resource}
+      mode="resource" classroom boardDock boardActive={active} dockTarget={dockTarget} resource={resource}
       focusMode={focusMode} palmErase={palmErase} onPalmEraseChange={setPalmErase}
       resources={materials} boards={[]}
       activeId={id} activeBoardId=""
@@ -147,15 +154,15 @@ export default function BoardTeacherResourceStage({
       onUndo={undo} onRedo={redo} onClear={clear}
       canUndo={strokes.undo.length > 0 || strokes.strokes.length > 0}
       canRedo={strokes.redo.length > 0}
-      viewZoom={currentViewport.zoom}
+      viewZoom={currentViewport.zoom} maxViewZoom={BOARD_MAX_ZOOM}
       onZoomOut={() => zoom(-0.25)} onZoomIn={() => zoom(0.25)}
-      onFitView={() => setViewport({ zoom: 1, panX: 0, panY: 0 })}
-      onFitWidthView={() => setViewport(fitPresentationViewportToWidth(contentWidth))}
+      onFitView={fitPage}
+      onFitWidthView={fitWidth}
     />
-    <main className={'relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#F5F7FA] ' +
-      (focusMode ? 'p-0' : 'p-2 sm:p-3')}>
+    <main className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#E7EBF0]">
       <PresentationWorkspace
-        viewport={currentViewport}
+        viewport={currentViewport} boardPresentation onStageBounds={setStageBounds}
+        onFitPage={fitPage} onFitWidth={fitWidth}
         panEnabled={tool === 'pan'}
         onViewportChange={setViewport}
         onZoomChange={(nextZoom) => setViewport({ ...currentViewport, zoom: nextZoom })}
@@ -183,7 +190,7 @@ export default function BoardTeacherResourceStage({
           resourceId={id} resourceName={resource.name}
           resourceKind={resourceKind} page={page}
           previewLoader={previewLoader} pdfOwnerKey={pdfOwnerKey}
-          onDocumentInfo={handleDocumentInfo}
+          onDocumentInfo={handleDocumentInfo} boardPresentation rasterZoom={currentViewport.zoom}
         />
       </PresentationWorkspace>
     </main>

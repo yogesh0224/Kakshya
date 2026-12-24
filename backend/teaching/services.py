@@ -61,7 +61,7 @@ def ensure_session_active(session):
 
 
 @transaction.atomic
-def create_whiteboard(*, session, name, client_key=""):
+def create_whiteboard(*, session, name, client_key="", background_style="grid"):
     session = TeachingSession.objects.select_for_update().get(id=session.id)
     ensure_session_active(session)
     normalized_client_key = str(client_key or "").strip()[:120]
@@ -70,6 +70,8 @@ def create_whiteboard(*, session, name, client_key=""):
         if existing:
             return existing, False
 
+    if not isinstance(background_style, str) or background_style not in dict(WhiteboardSheet.BACKGROUND_STYLES):
+        raise ValidationError("Invalid whiteboard background.")
     # Idempotent retry above is allowed even at the ceiling.
     if session.whiteboards.count() >= MAX_WHITEBOARDS_PER_SESSION:
         raise ValidationError("This lesson has reached its whiteboard limit. Finish it before adding more.")
@@ -81,6 +83,7 @@ def create_whiteboard(*, session, name, client_key=""):
         name=name or f"Whiteboard {next_position}",
         client_key=normalized_client_key,
         position=next_position,
+        background_style=background_style,
     )
     return board, True
 

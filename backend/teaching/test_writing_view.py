@@ -15,6 +15,9 @@ class WritingViewValidationTests(SimpleTestCase):
         validate_writing_views([{"space": "workspace-v2", "captureGeometry": self.geometry},
                                 {"space": "workspace-v2"}], material=True)
 
+    def test_board_width_geometry_supports_deeper_zoom_and_pan(self):
+        self.assertTrue(valid_writing_view({**self.geometry, "zoom": 3.2, "panY": 1.1}))
+
     def test_invalid_metadata_and_whiteboards(self):
         for value in (float("nan"), True, "2.5", 4, -1, 10**1000):
             with self.subTest(value=str(value)[:20]):

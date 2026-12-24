@@ -353,6 +353,7 @@ class WhiteboardListCreateView(PrivateClassroomResponseMixin, APIView):
                 session=session,
                 name=str(request.data.get("name", "")).strip(),
                 client_key=str(request.data.get("client_key", "")).strip(),
+                background_style=request.data.get("background_style", "grid"),
             )
         except DjangoValidationError as exc:
             return validation_error_response(exc)

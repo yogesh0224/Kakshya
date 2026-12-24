@@ -14,12 +14,15 @@ export function presentationContentWidth(aspectRatio, kind = 'pdf') {
   return percent.toFixed(2) + '%'
 }
 
-export function normalizePresentationViewport(viewport) {
+export const BOARD_MAX_ZOOM = 3.5
+export const BOARD_MAX_PAN = 1250
+
+export function normalizePresentationViewport(viewport, board = false) {
   const safe = viewport && typeof viewport === 'object' ? viewport : {}
   return {
-    zoom: clamp(safe.zoom || 1, 0.75, 2.5),
-    panX: clamp(safe.panX || 0, -320, 320),
-    panY: clamp(safe.panY || 0, -320, 320),
+    zoom: clamp(safe.zoom || 1, 0.75, board ? BOARD_MAX_ZOOM : 2.5),
+    panX: clamp(safe.panX || 0, board ? -BOARD_MAX_PAN : -320, board ? BOARD_MAX_PAN : 320),
+    panY: clamp(safe.panY || 0, board ? -BOARD_MAX_PAN : -320, board ? BOARD_MAX_PAN : 320),
   }
 }
 
@@ -40,24 +43,24 @@ export function fitPresentationViewportToWidth(contentWidth) {
  
 // This normalizes pan values in workspace units rather than screen pixels,
 // preserving the same navigation behavior across laptop and touch displays.
-export function panPresentationViewport(initial, deltaX, deltaY, width, height) {
-  const current = normalizePresentationViewport(initial)
+export function panPresentationViewport(initial, deltaX, deltaY, width, height, board = false) {
+  const current = normalizePresentationViewport(initial, board)
   const safeWidth = Math.max(Number(width) || 1, 1)
   const safeHeight = Math.max(Number(height) || 1, 1)
   return normalizePresentationViewport({
     ...current,
     panX: current.panX + ((Number(deltaX) || 0) / safeWidth) * 1000,
     panY: current.panY + ((Number(deltaY) || 0) / safeHeight) * 1000,
-  })
+  }, board)
 }
 
 // Interrupted drags must never persist a partial viewport move. Keep the
 // decision separate from React so cancellation and ordinary release can be
 // regression-tested using the same normalized pan coordinates.
-export function shouldCommitPanViewport(initial, next, cancelled = false) {
+export function shouldCommitPanViewport(initial, next, cancelled = false, board = false) {
   if (cancelled) return false
-  const before = normalizePresentationViewport(initial)
-  const after = normalizePresentationViewport(next)
+  const before = normalizePresentationViewport(initial, board)
+  const after = normalizePresentationViewport(next, board)
   return before.panX !== after.panX || before.panY !== after.panY
 }
 
@@ -116,4 +119,22 @@ export function presentationWritingPoint(clientX, clientY, rect, frame) {
     / frame.slideHeight * 1000
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null
   return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
+}
+
+// The page is centred in the canonical writing frame, but the physical board
+// can be wider/shorter. Measure it instead of guessing from a nominal 16:9.
+export function fitBoardDocumentViewport(bounds, aspectRatio, kind, fit = 'page') {
+  if (!bounds?.width || !bounds?.height) return normalizePresentationViewport(null, true)
+  const frame = presentationWritingFrame(bounds.width, bounds.height)
+  const ratio = Number(aspectRatio) > 0 ? Number(aspectRatio)
+    : kind === 'slides' || kind === 'pptx' ? 16 / 9 : kind === 'image' ? 4 / 3 : 0.7727
+  const pageWidth = frame.slideWidth * Number.parseFloat(presentationFitPageWidth(ratio, kind)) / 100
+  const pageHeight = pageWidth / ratio
+  const availableWidth = frame.width - 4, availableHeight = frame.height - 4
+  const target = fit === 'width' ? availableWidth / pageWidth
+    : Math.min(availableWidth / pageWidth, availableHeight / pageHeight)
+  const zoom = clamp(target, 0.75, BOARD_MAX_ZOOM)
+  // Open the top of a magnified portrait page, not its cropped middle.
+  const panY = fit === 'width' ? Math.max(0, (pageHeight * zoom - frame.height) / (2 * frame.height) * 1000) : 0
+  return normalizePresentationViewport({ zoom, panY, panX: 0 }, true)
 }

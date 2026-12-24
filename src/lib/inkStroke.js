@@ -149,3 +149,26 @@ export function boardPalmEraserRadius(event, rect, viewBox = '0 0 1000 1000') {
   const radius = Math.max(w / rect.width * vw, h / rect.height * vh) / 2
   return Math.max(20, Math.min(100, Math.round(radius)))
 }
+
+// Suppress sub-pixel drag jitter, without rounding corners or moving endpoints.
+// Work in screen units so the result is equally fine on a projected document
+// and a full whiteboard. The preview and committed points use the same filter.
+export function smoothBoardInkPoints(points, rect, viewBox = '0 0 1000 1000') {
+  if (!Array.isArray(points) || points.length < 3) return points || []
+  const [, , vw, vh] = String(viewBox).split(/\s+/).map(Number)
+  const sx = rect?.width / vw, sy = rect?.height / vh
+  if (!(sx > 0 && sy > 0)) return points
+  return points.map((p, i) => {
+    if (!i || i === points.length - 1) return p
+    const a = points[i-1], b = points[i+1]
+    const ax = (p.x - a.x)*sx, ay = (p.y - a.y)*sy
+    const bx = (b.x - p.x)*sx, by = (b.y - p.y)*sy
+    const d1 = Math.hypot(ax,ay), d2 = Math.hypot(bx,by)
+    // Preserve actual corners and long, sparse pen movements.
+    if (!d1 || !d2 || Math.max(d1,d2) > 12 || (ax*bx + ay*by)/(d1*d2) < 0.2) return p
+    const dx = (bx-ax)/4, dy = (by-ay)/4
+    const amount = Math.hypot(dx,dy)
+    const scale = amount > 0.7 ? 0.7/amount : 1
+    return {x: Math.round((p.x + dx*scale/sx)*10)/10, y: Math.round((p.y + dy*scale/sy)*10)/10}
+  })
+}

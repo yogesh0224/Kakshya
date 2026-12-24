@@ -1440,14 +1440,14 @@ test('in-person image reading view remains separate from saved annotation canvas
   assert.match(presenter, /Back to annotation canvas/)
   assert.match(presenter, /Reading view · Scroll to read the full image/)
   assert.match(presenter, /<ResourceDocumentSurface[\s\S]*?reading[\s\S]*?\/>/)
-  assert.match(surface, /function ImageSurface\(\{ preview, reading = false, onImageInfo \}\)/)
-  assert.match(surface, /reading \? "block h-auto w-full object-contain"/)
+  assert.match(surface, /function ImageSurface\(\{ preview, reading = false, boardPresentation = false, onImageInfo \}\)/)
+  assert.match(surface, /reading \|\| boardPresentation \? "block h-auto w-full object-contain"/)
 })
 
 test('presentation workspace ctrl-wheel zoom has a safe clamp implementation', () => {
   const workspace = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
   assert.match(workspace, /function clamp\(value, min, max\)/)
-  assert.match(workspace, /clamp\(normalized.zoom \+ direction, 0\.75, 2\.5\)/)
+  assert.match(workspace, /clamp\(normalized.zoom \+ direction, 0\.75, boardPresentation \? BOARD_MAX_ZOOM : 2\.5\)/)
 })
 
 test('live teaching keeps essential tools visible and moves only ink styling to optional controls', () => {
@@ -1838,7 +1838,7 @@ test('live ink preview memoizes completed geometry independently of pointer fram
   assert.match(layer, /const completedPaths = useMemo\(\(\) => visibleStrokes\.map/)
   assert.match(layer, /\}\), \[visibleStrokes\]\)/)
   assert.match(teaching, /\{completedPaths\}/)
-  assert.match(layer, /setPreview\(draft \? snapshotInkDraft\(draft\.stroke\) : null\)/)
+  assert.match(layer, /setPreview\(draft \? snapshotInkDraft\(boardTouch \? .*smoothBoardInkPoints\(draft\.stroke\.points, draft\.rect, writingFrame\?\.viewBox\)/)
   assert.match(layer, /setPreview\(snapshotInkDraft\(stroke\)\)/)
   assert.match(layer, /if \(appendInkDraftSamples\(draft\.stroke\.points, newPoints\)\) \{\s*schedulePreview\(\)/)
   assert.match(teaching, /targetKey=\{currentAnnotationKey\}/)
@@ -1970,7 +1970,7 @@ test('pan drag previews locally and commits only once on pointer release', () =>
   assert.match(surface, /onPointerCancel=\{\(event\) => finishPan\(event, true\)\}/)
   assert.match(surface, /onLostPointerCapture=\{\(event\) => finishPan\(event, true\)\}/)
   assert.match(surface, /const finalViewport = cancelled \? drag\.initial : getDragViewport\(drag, event\)/)
-  assert.match(surface, /shouldCommitPanViewport\(drag\.initial, finalViewport, cancelled\)/)
+  assert.match(surface, /shouldCommitPanViewport\(drag\.initial, finalViewport, cancelled, boardPresentation\)/)
   assert.match(surface, /event\.isPrimary === false/)
   assert.match(surface, /if \(panEnabled \|\| !dragRef\.current\) return/)
   assert.match(surface, /setPanPreview\(null\)\r?\n  \}, \[panEnabled\]\)/)
@@ -5193,7 +5193,7 @@ test('saved stage ink outside the original slide is visible inside the shared cr
   assert.match(surface, /pageWidth=\{pageWidth\}/)
   assert.match(reader, /stableReaderBounds=\{materialBounds\}/)
   assert.match(reader, /documentAspects\[String\(activeResourceId\) \+ ':' \+ displayPage\]/)
-  assert.match(stage, /\) : !readerMode \? \(/)
+  assert.match(stage, /\) : !readerMode && !boardPresentation \? \(/)
 })
 
 test('checkpoint replay preserves visit bookmarks and uses frozen ink for sequential navigation', () => {

@@ -1341,3 +1341,28 @@ textarea.ui-control {
   .board-session-dock { justify-content: flex-start; }
   .board-nav-button { padding: 0 8px; font-size: 12px; }
 }
+
+/* One consolidated bottom dock on wide classroom displays. At laptop
+   widths the drawing row stays separately reachable without canvas overlap. */
+.board-session-dock { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px 14px; box-shadow: 0 -3px 15px #182b4410; }
+.board-ink-row { flex-wrap: nowrap; justify-content: center; gap: 6px; }
+.board-ink-tools { gap: 5px; padding: 1px; }
+.board-ink-tools > div { border: 0; background: transparent; padding: 0; gap: 2px; }
+.board-ink-dock button { min-width: 44px; min-height: 46px; }
+.board-session-navigation { grid-column: 1; }
+.board-drawing-controls { grid-column: 2; }
+.board-session-actions { grid-column: 3; justify-self: end; }
+.board-session-actions .board-nav-button { min-width: 44px; padding: 0 8px; }
+@media (max-width: 1599px) {
+ .board-session-dock { grid-template-columns: minmax(0,1fr) auto; }
+ .board-drawing-controls { grid-row: 1; grid-column: 1 / -1; }
+ .board-session-navigation { grid-row: 2; grid-column: 1; }
+ .board-session-actions { grid-row: 2; grid-column: 2; }
+}
+@media (max-width: 640px) {
+ .board-session-dock { grid-template-columns: minmax(0,1fr); }
+ .board-drawing-controls, .board-session-navigation, .board-session-actions {grid-column: 1;}
+ .board-session-actions {grid-row: 3; justify-self: start; flex-wrap: wrap;}
+ .board-ink-row {justify-content: flex-start;}
+ .board-session-navigation {flex-wrap: wrap;}
+}

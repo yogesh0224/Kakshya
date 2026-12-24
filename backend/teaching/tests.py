@@ -766,12 +766,13 @@ class TeachingSessionApiTests(APITestCase):
             boards_url, {"name": "Grid sheet", "client_key": "grid-1"}, format="json",
         )
         second = self.client.post(
-            boards_url, {"name": "Chalkboard", "client_key": "green-2"}, format="json",
+            boards_url, {"name": "Chalkboard", "client_key": "green-2", "background_style": "green"}, format="json",
         )
         self.assertEqual(first.status_code, status.HTTP_201_CREATED)
         self.assertEqual(second.status_code, status.HTTP_201_CREATED)
         self.assertEqual(first.data["background_style"], "grid")
         self.assertEqual(first.data["background_revision"], 0)
+        self.assertEqual(second.data["background_style"], "green")
 
         board_url = f"/api/teaching-sessions/{session_id}/whiteboards/{first.data['id']}/background/"
         changed = self.client.patch(

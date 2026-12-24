@@ -1,6 +1,7 @@
 import { createContext, useEffect, useRef, useState } from 'react'
 import { captureWritingView } from '../lib/writingViewGeometry'
 import {
+  BOARD_MAX_ZOOM,
   fitPresentationViewportToWidth,
   fitPresentationStageBounds,
   presentationWritingFrame,
@@ -43,8 +44,12 @@ export function PresentationWorkspace({
   captureStrokes = null,
   onSettledCapture = null,
   ariaLabel = 'Presentation workspace',
+  boardPresentation = false,
+  onStageBounds = null,
+  onFitPage = null,
+  onFitWidth = null,
 }) {
-  const normalized = normalizePresentationViewport(viewport)
+  const normalized = normalizePresentationViewport(viewport, boardPresentation)
   const stageRef = useRef(null)
   const transformRef = useRef(null)
   const settledCaptureRef = useRef(null)
@@ -86,6 +91,8 @@ export function PresentationWorkspace({
     return () => observer.disconnect()
   }, [fillTeachingArea])
 
+  useEffect(() => { if (stageBounds) onStageBounds?.(stageBounds) }, [stageBounds, onStageBounds])
+
   useEffect(() => {
     if (panEnabled || !dragRef.current) return
     // Keyboard tool changes remove the pan overlay before a pointercancel
@@ -114,6 +121,7 @@ export function PresentationWorkspace({
       event.clientY - drag.startY,
       drag.width,
       drag.height,
+      boardPresentation,
     )
   }
 
@@ -160,7 +168,7 @@ export function PresentationWorkspace({
     }
     // Only a completed drag can update teaching state. Cancellation (including
     // lost pointer capture) drops the local preview and restores the view.
-    if (shouldCommitPanViewport(drag.initial, finalViewport, cancelled)) {
+    if (shouldCommitPanViewport(drag.initial, finalViewport, cancelled, boardPresentation)) {
       onViewportChange?.(finalViewport)
     }
     setPanPreview(null)
@@ -170,7 +178,7 @@ export function PresentationWorkspace({
     if (!onZoomChange || !event.ctrlKey) return
     event.preventDefault()
     const direction = event.deltaY > 0 ? -0.1 : 0.1
-    onZoomChange(clamp(normalized.zoom + direction, 0.75, 2.5))
+    onZoomChange(clamp(normalized.zoom + direction, 0.75, boardPresentation ? BOARD_MAX_ZOOM : 2.5))
   }
 
   const visibleViewport = panPreview || normalized
@@ -225,7 +233,7 @@ export function PresentationWorkspace({
         'relative mx-auto w-full shrink-0 overflow-hidden ' +
         (readerMode
           ? 'bg-[#F8FAFC] '
-          : 'rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ') +
+          : boardPresentation ? 'bg-[#E7EBF0] ' : 'rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ') +
         'max-w-none ' +
         className
       }
@@ -238,7 +246,7 @@ export function PresentationWorkspace({
         ...(!readerMode && !savedWritingAspect && stageBounds
           ? { width: stageBounds.width + 'px', height: stageBounds.height + 'px' }
           : focusMode && !readerMode ? { width: '100%' } : {}),
-        ...(readerMode ? {} : {
+        ...(readerMode || boardPresentation ? {} : {
           backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
           backgroundSize: '20px 20px',
         }),
@@ -257,7 +265,7 @@ export function PresentationWorkspace({
             height: (100000 / cropHeight) + '%',
           } : {}),
           transform,
-          transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
+          transition: dragRef.current || boardPresentation ? 'none' : 'transform 140ms ease-out',
         }}
       >
         <div className="absolute inset-0 flex items-center justify-center p-0">
@@ -295,14 +303,14 @@ export function PresentationWorkspace({
         />
       ) : null}
 
-      {onViewportChange ? (
+      {onViewportChange && !boardPresentation ? (
         <div className="absolute bottom-2 right-2 z-50 flex items-center gap-1 rounded-[9px] border border-[#D8E0EB] bg-white/95 p-1 shadow-[0_3px_14px_rgba(16,24,40,0.10)] md:hidden">
           <span className="px-2 text-[11px] font-semibold tabular-nums text-[#344054]">
             {Math.round(visibleViewport.zoom * 100)}%
           </span>
           <button
             type="button"
-            onClick={() => onViewportChange(normalizePresentationViewport(null))}
+            onClick={() => onFitPage ? onFitPage() : onViewportChange(normalizePresentationViewport(null))}
             className="focus-ring rounded-[6px] px-2 py-1.5 text-[11px] font-semibold text-[#42516A] hover:bg-[#EEF3FA]"
             title="Show the entire page and reset pan"
           >
@@ -310,14 +318,14 @@ export function PresentationWorkspace({
           </button>
           <button
             type="button"
-            onClick={() => onViewportChange(fitPresentationViewportToWidth(contentWidth))}
+            onClick={() => onFitWidth ? onFitWidth() : onViewportChange(fitPresentationViewportToWidth(contentWidth))}
             className="focus-ring rounded-[6px] px-2 py-1.5 text-[11px] font-semibold text-[#42516A] hover:bg-[#EEF3FA]"
             title="Enlarge this document to fit its width. Select the hand tool to drag around."
           >
             Fit width
           </button>
         </div>
-      ) : !readerMode ? (
+      ) : !readerMode && !boardPresentation ? (
         <div className="pointer-events-none absolute bottom-2 right-2 z-30 rounded-full bg-[#101828]/72 px-2 py-1 text-[10px] font-semibold text-white">
           {Math.round(visibleViewport.zoom * 100)}%
         </div>

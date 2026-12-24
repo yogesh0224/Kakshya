@@ -122,7 +122,7 @@ const PptxSlide = memo(function PptxSlide({ preview, page }) {
   )
 })
 
-function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
+function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '', rasterZoom = 1 }) {
   const containerRef = useRef(null)
   const canvasRef = useRef(null)
   const pendingRenderRef = useRef(null)
@@ -140,7 +140,7 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
   useEffect(() => {
     const container = containerRef.current
     if (!container) return undefined
-    const measure = () => setWidth(Math.max(Math.round(container.getBoundingClientRect().width), 1))
+    const measure = () => setWidth(Math.max(Math.round(container.clientWidth), 1))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(container)
@@ -186,7 +186,7 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
         }
         if (!active) return
         const rendered = await renderProtectedPdfPage(
-          document, page, canvas, width,
+          document, page, canvas, width * rasterZoom,
           typeof window !== 'undefined' ? window.devicePixelRatio : 1,
           (task) => {
             ownedTask = task
@@ -208,7 +208,7 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
       active = false
       ownedTask?.cancel()
     }
-  }, [document, page, width])
+  }, [document, page, width, rasterZoom])
 
   const ready = document && renderStatus.ready && renderStatus.page === page
   const error = documentError || renderStatus.error
@@ -250,14 +250,14 @@ function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
   )
 }
 
-function ImageSurface({ preview, reading = false, onImageInfo }) {
+function ImageSurface({ preview, reading = false, boardPresentation = false, onImageInfo }) {
   return (
     <div className="flex w-full justify-center overflow-hidden rounded-[10px] border border-[#DCE3EA] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.10)]">
       <img
         src={preview.fileUrl}
         alt={preview.name}
         onLoad={event => { const image = event.currentTarget; if (image.naturalWidth > 0 && image.naturalHeight > 0) onImageInfo?.(image.naturalWidth / image.naturalHeight) }}
-        className={reading ? "block h-auto w-full object-contain" : "max-h-[78vh] w-auto max-w-full object-contain"}
+        className={reading || boardPresentation ? "block h-auto w-full object-contain" : "max-h-[78vh] w-auto max-w-full object-contain"}
       />
     </div>
   )
@@ -311,6 +311,8 @@ function ScopedResourceDocumentSurface({
   onDocumentInfo,
   reading = false,
   pdfZoom = 1,
+  boardPresentation = false,
+  rasterZoom = 1,
   pdfOwnerKey = '',
   previewLoader = fetchResourcePreview,
 }) {
@@ -402,9 +404,9 @@ function ScopedResourceDocumentSurface({
   const resolvedPage = Math.max(Math.min(Number(page || 1), preview.pageCount || 1), 1)
 
   if (preview.kind === 'pptx') return <PptxSlide preview={preview} page={resolvedPage} />
-  if (preview.kind === 'image') return <ImageSurface preview={preview} reading={reading} onImageInfo={aspectRatio => onDocumentInfo?.({resourceId,page:resolvedPage,kind:'image',pageCount:1,aspectRatio})} />
+  if (preview.kind === 'image') return <ImageSurface preview={preview} reading={reading} boardPresentation={boardPresentation} onImageInfo={aspectRatio => onDocumentInfo?.({resourceId,page:resolvedPage,kind:'image',pageCount:1,aspectRatio})} />
   if (preview.kind === 'link') return <LinkSurface preview={preview} name={resourceName} />
-  return <PdfSurface preview={preview} page={resolvedPage} zoom={pdfZoom} pdfOwnerKey={pdfOwnerKey} />
+  return <PdfSurface preview={preview} page={resolvedPage} zoom={pdfZoom} pdfOwnerKey={pdfOwnerKey} rasterZoom={rasterZoom} />
 }
 
 export default ResourceDocumentSurface
