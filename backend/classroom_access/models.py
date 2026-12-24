@@ -537,6 +537,7 @@ class IndependentBoardPass(models.Model):
     session = models.OneToOneField("teaching.TeachingSession", null=True, on_delete=models.CASCADE)
     pin_digest = models.CharField(max_length=64, null=True, unique=True)
     token_digest = models.CharField(max_length=64, blank=True)
+    credential_binding = models.CharField(max_length=64, blank=True, default="")
     expires_at = models.DateTimeField()
 
     class Meta:

@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
-from django.db import connections
+from threading import Barrier, Event
+from unittest.mock import patch
+from django.db import connections, transaction
 from django.test import TransactionTestCase, skipUnlessDBFeature
 from datetime import timedelta
 from django.utils import timezone
@@ -96,6 +97,34 @@ class IndependentTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(ClassMemory.objects.count(), 1)
 
+    def test_suspend_restore_denies_old_board_cookie_without_ending_lesson(self):
+        root = self.connect()
+        staff = APIClient()
+        staff.force_login(User.objects.create_user(username="staff", email="staff@example.test", is_staff=True))
+        url = f"/api/admin/users/{self.teacher.pk}/"
+        for active in (False, True):
+            result = staff.patch(url, {"is_active": active}, format="json")
+            self.assertEqual(result.status_code, 200, result.data)
+            self.assertEqual(self.board.get(root + "memory/").status_code, 403)
+        self.assertEqual(TeachingSession.objects.get().status, "active")
+        current = self.client.get(self.url).data
+        self.assertEqual(self.client.delete(self.url, {"id": current["id"]}, format="json").status_code, 200)
+        self.assertEqual(TeachingSession.objects.get().status, "ended")
+        self.assertEqual(ClassMemory.objects.count(), 1)
+
+    def test_password_change_revokes_old_pending_pin_and_active_board_cookie(self):
+        pin = self.client.post(self.url, {}).data["pin"]
+        self.teacher.set_password("New-Password-85!")
+        self.teacher.save(update_fields=["password"])
+        self.assertEqual(self.board.post(self.claim, {"pin": pin}).status_code, 403)
+        self.client.force_login(self.teacher)
+        root = self.connect()
+        self.teacher.set_password("New-Password-86!")
+        self.teacher.save(update_fields=["password"])
+        self.assertEqual(self.board.get(root + "memory/").status_code, 403)
+        self.assertEqual(TeachingSession.objects.get().status, "active")
+
+
 
 class ConcurrentBoardClaimTests(TransactionTestCase):
     @skipUnlessDBFeature("has_select_for_update")
@@ -121,3 +150,42 @@ class ConcurrentBoardClaimTests(TransactionTestCase):
             claims = [pool.submit(claim) for _ in range(2)]
             self.assertEqual(sorted(task.result(timeout=15) for task in claims), [200, 403])
         self.assertEqual(TeachingSession.objects.count(), 1)
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_rotation_wins_while_personal_claim_waits_for_room_lock(self):
+        from .portable_pin import teacher_for_pin
+        teacher = User.objects.create_user(username="rotate-teacher", email="rotate@example.test")
+        TeachingEntitlement.objects.create(user=teacher, enabled=True)
+        room = Classroom.objects.create(name="Rotation", created_by=teacher)
+        ClassMembership.objects.create(classroom=room, user=teacher, role="teacher")
+        client = APIClient()
+        client.force_login(teacher)
+        pin_url = "/api/classroom-access/teacher-daily-pin/"
+        pin = client.post(pin_url, {}, format="json").data["pin"]
+        observed = Event()
+
+        def observe(*args, **kwargs):
+            result = teacher_for_pin(*args, **kwargs)
+            if not kwargs.get("lock"):
+                observed.set()
+            return result
+
+        def claim():
+            try:
+                return APIClient().post(ROOT + "claim/", {
+                    "pin": pin, "class_id": str(room.pk),
+                }, format="json").status_code
+            finally:
+                connections.close_all()
+
+        with patch("classroom_access.portable_pin.teacher_for_pin", side_effect=observe):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                with transaction.atomic():
+                    Classroom.objects.select_for_update().get(pk=room.pk)
+                    attempt = pool.submit(claim)
+                    self.assertTrue(observed.wait(timeout=5))
+                    result = client.post(pin_url, {"rotate": True}, format="json")
+                    self.assertEqual(result.status_code, 200, result.data)
+                    self.assertNotEqual(result.data["pin"], pin)
+                self.assertEqual(attempt.result(timeout=15), 403)
+        self.assertFalse(TeachingSession.objects.exists())

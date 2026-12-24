@@ -450,6 +450,9 @@ class AdminUserDetailView(APIView):
         # all issued PIN generations; explicit staff recovery is separate.
         if (request.data.get("is_active") is False
                 or request.data.get("teaching_enabled") is False):
+            from uuid import uuid4
+            user.board_credential_epoch = uuid4()
+            user.save(update_fields=["board_credential_epoch"])
             from classroom_access.services import revoke_teacher_pins_for_membership_change
             for institution in affected_institutions:
                 revoke_teacher_pins_for_membership_change(

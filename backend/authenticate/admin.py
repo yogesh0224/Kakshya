@@ -1,3 +1,6 @@
+import uuid
+
+from django.db import transaction
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
@@ -14,6 +17,11 @@ class UserAdmin(DjangoUserAdmin):
     )
     list_display = ("username", "display_name", "email", "must_change_password", "is_staff", "is_active")
     search_fields = ("username", "display_name", "email")
+
+    def save_model(self, request, obj, form, change):
+        if change and "is_active" in form.changed_data:
+            obj.board_credential_epoch = uuid.uuid4()
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(EmailVerificationState)
@@ -37,6 +45,12 @@ class TeachingEntitlementAdmin(admin.ModelAdmin):
     list_display = ("user", "enabled", "enabled_at", "granted_by")
     list_filter = ("enabled",)
     search_fields = ("user__display_name", "user__email", "user__username")
+
+    @transaction.atomic
+    def save_model(self, request, obj, form, change):
+        if change and "enabled" in form.changed_data:
+            User.objects.filter(pk=obj.user_id).update(board_credential_epoch=uuid.uuid4())
+        super().save_model(request, obj, form, change)
 
 @admin.register(TeachingAccessRequest)
 class TeachingAccessRequestAdmin(admin.ModelAdmin):

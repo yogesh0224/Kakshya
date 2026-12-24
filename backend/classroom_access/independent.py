@@ -9,7 +9,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.crypto import salted_hmac
+from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -33,6 +33,10 @@ NEPAL = ZoneInfo("Asia/Kathmandu")
 
 def digest(kind, value):
     return salted_hmac("independent-board-" + kind, value, algorithm="sha256").hexdigest()
+
+
+def credential_binding(teacher):
+    return digest("credential-v2", f"{teacher.pk}:{teacher.board_credential_epoch}:{teacher.password}")
 
 
 def eligible(room, teacher):
@@ -68,6 +72,7 @@ class TeacherBoardPassView(APIView):
     @transaction.atomic
     def post(self, request, class_id):
         room = get_object_or_404(Classroom.objects.select_for_update(), pk=class_id)
+        request.user.refresh_from_db(fields=["is_active", "password", "board_credential_epoch"])
         if not eligible(room, request.user):
             raise PermissionDenied
         now = timezone.now()
@@ -79,6 +84,7 @@ class TeacherBoardPassView(APIView):
         pin = f"{secrets.randbelow(10**12):012d}"
         grant = IndependentBoardPass.objects.create(
             classroom=room, teacher=request.user, pin_digest=digest("pin", pin), expires_at=midnight,
+            credential_binding=credential_binding(request.user),
         )
         return no_store_response({"pin": pin, "id": str(grant.pk), "expires_at": midnight})
 
@@ -109,7 +115,8 @@ def board_access(request, shift_id=None, *, lock=False):
     else:
         grants = grants.select_related("session", "teacher", "classroom")
     grant = grants.first()
-    if not grant or grant.expires_at <= timezone.now() or not eligible(grant.classroom, grant.teacher):
+    if (not grant or grant.expires_at <= timezone.now() or not eligible(grant.classroom, grant.teacher)
+            or not constant_time_compare(grant.credential_binding, credential_binding(grant.teacher))):
         raise PermissionDenied
     if lock:
         grant.session = TeachingSession.objects.select_for_update().get(pk=grant.session_id)
@@ -169,7 +176,9 @@ class IndependentClaimView(RestrictedBoardAPIView):
                         rooms.filter(class_code__iexact=class_code.strip())).first()
             except (ValidationError, ValueError, TypeError):
                 return denied
-            if room is None or not eligible(room, teacher):
+            # Recheck after waiting for the room lock; rotation can win that race.
+            teacher = teacher_for_pin(timezone.now().astimezone(NEPAL).date(), pin, lock=True)
+            if room is None or teacher is None or not eligible(room, teacher):
                 return denied
             # Never replace a live lesson, including a personal-device lesson.
             finish_expired_boards(room)
@@ -182,6 +191,7 @@ class IndependentClaimView(RestrictedBoardAPIView):
                 existing.delete()
             grant = IndependentBoardPass.objects.create(
                 classroom=room, teacher=teacher, expires_at=now + timedelta(hours=24),
+                credential_binding=credential_binding(teacher),
             )
         else:
             pending = IndependentBoardPass.objects.filter(pin_digest=digest("pin", pin), session=None)
@@ -191,7 +201,8 @@ class IndependentClaimView(RestrictedBoardAPIView):
             room = Classroom.objects.select_for_update().get(pk=room_id)
             grant = pending.select_for_update().filter(classroom=room).first()
             now = timezone.now()
-            if not grant or grant.expires_at <= now or not eligible(room, grant.teacher):
+            if (not grant or grant.expires_at <= now or not eligible(room, grant.teacher)
+                    or not constant_time_compare(grant.credential_binding, credential_binding(grant.teacher))):
                 return denied
         finish_expired_boards(room)
         try:

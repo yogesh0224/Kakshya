@@ -13,6 +13,7 @@ class User(AbstractUser):
     phone = models.CharField(max_length=80, blank=True)
     institution = models.CharField(max_length=180, blank=True)
     must_change_password = models.BooleanField(default=False)
+    board_credential_epoch = models.UUIDField(default=uuid.uuid4, editable=False)
 
     def __str__(self):
         return self.display_name or self.email or self.username

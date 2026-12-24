@@ -5,7 +5,7 @@ import uuid
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.utils.crypto import salted_hmac
+from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
@@ -24,7 +24,9 @@ def _digest(kind, value):
 
 
 def _code(record):
-    raw = _digest("derive", f"{record.teacher_id}:{record.local_date}:{record.nonce}")
+    teacher = record.teacher
+    raw = _digest("derive-v2", f"{record.teacher_id}:{record.local_date}:{record.nonce}:"
+                  f"{teacher.board_credential_epoch}:{teacher.password}")
     return f"{int(raw, 16) % 10**12:012d}"
 
 
@@ -33,18 +35,24 @@ def valid_code(pin):
 
 
 def matches_portable_pin(teacher, day, pin):
-    return valid_code(pin) and PortableTeacherPin.objects.filter(
-        teacher=teacher, local_date=day, verifier=_digest("lookup", pin),
-    ).exists()
+    current = teacher_for_pin(day, pin)
+    return current is not None and current.pk == teacher.pk
 
 
-def teacher_for_pin(day, pin):
+def teacher_for_pin(day, pin, *, lock=False):
     if not valid_code(pin):
         return None
-    record = PortableTeacherPin.objects.filter(
-        local_date=day, verifier=_digest("lookup", pin),
-    ).select_related("teacher").first()
-    return record.teacher if record else None
+    records = PortableTeacherPin.objects.filter(local_date=day, verifier=_digest("lookup", pin))
+    if lock:
+        records = records.select_for_update()
+    record = records.first()
+    if not record:
+        return None
+    teacher = record.teacher
+    if (not teacher.is_active or not has_teaching_entitlement(teacher)
+            or not constant_time_compare(pin, _code(record))):
+        return None
+    return teacher
 
 
 class PortableTeacherPinView(AttemptBudgetResponseMixin, APIView):
@@ -54,6 +62,8 @@ class PortableTeacherPinView(AttemptBudgetResponseMixin, APIView):
     def post(self, request):
         from .teaching_services import nepal_day
         _count_attempt(f"portable-pin:{request.user.pk}", 10, seconds=900)
+        if not isinstance(request.data, dict):
+            return no_store_response({"detail": "Invalid PIN request."}, 400)
         teacher = User.objects.get(pk=request.user.pk)
         if not teacher.is_active or not has_teaching_entitlement(teacher):
             raise PermissionDenied("Teaching access is required.")
@@ -111,7 +121,9 @@ class PortableTeacherPinView(AttemptBudgetResponseMixin, APIView):
                 if not TeacherDailyPin.objects.filter(institution=org, teacher=teacher, local_date=day).exists():
                     issue_teacher_daily_pin(coordinator=teacher, institution=org,
                                             teacher=teacher, on_date=day, self_service=True)
-        teacher.refresh_from_db(fields=["is_active"])
-        if not teacher.is_active or not has_teaching_entitlement(teacher):
+        teacher.refresh_from_db(fields=["is_active", "password", "board_credential_epoch"])
+        record.teacher = teacher
+        if (not teacher.is_active or not has_teaching_entitlement(teacher)
+                or not constant_time_compare(record.verifier, _digest("lookup", _code(record)))):
             raise PermissionDenied("Teaching access is required.")
         return no_store_response({"pin": _code(record), "local_date": day.isoformat()})
