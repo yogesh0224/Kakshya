@@ -155,7 +155,7 @@ class EmailVerificationSecurityTests(APITestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password("Original-71!"))
         self.client.post("/api/auth/password-reset/", {"email": user.email}, format="json")
-        self.assertIn("/auth/reset-password?", mail.outbox[-1].body)
+        self.assertIn("/auth/reset-password#", mail.outbox[-1].body)
 
     def test_resend_rotates_link_and_old_token_is_rejected(self):
         self.register()

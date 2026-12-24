@@ -7,6 +7,7 @@ Use Django's shared default cache in a multi-worker deployment.
 """
 import hashlib
 import hmac
+import logging
 
 from django.conf import settings
 from django.core.cache import cache
@@ -36,3 +37,25 @@ def record_failed_login_attempt(*, identifier, remote_addr):
         return
     if attempts > LOGIN_PAIR_MAX_REQUESTS:
         raise Throttled(detail="Too many failed sign-in attempts. Try again shortly.")
+
+
+RESET_EMAIL_COOLDOWN_SECONDS = 120
+logger = logging.getLogger(__name__)
+
+
+def reserve_reset_delivery(email):
+    """Limit mail to a single normalized destination across source networks.
+
+    Only called for a verified destination; the caller returns the same reply
+    regardless of reservation or delivery. Fail closed on cache outages.
+    """
+    key = "auth:reset-email:v1:" + hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        email.strip().casefold().encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    try:
+        return cache.add(key, 1, timeout=RESET_EMAIL_COOLDOWN_SECONDS)
+    except Exception:
+        logger.warning("Password reset delivery budget unavailable")
+        return False

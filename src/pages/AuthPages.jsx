@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { validateEmail, validateLogin, validateRegistration, validatePasswordPair } from '../lib/authFormValidation'
+import { validateEmail, validateLogin, validateRegistration, validatePasswordPair, readPasswordResetProof, scrubPasswordResetUrl } from '../lib/authFormValidation'
 import {
   AlertCircle,
   ArrowRight,
@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   UserRound,
 } from 'lucide-react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { getAuthSession } from '../lib/localAuth'
 import AuthShell from '../components/AuthShell'
@@ -761,9 +761,15 @@ export function ForgotPasswordPage() {
 
 export function ResetPasswordPage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const uid = searchParams.get('uid') || ''
-  const token = searchParams.get('token') || ''
+  // New links use fragments (not sent to the server). Accept existing query
+  // links during rollout, but remove credentials from browser history.
+  const location = useLocation()
+  const [{ uid, token }] = useState(() => readPasswordResetProof(location))
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const safeUrl = scrubPasswordResetUrl(window.location.href)
+    if (safeUrl !== null) window.history.replaceState(window.history.state, '', safeUrl)
+  }, [])
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')

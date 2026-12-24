@@ -26,3 +26,27 @@ export function validatePasswordPair({ password, confirm }) {
   if (password !== confirm) return 'Passwords do not match.'
   return ''
 }
+
+
+// Treat a fragment as one proof; never combine half of it with a legacy query.
+export function readPasswordResetProof({ search = '', hash = '' }) {
+  const fragment = new URLSearchParams(hash.replace(/^#/, ''))
+  const query = new URLSearchParams(search)
+  const params = fragment.has('uid') || fragment.has('token') ? fragment : query
+  return { uid: params.get('uid') || '', token: params.get('token') || '' }
+}
+
+export function scrubPasswordResetUrl(href) {
+  const url = new URL(href)
+  const fragment = new URLSearchParams(url.hash.replace(/^#/, ''))
+  const hasFragmentProof = fragment.has('uid') || fragment.has('token')
+  if (!hasFragmentProof && !url.searchParams.has('uid') && !url.searchParams.has('token')) return null
+  url.searchParams.delete('uid')
+  url.searchParams.delete('token')
+  if (hasFragmentProof) {
+    fragment.delete('uid')
+    fragment.delete('token')
+    url.hash = fragment.toString()
+  }
+  return url.pathname + url.search + url.hash
+}

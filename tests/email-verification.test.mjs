@@ -207,3 +207,16 @@ test('verification actions reject proxy HTML, empty JSON and unexpected success 
     }
   }
 })
+
+
+test('password reset links support fragments and legacy queries without mixing secrets', async () => {
+  const { readPasswordResetProof, scrubPasswordResetUrl } = await import('../src/lib/authFormValidation.js')
+  assert.deepEqual(readPasswordResetProof({hash:'#uid=abc&token=secret'}), {uid:'abc',token:'secret'})
+  assert.deepEqual(readPasswordResetProof({search:'?uid=old&token=legacy'}), {uid:'old',token:'legacy'})
+  assert.deepEqual(readPasswordResetProof({hash:'#uid=new',search:'?uid=old&token=legacy'}), {uid:'new',token:''})
+  assert.equal(scrubPasswordResetUrl('https://kakshyaa.com/auth/reset-password?uid=old&token=legacy&lang=en#uid=abc&token=secret'), '/auth/reset-password?lang=en')
+  assert.equal(scrubPasswordResetUrl('https://kakshyaa.com/auth/reset-password?lang=en#section'), null)
+  const page = readFileSync(new URL('../src/pages/AuthPages.jsx', import.meta.url), 'utf8')
+  assert.match(page, /useState\(\(\) => readPasswordResetProof\(location\)\)/)
+  assert.match(page, /window.history.replaceState\(window.history.state, '', safeUrl\)/)
+})

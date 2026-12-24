@@ -447,7 +447,7 @@ class AuthApiTests(APITestCase):
         self.assertEqual(len(mail.outbox), 1)
 
         match = re.search(
-            r"/auth/reset-password\?uid=([^&\s]+)&token=([^\s]+)",
+            r"/auth/reset-password#uid=([^&\s]+)&token=([^\s]+)",
             mail.outbox[0].body,
         )
         self.assertIsNotNone(match)

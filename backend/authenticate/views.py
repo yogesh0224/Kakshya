@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 import uuid
@@ -29,7 +30,12 @@ from .email_verification import (
     send_verification_link, within_resend_cooldown, is_blocked_disposable_email,
 )
 from .access import can_create_personal_class
-from .login_security import record_failed_login_attempt
+from .login_security import record_failed_login_attempt, reserve_reset_delivery
+
+logger = logging.getLogger(__name__)
+MAX_PASSWORD_LENGTH = 512
+RESET_REQUEST_MESSAGE = "If the email matches a Kakshya account, a reset link has been sent."
+INVALID_RESET_MESSAGE = "This password reset link is invalid or has expired."
 
 
 def serialize_user(user):
@@ -155,7 +161,7 @@ class RegisterView(APIView):
         if not all(isinstance(value, str) for value in (name, email, password)):
             return Response({"detail": "Invalid signup details."}, status=400)
         name, email = name.strip(), email.strip().lower()
-        if not name or len(name) > 150 or not password or len(email) > 254:
+        if not name or len(name) > 150 or not 1 <= len(password) <= MAX_PASSWORD_LENGTH or len(email) > 254:
             return Response({"detail": "Enter a valid name, email and password."}, status=400)
         try:
             validate_email(email)
@@ -301,6 +307,8 @@ class LoginView(APIView):
     throttle_scope = "auth_login"
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Invalid email, username, or password."}, status=400)
         identifier = request.data.get("identifier", "")
         password = request.data.get("password", "")
         # Bound input size and reject nested JSON before a database lookup or
@@ -308,7 +316,7 @@ class LoginView(APIView):
         # identifiers; login should not disclose account existence.
         if (not isinstance(identifier, str) or not isinstance(password, str)
                 or not 1 <= len(identifier.strip()) <= 254
-                or not 1 <= len(password) <= 512):
+                or not 1 <= len(password) <= MAX_PASSWORD_LENGTH):
             return Response(
                 {"detail": "Invalid email, username, or password."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -320,6 +328,9 @@ class LoginView(APIView):
         )
 
         if not user_record:
+            # Match Django's missing-user password hashing work; avoid a
+            # fast exit that makes identifier enumeration substantially easier.
+            User().set_password(password)
             record_failed_login_attempt(
                 identifier=identifier,
                 remote_addr=request.META.get("REMOTE_ADDR"),
@@ -329,16 +340,17 @@ class LoginView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        user = authenticate(
-            request,
-            username=user_record.username,
-            password=password,
-        )
+        # Inactive users cannot authenticate. Check their password once, not
+        # twice, and only disclose pending verification with valid credentials.
+        if user_record.is_active:
+            user = authenticate(request, username=user_record.username, password=password)
+            pending_password_valid = False
+        else:
+            user = None
+            pending_password_valid = user_record.check_password(password)
         if not user:
-            # Reveal pending status only with a correct password.
             if (
-                user_record and not user_record.is_active
-                and user_record.check_password(password)
+                pending_password_valid
                 and EmailVerificationState.objects.filter(
                     user=user_record, required_for_activation=True, verified_at__isnull=True,
                 ).exists()
@@ -363,41 +375,51 @@ class LoginView(APIView):
 
 
 class ChangePasswordView(APIView):
-    def post(self, request):
-        current_password = str(request.data.get("current_password", ""))
-        new_password = str(request.data.get("new_password", ""))
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_change_password"
 
-        if not current_password or not new_password:
+    @transaction.atomic
+    def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Invalid password details."}, status=400)
+        current_password = request.data.get("current_password", "")
+        new_password = request.data.get("new_password", "")
+
+        if not all(isinstance(value, str) and 1 <= len(value) <= MAX_PASSWORD_LENGTH
+                   for value in (current_password, new_password)):
             return Response(
                 {"detail": "Current password and new password are required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not request.user.check_password(current_password):
+        # Re-read under the same row lock as recovery so stale requests
+        # cannot overwrite a password changed by another request.
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not user.is_active or not user.check_password(current_password):
             return Response(
                 {"detail": "Current password is incorrect."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if request.user.check_password(new_password):
+        if user.check_password(new_password):
             return Response(
                 {"detail": "Choose a password different from the current password."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         try:
-            validate_password(new_password, user=request.user)
+            validate_password(new_password, user=user)
         except DjangoValidationError as exc:
             return Response(
                 {"detail": list(exc.messages)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        request.user.set_password(new_password)
-        request.user.must_change_password = False
-        request.user.save(update_fields=["password", "must_change_password"])
-        update_session_auth_hash(request, request.user)
-        return Response(serialize_user(request.user))
+        user.set_password(new_password)
+        user.must_change_password = False
+        user.save(update_fields=["password", "must_change_password"])
+        update_session_auth_hash(request, user)
+        return Response(serialize_user(user))
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -408,34 +430,47 @@ class PasswordResetRequestView(APIView):
     throttle_scope = "auth_password_reset"
 
     def post(self, request):
-        email = str(request.data.get("email", "")).strip().lower()
+        reply = {"detail": RESET_REQUEST_MESSAGE}
+        if not isinstance(request.data, dict):
+            return Response(reply)
+        email = request.data.get("email", "")
+        if not isinstance(email, str) or len(email) > 254:
+            return Response(reply)
+        email = email.strip().lower()
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response(reply)
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-        # Reset links cannot be sent to an address ownership never proved.
-        # Grandfathered users can sign in and verify via account settings.
+        # Never send recovery credentials to an unverified address.
         verified = bool(user and EmailVerificationState.objects.filter(
             user=user, verified_at__isnull=False, verified_email__iexact=user.email,
         ).exists())
-        if verified and user.email:
+        if verified and user.email and reserve_reset_delivery(email):
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
             reset_url = (
                 f"{settings.FRONTEND_ORIGIN.rstrip('/')}"
-                f"/auth/reset-password?uid={uid}&token={token}"
+                f"/auth/reset-password#uid={uid}&token={token}"
             )
-            send_mail(
-                subject="Reset your Kakshya password",
-                message=(
-                    "A password reset was requested for your Kakshya account.\n\n"
-                    f"Open this link to choose a new password:\n{reset_url}\n\n"
-                    "If you did not request this, you can ignore this email."
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[user.email],
-            )
-
-        return Response(
-            {"detail": "If the email matches a Kakshya account, a reset link has been sent."}
-        )
+            try:
+                accepted = send_mail(
+                    subject="Reset your Kakshya password",
+                    message=(
+                        "A password reset was requested for your Kakshya account.\n\n"
+                        f"Open this link to choose a new password:\n{reset_url}\n\n"
+                        "If you did not request this, you can ignore this email."
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[user.email],
+                )
+                if accepted != 1:
+                    logger.warning("Password reset mail not accepted")
+            except Exception:
+                # Never disclose delivery failure only for existing accounts.
+                # Do not log tokens, destinations or transport exception text.
+                logger.warning("Password reset mail unavailable")
+        return Response(reply)
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -445,41 +480,33 @@ class PasswordResetConfirmView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth_password_reset_confirm"
 
+    @transaction.atomic
     def post(self, request):
-        uid = str(request.data.get("uid", "")).strip()
-        token = str(request.data.get("token", "")).strip()
-        password = str(request.data.get("password", ""))
-
-        if not uid or not token or not password:
-            return Response(
-                {"detail": "Reset link and new password are required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
+        if not isinstance(request.data, dict):
+            return Response({"detail": INVALID_RESET_MESSAGE}, status=400)
+        uid = request.data.get("uid", "")
+        token = request.data.get("token", "")
+        password = request.data.get("password", "")
+        if not all(isinstance(value, str) and 1 <= len(value) <= limit
+                   for value, limit in ((uid, 128), (token, 128), (password, MAX_PASSWORD_LENGTH))):
+            return Response({"detail": INVALID_RESET_MESSAGE}, status=400)
         try:
-            user_id = urlsafe_base64_decode(uid).decode()
-            user = User.objects.get(pk=user_id, is_active=True)
-        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
-            user = None
+            user_id = uuid.UUID(urlsafe_base64_decode(uid).decode())
+            user = User.objects.select_for_update().get(pk=user_id, is_active=True)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist, DjangoValidationError):
+            return Response({"detail": INVALID_RESET_MESSAGE}, status=400)
 
-        # A previously issued reset token is not sufficient if the account's
-        # current email has never been verified, or was changed since proof.
-        verified = bool(user and EmailVerificationState.objects.filter(
+        # Check the token only after obtaining the account lock. PostgreSQL
+        # serializes simultaneous uses, so the second sees the changed hash.
+        verified = EmailVerificationState.objects.filter(
             user=user, verified_at__isnull=False, verified_email__iexact=user.email,
-        ).exists())
+        ).exists()
         if not verified or not default_token_generator.check_token(user, token):
-            return Response(
-                {"detail": "This password reset link is invalid or has expired."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
+            return Response({"detail": INVALID_RESET_MESSAGE}, status=400)
         try:
             validate_password(password, user=user)
         except DjangoValidationError as exc:
-            return Response(
-                {"detail": list(exc.messages)},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return Response({"detail": list(exc.messages)}, status=400)
 
         user.set_password(password)
         user.must_change_password = False
@@ -588,7 +615,10 @@ class MeView(APIView):
                 validate_email(email)
             except DjangoValidationError:
                 return Response({"detail": "Enter a valid email address.", "field": "email"}, status=400)
-        if "current_password" in request.data and not isinstance(request.data["current_password"], str):
+        if "current_password" in request.data and (
+            not isinstance(request.data["current_password"], str)
+            or len(request.data["current_password"]) > MAX_PASSWORD_LENGTH
+        ):
             return Response({"detail": "Current password is invalid.", "field": "current_password"}, status=400)
         changed_email = (user.email or "").lower() != email
         if changed_email and is_blocked_disposable_email(email):

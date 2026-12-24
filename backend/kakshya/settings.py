@@ -62,6 +62,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "kakshya.api_timing.ApiTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "authenticate.middleware.AuthNoStoreMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -157,6 +158,8 @@ if redis_url:
         },
     }
 
+
+PASSWORD_RESET_TIMEOUT = 1800
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -372,6 +375,7 @@ REST_FRAMEWORK = {
         "auth_email_verification_resend": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_RATE", "5/hour"),
         "auth_email_verification_confirm": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_CONFIRM_RATE", "20/hour"),
         "auth_registration": os.environ.get("KAKSHYA_AUTH_REGISTRATION_RATE", "30/hour"),
+        "auth_change_password": os.environ.get("KAKSHYA_AUTH_CHANGE_PASSWORD_RATE", "12/min"),
         "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
         "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),
         "class_lookup": os.environ.get("KAKSHYA_CLASS_LOOKUP_RATE", "240/min"),

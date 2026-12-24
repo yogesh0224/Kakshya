@@ -85,3 +85,16 @@ class RequirePasswordChangeMiddleware:
             )
 
         return self.get_response(request)
+
+
+class AuthNoStoreMiddleware:
+    """Prevent cache storage of authentication responses, including errors."""
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.path.startswith("/api/auth/"):
+            response["Cache-Control"] = "private, no-store"
+            response["Pragma"] = "no-cache"
+        return response
