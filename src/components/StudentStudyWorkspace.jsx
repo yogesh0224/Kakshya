@@ -94,6 +94,9 @@ export default function StudentStudyWorkspace({
   onRemoveDownload,
   fullMemoryMode = false,
   replayRequest = null,
+  lessonSections = [],
+  historyMode = false,
+  onHistoryMode = () => undefined,
   backTo = null,
   backLabel = 'Materials',
   previewLoader = undefined,
@@ -102,12 +105,15 @@ export default function StudentStudyWorkspace({
 }) {
   const [focused, setFocused] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
-  const [navCollapsed, setNavCollapsed] = useState(fullMemoryMode)
+  const [navCollapsed, setNavCollapsed] = useState(false)
+  const [writingOnly, setWritingOnly] = useState(false)
   const [zoom, setZoom] = useState(100)
   const [fitMode, setFitMode] = useState('page')
   const [writingViewSelection, setWritingViewSelection] = useState(null)
   const viewerRef = useRef(null)
   const toolsDialogRef = useRef(null)
+  const toolsHistoryRef = useRef(null)
+  const viewOptionsRef = useRef(null)
   const activeCheckpointRef = useRef(null)
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
@@ -196,10 +202,16 @@ export default function StudentStudyWorkspace({
   const sequence = chronologicalReplay
     ? (fullMaterialMode ? replaySequence.filter(step => !step.event).map(step => ({...step,checkpoint:'full'})) : replaySequence)
     : studyNavigationSequence(studyTarget, navigation)
+  const notesMode = chronologicalReplay && !historyMode
   const activeReplayStep = chronologicalReplay ? resolveLessonReplay(sequence, studyTarget, replayRequest) : null
+  const activeSectionIndex = lessonSections.findIndex(section => section.visits.includes(selectedMoment?.index))
+  const activeSection = lessonSections[activeSectionIndex]
+  const sectionSteps = lessonSections.map(section => section.preferred)
+  const readingSequence = notesMode ? sectionSteps : sequence
   const activeIndex = sequence.findIndex((item) => item.key === (activeReplayStep?.key || studyTarget))
-  const previous = activeIndex > 0 ? sequence[activeIndex - 1] : null
-  const next = activeIndex >= 0 && activeIndex < sequence.length - 1 ? sequence[activeIndex + 1] : null
+  const readingIndex = notesMode ? activeSectionIndex : activeIndex
+  const previous = readingIndex > 0 ? readingSequence[readingIndex - 1] : null
+  const next = readingIndex >= 0 && readingIndex < readingSequence.length - 1 ? readingSequence[readingIndex + 1] : null
   const followingLesson = showingMemory && studyTarget.startsWith('moment:')
   const timelineIndex = showingMemory
     ? navigation.moments.findIndex((item) => item.key === studyTarget)
@@ -309,6 +321,18 @@ export default function StudentStudyWorkspace({
     event.currentTarget.querySelectorAll('button[data-moment-index]')[index]?.focus()
   }
 
+  function handleSectionKeyboard(event) {
+    const buttons = [...event.currentTarget.querySelectorAll('button')]
+    const index = buttons.indexOf(event.target.closest('button'))
+    if (index < 0) return
+    const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : ['ArrowRight','ArrowDown'].includes(event.key) ? Math.min(buttons.length - 1, index + 1)
+      : ['ArrowLeft','ArrowUp'].includes(event.key) ? Math.max(0, index - 1) : -1
+    if (nextIndex < 0) return
+    event.preventDefault(); event.stopPropagation()
+    buttons[nextIndex].click(); buttons[nextIndex].focus()
+  }
+
   function navigate(key, checkpoint = fullMaterialMode ? 'full' : 'start') {
     setWritingViewSelection(null)
     if (chronologicalReplay) {
@@ -325,7 +349,7 @@ export default function StudentStudyWorkspace({
 
   useEffect(() => {
     function onKeyDown(event) {
-      if (toolsDialogRef.current?.open) return
+      if (toolsDialogRef.current?.open || toolsHistoryRef.current?.open || viewOptionsRef.current?.open) return
       if (event.key === 'Escape') {
         setFocused(false)
         setNavOpen(false)
@@ -338,13 +362,13 @@ export default function StudentStudyWorkspace({
       // Home/End scrolling, and inputs/buttons retain their own key behavior.
       if (fullMemoryMode && navigation.moments.length && event.key === 'Home') {
         event.preventDefault()
-        if (chronologicalReplay) navigateStep(sequence[0])
+        if (chronologicalReplay) navigateStep(readingSequence[0])
         else onNavigate(navigation.moments[0].key)
         return
       }
       if (fullMemoryMode && navigation.moments.length && event.key === 'End') {
         event.preventDefault()
-        if (chronologicalReplay) navigateStep(sequence[sequence.length-1])
+        if (chronologicalReplay) navigateStep(readingSequence[readingSequence.length-1])
         else onNavigate(navigation.moments[navigation.moments.length - 1].key)
         return
       }
@@ -359,7 +383,7 @@ export default function StudentStudyWorkspace({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [previous?.key, next?.key, onNavigate, fullMemoryMode, navigation.moments, chronologicalReplay, replayRequest, sequence.length])
+  }, [previous?.key, next?.key, onNavigate, fullMemoryMode, navigation.moments, chronologicalReplay, replayRequest, readingSequence.length, notesMode])
 
   const externalUrl = resource.type === 'link'
     ? (resource.sourceUrl || resource.detail || '') : ''
@@ -427,7 +451,7 @@ export default function StudentStudyWorkspace({
         </header> : null}
 
         <div className={'relative min-h-0 flex-1 ' +
-          (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[250px_minmax(0,1fr)]' : '')}>
+          (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[264px_minmax(0,1fr)]' : '')}>
           {(!focused || navOpen) ? (
             <>
               {navOpen ? (
@@ -441,7 +465,7 @@ export default function StudentStudyWorkspace({
                   (navOpen ? 'fixed inset-y-0 left-0 flex w-[280px] max-w-[86vw] overflow-hidden shadow-2xl ' : 'hidden ') +
                   (!focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:flex lg:h-full lg:overflow-hidden' : '')}>
                 <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">{fullMemoryMode ? 'Lesson timeline' : 'Study navigation'}</span>
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">{fullMemoryMode ? 'Lesson contents' : 'Study navigation'}</span>
                   <button type="button" onClick={() => {setNavCollapsed(true);setNavOpen(false)}}
                     className={'focus-ring rounded-[7px] p-1 text-muted hover:bg-subtle ' + (navOpen ? 'block' : 'hidden lg:block')}
                     aria-label="Collapse study navigation"><PanelLeftClose size={17} /></button>
@@ -467,8 +491,26 @@ export default function StudentStudyWorkspace({
                   </div>
                 ) : null}
 
-                <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-3" aria-label={followingLesson ? 'Chronological class flow' : 'Material pages'}>
-                  {followingLesson ? (
+                {fullMemoryMode && <div className="shrink-0 border-b border-line px-3 py-3">
+                  <div role="group" aria-label="Lesson navigation mode" className="flex gap-1 rounded-lg bg-subtle p-1">
+                    <button type="button" aria-pressed={!historyMode} onClick={() => onHistoryMode(false)} className={'focus-ring flex-1 rounded-md px-2 py-2 text-xs font-semibold '+(!historyMode?'bg-white text-brand shadow-sm':'text-muted')}>Notes</button>
+                    <button type="button" aria-pressed={historyMode} onClick={() => onHistoryMode(true)} className={'focus-ring flex-1 rounded-md px-2 py-2 text-xs font-semibold '+(historyMode?'bg-white text-brand shadow-sm':'text-muted')}>History</button>
+                  </div>
+                  {notesMode && <label className="mt-3 flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={writingOnly} onChange={event => setWritingOnly(event.target.checked)} className="accent-brand"/> With teacher writing only</label>}
+                </div>}
+                <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-3" aria-label={notesMode ? 'Lesson sections' : followingLesson ? 'Chronological class flow' : 'Material pages'}>
+                  {notesMode ? (
+                    <div role="group" aria-label="Lesson notes" onKeyDown={handleSectionKeyboard} className="space-y-1">
+                      {lessonSections.filter(section => !writingOnly || section.written).map(section => (
+                        <NavItem key={section.key} active={activeSection?.key === section.key} activeRef={activeNavRef}
+                          icon={section.kind === 'whiteboard' ? NotebookTabs : Presentation}
+                          title={section.context ? section.context : section.label}
+                          detail={[section.context ? section.label : "", section.written ? "Teacher writing" : ""].filter(Boolean).join(" · ")}
+                          onSelect={() => navigateStep(section.preferred)}/>
+                      ))}
+                      {writingOnly && !lessonSections.some(section => section.written) && <p className="px-2 py-3 text-xs text-muted">No saved writing in this lesson.</p>}
+                    </div>
+                  ) : followingLesson ? (
                     <>
                       <div className="mb-2 flex items-center justify-between px-2">
                         <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">As taught in class</span>
@@ -524,7 +566,7 @@ export default function StudentStudyWorkspace({
                     </>
                   )}
                 </nav>
-                {showingMemory && navigation.moments.length > 1 ? (
+                {notesMode ? <div className="shrink-0 border-t border-line px-4 py-3 text-xs text-muted">{lessonSections.length} sections · {lessonSections.filter(section => section.written).length} with writing</div> : showingMemory && navigation.moments.length > 1 ? (
                   <div className="shrink-0 border-t border-line bg-white px-3 py-2.5" aria-label="Class pace">
                     {writtenMomentIndices.length > 0 ? (
                       <button type="button" onClick={reviewNextWrittenMoment}
@@ -579,15 +621,15 @@ export default function StudentStudyWorkspace({
                 <div className="flex min-w-[160px] flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     {(!focused || !navOpen) ? (
-                      <button type="button" onClick={() => { setNavCollapsed(fullMemoryMode); setNavOpen(fullMemoryMode || focused || window.innerWidth < 1024) }}
+                      <button type="button" onClick={() => { setNavCollapsed(false); setNavOpen(focused || window.innerWidth < 1024) }}
                         aria-label="Open study navigation"
                         className={'focus-ring inline-flex items-center shrink-0 rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed && !focused ? 'lg:hidden' : '')}>
-                        {navCollapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}{fullMemoryMode && <span className="ml-1 hidden sm:inline text-[12px] font-semibold">Timeline</span>}
+                        {navCollapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}{fullMemoryMode && <span className="ml-1 hidden sm:inline text-[12px] font-semibold">Contents</span>}
                       </button>
                     ) : null}
                     <p className="memory-position min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink" title={fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' + positionLabel : positionLabel}>
-                      {fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' : ''}{positionLabel}
-                      {selectedMoment?.time ? <span className="ml-1.5 font-normal text-muted">· {selectedMoment.time}</span> : null}
+                      {fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' : ''}{notesMode ? activeSection?.label || positionLabel : positionLabel}
+                      {!notesMode && selectedMoment?.time ? <span className="ml-1.5 font-normal text-muted">· {selectedMoment.time}</span> : null}
                     </p>
                   </div>
                   <nav aria-label="Lesson page and moment controls" className="flex shrink-0 items-center gap-1">
@@ -597,7 +639,7 @@ export default function StudentStudyWorkspace({
                       <ChevronLeft size={16} aria-hidden="true" />
                     </button>
                     <span aria-label="Position in lesson" className="min-w-[42px] text-center text-[11.5px] font-medium tabular-nums text-[#526077]">
-                      {sequence.length ? (activeIndex < 0 ? 1 : activeIndex + 1) + '/' + sequence.length : '—'}
+                      {readingSequence.length ? (readingIndex < 0 ? 1 : readingIndex + 1) + '/' + readingSequence.length : '—'}
                     </span>
                     <button type="button" onClick={() => navigateStep(next)} disabled={!next}
                       aria-label="Next page or lesson moment"
@@ -614,27 +656,25 @@ export default function StudentStudyWorkspace({
                       Expand lesson
                     </button>
                   ) : null}
-                  {chronologicalReplay && hasCapturedViews && <div role="group" aria-label="Lesson replay mode" className="inline-flex rounded-lg border border-line bg-subtle p-0.5">
+                  {chronologicalReplay && historyMode && hasCapturedViews && <div role="group" aria-label="Lesson replay mode" className="inline-flex rounded-lg border border-line bg-subtle p-0.5">
                     <button type="button" onClick={() => navigate(studyTarget,'start')} aria-pressed={!fullMaterialMode} className={'focus-ring min-h-8 rounded-md px-2.5 text-[12px] font-semibold '+(!fullMaterialMode?'bg-white text-brand shadow-sm':'text-muted')}>As taught</button>
                     <button type="button" onClick={() => navigate(studyTarget,'full')} aria-pressed={fullMaterialMode} className={'focus-ring min-h-8 rounded-md px-2.5 text-[12px] font-semibold '+(fullMaterialMode?'bg-white text-brand shadow-sm':'text-muted')}>Full material</button>
                   </div>}
-                  {chronologicalReplay && hasCapturedViews && <span role="status" className="memory-replay-label text-[11px] text-muted whitespace-nowrap"
+                  {chronologicalReplay && historyMode && hasCapturedViews && <span role="status" className="memory-replay-label text-[11px] text-muted whitespace-nowrap"
                     title={capturedStep ? replayCheckpointLabel(capturedStep,Number(activeReplayStep.checkpoint))+' · Captured ink' : fullMaterialMode ? 'Full material · Final saved ink' : capturedSteps.length ? 'Final saved view · End-of-visit ink' : 'Saved visit · No separate viewport checkpoint'}>
                     {capturedStep ? 'Captured view' : fullMaterialMode ? 'Final ink' : capturedSteps.length ? 'Final view' : 'Saved visit'}
                   </span>}
-                  {fullMemoryMode && writingViews.length > 0 && <label className="flex items-center gap-2 text-[12px] font-medium text-muted">View
+                  {fullMemoryMode && historyMode && writingViews.length > 0 && <label className="flex items-center gap-2 text-[12px] font-medium text-muted">View
                     <select aria-label="Recorded writing view" className="focus-ring min-h-9 max-w-[220px] rounded-lg border border-line bg-white px-2 text-[12px] text-ink"
                       value={selectedWritingView ? String(writingViewSelection.index) : 'full'}
                       onChange={event => { setWritingViewSelection(event.target.value === 'full' ? null : {key:writingViewKey,index:Number(event.target.value)}); setFitMode('page'); setZoom(100); if (viewerRef.current) { viewerRef.current.scrollTop=0; viewerRef.current.scrollLeft=0 } }}>
                       <option value="full">Full material</option>
                       {writingViews.map((view,index) => <option key={index} value={index}>{'Writing view '+(index+1)+' · '+Math.round(view.zoom*100)+'%'}</option>)}
                     </select></label>}
-                  {fullMemoryMode ? <div role="group" aria-label="Fit and zoom options" className="flex flex-wrap items-center gap-1">
-                    <button type="button" onClick={() => adjustZoom(-25)} disabled={effectiveZoom <= 75} aria-label="Zoom out" className="focus-ring grid h-9 w-9 place-items-center rounded-lg border border-line bg-white disabled:opacity-30"><Minus size={15}/></button>
-                    <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'} className={'focus-ring min-h-9 rounded-lg border px-3 text-[12px] font-semibold ' + (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-ink')}>Fit lesson</button>
-                    <button type="button" onClick={() => setFitMode('width')} aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'} className={'focus-ring min-h-9 rounded-lg border px-3 text-[12px] font-semibold ' + (fitMode === 'width' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-ink')}>Fit width</button>
-                    <button type="button" onClick={() => adjustZoom(25)} disabled={effectiveZoom >= 800} aria-label="Zoom in" className="focus-ring grid h-9 w-9 place-items-center rounded-lg border border-line bg-white disabled:opacity-30"><Plus size={15}/></button>
-                    {fitMode === 'custom' && <span className="text-[11px] text-muted tabular-nums">{effectiveZoom}% of fit</span>}
+                  {notesMode && activeSection?.steps.length > 1 && <button type="button" className="focus-ring min-h-9 rounded-lg px-3 text-xs font-semibold text-brand" onClick={() => toolsHistoryRef.current?.showModal()}>{activeReplayStep?.key !== activeSection.preferred.key ? "Earlier view · " : ""}Saved views</button>}
+                  {fullMemoryMode ? <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'} className="focus-ring min-h-9 rounded-lg px-2 text-xs font-semibold text-brand">Fit page</button>
+                    <button type="button" onClick={() => viewOptionsRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-2 text-xs font-semibold">View options</button>
                   </div> : <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
                       {fullMemoryMode ? (fitMode === 'page' ? 'Fit lesson' : fitMode === 'width' ? 'Fit width' : effectiveZoom + '% of fitted size') : 'Reading options · ' + effectiveZoom + '%'} <span className="ml-1 text-muted">▾</span>
@@ -787,6 +827,23 @@ export default function StudentStudyWorkspace({
             </div>
           </section>
         </div>
+        {fullMemoryMode && <dialog ref={toolsHistoryRef} aria-label="Saved views of this section" className="memory-dialog">
+          <div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-ink">Saved views · {activeSection?.label}</h2><button className="focus-ring p-2" type="button" aria-label="Close saved views" onClick={() => toolsHistoryRef.current?.close()}><X size={18}/></button></div>
+          <p className="mb-3 text-xs text-muted">Review previous writing, including marks erased later.</p>
+          <div className="space-y-1">{activeSection?.steps.map((step,index) => <button key={step.key} type="button" aria-current={activeReplayStep?.key === step.key ? 'step' : undefined} onClick={() => { navigateStep(step); toolsHistoryRef.current?.close() }} className={'focus-ring flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm '+(activeReplayStep?.key === step.key?'bg-brand-soft text-brand':'hover:bg-subtle text-ink')}>
+            <span>{step.event ? replayCheckpointLabel(step.event, Number(step.checkpoint)) : 'Saved view · '+(navigation.moments[step.visitIndex]?.time || 'Visit '+(activeSection.visits.indexOf(step.visitIndex)+1))}</span>{step.written && <PencilLine size={15} aria-label="Contains teacher writing"/>}
+          </button>)}</div>
+        </dialog>}
+        {fullMemoryMode && <dialog ref={viewOptionsRef} aria-label="Reading options" className="memory-dialog">
+          <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Reading options</h2><button className="focus-ring p-2" type="button" aria-label="Close reading options" onClick={() => viewOptionsRef.current?.close()}><X size={18}/></button></div>
+          <div role="group" aria-label="Fit and zoom options" className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => {setFitMode('page');setZoom(100);viewOptionsRef.current?.close()}} className="memory-option-button">Fit page</button>
+            <button type="button" onClick={() => {setFitMode('width');viewOptionsRef.current?.close()}} aria-label="Fit material to viewer width" className="memory-option-button">Fit width</button>
+            <button type="button" onClick={() => adjustZoom(-25)} disabled={effectiveZoom <= 75} aria-label="Zoom out" className="memory-option-button">− Zoom out</button>
+            <button type="button" onClick={() => adjustZoom(25)} disabled={effectiveZoom >= 800} aria-label="Zoom in" className="memory-option-button">+ Zoom in</button>
+          </div>
+          <p className="mt-3 text-xs text-muted">{effectiveZoom}% of fitted size</p>
+        </dialog>}
         {teacherTools && <dialog ref={toolsDialogRef} aria-labelledby="memory-teacher-tools-title" className="m-auto w-[min(92vw,560px)] max-h-[85dvh] overflow-y-auto rounded-xl border border-line bg-white p-4 shadow-xl backdrop:bg-[#101828]/40">
           <div className="mb-3 flex items-center justify-between gap-3"><h2 id="memory-teacher-tools-title" className="text-[17px] font-semibold text-ink">Teacher tools</h2><button type="button" onClick={() => toolsDialogRef.current?.close()} aria-label="Close teacher tools" className="focus-ring grid h-10 w-10 place-items-center rounded-lg border border-line"><X size={18}/></button></div>
           <p className="mb-3 text-[12px] text-muted">Private review actions · Moment {Math.max(0,timelineIndex)+1} of {navigation.moments.length}</p>

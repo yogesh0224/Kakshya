@@ -58,7 +58,7 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         return result["data"]
 
     def check_moment_keyboard(self, page, url):
-        page.goto(BASE + url)
+        page.goto(BASE + url + "?view=history")
         group = page.get_by_role("group", name="Teaching moments in chronological order")
         expect(group).to_be_visible(timeout=20000)
         chips = group.locator("button[data-moment-index]")
@@ -117,7 +117,7 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         before = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.check_moment_keyboard(teacher, f"/classes/{class_id}/memory/{memory['id']}")
         # Both roles use the same reader; verify its viewport-level keys.
-        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}?view=history")
         reader = learner.get_by_role("main", name="Class Memory reader")
         expect(reader).to_be_visible(timeout=20000)
         reader.focus()
@@ -192,7 +192,7 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         self.assertEqual(self.api(outsider, "GET", key)["status"], 403)
 
         # Both routes preserve the exact chronological visits.
-        teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
+        teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}?view=history")
         group = teacher.get_by_role("group", name="Teaching moments in chronological order")
         expect(group).to_be_visible(timeout=20000)
         chips = group.locator("button[data-moment-index]")
@@ -211,7 +211,7 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         expect(chips.nth(2)).to_have_attribute("aria-current", "step")
         teacher.wait_for_url(re.compile(r"[?]moment=2(?:$|&)"), timeout=12000)
 
-        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}?view=history")
         reader = learner.get_by_role("main", name="Class Memory reader")
         expect(reader).to_be_visible(timeout=20000)
         reader.focus()
@@ -220,6 +220,70 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         reader.press("Home")
         learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
         self.assertEqual(self.require(teacher, "GET", key, 200)["snapshot"], stored)
+
+    def test_notes_group_repeated_visits_and_keep_erased_writing(self):
+        teacher = self.new_page(1440)
+        learner = self.new_page(1440)
+        self.login(teacher, "ci-teacher@example.test")
+        self.login(learner, "ci-learner@example.test")
+        cls = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Grouped reading notes", "subject": "Physics",
+        })
+        cid = cls["id"]
+        room = f"/api/classes/{cid}/"
+        self.require(teacher, "POST", room + "memberships/", 201, {
+            "email": "ci-learner@example.test", "role": "student",
+        })
+        session = self.require(teacher, "POST", room + "teaching-sessions/", 201, {"mode": "classroom"})
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        board = self.require(teacher, "POST", stage + "whiteboards/", 201, {
+            "name": "Worked example", "client_key": "notes-board",
+        })
+        link = self.require(teacher, "POST", room + "resources/", 201, {
+            "name": "Reference material", "kind": "link", "source_url": "https://example.com",
+            "visibility": "class-visible",
+        })
+        ink = [{"id": "earlier-writing", "points": [{"x":100,"y":100},{"x":500,"y":500}]}]
+        for i in range(10):
+            self.require(teacher, "POST", stage + "moments/", 201, {
+                "kind":"whiteboard", "whiteboard_id":board["id"], "client_key":f"board-{i}",
+            })
+            if i < 2:
+                self.require(teacher, "PUT", stage + "annotations/", 200, {
+                    "target_kind":"whiteboard", "whiteboard_id":board["id"], "expected_revision":i,
+                    "strokes":ink if i == 0 else [],
+                })
+            self.require(teacher, "POST", stage + "moments/", 201, {
+                "kind":"resource", "resource_id":link["id"], "resource_position":1, "client_key":f"link-{i}",
+            })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {"title":"Grouped notes example"})
+        path = f"/api/memories/{memory['id']}/"
+        before = self.require(teacher, "GET", path, 200)["snapshot"]
+        self.assertEqual(len(before["trace"]),20)
+        learner.goto(BASE + f"/student/classes/{cid}/memory/{memory['id']}")
+        notes = learner.get_by_role("group", name="Lesson notes")
+        expect(notes.get_by_role("button")).to_have_count(2, timeout=20000)
+        board_canvas = learner.get_by_label("Saved full-screen classroom whiteboard")
+        expect(board_canvas.locator("path")).to_have_count(1)
+        learner.get_by_role("button",name="Saved views",exact=False).click()
+        saved = learner.get_by_role("dialog", name="Saved views of this section")
+        expect(saved.get_by_role("button",name="Saved view ·",exact=False)).to_have_count(10)
+        saved.get_by_role("button",name="Saved view ·",exact=False).last.click()
+        expect(board_canvas.locator("path")).to_have_count(0)
+        learner.get_by_role("checkbox",name="With teacher writing only").check()
+        expect(notes.get_by_role("button")).to_have_count(1)
+        learner.get_by_role("checkbox",name="With teacher writing only").uncheck()
+        learner.get_by_role("button",name="History",exact=True).click()
+        expect(learner.locator("button[data-moment-index]")).to_have_count(20)
+        learner.get_by_role("button",name="Notes",exact=True).click()
+        expect(notes.get_by_role("button")).to_have_count(2)
+        notes.get_by_role("button",name="Worked example",exact=False).click()
+        expect(board_canvas.locator("path")).to_have_count(1)
+        for width in (1280,768,390,320):
+            learner.set_viewport_size({"width":width,"height":720})
+            self.assertTrue(learner.locator(".memory-playback").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+            self.assertTrue(learner.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+        self.assertEqual(self.require(teacher,"GET",path,200)["snapshot"],before)
 
 
 if __name__ == "__main__":

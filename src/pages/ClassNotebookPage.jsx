@@ -29,7 +29,7 @@ import { memoryMomentCount } from '../lib/studentMemoryIndex'
 import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import { memoryFlowPreview, lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
-import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
+import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
 import {
   classMemoryDayKey as dateKey,
   classMemoryMonthKey,
@@ -344,10 +344,6 @@ function ClassNotebookPage({ audience = 'student' }) {
   const featuredLink = featuredMemory && !teacherView
     ? resumeMemoryPath(classId, featuredMemory, savedPosition)
     : featuredMemory ? memoryPath(featuredMemory.id) : ''
-  const totalMoments = memories.reduce(
-    (sum, memory) => sum + memoryMomentCount(memory),
-    0,
-  )
 
   return (
     <WorkspaceShell mode={teacherView ? undefined : 'study'} label={teacherView ? undefined : 'Class notebook'}>
@@ -385,12 +381,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                 {totalClassDays} class {totalClassDays === 1 ? 'day' : 'days'}
                 <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
                 {memories.length} {memories.length === 1 ? 'memory' : 'memories'}{teacherServerHistory ? ' loaded' : ''}
-                {teacherServerHistory ? (teacherPages.hasMore ? ' · older lessons available' : '') : (
-                  <>
-                    <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
-                    {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
-                  </>
-                )}
+                {teacherServerHistory && teacherPages.hasMore ? ' · older lessons available' : ''}
               </p>
             ) : null}
           </header>
@@ -438,7 +429,7 @@ function ClassNotebookPage({ audience = 'student' }) {
               {!selectedDay && inProgressMemory ? (
                 <Link to={featuredLink}
                   className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-brand/20 bg-brand-soft px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft/70">
-                  Continue where you left off · Moment {resumeMomentIndex(savedPosition, featuredMemory.id, memoryMomentCount(featuredMemory)) + 1}
+                  Continue where you left off
                   <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               ) : null}
@@ -553,7 +544,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                           {dateLabel(memory.endedAt)} · {timeLabel(memory.endedAt)}
                         </span>
                         <span className="mt-0.5 block text-[11px] text-muted">
-                          {count ? count + ' teaching moments' : 'Lesson record · no replayable moments'}
+                          {count ? 'Saved lesson' : 'Lesson record · no saved content'}
                           {' · '}{durationLabel(memory.durationSeconds)}
                         </span>
                       </span>
@@ -623,8 +614,6 @@ function ClassNotebookPage({ audience = 'student' }) {
                                       {timeLabel(memory.endedAt)}
                                       <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
                                       {durationLabel(memory.durationSeconds)}
-                                      <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                      {trace.length} {trace.length === 1 ? 'moment' : 'moments'}
                                       {memory.teachingMode ? (
                                         <>
                                           <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
@@ -635,7 +624,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                                   )}
                                   {!teacherView && memory.id === savedPosition?.sessionId ? (
                                     <p className="mt-1 text-[11px] font-semibold text-brand">
-                                      Moment {resumeMomentIndex(savedPosition, memory.id, trace.length) + 1} of {trace.length} · saved on this device
+                                      Reading position saved on this device
                                     </p>
                                   ) : null}
                                 </div>

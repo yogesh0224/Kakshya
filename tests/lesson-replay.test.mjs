@@ -43,3 +43,37 @@ test('review writing jumps to captured ink rather than a blank or erased final v
  assert.equal(firstWrittenReplayStep(steps,99),null)
  assert.deepEqual(replayWritingVisits([],buildLessonReplay(moments,memory,true)),[])
 })
+
+import {buildLessonSections} from '../src/lib/lessonReplay.js'
+test('notes collapse revisits by exact surface while retaining every original snapshot',()=>{
+ const boardInk=[{id:'board-writing',points:[{x:1,y:2}]}]
+ const visits=[
+  {index:0,key:'moment:0',entry:{...entry,strokes:[]}},
+  {index:1,key:'moment:1',entry:{kind:'whiteboard',boardId:'a',boardName:'Board 1',strokes:boardInk}},
+  {index:2,key:'moment:2',entry:{...entry,id:'b',viewportSnapshots:[],strokes:[]}},
+  {index:3,key:'moment:3',entry:{kind:'whiteboard',boardId:'a',boardName:'Board 1',strokes:[]}},
+  {index:4,key:'moment:4',entry:{...entry,id:'c',page:2,viewportSnapshots:[],strokes:[]}},
+  {index:5,key:'moment:5',entry:{...entry,id:'d',resourceId:'other',viewportSnapshots:[],strokes:[]}},
+ ]
+ const before=JSON.stringify(visits)
+ const sections=buildLessonSections(visits,memory)
+ assert.equal(sections.length,4)
+ assert.deepEqual(sections[0].visits,[0,2])
+ assert.equal(sections[0].preferred.key,'moment:0@1')
+ assert.equal(sections[0].preferred.event.strokes,ink)
+ assert.deepEqual(sections[1].visits,[1,3])
+ assert.equal(sections[1].preferred.key,'moment:1@final')
+ assert.equal(sections[1].steps.length,2)
+ assert.equal(sections[2].preferred.key,'moment:4@final')
+ assert.equal(sections[3].preferred.key,'moment:5@final')
+ assert.equal(sections.reduce((n,s)=>n+s.steps.length,0),buildLessonReplay(visits,memory).length)
+ assert.equal(JSON.stringify(visits),before)
+})
+test('notes use later ink when available and never synthesize combined strokes',()=>{
+ const a={kind:'whiteboard',boardId:'board',strokes:[{id:'erased'}]}
+ const b={...a,strokes:[{id:'new'}]}
+ const sections=buildLessonSections([{index:0,key:'moment:0',entry:a},{index:1,key:'moment:1',entry:b}],{})
+ assert.equal(sections.length,1)
+ assert.equal(sections[0].preferred.key,'moment:1@final')
+ assert.deepEqual(sections[0].steps.map(s=>s.key),['moment:0@final','moment:1@final'])
+})

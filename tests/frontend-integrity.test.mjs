@@ -3032,7 +3032,7 @@ test('student study experience offers a consistent last-position return path', (
   const view = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
   const classPage = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
-  assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : storedIndex/)
+  assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : \(historyMode \? storedIndex : sections.find/)
   assert.match(view, /saveStudyProgress\(classId, memory\.id, Number\(studyTarget\.slice\(7\)\), navigation\.moments\.length\)/)
   assert.match(classPage, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
   assert.match(notebook, /Continue where you left off/)
@@ -3923,7 +3923,7 @@ test('student notebook requires verified class history and keeps blank lesson re
   assert.match(src, /const memories = allMemories/)
   assert.match(src, /const playableMemories = memories\.filter/)
   assert.match(src, /const latest = !teacherView \? playableMemories\[0\]/)
-  assert.match(src, /resumeMomentIndex\(savedPosition, featuredMemory\.id/)
+  assert.match(src, /resumeMemoryPath\(classId, featuredMemory, savedPosition\)/)
   assert.match(src, /saved on this device/)
   assert.match(src, /They remain in the chronology/)
   assert.match(src, /No replayable moments · lesson record still available/)
@@ -4348,7 +4348,7 @@ test('teacher and student Class Memory moment navigation supports keyboard histo
   assert.match(page, /case 'End'/)
   assert.match(page, /querySelectorAll\('button\[data-moment-index\]'\)\[index\]\?\.focus\(\)/)
   assert.match(page, /event\.stopPropagation\(\)/)
-  assert.match(page, /if \(toolsDialogRef\.current\?\.open\) return/)
+  assert.match(page, /if \(toolsDialogRef\.current\?\.open \|\| toolsHistoryRef\.current\?\.open \|\| viewOptionsRef\.current\?\.open\) return/)
 })
 
 

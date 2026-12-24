@@ -88,7 +88,7 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         })
         mid=memory["id"]
         original=self.require(teacher,"GET",f"/api/memories/{mid}/",200)["snapshot"]
-        teacher.goto(BASE+f"/classes/{cid}/memory/{mid}")
+        teacher.goto(BASE+f"/classes/{cid}/memory/{mid}?view=history")
         expect(teacher.get_by_role("main",name="Class Memory reader")).to_be_visible(timeout=20000)
         expect(teacher.get_by_role("region",name="Saved teaching content")).to_be_visible()
         chips=teacher.get_by_role("group",name="Teaching moments in chronological order")

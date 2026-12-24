@@ -1,3 +1,4 @@
+import { memoryPositionLabel, memoryWrittenMomentIndices } from './classMemoryPresentation.js'
 import { validViewportSnapshots } from './viewportHistory.js'
 import { findStudyMomentArtifact } from './studentStudyNavigation.js'
 
@@ -47,4 +48,36 @@ export function replayWritingVisits(finalWrittenIndices, steps) {
 export function firstWrittenReplayStep(steps, visitIndex) {
   const visit = steps.filter(step=>step.visitIndex===visitIndex)
   return visit.find(step=>step.event?.strokes.length) || visit[visit.length-1] || null
+}
+
+// Reading navigation is a projection, never a rewrite of the immutable trace.
+// A page/sheet appears once, with every visit and checkpoint still reachable
+// through history. Do not union ink: that would resurrect erased marks and
+// create a board the teacher never actually drew.
+export function buildLessonSections(moments = [], memory) {
+  const finalWritten = new Set(memoryWrittenMomentIndices(
+    moments.map(moment => moment.entry), memory?.resourceArtifacts || [], memory?.whiteboards || [],
+  ))
+  const sections = new Map()
+  for (const step of buildLessonReplay(moments, memory)) {
+    const moment = moments[step.visitIndex]
+    const entry = moment?.entry
+    if (!entry) continue
+    const id = entry.kind === 'whiteboard' ? entry.boardId : entry.resourceId
+    const key = JSON.stringify(id ? [entry.kind, String(id), entry.kind === 'resource' ? Number(entry.page || 1) : 0] : [entry.kind, moment.key])
+    if (!sections.has(key)) sections.set(key, {
+      key, label: memoryPositionLabel(entry), context: entry.kind === 'resource' ? entry.resourceName || 'Class material' : '',
+      kind: entry.kind, visits: [], steps: [], written: false, preferred: null,
+    })
+    const section = sections.get(key)
+    if (!section.visits.includes(moment.index)) section.visits.push(moment.index)
+    const written = step.event ? Boolean(step.event.strokes.length) : finalWritten.has(moment.index)
+    const version = { ...step, written }
+    section.steps.push(version)
+    if (written) section.written = true
+    // Latest recorded writing (including previously erased writing if the
+    // final visit is blank); otherwise the latest saved view.
+    if (written || !section.preferred?.written) section.preferred = version
+  }
+  return [...sections.values()]
 }

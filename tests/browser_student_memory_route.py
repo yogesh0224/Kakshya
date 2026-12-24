@@ -158,7 +158,7 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
         try:
             url = BASE + f"/student/classes/{class_id}/memory/{memory['id']}"
             # Old links deliberately show the final saved visit.
-            student.goto(url + "?moment=0")
+            student.goto(url + "?moment=0&view=history")
             stage_view = student.locator('[aria-label="Saved presentation workspace"]')
             expect(stage_view).to_be_visible(timeout=25000)
             slide = stage_view.locator("[data-presentation-slide-frame]")

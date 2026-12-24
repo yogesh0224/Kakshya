@@ -22,7 +22,7 @@ import {
   getClassMemories,
   getReadableMemoryTitle,
 } from '../lib/localSessions'
-import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
+import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
 import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { hydrateActiveLiveRoom, fetchStudentMemoryIndex } from '../lib/teachingApi'
@@ -222,9 +222,6 @@ export default function StudentClassPage() {
   const savedPosition = readStudyProgress(item.id)
   const inProgressMemory = memories.find((memory) => memory.id === savedPosition?.sessionId)
   const featuredMemory = inProgressMemory || memories[0] || null
-  const momentCount = featuredMemory ? memoryMomentCount(featuredMemory) : 0
-  const resumeIndex = featuredMemory
-    ? resumeMomentIndex(savedPosition, featuredMemory.id, momentCount) : 0
   const classPath = '/student/classes/' + item.id
   const hasSchedule = !isLive && hasUpcomingStudentClass(item.nextLabel)
 
@@ -328,8 +325,8 @@ export default function StudentClassPage() {
                     </h2>
                     <p className="text-[11px] text-muted">
                       {inProgressMemory
-                        ? 'Moment ' + (resumeIndex + 1) + ' of ' + momentCount + ' · saved on this device'
-                        : momentCount + ' teaching moments'}
+                        ? 'Your reading position is saved on this device'
+                        : 'Review the lesson and teacher writing'}
                     </p>
                   </div>
                 </div>

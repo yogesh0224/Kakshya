@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import StudentStudyWorkspace from './StudentStudyWorkspace'
+import { buildLessonSections } from '../lib/lessonReplay'
 import { buildClassStudyNavigation } from '../lib/studentStudyNavigation'
 import { readStudyProgress, resumeMomentIndex, saveStudyProgress } from '../lib/studentStudyProgress'
 
@@ -35,6 +36,8 @@ export default function StudentClassMemoryView({
     [memory, resourceId, memoryPages],
   )
 
+  const sections = useMemo(() => buildLessonSections(navigation.moments, memory), [navigation.moments, memory])
+  const historyMode = searchParams.get('view') === 'history'
   const requestedMoment = searchParams.get('moment')
   const hasValidDeepLink = requestedMoment !== null && /^\d+$/.test(requestedMoment)
     && Number(requestedMoment) < navigation.moments.length
@@ -43,17 +46,24 @@ export default function StudentClassMemoryView({
   ) : 0
   // Explicit links always win; otherwise resume the student's last visited
   // teaching moment on this device.
-  const startingIndex = hasValidDeepLink ? Number(requestedMoment) : storedIndex
+  const startingIndex = hasValidDeepLink ? Number(requestedMoment) : (historyMode ? storedIndex : sections.find(section => section.visits.includes(storedIndex))?.preferred.visitIndex ?? storedIndex)
   // Old moment-only links and teacher bookmarks mean the final saved visit.
   // New links can additionally identify a captured checkpoint.
-  const replayRequest = hasValidDeepLink ? searchParams.get('checkpoint') ?? 'final' : null
+  const replayRequest = hasValidDeepLink ? searchParams.get('checkpoint') ?? 'final' : historyMode ? 'start' : sections.find(section => section.visits.includes(storedIndex))?.preferred.checkpoint ?? 'final'
   const [localStudyTarget, setStudyTarget] = useState('moment:' + startingIndex)
   // Resolve the visit and checkpoint from the same URL in the same render.
   const studyTarget = hasValidDeepLink ? 'moment:' + Number(requestedMoment) : localStudyTarget
   useEffect(() => {
     if (hasValidDeepLink) setStudyTarget('moment:' + Number(requestedMoment))
-    else if (!rememberPosition) setStudyTarget('moment:0')
-  }, [hasValidDeepLink, requestedMoment, rememberPosition])
+    else if (!rememberPosition) setStudyTarget('moment:' + startingIndex)
+  }, [hasValidDeepLink, requestedMoment, rememberPosition, startingIndex])
+  useEffect(() => {
+    // Pin the representative's original index so teacher bookmarks and
+    // links refer to the exact saved view, even on the first opening.
+    if (!hasValidDeepLink && navigation.moments.length) {
+      setSearchParams({moment:String(startingIndex), checkpoint:String(replayRequest), ...(historyMode ? {view:'history'} : {})}, {replace:true})
+    }
+  }, [hasValidDeepLink, navigation.moments.length, startingIndex, replayRequest, historyMode, setSearchParams])
   useEffect(() => {
     if (!studyTarget.startsWith('moment:')) return
     if (rememberPosition) {
@@ -70,8 +80,17 @@ export default function StudentClassMemoryView({
     setStudyTarget(key)
     if (key.startsWith('page:')) setSelectedPage(Number(key.slice(5)))
     setSearchParams(key.startsWith('moment:')
-      ? { moment: key.slice(7), checkpoint: String(checkpoint) }
+      ? { moment: key.slice(7), checkpoint: String(checkpoint), ...(historyMode ? {view:'history'} : {}) }
       : { page: key.slice(5) }, { replace: true })
+  }
+
+  function setHistoryMode(enabled) {
+    const params = new URLSearchParams(searchParams)
+    params.set('moment', studyTarget.slice(7))
+    params.set('checkpoint', replayRequest || 'final')
+    if (enabled) params.set('view', 'history')
+    else params.delete('view')
+    setSearchParams(params, {replace:true})
   }
 
   const resource = {
@@ -88,6 +107,9 @@ export default function StudentClassMemoryView({
   return (
     <StudentStudyWorkspace
       fullMemoryMode
+      lessonSections={sections}
+      historyMode={historyMode}
+      onHistoryMode={setHistoryMode}
       teacherTools={teacherTools}
       readerContext={readerContext}
       backTo={backTo || '/student/classes/' + classId + '/notebook'}

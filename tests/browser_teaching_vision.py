@@ -234,7 +234,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                            full_page=True, animations="disabled")
         teacher.reload()
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
-        teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}")
+        teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}?view=history")
         # The actual teaching moment is now the first content on the page.
         expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=20000)
         moments = teacher.get_by_role("group", name="Teaching moments in chronological order")
