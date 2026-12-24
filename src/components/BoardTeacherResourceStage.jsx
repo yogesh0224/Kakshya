@@ -20,7 +20,7 @@ export default function BoardTeacherResourceStage({
   onSelectResource, materials, onInkChanged,
   resourceInk, onResourceInkChange, resourcePages, onResourcePagesChange,
   captureTargetKey = '', onSettledCapture = null,
-  focusMode = false, focusSurfaceControls = null, focusPinnedControls = null,
+  focusMode = false, inkSettings,
 }) {
   const pages = resourcePages
   const setPages = onResourcePagesChange
@@ -28,12 +28,9 @@ export default function BoardTeacherResourceStage({
   const ink = resourceInk
   const setInk = onResourceInkChange
   const [viewports, setViewports] = useState({})
-  const [tool, setTool] = useState('pointer')
-  const [penColor, setPenColor] = useState('#155EEF')
-  const [highlightColor, setHighlightColor] = useState('#FEC84B')
-  const [penSize, setPenSize] = useState(5)
-  const [highlightSize, setHighlightSize] = useState(22)
-  const [eraserRadius, setEraserRadius] = useState(8)
+  const { tool, setTool, penColor, setPenColor, highlightColor, setHighlightColor,
+    penSize, setPenSize, highlightSize, setHighlightSize, eraserRadius, setEraserRadius,
+    palmErase, setPalmErase } = inkSettings
 
   useEffect(() => {
     onInkChanged?.(Object.values(ink).some((sheet) => sheet.strokes.length > 0))
@@ -131,9 +128,8 @@ export default function BoardTeacherResourceStage({
     (active ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
   }>
     <PresenterToolbar
-      mode="resource" classroom resource={resource}
-      focusMode={focusMode} focusSurfaceControls={focusSurfaceControls}
-      focusPinnedControls={focusPinnedControls}
+      mode="resource" classroom boardDock boardActive={active} resource={resource}
+      focusMode={focusMode} palmErase={palmErase} onPalmEraseChange={setPalmErase}
       resources={materials} boards={[]}
       activeId={id} activeBoardId=""
       onSelectResource={(selectedId) => onSelectResource('select', selectedId)}
@@ -178,7 +174,7 @@ export default function BoardTeacherResourceStage({
           width={tool === 'highlight' ? highlightSize : penSize}
           opacity={tool === 'highlight' ? 0.32 : 0.95}
           strokes={strokes.strokes}
-          eraserRadius={eraserRadius}
+          eraserRadius={eraserRadius} boardTouch palmErase={palmErase} stageActive={active}
           onAddStroke={appendStroke}
           onEraseCommit={erase}
         />}

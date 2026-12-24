@@ -1,9 +1,11 @@
+import { useEffect } from 'react'
 import { Check, ChevronDown, Palette } from 'lucide-react'
 import { WHITEBOARD_BACKGROUNDS, normalizeWhiteboardBackground, whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 import { TeachingPopoverPanel, useTeachingPopover } from './TeachingPopover'
 
-export default function WhiteboardBackgroundPicker({ value, onChange, disabled = false }) {
+export default function WhiteboardBackgroundPicker({ value, onChange, disabled = false, active = true }) {
   const popover = useTeachingPopover({ width: 304, align: 'end' })
+  useEffect(() => { if (!active) popover.setOpen(false) }, [active])
   const selected = normalizeWhiteboardBackground(value)
   const current = WHITEBOARD_BACKGROUNDS.find((item) => item.id === selected)
   function choose(id) {

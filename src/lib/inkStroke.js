@@ -136,3 +136,16 @@ export function isPalmContactNearPen(event, penActivity, now = Date.now(), quiet
   return Number.isFinite(lastSeen) && lastSeen > 0 &&
     now >= lastSeen && now - lastSeen < quietMs
 }
+
+
+// A browser that reports the default 1×1 touch footprint cannot identify a
+// palm. Only a deliberately broad primary contact can temporarily erase.
+export function boardPalmEraserRadius(event, rect, viewBox = '0 0 1000 1000') {
+  if (event?.pointerType !== 'touch' || !canStartInkPointer(event)) return null
+  const w = Number(event.width), h = Number(event.height)
+  if (!Number.isFinite(w) || !Number.isFinite(h) || Math.min(w, h) < 26 || Math.max(w, h) < 42) return null
+  const [, , vw, vh] = String(viewBox).split(/\s+/).map(Number)
+  if (!(rect?.width > 0 && rect?.height > 0 && vw > 0 && vh > 0)) return null
+  const radius = Math.max(w / rect.width * vw, h / rect.height * vh) / 2
+  return Math.max(20, Math.min(100, Math.round(radius)))
+}

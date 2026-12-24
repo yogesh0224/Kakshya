@@ -1,3 +1,4 @@
+import { boardPalmEraserRadius } from '../lib/inkStroke'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appendViewportSnapshot, buildViewportUpdates, currentMaterialVisit } from '../lib/viewportHistory'
 import {
@@ -91,7 +92,7 @@ import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnota
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkDraftSamples, snapshotInkDraft, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
-import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, normalizeEraserRadius, createInkEraserGesture } from '../lib/annotationEraser'
+import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, BOARD_MAX_ERASER_RADIUS, normalizeEraserRadius, createInkEraserGesture } from '../lib/annotationEraser'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -763,6 +764,9 @@ export function AnnotationLayer({
   onAddStroke,
   onEraseCommit,
   eraserRadius = PRECISE_ERASER_RADIUS,
+  boardTouch = false,
+  stageActive = true,
+  palmErase = false,
 }) {
   const [pointer, setPointer] = useState(null)
   // Keep pointer sampling out of the parent classroom render loop. Redrawing
@@ -844,7 +848,8 @@ export function AnnotationLayer({
     }
     if (draft) setPreview(null)
     if (eraser) setEraserPreview(null)
-  }, [tool, space, targetKey, eraserRadius, writingFrame?.viewBox])
+    setPointer(null)
+  }, [tool, space, targetKey, eraserRadius, writingFrame?.viewBox, palmErase, stageActive])
 
   function pointFromEvent(event, rect) {
     if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
@@ -920,6 +925,7 @@ export function AnnotationLayer({
     for (const point of points) {
       const result = draft.erase(draft.edited, draft.last, point, {
         radius: draft.radius, mode: space ? 'resource' : 'whiteboard',
+        maxRadius: boardTouch ? BOARD_MAX_ERASER_RADIUS : MAX_ERASER_RADIUS,
       })
       if (result.changed) {
         draft.edited = result.strokes
@@ -931,21 +937,27 @@ export function AnnotationLayer({
   }
 
   function handlePointerDown(event) {
+    if (!stageActive) return
     observePen(event, event.button === 0 && event.isPrimary !== false)
     // Active-pen hover/contact and an incidental palm may both be primary.
     // A physical pen gets priority over a finger contact that began first.
     if (isPalmContactNearPen(event, penActivityRef.current)) return
     // Reject secondary pointers and pen barrel/right-click actions.
     if (!canStartInkPointer(event)) return
-    if (tool === 'eraser') {
-      if (eraserRef.current) return
-      const rect = event.currentTarget.getBoundingClientRect()
+    const contactRect = event.currentTarget.getBoundingClientRect()
+    const palmRadius = boardTouch && palmErase && ['pen', 'highlight', 'eraser'].includes(tool)
+      ? boardPalmEraserRadius(event, contactRect, space === 'workspace-v2' ? writingFrame?.viewBox : '0 0 1000 1000')
+      : null
+    if (tool === 'eraser' || palmRadius !== null) {
+      if (eraserRef.current || draftRef.current) return
+      const rect = contactRect
       const pt = pointFromEvent(event, rect)
       if (!pt) return
       event.currentTarget.setPointerCapture?.(event.pointerId)
       const draft = {
         pointerId: event.pointerId, pointerType: event.pointerType, rect,
-        last: pt, edited: strokes, changed: false, radius: eraserRadius,
+        last: pt, edited: strokes, changed: false, radius: palmRadius ?? eraserRadius,
+        palm: palmRadius !== null,
         erase: createInkEraserGesture(),
       }
       eraserRef.current = draft
@@ -984,7 +996,7 @@ export function AnnotationLayer({
       if (pt) setPointer(pt)
       return
     }
-    if (tool === 'eraser') {
+    if (tool === 'eraser' || eraserRef.current) {
       const draft = eraserRef.current
       if (draft && draft.pointerId === event.pointerId) {
         // Pointer capture can outlive physical contact on some digitizers.
@@ -1027,6 +1039,7 @@ export function AnnotationLayer({
         frameRef.current = null
       }
       setEraserPreview(null)
+      if (eraser.palm) setPointer(null)
       if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
         try { event.currentTarget.releasePointerCapture(event.pointerId) } catch {
           // Capture may already be gone.
@@ -1130,8 +1143,8 @@ export function AnnotationLayer({
           vectorEffect="non-scaling-stroke"
         />
       ) : null}
-      {tool === 'eraser' && pointer ? (
-        <circle cx={pointer.x} cy={pointer.y} r={eraserRadius} fill="none"
+      {(tool === 'eraser' || eraserRef.current?.palm) && pointer ? (
+        <circle cx={pointer.x} cy={pointer.y} r={eraserRef.current?.radius ?? eraserRadius} fill="none"
           stroke="#667085" strokeWidth="1.5" strokeDasharray="3 3"
           vectorEffect="non-scaling-stroke" pointerEvents="none" />
       ) : null}
@@ -1210,6 +1223,10 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
 export function PresenterToolbar({
   mode,
   classroom = false,
+  boardDock = false,
+  boardActive = true,
+  palmErase = false,
+  onPalmEraseChange,
   focusMode = false,
   focusSurfaceControls = null,
   focusPinnedControls = null,
@@ -1279,7 +1296,7 @@ export function PresenterToolbar({
   // not only this toolbar's buttons. Never leave a stale style panel open.
   useEffect(() => {
     setStyleOpen(false)
-  }, [activeTool, mode])
+  }, [activeTool, mode, boardActive])
   const palette = activeTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS
   const selectedColor = activeTool === 'highlight' ? highlightColor : penColor
   const sizes = drawingTool ? STROKE_SIZES[activeTool] : []
@@ -1310,11 +1327,11 @@ export function PresenterToolbar({
   }
 
   return (
-    <div className="shrink-0 border-b border-[#DDE4EE] bg-white [container:lesson/inline-size]"
+    <div className={boardDock ? "board-ink-dock order-last shrink-0 border-t border-line bg-white" : "shrink-0 border-b border-[#DDE4EE] bg-white [container:lesson/inline-size]"}
       data-presentation-focus-toolbar={focusMode ? '' : undefined}>
     <div className={'flex items-center justify-between gap-3 ' +
-      (focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'lesson-toolbar min-h-[58px] px-3 py-2 ')}>
-      <div className={focusMode ? 'hidden' : 'min-w-0 max-w-[300px]'}>
+      (boardDock ? 'board-ink-row min-h-[60px] px-3 py-1.5 ' : focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'lesson-toolbar min-h-[58px] px-3 py-2 ')}>
+      <div className={focusMode || boardDock ? 'hidden' : 'min-w-0 max-w-[300px]'}>
         {/* Desktop teachers already have the Materials desk. Don't show
             a second document menu beside its exact same resource list. */}
         <p className={'truncate text-[13px] font-semibold text-ink ' +
@@ -1355,11 +1372,11 @@ export function PresenterToolbar({
         ) : null}
       </div>
 
-      <div className={focusMode
+      <div className={focusMode && !boardDock
         ? 'flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain whitespace-nowrap'
         : 'contents'}>
-      <div className={focusMode ? 'flex min-w-max shrink-0 items-center gap-1.5' : 'lesson-tools ml-auto flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain whitespace-nowrap'}>
-        {focusMode ? focusSurfaceControls : null}
+      <div className={boardDock ? 'board-ink-tools flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap' : focusMode ? 'flex min-w-max shrink-0 items-center gap-1.5' : 'lesson-tools ml-auto flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain whitespace-nowrap'}>
+        {focusMode && !boardDock ? focusSurfaceControls : null}
         <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
             <button
@@ -1380,7 +1397,7 @@ export function PresenterToolbar({
                   : 'text-[#42516A] hover:bg-white disabled:cursor-not-allowed disabled:opacity-30')
               }
             >
-              <Icon size={16} strokeWidth={1.9} />
+              <Icon size={boardDock ? 22 : 16} strokeWidth={1.9} />
             </button>
           ))}
         </div>
@@ -1399,7 +1416,7 @@ export function PresenterToolbar({
             {activeTool === 'eraser'
               ? <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[10px]" aria-hidden="true">{eraserRadius}</span>
               : <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />}
-            <span className="lesson-style-label">{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            <span className="lesson-style-label">{boardDock ? (activeTool === 'eraser' ? 'Size ' + eraserRadius : 'Size ' + selectedSize) : activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
             <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
@@ -1484,7 +1501,8 @@ export function PresenterToolbar({
           <WhiteboardBackgroundPicker
             value={boardBackground}
             onChange={onBoardBackgroundChange}
-            disabled={backgroundUpdating || navigationDisabled}
+            disabled={backgroundUpdating || navigationDisabled || !boardActive}
+            active={boardActive}
           />
         ) : null}
       </div>
@@ -1547,9 +1565,9 @@ export function PresenterToolbar({
         </div>
       ) : null}
       </div>
-      {focusMode ? focusPinnedControls : null}
+      {focusMode && !boardDock ? focusPinnedControls : null}
     </div>
-    {resizableTool && annotationEnabled && styleOpen ? (
+    {resizableTool && annotationEnabled && styleOpen && boardActive ? (
       <TeachingPopoverPanel id="live-ink-style-controls" popover={stylePopover}
         label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}>
         <div className="mb-2 flex items-center justify-between">
@@ -1571,12 +1589,12 @@ export function PresenterToolbar({
               <output htmlFor="live-eraser-radius" className="text-[12px] font-semibold tabular-nums text-brand">{eraserRadius}</output>
             </div>
             <input id="live-eraser-radius" aria-label="Fine-tune eraser size" data-popover-first type="range"
-              min={MIN_ERASER_RADIUS} max={MAX_ERASER_RADIUS} step="1"
+              min={MIN_ERASER_RADIUS} max={boardDock ? BOARD_MAX_ERASER_RADIUS : MAX_ERASER_RADIUS} step="1"
               value={eraserRadius}
-              onChange={(event) => onEraserRadiusChange(normalizeEraserRadius(event.currentTarget.value))}
+              onChange={(event) => onEraserRadiusChange(normalizeEraserRadius(event.currentTarget.value, boardDock ? BOARD_MAX_ERASER_RADIUS : MAX_ERASER_RADIUS))}
               className="focus-ring h-8 w-full cursor-pointer accent-[#155EEF]" />
             <div role="group" aria-label="Eraser sizes" className="grid grid-cols-5 gap-1">
-              {[6, 8, 14, 24, 36].map((radius) => (
+              {(boardDock ? [8, 16, 30, 60, 100] : [6, 8, 14, 24, 36]).map((radius) => (
                 <button key={radius} type="button" onClick={() => onEraserRadiusChange(radius)}
                   aria-label={'Eraser size ' + radius}
                   aria-pressed={eraserRadius === radius}
@@ -1603,7 +1621,7 @@ export function PresenterToolbar({
                 aria-pressed={selectedColor === option.value}
                 title={option.label}
                 className={
-                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
+                  (boardDock ? 'focus-ring grid h-11 w-11 place-items-center rounded-[7px] ' : 'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ') +
                   (selectedColor === option.value ? 'bg-[#EEF4FF]' : 'hover:bg-subtle')
                 }
               >
@@ -1619,6 +1637,12 @@ export function PresenterToolbar({
 
         </div>
         <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+        {boardDock && <div className="w-full space-y-1 pt-2">
+          <label className="flex items-center justify-between text-sm font-semibold text-ink" htmlFor="board-stroke-width">Stroke width <span className="tabular-nums text-brand">{selectedSize} px</span></label>
+          <input id="board-stroke-width" type="range" min={1} max={activeTool === 'highlight' ? 64 : 40} step={1} value={selectedSize}
+            onChange={event => chooseSize(Number(event.currentTarget.value))} className="h-10 w-full accent-brand" />
+          <div className="flex justify-between text-xs text-muted"><span>Fine</span><span>Broad</span></div>
+        </div>}
         <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
 
             {sizes.map((option) => (
@@ -1630,7 +1654,7 @@ export function PresenterToolbar({
                 aria-pressed={selectedSize === option.width}
                 title={option.label}
                 className={
-                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
+                  (boardDock ? 'focus-ring grid h-11 w-11 place-items-center rounded-[7px] ' : 'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ') +
                   (selectedSize === option.width ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle')
                 }
               >
@@ -1648,6 +1672,10 @@ export function PresenterToolbar({
           </>
         )}
         </div>
+        {boardDock && <label className="mt-3 flex min-h-12 items-center justify-between gap-3 border-t border-line pt-2 text-sm font-semibold text-ink">
+          <span>Erase with palm <span className="block text-xs font-normal text-muted">Broad touch on supported screens; pen takes priority</span></span>
+          <input type="checkbox" checked={palmErase} onChange={event => onPalmEraseChange?.(event.target.checked)} className="h-6 w-6 accent-brand"/>
+        </label>}
       </TeachingPopoverPanel>
     ) : null}
     </div>

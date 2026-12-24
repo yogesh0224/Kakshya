@@ -1320,3 +1320,24 @@ textarea.ui-control {
     min-width: 36px;
   }
 }
+
+
+/* Shared physical boards: tools live at the lower edge, with touch targets
+   sized for an arm's-length display rather than a desktop mouse. */
+.board-ink-row { justify-content: center; flex-wrap: wrap; gap: 6px 12px; }
+.board-ink-tools > * { flex-shrink: 0; }
+.board-ink-dock button { min-height: 48px; min-width: 48px; }
+.board-ink-dock button svg { width: 21px; height: 21px; }
+.board-ink-dock button[aria-label="Whiteboard background"] { max-width: 210px; }
+.board-ink-tools { padding: 2px; scrollbar-width: thin; }
+.board-nav-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 9px; padding: 0 12px; font-size: 14px; font-weight: 600; color: #344054; border: 1px solid transparent; }
+.board-nav-button:hover { background: #fff; border-color: #dce4ef; }
+.board-nav-button[aria-pressed="true"] { color: #155eef; background: #e8f0ff; border-color: #bfd3fa; }
+.board-nav-button:focus-visible { outline: 2px solid #155eef; outline-offset: 2px; }
+.board-nav-button:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 780px) {
+  .board-ink-row { justify-content: flex-start; }
+  .board-ink-tools { flex-basis: 100%; }
+  .board-session-dock { justify-content: flex-start; }
+  .board-nav-button { padding: 0 8px; font-size: 12px; }
+}

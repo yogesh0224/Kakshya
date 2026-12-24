@@ -15,33 +15,33 @@ test('shared appliance mounts the same teaching desk controls as the original li
   const classBoard = read('src/pages/ClassBoardPage.jsx')
   const day = read('src/components/ClassBoardDayView.jsx')
   for (const component of [
-    'LiveTopBar', 'DeskRail', 'PresenterToolbar', 'WhiteboardStage', 'AnnotationLayer',
+    'PresenterToolbar', 'WhiteboardStage', 'AnnotationLayer',
   ]) {
     assert.match(live, new RegExp('export function ' + component + '\\('))
     assert.match(board, new RegExp('<' + component + '(?:\\s|>)'))
   }
   assert.match(day, /if \(view\.mode === 'teaching'\) return <SharedBoardTeachingDesk/)
   assert.match(classBoard, /if \(lobby && boardView\.mode === 'teaching'\)/)
-  assert.match(board, /memorySaveState=\{visibleSaveState\}/)
+  assert.match(board, /<TeachingSaveIndicator state=\{visibleSaveState\}/)
   assert.match(live, /memorySaveState === 'board-ephemeral'/)
   assert.doesNotMatch(board, /startServerTeachingSession|fetchActiveTeachingSession|requestKakshya|hydrateClassResources|localStorage/)
   assert.doesNotMatch(board, /TeachingSaveIndicator state="saved"/)
 })
 
-test('shared smartboard matches the private classroom focus layout without leaking private APIs', () => {
+test('shared smartboard uses a touch-first bottom dock without leaking private APIs', () => {
   const privateDesk = read('src/pages/LiveTeachingPage.jsx')
   const board = read('src/components/SharedBoardTeachingDesk.jsx')
   const resource = read('src/components/BoardTeacherResourceStage.jsx')
   assert.match(privateDesk, /materialsOpen, setMaterialsOpen\] = useState\(!classroomTeaching\)/)
-  assert.match(board, /materialsOpen, setMaterialsOpen\] = useState\(false\)/)
-  assert.doesNotMatch(board, /if \(initial && incoming\.length\) setMaterialsOpen\(true\)/)
-  assert.match(board, /\{!presentationFocus && <LiveTopBar/)
+  assert.match(board, /<nav aria-label="Classroom board controls"/)
+  assert.match(board, /mode="whiteboard" classroom boardDock/)
   assert.match(board, /focusMode=\{presentationFocus && mode === 'whiteboard'\}/)
   assert.match(board, /focusMode=\{presentationFocus && mode === 'resource'\}/)
-  assert.match(board, /focusSurfaceControls=\{mode === 'resource' \? focusSurfaceControls : null\}/)
+  assert.match(resource, /mode="resource" classroom boardDock/)
   assert.match(resource, /focusMode=\{focusMode\}/)
-  assert.match(resource, /focusSurfaceControls=\{focusSurfaceControls\}/)
-  assert.match(board, /<TeachingSurfaceSwitcher compact/)
+  assert.match(board, /inkSettings=\{inkSettings\}/)
+  assert.match(resource, /boardTouch palmErase=\{palmErase\}/)
+  assert.match(board, /<TeachingSurfaceSwitcher compact touch/)
   assert.match(board, /No materials shared with this class/)
   assert.match(board, /resource=\{null\} resources=\{materials\} boards=\{sheets\}/)
   assert.match(board, /onSelectResource=\{\(id\) => onMaterialEvent\('select', id\)\}/)
@@ -88,7 +88,7 @@ test('shared board truthfully labels unsaved annotations and loads only its teac
   const board = read('src/components/SharedBoardTeachingDesk.jsx')
   const live = read('src/pages/LiveTeachingPage.jsx')
   const resource = read('src/components/BoardTeacherResourceStage.jsx')
-  assert.match(board, /Class Memory checkpoint:/)
+  assert.match(board, /<TeachingSaveIndicator state=\{visibleSaveState\}/)
   assert.match(board, /finishBoardTeachingMemory\(/)
   assert.match(board, /checkpointBoardTeachingMemory\(/)
   assert.match(board, /loadBoardTeachingMemory\(/)
@@ -158,4 +158,24 @@ test('board material polling retains its authorization interval and aborts on tu
   assert.match(deadline, /const abort = \(\) => controller\.abort\(\)/)
   assert.match(deadline, /signal: controller\.signal/)
   assert.match(deadline, /signal\?\.removeEventListener\('abort', abort\)/)
+})
+
+import { boardPalmEraserRadius, isPalmContactNearPen } from '../src/lib/inkStroke.js'
+import { normalizeEraserRadius, BOARD_MAX_ERASER_RADIUS } from '../src/lib/annotationEraser.js'
+const rect = { width: 1000, height: 1000 }
+const touch = { pointerType: 'touch', isPrimary: true, button: 0, width: 50, height: 40 }
+test('only broad primary touch triggers temporary board eraser', () => {
+  assert.equal(boardPalmEraserRadius(touch, rect), 25)
+  for (const event of [{ ...touch, width: 1, height: 1 }, {...touch, width: 15}, {...touch, pointerType: 'pen'}, {...touch, pointerType: 'mouse'}, {...touch, isPrimary: false}]) {
+    assert.equal(boardPalmEraserRadius(event, rect), null)
+  }
+  assert.equal(boardPalmEraserRadius(touch, { width: 0, height: 1000 }), null)
+  assert.equal(boardPalmEraserRadius(touch, rect, '0 0 2000 1000'), 50)
+  assert.equal(boardPalmEraserRadius({ ...touch, width: 500, height: 500 }, rect), 100)
+  assert.equal(isPalmContactNearPen(touch, { activePointerId: 2 }), true)
+})
+test('board eraser supports large tips without changing private teaching default limit', () => {
+  assert.equal(normalizeEraserRadius(85), 40)
+  assert.equal(normalizeEraserRadius(85, BOARD_MAX_ERASER_RADIUS), 85)
+  assert.equal(normalizeEraserRadius(120, BOARD_MAX_ERASER_RADIUS), 100)
 })

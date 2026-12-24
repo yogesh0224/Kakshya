@@ -5,11 +5,11 @@ import { TeachingPopoverPanel, useTeachingPopover } from './TeachingPopover'
 // The same verified lesson surfaces appear in the regular desk and Focus mode.
 export default function TeachingSurfaceSwitcher({
   resources = [], boards = [], mode, activeId, activeBoardId,
-  onSelectResource, onSelectBoard, disabled = false, compact = false,
+  onSelectResource, onSelectBoard, disabled = false, compact = false, touch = false,
   triggerRef = null,
   emptyResourceMessage = 'No materials selected. Open Materials to add one.',
 }) {
-  const popover = useTeachingPopover({ width: 278, align: compact ? 'end' : 'start' })
+  const popover = useTeachingPopover({ width: touch ? 380 : 278, align: compact && !touch ? 'end' : 'start' })
   const menuId = useId()
   const activeResource = resources.find((item) => String(item.id) === String(activeId))
   const activeBoard = boards.find((item) => String(item.id) === String(activeBoardId))
@@ -43,7 +43,7 @@ export default function TeachingSurfaceSwitcher({
         title="Switch lesson material or whiteboard sheet"
         onClick={() => popover.setOpen((current) => !current)}
         className={'focus-ring inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-[8px] border font-semibold text-ink hover:bg-subtle disabled:opacity-50 ' +
-          (compact ? 'h-9 max-w-[190px] border-line bg-white px-2.5 text-[12px]'
+          (touch ? 'min-h-12 max-w-[220px] border-line bg-white px-3 text-sm' : compact ? 'h-9 max-w-[190px] border-line bg-white px-2.5 text-[12px]'
             : 'border-transparent px-1.5 py-1 text-[13px] hover:border-line')}
       >
         {mode === 'whiteboard' ? <Pencil size={14} className="shrink-0 text-brand" aria-hidden="true" />
@@ -53,7 +53,7 @@ export default function TeachingSurfaceSwitcher({
       </button>
       <TeachingPopoverPanel popover={popover} id={menuId} label="Choose teaching material or whiteboard">
         <p className="mb-2 px-1 text-[13px] font-semibold text-ink">Choose material</p>
-        <div role="group" aria-label="Lesson materials" className="space-y-1">
+        <div role="group" aria-label="Lesson materials" className="max-h-[min(42vh,360px)] space-y-1 overflow-y-auto">
           {resources.length ? resources.map((resource, index) => {
             const active = mode === 'resource' && String(activeId) === String(resource.id)
             return <button key={resource.id} type="button"
@@ -63,7 +63,7 @@ export default function TeachingSurfaceSwitcher({
                 (active ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-subtle')}>
               {resource.kind === 'slides' ? <Presentation size={16} className="shrink-0" aria-hidden="true" />
                 : <FileText size={16} className="shrink-0" aria-hidden="true" />}
-              <span className="min-w-0 flex-1 truncate font-semibold">{resource.name}</span>
+              <span className="min-w-0 flex-1 font-semibold"><span className={touch ? "block break-words text-sm" : "block truncate"}>{resource.name}</span>{touch && resource.visibility === 'present-only' && <span className="block text-xs font-normal text-muted">Present only · not saved to Class Memory</span>}</span>
               {active ? <Check size={16} className="shrink-0" aria-hidden="true" /> : null}
             </button>
           }) : <p className="rounded-[8px] bg-[#F7F9FC] p-3 text-[12px] text-muted">{emptyResourceMessage}</p>}

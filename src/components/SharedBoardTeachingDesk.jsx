@@ -1,6 +1,6 @@
 import EndTeachingSessionDialog from './EndTeachingSessionDialog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Keyboard, Minimize2, Pencil, X } from 'lucide-react'
+import { AlertTriangle, Keyboard, Maximize2, Minimize2, Pencil, Presentation, X } from 'lucide-react'
 import TeachingSurfaceSwitcher from './TeachingSurfaceSwitcher'
 import TeachingSaveIndicator from './TeachingSaveIndicator'
 import BoardTeacherResourceStage from './BoardTeacherResourceStage'
@@ -14,7 +14,7 @@ import { createBoundedReadPoll } from '../lib/boundedReadPoll'
 import { createBoardFinishMarker, writeBoardFinishMarker, verifiedFinishAttemptReceipt } from '../lib/boardFinishRecovery'
 import { appendViewportSnapshot, currentMaterialVisit, newBoardVisitKey } from '../lib/viewportHistory'
 import {
-  AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
+  AnnotationLayer, PresenterToolbar, WhiteboardStage,
 } from '../pages/LiveTeachingPage'
 import { resolveTeachingShortcut } from '../lib/teachingKeyboardShortcuts'
 import {
@@ -32,7 +32,7 @@ export default function SharedBoardTeachingDesk({
   const rootRef = useRef(null)
   const [sheets, setSheets] = useState(() => [temporaryBoardSheet(1)])
   const [activeId, setActiveId] = useState('board-1')
-  const [materialsOpen, setMaterialsOpen] = useState(false)
+  const materialsButtonRef = useRef(null)
   const [presentationFocus, setPresentationFocus] = useState(false)
   const ownedFullscreenRef = useRef(false)
   const focusExitButtonRef = useRef(null)
@@ -62,12 +62,17 @@ export default function SharedBoardTeachingDesk({
   const [tool, setTool] = useState('pen')
   const [penColor, setPenColor] = useState('#155EEF')
   const [highlightColor, setHighlightColor] = useState('#FEC84B')
-  const [penSize, setPenSize] = useState(5)
+  const [penSize, setPenSize] = useState(3)
   const [highlightSize, setHighlightSize] = useState(22)
-  const [eraserRadius, setEraserRadius] = useState(8)
+  const [eraserRadius, setEraserRadius] = useState(12)
+  const [palmErase, setPalmErase] = useState(true)
   const [helpOpen, setHelpOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [seconds, setSeconds] = useState(0)
+
+  const inkSettings = { tool, setTool, penColor, setPenColor, highlightColor, setHighlightColor, penSize, setPenSize, highlightSize, setHighlightSize, eraserRadius, setEraserRadius, palmErase, setPalmErase }
+
+  useEffect(() => { if (mode === 'whiteboard' && tool === 'pan') setTool('pen') }, [mode, tool])
 
   const onMaterialEvent = useCallback((action, id, total) => {
     if (action === 'select') {
@@ -428,13 +433,13 @@ export default function SharedBoardTeachingDesk({
   }, [shift.teaching_started_at])
 
   useEffect(() => {
-    if (mode !== 'whiteboard') return undefined
     function keyDown(event) {
       const action = resolveTeachingShortcut(event, {
-        helpOpen, mode: 'whiteboard',
+        helpOpen, mode,
       })
       if (!action) return
-      if (action === 'present' || action === 'fit' || action === 'fit-width') return
+      if (['undo', 'redo', 'next', 'previous'].includes(action) && mode !== 'whiteboard') return
+      if (action === 'fit' || action === 'fit-width') return
       event.preventDefault()
       if (action === 'undo') undo()
       else if (action === 'redo') redo()
@@ -442,13 +447,15 @@ export default function SharedBoardTeachingDesk({
                action === 'highlight' || action === 'eraser') setTool(action)
       else if (action === 'next') switchSheet(1)
       else if (action === 'previous') switchSheet(-1)
-      else if (action === 'materials') setMaterialsOpen((old) => !old)
+      else if (action === 'materials') materialsButtonRef.current?.click()
+      else if (action === 'present') { if (materials.length) onMaterialEvent('select', resourceId || materials[0].id) }
+      else if (action === 'whiteboard') setMode('whiteboard')
       else if (action === 'open-help') setHelpOpen(true)
       else if (action === 'close-help') setHelpOpen(false)
     }
     window.addEventListener('keydown', keyDown)
     return () => window.removeEventListener('keydown', keyDown)
-  }, [helpOpen, undo, redo, switchSheet, mode])
+  }, [helpOpen, undo, redo, switchSheet, mode, materials, resourceId, onMaterialEvent])
 
   const enterPresentationFocus = useCallback(() => {
     setPresentationFocus(true)
@@ -492,36 +499,13 @@ export default function SharedBoardTeachingDesk({
     return () => window.cancelAnimationFrame(frame)
   }, [presentationFocus, mode])
 
-  const focusSurfaceControls = presentationFocus ? <>
-    <TeachingSurfaceSwitcher compact
-      emptyResourceMessage="No materials shared with this class."
-      resources={materials} boards={sheets} mode={mode}
-      activeId={resourceId} activeBoardId={activeId}
-      onSelectResource={(id) => onMaterialEvent('select', id)}
-      onSelectBoard={(id) => { setActiveId(id); setMode('whiteboard') }}
-      disabled={!memoryReady}
-    />
-    <button type="button" aria-label="Switch to whiteboard" aria-pressed={mode === 'whiteboard'}
-      onClick={() => setMode('whiteboard')}
-      className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border px-2 text-[12px] font-semibold ' +
-        (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-ink hover:bg-subtle')}>
-      <Pencil size={14} aria-hidden="true"/> Board
-    </button>
-    <button type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
-      onClick={() => setHelpOpen(true)}
-      className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-ink hover:bg-subtle">
-      <Keyboard size={16} aria-hidden="true"/>
-    </button>
-  </> : null
-  const focusPinnedControls = presentationFocus ? <div role="group"
-    aria-label="Focus teaching controls" className="flex shrink-0 items-center gap-1 border-l border-line pl-1.5">
-    <TeachingSaveIndicator state={visibleSaveState} compact/>
-    <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
-      aria-label="Exit presentation focus" title="Exit presentation focus (Esc)"
-      className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-ink hover:bg-subtle">
-      <Minimize2 size={15} aria-hidden="true"/> Exit focus
-    </button>
-  </div> : null
+  const canFinish = !busy && !offline && memoryReady && !finishing && saveState !== 'error'
+  const elapsedLabel = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
+  const goToMaterial = () => {
+    if (selectedResource) onMaterialEvent('select', selectedResource.id)
+    else if (materials.length === 1) onMaterialEvent('select', materials[0].id)
+    else materialsButtonRef.current?.click()
+  }
 
   return <div ref={rootRef} className="live-room-enter flex h-screen supports-[height:100dvh]:h-dvh min-h-0 w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
     <EndTeachingSessionDialog open={endOpen} board elapsedLabel={Math.floor(seconds / 60) + " min"}
@@ -530,28 +514,18 @@ export default function SharedBoardTeachingDesk({
       Saving the complete lesson to Class Memory. Keep this smartboard open until handoff is confirmed…
     </div>}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {!presentationFocus && <LiveTopBar
-        item={{ name: shift.class_name || 'Classroom', subject: shift.class_subject || '' }}
-        elapsed={seconds}
-        participantCount={0} totalStudents={0}
-        teachingMode="classroom"
-        memorySaveState={visibleSaveState}
-        endLabel="Finish & hand over"
-        onEnd={() => setEndOpen(true)}
-        canEnd={!busy && !offline && memoryReady && !finishing && saveState !== 'error'}
-        materialsOpen={materialsOpen}
-        materialsCount={materials.length}
-        onToggleMaterials={() => setMaterialsOpen((old) => !old)}
-        onPresent={() => {
-          if (!memoryReady) return
-          if (!materials.length) setMessage('No materials uploaded by this teacher to this class are available.')
-          else { setResourceId(selectedResource?.id || materials[0].id); setMode('resource') }
-        }}
-        onWhiteboard={() => { if (memoryReady) setMode('whiteboard') }}
-        onShowShortcuts={() => setHelpOpen(true)}
-        onFocus={enterPresentationFocus}
-        stageMode={mode}
-      />}
+      {!presentationFocus && <header aria-label="Current lesson" className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 py-2 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"/>
+          <h1 className="truncate text-sm font-semibold text-ink sm:text-base">{shift.class_name || 'Classroom'}</h1>
+          {shift.class_subject && <span className="hidden truncate border-l border-line pl-3 text-sm text-muted sm:block">{shift.class_subject}</span>}
+        </div>
+        <div className="min-w-0 truncate text-sm text-muted" title={mode === 'resource' ? selectedResource?.name : active.name}>
+          {mode === 'resource' ? selectedResource?.name : active.name}
+          {mode === 'resource' && selectedResource?.visibility === 'present-only' && <span className="ml-2 text-xs text-attention">Present only · not saved to Class Memory</span>}
+        </div>
+        <div className="flex shrink-0 items-center gap-3"><TeachingSaveIndicator state={visibleSaveState} compact/><span className="text-sm font-medium tabular-nums text-muted">{elapsedLabel}</span></div>
+      </header>}
       {(error || offline) && <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] font-semibold text-danger">
         {error || 'Offline: new strokes remain on this screen until the server confirms a checkpoint. Do not close or hand over.'}
       </p>}
@@ -561,31 +535,16 @@ export default function SharedBoardTeachingDesk({
       </div>}
       {memoryReady && visits.some(visit => visit.viewportCaptureLimited) && <div role="status" className="shrink-0 bg-attention-soft px-4 py-2 text-[12px] text-attention-strong">Recorded view history is full. Ordinary handwriting and lesson saving continue.</div>}
       {memoryReady && saveError && <div role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] text-danger">
-        {saveError} <button type="button" className="ml-2 underline" onClick={() => { void flushCheckpoint(true) }}>Retry save</button>
-      </div>}
-      {memoryReady && !presentationFocus && <div className="shrink-0 border-b border-line bg-white px-4 py-1.5 text-[11px] text-muted">
-        Class Memory checkpoint: {visibleSaveState === 'saved' ? 'All changes saved' : visibleSaveState === 'saving' ? 'Saving…' : visibleSaveState === 'error' ? 'Save failed — handoff blocked' : 'Restoring…'}
+        <strong>Save failed — handoff blocked.</strong> {saveError} <button type="button" className="ml-2 underline" onClick={() => { void flushCheckpoint(true) }}>Retry save</button>
       </div>}
       {materialsBusy && <p role="status" className="shrink-0 bg-white px-4 py-2 text-[12px] text-muted">Loading this teacher’s class materials…</p>}
       {materialsError && <p role="alert" className="shrink-0 border-b border-danger/20 bg-danger-soft px-4 py-2 text-[12px] text-danger">{materialsError}</p>}
-      {memoryReady && <div className={'grid min-h-0 flex-1 grid-cols-1 ' + (materialsOpen && !presentationFocus ? 'lg:grid-cols-[256px_minmax(0,1fr)]' : '')}>
-        {materialsOpen && !presentationFocus && <DeskRail
-          resources={materials} positions={{}} activeId={resourceId}
-          onSelect={(id) => onMaterialEvent('select', id)}
-          boards={sheets} activeBoardId={activeId}
-          onWhiteboard={(id) => { setActiveId(id); setMode('whiteboard') }}
-          onAddWhiteboard={() => { addSheet(); setMode('whiteboard') }}
-          onAddResource={() => setMessage('Class materials must be attached by the teacher in their personal workspace.')}
-          allowAddResources={false}
-          emptyResourceMessage="No files attached to this class by the current teacher. Add teaching materials from your personal workspace."
-          mode={mode}
-        />}
-        <main aria-label="Shared classroom teaching desk" className={(mode === 'whiteboard' ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA]'}>
+      {memoryReady && <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <main aria-label="Shared classroom teaching desk" className={(mode === 'whiteboard' ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#F5F7FA]'}>
           <PresenterToolbar
-            mode="whiteboard" classroom
+            mode="whiteboard" classroom boardDock boardActive={mode === 'whiteboard'}
             focusMode={presentationFocus && mode === 'whiteboard'}
-            focusSurfaceControls={mode === 'whiteboard' ? focusSurfaceControls : null}
-            focusPinnedControls={mode === 'whiteboard' ? focusPinnedControls : null}
+            palmErase={palmErase} onPalmEraseChange={setPalmErase}
             resource={null} resources={materials} boards={sheets}
             activeId={resourceId} activeBoardId={activeId}
             onSelectResource={(id) => onMaterialEvent('select', id)} onSelectBoard={setActiveId}
@@ -621,7 +580,7 @@ export default function SharedBoardTeachingDesk({
                 width={tool === 'highlight' ? highlightSize : penSize}
                 opacity={tool === 'highlight' ? 0.32 : 0.95}
                 strokes={active.strokes}
-                eraserRadius={eraserRadius}
+                eraserRadius={eraserRadius} boardTouch palmErase={palmErase} stageActive={mode === 'whiteboard'}
                 onAddStroke={(stroke) => recordStrokes((existing) => [...existing, stroke])}
                 onEraseCommit={(strokes) => recordStrokes(strokes)}
               />}
@@ -639,15 +598,37 @@ export default function SharedBoardTeachingDesk({
           resourcePages={resourcePages} onResourcePagesChange={setResourcePages}
           captureTargetKey={captureTargetKey} onSettledCapture={recordSettledView}
           focusMode={presentationFocus && mode === 'resource'}
-          focusSurfaceControls={mode === 'resource' ? focusSurfaceControls : null}
-          focusPinnedControls={mode === 'resource' ? focusPinnedControls : null}
+          inkSettings={inkSettings}
         />
       </div>}
+      <nav aria-label="Classroom board controls" className="board-session-dock flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line bg-[#F8FAFC] px-3 py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <TeachingSurfaceSwitcher compact touch
+            triggerRef={materialsButtonRef}
+            emptyResourceMessage="No materials shared with this class."
+            resources={materials} boards={sheets} mode={mode}
+            activeId={resourceId} activeBoardId={activeId}
+            onSelectResource={(id) => onMaterialEvent('select', id)}
+            onSelectBoard={(id) => { setActiveId(id); setMode('whiteboard') }}
+            disabled={!memoryReady}
+          />
+          <button type="button" className="board-nav-button" disabled={!memoryReady || !materials.length} aria-pressed={mode === 'resource'} onClick={goToMaterial}><Presentation size={20}/> Present</button>
+          <button type="button" className="board-nav-button" disabled={!memoryReady} aria-pressed={mode === 'whiteboard'} onClick={() => setMode('whiteboard')}><Pencil size={20}/> Whiteboard</button>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {presentationFocus && mode === 'resource' && selectedResource?.visibility === 'present-only' && <span className="text-xs text-attention">Present only · not saved</span>}
+          {presentationFocus && <TeachingSaveIndicator state={visibleSaveState} compact/>}
+          <button type="button" className="board-nav-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setHelpOpen(true)}><Keyboard size={20}/><span className="hidden lg:inline">Shortcuts</span></button>
+          {presentationFocus ? <button type="button" className="board-nav-button" ref={focusExitButtonRef} aria-label="Exit presentation focus" onClick={exitPresentationFocus}><Minimize2 size={20}/> Exit focus</button>
+            : <button type="button" className="board-nav-button" aria-label="Enter presentation focus" onClick={enterPresentationFocus}><Maximize2 size={20}/> Full screen</button>}
+          <button type="button" className="focus-ring min-h-12 rounded-lg bg-danger-strong px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!canFinish} onClick={() => setEndOpen(true)}>{'Finish & hand over'}</button>
+        </div>
+      </nav>
     </div>
     {helpOpen && <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4" role="presentation">
       <section role="dialog" aria-modal="true" aria-labelledby="room-board-shortcuts" className="w-full max-w-[450px] rounded-xl bg-white p-6 shadow-xl">
         <h2 id="room-board-shortcuts" className="text-[20px] font-semibold text-ink">Whiteboard shortcuts</h2>
-        <p className="mt-2 text-[13px] text-muted">1 Pointer · 3 Pen · 4 Highlight · 5 Eraser · Left/Right sheets · Ctrl/Cmd+Z Undo · Ctrl/Cmd+Shift+Z Redo · M Materials · Esc Close</p>
+        <p className="mt-2 text-[13px] text-muted">1 Pointer · 3 Pen · 4 Highlight · 5 Eraser · M Materials · Esc Close. On whiteboard: Left/Right sheets · Ctrl/Cmd+Z Undo · Ctrl/Cmd+Shift+Z Redo.</p>
         <button type="button" className="focus-ring mt-5 rounded-lg bg-brand px-4 py-2 text-white" onClick={() => setHelpOpen(false)}>Close</button>
       </section>
     </div>}

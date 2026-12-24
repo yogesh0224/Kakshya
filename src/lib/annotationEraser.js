@@ -5,12 +5,13 @@ import { isEditableAnnotationStroke } from './annotationEditing'
 export const PRECISE_ERASER_RADIUS = 8
 export const MIN_ERASER_RADIUS = 5
 export const MAX_ERASER_RADIUS = 40
+export const BOARD_MAX_ERASER_RADIUS = 100
 
-export function normalizeEraserRadius(value) {
+export function normalizeEraserRadius(value, maxRadius = MAX_ERASER_RADIUS) {
   const number = typeof value === 'number' ? value
     : typeof value === 'string' && value.trim() ? Number(value) : NaN
   return Number.isFinite(number)
-    ? Math.max(MIN_ERASER_RADIUS, Math.min(MAX_ERASER_RADIUS, Math.round(number)))
+    ? Math.max(MIN_ERASER_RADIUS, Math.min(maxRadius, Math.round(number)))
     : PRECISE_ERASER_RADIUS
 }
 
@@ -187,11 +188,11 @@ export function createInkEraserGesture() {
     eraseSweep(strokes, start, end, options, boundsCache)
 }
 
-function eraseSweep(strokes, start, end, { radius = PRECISE_ERASER_RADIUS, mode = 'resource' }, boundsCache) {
+function eraseSweep(strokes, start, end, { radius = PRECISE_ERASER_RADIUS, mode = 'resource', maxRadius = MAX_ERASER_RADIUS }, boundsCache) {
   if (!Array.isArray(strokes) || !finitePoint(start) || !finitePoint(end)) {
     return { strokes, changed: false }
   }
-  const brush = normalizeEraserRadius(radius)
+  const brush = normalizeEraserRadius(radius, maxRadius)
   let changed = false
   const next = []
   for (const stroke of strokes) {
