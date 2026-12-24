@@ -8,8 +8,6 @@ import { independentBoard } from '../lib/classroomAccessApi'
 export default function IndependentBoardPage() {
   const [turn, setTurn] = useState(null)
   const [choices, setChoices] = useState(null)
-  const [legacy, setLegacy] = useState(false)
-  const [classCode, setClassCode] = useState('')
   const [pin, setPin] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(true)
@@ -58,7 +56,7 @@ export default function IndependentBoardPage() {
     if (busy || !/^[0-9]{12}$/.test(pin)) return
     setBusy(true)
     setMessage('')
-    const result = await independentBoard(pin, legacy ? classCode.trim() : '', id ? { class_id: id } : legacy ? {} : { choose_class: true })
+    const result = await independentBoard(pin, '', id ? { class_id: id } : { choose_class: true })
     setBusy(false)
     if (result.ok && result.data.id) {
       setPin(''); setChoices(null); setTurn(result.data)
@@ -91,18 +89,14 @@ export default function IndependentBoardPage() {
         <button type="button" className="focus-ring mt-5 text-sm font-semibold text-brand" onClick={() => { setChoices(null); setPin('') }}>Use another PIN</button>
       </> : <>
         <p id="board-pin-help" className="mt-4 text-sm leading-6 text-muted">Enter the daily PIN from your personal Kakshya account.</p>
-        {legacy && <><label htmlFor="board-class-code" className="mt-4 block text-sm font-semibold">Class code (optional for old one-time PIN)</label>
-          <input id="board-class-code" autoComplete="off" value={classCode} onChange={event => setClassCode(event.target.value.toUpperCase().slice(0,12))}
-            className="focus-ring mt-2 w-full rounded-lg border border-line px-3 py-3 text-center font-mono text-lg" /></>}
         <label htmlFor="board-pin" className="mt-5 block text-sm font-semibold">Daily PIN</label>
         <input id="board-pin" inputMode="numeric" type="password" autoComplete="off" value={pin} aria-describedby="board-pin-help board-pin-effect"
           onChange={event => setPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
           className="focus-ring mt-2 w-full rounded-lg border border-line px-3 py-3 text-center text-xl tracking-widest" />
         <button disabled={busy || !/^[0-9]{12}$/.test(pin)} className="focus-ring mt-5 w-full rounded-lg bg-brand p-3 font-semibold text-white disabled:opacity-50">
-          {busy ? 'Checking…' : legacy ? 'Start lesson' : 'Continue'}
+          {busy ? 'Checking…' : 'Continue'}
         </button>
         <p id="board-pin-effect" className="mt-3 text-xs leading-5 text-muted">You’ll open only your selected class. Personal logins on this board will end when teaching starts.</p>
-        <button type="button" className="focus-ring mt-3 text-xs text-muted underline" onClick={() => setLegacy(!legacy)}>{legacy ? 'Use daily PIN only' : 'Use an older board PIN or class code'}</button>
       </>}
       {message && <p role="status" className="mt-3 rounded-lg bg-subtle p-3 text-sm">{message}</p>}
     </form>

@@ -890,7 +890,7 @@ def _unmaterialized_weekly_rules(query, local_day):
     )
 
 
-def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
+def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None, routine_id=None):
     """Idempotently materialize today's occurrences, never retroactive history.
 
     Fail closed on conflicts, invalid teachers, removed room assignments or
@@ -907,6 +907,8 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
         query = query.filter(room=room)
     if classroom is not None:
         query = query.filter(classroom=classroom)
+    if routine_id is not None:
+        query = query.filter(pk=routine_id)
     created = 0
     # Routine polls normally find already-materialized days. Avoid fetching
     # their templates and acquiring classroom locks on that read-only path.

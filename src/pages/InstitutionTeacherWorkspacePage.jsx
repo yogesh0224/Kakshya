@@ -3,16 +3,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight, Camera, CalendarDays, ChevronRight, BookOpen,
-  FolderOpen, Loader2, LockKeyhole, RefreshCw, X,
+  FolderOpen, Loader2, RefreshCw, X,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
-import { getInstitutionTeacherWorkspace, issueMyInstitutionPin, revealMyInstitutionPin } from '../lib/institutionApi'
+import { getInstitutionTeacherWorkspace } from '../lib/institutionApi'
 import {
   resolveManualShiftCode, loadInterruptedBoardLessons, finalizeInterruptedBoardLesson, nepalDate, nepalTime,
 } from '../lib/classroomAccessApi'
 
-import { verifiedTeacherAgenda, teacherAgendaStatus, verifiedDailyPin, teachingWindowLabel, verifiedBoardRecoveryReceipt } from '../lib/teacherWorkspaceState'
+import { verifiedTeacherAgenda, teacherAgendaStatus, teachingWindowLabel, verifiedBoardRecoveryReceipt } from '../lib/teacherWorkspaceState'
 import { classroomOpeningScanDestination } from '../lib/classroomApprovalQr'
 import { validOpeningCode, classroomCredentialError } from '../lib/classroomPairingCode'
 
@@ -150,8 +150,6 @@ function TeacherWorkspace({ orgId }) {
   }
   function openApproval() {
     clearApproval()
-    setPrivatePin('')
-    pinDisclosureVersion.current += 1
     approvalDialog.current?.showModal()
     setScanner(true)
   }
@@ -163,35 +161,25 @@ function TeacherWorkspace({ orgId }) {
   const [recoveryBusy, setRecoveryBusy] = useState('')
   const [recoveryNotice, setRecoveryNotice] = useState('')
   const [revision, setRevision] = useState(0)
-  const [privatePin, setPrivatePin] = useState('')
-  const pinRequestVersion = useRef(0)
-  const [pinBusy, setPinBusy] = useState(false)
-  const [pinError, setPinError] = useState('')
-  const [pinIssued, setPinIssued] = useState(false)
   const authEpoch = useRef(0)
   const [authRevision, setAuthRevision] = useState(0)
   const [localDate, setLocalDate] = useState(nepalDate)
   const manualVersion = useRef(0)
   const manualLock = useRef(false)
-  const pinLock = useRef(false)
-  const pinDisclosureVersion = useRef(0)
   const recoveryLock = useRef(false)
   const currentScope = () => getAuthSession()?.userId || ''
   const isCurrent = (epoch, account) => epoch === authEpoch.current && account === currentScope()
 
   useLayoutEffect(() => () => {
-    authEpoch.current += 1; pinRequestVersion.current += 1; manualVersion.current += 1
+    authEpoch.current += 1; manualVersion.current += 1
   }, [])
 
   useLayoutEffect(() => subscribeToAuthChanges(() => {
     // A shared device can sign out or switch accounts without unmounting
     // this route. Neither the old PIN nor its class roster may remain visible.
     authEpoch.current += 1
-    pinRequestVersion.current += 1; manualVersion.current += 1
-    pinLock.current = false; manualLock.current = false; recoveryLock.current = false
-    setPrivatePin('')
-    setPinIssued(false)
-    setPinBusy(false)
+    manualVersion.current += 1
+    manualLock.current = false; recoveryLock.current = false
     setData(null)
     setError('')
     approvalDialog.current?.close()
@@ -215,7 +203,6 @@ function TeacherWorkspace({ orgId }) {
       setLoading(false)
       if (result.ok && verifiedTeacherAgenda(result.data, orgId, localDate, account) && localDate === nepalDate()) {
         setData(result.data)
-        setPinIssued(result.data.pin_status === 'issued')
       }
       else setError(result.error || 'Could not verify your institution workspace and daily timetable. Refresh and check your account.')
     })
@@ -242,24 +229,11 @@ function TeacherWorkspace({ orgId }) {
   }, [orgId, revision, authRevision])
 
   useEffect(() => {
-    pinDisclosureVersion.current += 1
-    setPrivatePin('')
-    setPinError('')
-  }, [orgId, revision, authRevision, localDate])
-
-  useEffect(() => {
-    if (!privatePin) return undefined
-    const timeout = window.setTimeout(() => setPrivatePin(''), 30000)
-    return () => window.clearTimeout(timeout)
-  }, [privatePin])
-
-  useEffect(() => {
     const checkDate = () => setLocalDate(nepalDate())
     const hide = () => {
       if (document.visibilityState === 'hidden') {
-        pinDisclosureVersion.current += 1
         manualVersion.current += 1; manualLock.current = false
-        setPrivatePin(''); setManualBusy(false); setScanner(false)
+        setManualBusy(false); setScanner(false)
         approvalDialog.current?.close()
       }
       checkDate()
@@ -272,26 +246,23 @@ function TeacherWorkspace({ orgId }) {
 
   useLayoutEffect(() => {
     manualVersion.current += 1; manualLock.current = false
-    pinDisclosureVersion.current += 1
-    setManualBusy(false); setPrivatePin(''); setScanner(false)
+    setManualBusy(false); setScanner(false)
     approvalDialog.current?.close()
   }, [activeTab, localDate])
 
   const showTab = (id) => {
-    if (recoveryLock.current || pinLock.current || manualLock.current) return
+    if (recoveryLock.current || manualLock.current) return
     setScanner(false)
     setManualCode(''); setManualError('')
-    pinDisclosureVersion.current += 1
-    setPrivatePin('')
     setParams({ tab: id }, { replace: true })
   }
 
   async function submitManualCode(event) {
     event.preventDefault()
-    if (manualLock.current || pinLock.current || manualBusy || !validOpeningCode(manualCode)) return
+    if (manualLock.current || manualBusy || !validOpeningCode(manualCode)) return
     manualLock.current = true
     const ticket = ++manualVersion.current
-    setScanner(false); setPrivatePin(''); setManualBusy(true); setManualError('')
+    setScanner(false); setManualBusy(true); setManualError('')
     const startedEpoch = authEpoch.current, account = currentScope()
     const result = await resolveManualShiftCode(manualCode)
     if (!isCurrent(startedEpoch, account) || ticket !== manualVersion.current) return
@@ -330,52 +301,6 @@ function TeacherWorkspace({ orgId }) {
       : 'Last acknowledged classroom checkpoint saved to Class Memory.')
   }
 
-  async function requestPrivatePin({ replace = false } = {}) {
-    if (pinLock.current || pinBusy || manualLock.current || localDate !== nepalDate()) return
-    if (replace && !window.confirm(
-      'Replace today’s PIN? Your old code will stop working immediately on every room board.',
-    )) return
-    pinLock.current = true
-    const ticket = ++pinRequestVersion.current
-    const account = currentScope(), epoch = authEpoch.current
-    const disclosure = pinDisclosureVersion.current
-    setScanner(false); setPinBusy(true); setPinError(''); setPrivatePin('')
-    const result = await issueMyInstitutionPin(orgId, replace)
-    if (ticket !== pinRequestVersion.current || !isCurrent(epoch, account)) return
-    pinLock.current = false
-    setPinBusy(false)
-    if (!result.ok) {
-      setPinError(result.error || 'Could not generate your PIN.')
-      // A failed write may have succeeded on the server. Refresh before another attempt.
-      if (result.status === 409 && !replace) setPinIssued(true)
-      return
-    }
-    const pin = verifiedDailyPin(result.data, nepalDate())
-    if (!pin || localDate !== nepalDate() || result.data.teacher_id !== account) { setPinError('PIN could not be verified for today. Refresh your workspace.'); return }
-    setPinIssued(true)
-    if (disclosure === pinDisclosureVersion.current && document.visibilityState !== 'hidden') setPrivatePin(pin)
-  }
-
-  async function viewPrivatePin() {
-    if (pinLock.current || pinBusy || manualLock.current || !pinIssued || localDate !== nepalDate()) return
-    pinLock.current = true
-    const ticket = ++pinRequestVersion.current
-    const account = currentScope(), epoch = authEpoch.current
-    const disclosure = pinDisclosureVersion.current
-    setScanner(false); setPinBusy(true); setPinError(''); setPrivatePin('')
-    const result = await revealMyInstitutionPin(orgId)
-    if (ticket !== pinRequestVersion.current || !isCurrent(epoch, account)) return
-    pinLock.current = false
-    setPinBusy(false)
-    if (!result.ok) {
-      setPinError(result.error || 'Could not show your PIN. You can explicitly replace it.')
-      return
-    }
-    const pin = verifiedDailyPin(result.data, nepalDate())
-    if (!pin || localDate !== nepalDate()) { setPinError('PIN could not be verified for today. Refresh your workspace.'); return }
-    if (disclosure === pinDisclosureVersion.current && document.visibilityState !== 'hidden') setPrivatePin(pin)
-  }
-
   const homeVisible = data && data.local_date === localDate && localDate === nepalDate() && activeTab === 'home'
   return <WorkspaceShell mode="study" label="Teaching workspace">
     <div className="app-page-enter ui-container-standard ui-page pb-10">
@@ -384,13 +309,13 @@ function TeacherWorkspace({ orgId }) {
         <div className="flex shrink-0 flex-wrap items-center gap-2" aria-label="Classroom actions">
           {homeVisible && <>
             <DailyBoardPin label="Daily PIN" compact/>
-            <button ref={approvalTrigger} type="button" aria-haspopup="dialog" disabled={pinBusy || manualBusy || Boolean(recoveryBusy)} onClick={openApproval}
+            <button ref={approvalTrigger} type="button" aria-haspopup="dialog" disabled={manualBusy || Boolean(recoveryBusy)} onClick={openApproval}
               className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50">
               <Camera size={16} aria-hidden="true"/> Scan QR
             </button>
           </>}
           <button type="button" aria-label="Refresh institution workspace" title="Refresh"
-            disabled={manualBusy || pinBusy || Boolean(recoveryBusy)} onClick={() => { setPrivatePin(''); approvalDialog.current?.close(); setScanner(false); setRevision((x) => x + 1) }}
+            disabled={manualBusy || Boolean(recoveryBusy)} onClick={() => { approvalDialog.current?.close(); setScanner(false); setRevision((x) => x + 1) }}
             className="ui-icon-button focus-ring shrink-0 rounded-control border border-line bg-white text-muted hover:text-brand">
             <RefreshCw size={17} aria-hidden="true"/>
           </button>
@@ -487,9 +412,7 @@ function TeacherWorkspace({ orgId }) {
           </section>}
 
 
-        <details className="overflow-hidden rounded-xl border border-line bg-white" onToggle={event => {
-          if (!event.currentTarget.open) { setPrivatePin(''); pinDisclosureVersion.current += 1 }
-        }}>
+        <details className="overflow-hidden rounded-xl border border-line bg-white">
           <summary className="focus-ring cursor-pointer px-4 py-3 text-sm font-medium text-muted">Board details</summary>
           <details className="border-t border-line px-4 py-3">
             <summary className="focus-ring cursor-pointer text-sm font-medium text-muted">Classroom opening records{data.shifts?.length > 0 ? ' (' + data.shifts.length + ')' : ''}</summary>
@@ -499,29 +422,6 @@ function TeacherWorkspace({ orgId }) {
                 <div className="text-right text-xs text-muted"><p>{nepalTime(window.opens_at)} – {nepalTime(window.closes_at)}</p><p>{teachingWindowLabel(window.status)}</p></div>
               </div>)}
             </div> : <p className="mt-2 text-xs text-muted">No opening records today. Scheduled lessons may still be awaiting preparation.</p>}
-          </details>
-          <details className="border-t border-line px-4 py-3" onToggle={event => { if (!event.currentTarget.open) { setPrivatePin(''); pinDisclosureVersion.current += 1 } }}><summary className="focus-ring cursor-pointer text-sm font-medium text-muted">Institution-only PIN (legacy)</summary>
-          <p className="mt-2 text-[13px] text-muted">Use your private four-digit PIN on a paired classroom board. Valid on {localDate} in Nepal.</p>
-          {privatePin ? <div className="mt-4">
-            <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
-            <button type="button" onClick={() => setPrivatePin('')} className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-brand">Hide PIN</button>
-          </div> : <>
-            <button type="button" disabled={pinBusy}
-              onClick={() => pinIssued ? viewPrivatePin() : requestPrivatePin()}
-              className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white disabled:opacity-50">
-              <LockKeyhole size={17}/>{pinBusy ? 'Checking…' : pinIssued ? 'View today’s PIN' : 'Get my PIN'}
-            </button>
-          </>}
-          {pinIssued && <details className="mt-4 rounded-lg border border-line p-3">
-            <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-muted">PIN lost or seen by someone else?</summary>
-            <p className="mt-2 text-[12px] text-muted">Replacing revokes your old PIN on every board.</p>
-            <button type="button" disabled={pinBusy} onClick={() => requestPrivatePin({ replace: true })}
-              className="focus-ring mt-3 min-h-10 rounded-xl border border-line px-4 text-[13px] font-semibold text-danger-strong disabled:opacity-50">
-              Replace PIN
-            </button>
-          </details>}
-          {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
-          {privatePin && <p className="mt-2 text-[12px] text-muted">Hides after 30 seconds.</p>}
           </details>
           <details className="border-t border-line px-4 py-3 text-sm text-muted">
             <summary className="focus-ring cursor-pointer font-medium hover:text-ink">What can the board access?</summary>
@@ -540,15 +440,15 @@ function TeacherWorkspace({ orgId }) {
             <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Board opening code</label>
             <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
               className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
-              placeholder="XXXX-XXXX-XXXX" disabled={manualBusy || pinBusy} value={manualCode}
+              placeholder="XXXX-XXXX-XXXX" disabled={manualBusy} value={manualCode}
               onChange={(event) => { setManualCode(event.target.value.toUpperCase()); setManualError('') }}/>
             {(manualError || classroomCredentialError(manualCode, 'opening')) && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError || classroomCredentialError(manualCode, 'opening')}</p>}
-            <button type="submit" disabled={manualBusy || pinBusy || !validOpeningCode(manualCode)}
+            <button type="submit" disabled={manualBusy || !validOpeningCode(manualCode)}
               className="focus-ring mt-3 w-full min-h-11 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white disabled:opacity-50">
               {manualBusy ? 'Checking code…' : 'Review opening'}
             </button>
           </form>}
-          <button type="button" disabled={manualBusy || pinBusy} onClick={() => { setManualCode(''); setManualError(''); setScanner((value) => !value) }}
+          <button type="button" disabled={manualBusy} onClick={() => { setManualCode(''); setManualError(''); setScanner((value) => !value) }}
             className="focus-ring mt-4 block w-full rounded-lg border border-line px-3 py-2.5 text-sm font-semibold text-brand hover:bg-brand-soft">
             {scanner ? 'Enter code instead' : 'Scan QR instead'}
           </button>

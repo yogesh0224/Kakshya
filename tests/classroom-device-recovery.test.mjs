@@ -210,7 +210,8 @@ test('uncertain cancellation retains original proof and prevents alternate enrol
   assert.match(board, /if \(uncertain && seconds > 0\)/)
   assert.match(board, /const existing = await onPaired\(approval\.room_id\)/)
   assert.match(page, /onRecoveryChange=\{setConnectionRecovery\}/)
-  assert.equal((page.match(/if \(connectionRecovery\) return/g) || []).length, 2)
+  assert.match(page, /if \(connectionRecovery\) return/)
+  assert.doesNotMatch(page, /loginClassBoard/)
 })
 
 test('reload recovery retains no device proof and cannot replace an unresolved claim', async () => {

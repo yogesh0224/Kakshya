@@ -104,6 +104,57 @@ class RoomDayLaunchTests(TestCase):
                 format="json",
             )
 
+    def _immediate(self, room=None, teacher=None, client=None, **overrides):
+        room = room or self.room["room"]["id"]
+        url = f"/api/institutions/{self.org.pk}/room-devices/{room}/classes/{self.management.pk}/start-now/"
+        body = {"teacher_id": str((teacher or self.teacher).pk), "subject": "Extra maths",
+                "duration": 45, "expected_date": self.shift.local_date.isoformat(), **overrides}
+        with self._time():
+            return (client or self.manager).post(url, body, format="json")
+
+    def test_immediate_class_prepares_today_only_for_assigned_teacher(self):
+        from .models import WeeklyRoutine
+        from .teaching_services import roster_for_shift
+        ClassShift.objects.update(status=ClassShift.Status.CANCELLED)
+        result = self._immediate()
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertTrue(result.data["requires_approval"])
+        shift = ClassShift.objects.get(pk=result.data["shift_id"])
+        rule = WeeklyRoutine.objects.get(pk=shift.weekly_routine_id)
+        self.assertEqual(rule.effective_from, self.shift.local_date)
+        self.assertEqual(rule.effective_until, self.shift.local_date)
+        self.assertEqual(rule.teacher_id, self.teacher.pk)
+        self.assertEqual(shift.opens_at, self.now)
+        self.assertEqual(shift.closes_at, self.now + timedelta(minutes=45))
+        self.assertEqual(roster_for_shift(shift), [self.teacher])
+        self.assertFalse(ShiftTeachingState.objects.exists())
+        self.assertFalse(TeachingSession.objects.exists())
+        self.assertEqual(self._immediate().status_code, 400)
+        self.assertEqual(WeeklyRoutine.objects.count(), 1)
+        self.shift = shift
+        # The coordinator has prepared the board, not authenticated the teacher.
+        with self._time():
+            pin = self.phone.post("/api/classroom-access/teacher-daily-pin/", {}, format="json")
+        self.assertEqual(pin.status_code, 200, pin.data)
+        self.assertEqual(len(pin.data["pin"]), 12)
+        denied = self._pin_claim(shift, code=pin.data["pin"])
+        self.assertEqual(denied.status_code, 403)
+        self._approve_first_qr()
+        claimed = self._pin_claim(shift, code=pin.data["pin"])
+        self.assertEqual(claimed.status_code, 200, claimed.data)
+        self.assertTrue(claimed.data["started"])
+
+    def test_immediate_class_rejects_overlap_wrong_role_and_unpaired_board(self):
+        from .models import WeeklyRoutine
+        self.assertEqual(self._immediate().status_code, 400)
+        ClassShift.objects.update(status=ClassShift.Status.CANCELLED)
+        self.assertEqual(self._immediate(client=self.phone).status_code, 403)
+        self.assertEqual(self._immediate(teacher=self.coordinator).status_code, 400)
+        self.assertEqual(self._immediate(expected_date="2000-01-01").status_code, 400)
+        RoomDeviceSession.objects.update(revoked_at=self.now)
+        self.assertEqual(self._immediate().status_code, 400)
+        self.assertFalse(WeeklyRoutine.objects.exists())
+
     def test_coordinator_launch_all_prepares_both_classes_without_starting_lecture(self):
         with self._time():
             preview = self.manager.get(self.url)

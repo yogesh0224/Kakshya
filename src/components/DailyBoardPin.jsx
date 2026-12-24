@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { LockKeyhole, X } from 'lucide-react'
-import { getPortableTeacherPin, manageBoardPin } from '../lib/classroomAccessApi'
+import { getPortableTeacherPin, manageBoardPin, nepalDate } from '../lib/classroomAccessApi'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 
 export default function DailyBoardPin({ item, label = 'Daily board PIN', compact = false }) {
@@ -27,13 +27,13 @@ export default function DailyBoardPin({ item, label = 'Daily board PIN', compact
   async function reveal(rotate = false) {
     if (rotate && !window.confirm('Replace today’s PIN? The previous PIN will no longer start lessons.')) return
     const ticket = ++version.current
-    const account = getAuthSession()?.id
+    const account = getAuthSession()?.userId
     setBusy(true); setError(''); setPin(''); setBoardPass(null)
     try {
       const result = await getPortableTeacherPin(rotate)
       const status = item ? await manageBoardPin(item.id) : null
-      if (ticket !== version.current || account !== getAuthSession()?.id || document.hidden) return
-      if (result.ok && /^[0-9]{12}$/.test(result.data?.pin)) {
+      if (ticket !== version.current || !account || account !== getAuthSession()?.userId || document.hidden) return
+      if (result.ok && result.data?.local_date === nepalDate() && /^[0-9]{12}$/.test(result.data?.pin)) {
         setPin(result.data.pin); setDate(result.data.local_date)
         if (status?.ok) setBoardPass(status.data)
       } else setError(result.error || 'Could not retrieve your daily PIN.')

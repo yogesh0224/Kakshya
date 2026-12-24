@@ -126,6 +126,10 @@ export const launchRoomShift = (orgId, roomId, shiftId, expected = {}, expectedA
     encodeURIComponent(shiftId) + '/launch/',
   { method: 'POST', csrf: true, body: expected, expectedAuthRevision },
 )
+export const prepareImmediateClass = (orgId, roomId, classId, body, expectedAuthRevision = getAuthRevision()) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/classes/' + encodeURIComponent(classId) + '/start-now/',
+  { method: 'POST', csrf: true, body, expectedAuthRevision },
+)
 export const previewInstitutionDay = (orgId) => personal(
   orgRoot(orgId) + 'classroom-day/launch/',
 )

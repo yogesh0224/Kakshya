@@ -21,8 +21,7 @@ test('teaching workspace invalidates PIN and stale QR responses on account chang
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   assert.match(page, /subscribeToAuthChanges\(\(\) => \{/)
   assert.match(page, /authEpoch\.current \+= 1/)
-  assert.match(page, /pinRequestVersion\.current \+= 1/)
-  for (const reset of ["setPrivatePin('')", "setPinIssued(false)", "setData(null)", "setScanner(false)"]) {
+  for (const reset of ["setData(null)", "setScanner(false)"]) {
     assert.ok(page.includes(reset), reset)
   }
   assert.match(page, /const currentScope = \(\) => getAuthSession\(\)\?\.userId/)
@@ -30,9 +29,11 @@ test('teaching workspace invalidates PIN and stale QR responses on account chang
   assert.match(page, /const startedEpoch = authEpoch\.current, account = currentScope\(\)\s+setLoading/)
   assert.match(page, /getInstitutionTeacherWorkspace\(orgId\)\.then\(\(result\) => \{\s*if \(!alive \|\| !isCurrent\(startedEpoch, account\)\) return/)
   assert.match(page, /const result = await resolveManualShiftCode\(manualCode\)\s*if \(!isCurrent\(startedEpoch, account\) \|\| ticket !== manualVersion\.current\) return/)
-  assert.match(page, /const result = await issueMyInstitutionPin\(orgId, replace\)\s*if \(ticket !== pinRequestVersion\.current \|\| !isCurrent\(epoch, account\)\) return/)
-  assert.match(page, /const result = await revealMyInstitutionPin\(orgId\)\s*if \(ticket !== pinRequestVersion\.current \|\| !isCurrent\(epoch, account\)\) return/)
-  assert.match(page, /disclosure === pinDisclosureVersion\.current && document\.visibilityState !== 'hidden'/)
+  const daily = read('src/components/DailyBoardPin.jsx')
+  assert.match(page, /<DailyBoardPin/)
+  assert.match(daily, /subscribeToAuthChanges\(\(\) => \{ hide\(\)/)
+  assert.match(daily, /ticket !== version.current \|\| !account \|\| account !== getAuthSession\(\)\?\.userId \|\| document.hidden/)
+  assert.match(daily, /result.data\?\.local_date === nepalDate\(\)/)
   const approval = read('src/pages/ClassShiftApprovalPage.jsx')
   assert.match(approval, /subscribeToAuthChanges\(\(\) => \{/)
   assert.match(approval, /const result = await approveShiftChallenge\(challenge, authRevision.current\)\s*if \(ticket !== version\.current \|\| !isCurrentAccount\(\)\) return/)

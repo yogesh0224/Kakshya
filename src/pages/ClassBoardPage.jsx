@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  ArrowRight, Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, WifiOff, X,
+  ArrowRight, Loader2, LogOut, Monitor, RefreshCw, WifiOff, X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import Shell from '../components/BoardShell'
@@ -15,7 +15,7 @@ import { classroomApprovalQrPolicy, classroomOpeningQrUrl } from '../lib/classro
 import { validBoardFinishReceipt } from '../lib/boardCheckpointScheduling'
 import { readBoardFinishMarker, clearBoardFinishMarker, verifiedFinishAttemptReceipt } from '../lib/boardFinishRecovery'
 import {
-  loadBoardLobby, loginClassBoard, logoutClassBoard,
+  loadBoardLobby, logoutClassBoard,
   loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
   nepalTime, requestShiftChallenge, startBoardTeacher, finishBoardTeachingMemory, confirmBoardFinish,
 } from '../lib/classroomAccessApi'
@@ -30,7 +30,6 @@ const localClock = () => new Intl.DateTimeFormat('en-NP', {
 
 export default function ClassBoardPage() {
   const [lobby, setLobby] = useState(null)
-  const [form, setForm] = useState({ login_name: '', password: '' })
   const [pairingCode, setPairingCode] = useState('')
   const [connectionBusy, setConnectionBusy] = useState(false)
   const [connectionRecovery, setConnectionRecovery] = useState(false)
@@ -108,7 +107,7 @@ export default function ClassBoardPage() {
     const ticket = refreshFenceRef.current.beginRefresh()
     if (!ticket) return { ok: false, skipped: true }
     pollTicket.current = ticket
-    // Prefer room pairing. Legacy class login remains available as a fallback.
+    // Prefer room pairing; existing class-account sessions remain compatible.
     let result = await loadRoomBoardLobby()
     let mode = 'room'
     if (!expectedRoomId && !result.ok && [401, 403, 404].includes(result.status)) {
@@ -235,32 +234,6 @@ export default function ClassBoardPage() {
     return () => { mounted = false; clearInterval(timer) }
   }, [lobby?.board_mode, refresh])
 
-  async function logIn(event) {
-    event.preventDefault()
-    if (busy || connectionBusy || actionLock.current) return
-    if (connectionRecovery) return
-    if (readBoardEnrollmentMarker()) { setError('Resolve the existing board connection first. Reload this board to review it.'); return }
-    actionLock.current = true
-    setBusy('login'); setError(''); setOffline(false)
-    refreshFenceRef.current.beginSessionChange()
-    let result
-    try {
-      result = await loginClassBoard(form)
-    } catch {
-      result = { ok: false, error: 'Could not complete class sign-in. Please retry.' }
-    } finally {
-      refreshFenceRef.current.endSessionChange()
-    }
-    actionLock.current = false
-    setBusy('')
-    if (!result.ok) {
-      setError(result.error)
-      if (result.status === 404) setOffline(true)
-      return
-    }
-    setForm({ login_name: '', password: '' })
-    await refresh()
-  }
   async function pairBoard(event) {
     event.preventDefault()
     if (busy || connectionBusy || actionLock.current) return
@@ -313,7 +286,6 @@ export default function ClassBoardPage() {
     autoQrShiftRef.current = ''; setHandoffNotice('')
     setLobby(null); setChallenge(null); setSelectedShiftId('')
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
-    setForm({ login_name: '', password: '' })
   }
   async function getChallenge(shift) {
     if (busy || offline || actionLock.current) return
@@ -571,7 +543,7 @@ export default function ClassBoardPage() {
         return refresh({ expectedRoomId })
       }}/>
       <details className="mt-5 border-t border-line pt-4">
-      <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Troubleshooting: existing long setup code</summary>
+      <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a room setup code</summary>
       <form onSubmit={pairBoard} className="mt-4 space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room setup code</span>
@@ -589,23 +561,11 @@ export default function ClassBoardPage() {
         </button>
       </form>
       </details>
-      <details className="mt-5 border-t border-line pt-4">
-        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Troubleshooting: legacy class login</summary>
-        <form onSubmit={logIn} className="mt-4 space-y-3">
-          <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class login ID</span>
-            <input autoComplete="username" required maxLength={80} className={field} value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>
-          </label>
-          <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class password</span>
-            <input type="password" autoComplete="current-password" required className={field} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/>
-          </label>
-          <button type="submit" disabled={Boolean(busy) || connectionBusy || connectionRecovery} className={outline + ' w-full'}><LockKeyhole size={16}/> Sign in with legacy class account</button>
-        </form>
-      </details>
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
     </div>
     {!connectionBusy && !connectionRecovery && !busy &&
       <Link to="/board" className="focus-ring mx-auto mt-4 block w-fit rounded-lg px-3 py-2 text-sm font-semibold text-brand hover:underline">
-        Use a one-time board PIN
+        Open a personal teaching board
       </Link>}
   </Shell>
 

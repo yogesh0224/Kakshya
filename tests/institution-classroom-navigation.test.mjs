@@ -90,7 +90,7 @@ test('room pairing is not misrepresented as online connectivity', () => {
   assert.match(ui, /Paired · Offline/)
   assert.match(ui, /Needs pairing/)
   assert.doesNotMatch(ui, /\? 'Board connected' : 'Board not connected'/)
-  assert.match(ui, /Legacy class login/)
+  assert.doesNotMatch(ui, /Legacy class login/)
   assert.match(ui, /Edit room/)
   assert.match(ui, /Remove room/)
 })

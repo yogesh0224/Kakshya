@@ -14,7 +14,7 @@ import {
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
 } from 'lucide-react'
 import {
-  issueClassCredential, loadClassShifts,
+  loadClassShifts, prepareImmediateClass,
   approveBoardConnection, loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
   previewInstitutionDay, launchInstitutionDay,
@@ -245,6 +245,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     const unsubscribe = subscribeToAuthChanges(clear)
     return () => { dayScope.current = null; dayReadVersion.current += 1; unsubscribe() }
   }, [orgId])
+  const [quickDraft, setQuickDraft] = useState(null)
+  const [quickError, setQuickError] = useState('')
+  const [quickReceipt, setQuickReceipt] = useState(null)
+  const quickScope = useRef(null)
+  useLayoutEffect(() => {
+    const clear = () => { quickScope.current = null; setQuickDraft(null); setQuickReceipt(null); setQuickError('') }
+    clear()
+    const unsubscribe = subscribeToAuthChanges(clear)
+    return () => { quickScope.current = null; unsubscribe() }
+  }, [orgId])
   const [dayLaunchError, setDayLaunchError] = useState('')
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
@@ -258,6 +268,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   const roomDirectoryVerified = roomsReady && !roomsLoading && !roomsReadError && roomsOrgRef.current === orgId
   const classRooms = roomDirectoryVerified ? roomDevices.filter((room) =>
     room.enabled && room.classes?.some((klass) => klass.id === selected?.id)) : []
+  const quickClass = classes.find(klass => klass.id === quickDraft?.classId)
+  const quickRooms = roomDirectoryVerified ? roomDevices.filter(room => room.enabled && room.classes?.some(klass => klass.id === quickClass?.id)) : []
+  const quickRoom = quickRooms.find(room => room.id === quickDraft?.roomId)
   const pairedClassRooms = classRooms.filter((room) => room.paired)
   const activeRooms = roomDevices.filter((room) => room.enabled)
   const connectedRooms = activeRooms.filter((room) => room.paired)
@@ -389,6 +402,45 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
       document.removeEventListener('visibilitychange', refreshOnFocus)
     }
   }, [orgId, coordinatorMode, pinDate])
+
+  function openQuickClass(klass = selected, preferredRoomId = null) {
+    if (!klass || busy || !roomDirectoryVerified) return
+    const rooms = roomDevices.filter(room => room.enabled && room.classes?.some(item => item.id === klass.id))
+    const room = rooms.find(item => item.id === preferredRoomId) || rooms.find(item => item.paired) || rooms[0]
+    const teacher = klass.teachers?.length === 1 ? klass.teachers[0] : null
+    quickScope.current = { orgId, authRevision: getAuthRevision() }
+    setQuickError('')
+    setQuickReceipt(null)
+    setQuickDraft({ classId: klass.id, roomId: room?.id || '', teacherId: teacher?.id || '', subject: typeof klass.subject === 'string' ? klass.subject.slice(0, 80) : '', duration: 45 })
+  }
+  async function submitQuickClass(event) {
+    event.preventDefault()
+    const scope = quickScope.current
+    if (!scope || scope.orgId !== orgId || scope.authRevision !== getAuthRevision() || busy || dayLaunchLock.current ||
+        !quickRoom?.paired || !quickDraft?.teacherId || !quickDraft.subject.trim()) return
+    dayLaunchLock.current = true
+    setBusy('day-quick'); setQuickError('')
+    const current = () => quickScope.current === scope && scope.authRevision === getAuthRevision()
+    try {
+      const result = await prepareImmediateClass(orgId, quickRoom.id, quickDraft.classId, {
+        teacher_id: quickDraft.teacherId, subject: quickDraft.subject.trim(), duration: Number(quickDraft.duration),
+        expected_date: nepalDate(),
+      }, scope.authRevision)
+      if (!current()) return
+      if (!result.ok) { setQuickError(result.error || 'Could not prepare the class.'); return }
+      if (result.data?.launch_ready !== true || result.data?.room_id !== quickRoom.id ||
+          result.data?.class_id !== quickDraft.classId || result.data?.local_date !== nepalDate() || !result.data?.shift_id) {
+        setQuickError('Opening not verified. Close and refresh Today before retrying.'); return
+      }
+      setQuickReceipt(result.data); setQuickDraft(null)
+      await refreshDayPlan()
+    } catch {
+      if (current()) setQuickError('Opening not verified. Close and refresh Today before retrying.')
+    } finally {
+      dayLaunchLock.current = false
+      setBusy('')
+    }
+  }
 
   async function prepareTodayOpening(item) {
     const scope = dayScope.current
@@ -621,11 +673,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     }
   }
 
-  async function credential() {
-    if (!selected || !window.confirm('Issue a new class password? If this class already has one, its current board sessions will be invalidated.')) return
-    const issued = await act('credential', () => issueClassCredential(orgId, selected.id))
-    if (issued) setSecret({ type: 'credential', name: issued.login_name, value: issued.password })
-  }
   function closeRoomForm() {
     if (busy || roomActionRef.current) return false
     const editing = roomDevices.find((room) => room.id === editingRoomId)
@@ -944,8 +991,40 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
               {new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: 'Asia/Kathmandu' }).format(new Date())} · Nepal time
             </p>
           </div>
-          <button type="button" className={outline + ' !min-h-10'} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={outline + ' !min-h-10'} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
+            <button type="button" className={button} disabled={Boolean(busy) || !classes.length || !roomDirectoryVerified} onClick={() => openQuickClass()}><Plus size={17}/> Start class now</button>
+          </div>
         </div>
+        {quickReceipt && quickReceipt.local_date === nepalDate() && <div role="status" className="mt-4 rounded-xl border border-line bg-brand-soft p-3 text-sm">
+          <p className="font-semibold text-ink">Opening prepared on {quickReceipt.room_name}</p>
+          <p className="mt-1 text-muted">{quickReceipt.requires_approval ? 'Teacher: scan the QR shown on the board, then enter your daily PIN.' : 'Teacher: enter your daily PIN on the board.'}</p>
+        </div>}
+        {quickDraft && <RoomDialog title="Start class now" onClose={() => { if (!busy) setQuickDraft(null) }}>
+          <form onSubmit={submitQuickClass}><fieldset disabled={Boolean(busy)} className="space-y-4">
+            <p className="text-sm text-muted">A one-time lesson starting now. Your weekly routine stays unchanged.</p>
+            <Field label="Class"><select className={input} value={quickDraft.classId} onChange={event => openQuickClass(classes.find(klass => klass.id === event.target.value))} required>
+              {classes.map(klass => <option key={klass.id} value={klass.id}>{klass.name}</option>)}
+            </select></Field>
+            <Field label="Teaching room"><select className={input} value={quickDraft.roomId} onChange={event => setQuickDraft(draft => ({ ...draft, roomId: event.target.value }))} required>
+              <option value="">Choose room</option>{quickRooms.map(room => <option key={room.id} value={room.id}>{roomLabel(room.name)}{room.paired ? '' : ' · Not connected'}</option>)}
+            </select></Field>
+            {!quickRoom?.paired && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft p-3 text-sm">
+              <span>{quickRoom ? 'Connect this board first.' : 'Assign this class to a room first.'}</span>
+              <button type="button" className={outline} onClick={() => { setQuickDraft(null); if (selectWorkspaceSection('rooms', quickClass?.id) !== false && quickRoom) openConnection(quickRoom) }}>Rooms & boards <ArrowRight size={15}/></button>
+            </div>}
+            <Field label="Teacher"><select className={input} value={quickDraft.teacherId} onChange={event => setQuickDraft(draft => ({...draft, teacherId: event.target.value}))} required>
+              <option value="">Choose teacher</option>{(quickClass?.teachers || []).map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.name || teacher.display_name || teacher.username}</option>)}
+            </select></Field>
+            {!(quickClass?.teachers || []).length && <button type="button" className="text-sm font-semibold text-brand" onClick={() => { setQuickDraft(null); selectWorkspaceSection('teachers', quickClass?.id) }}>Manage assigned teachers</button>}
+            <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
+              <Field label="Lesson name"><input className={input} required maxLength={80} value={quickDraft.subject} onChange={event => setQuickDraft(draft => ({...draft, subject: event.target.value}))} placeholder="e.g. Mathematics"/></Field>
+              <Field label="Duration"><select className={input} value={quickDraft.duration} onChange={event => setQuickDraft(draft => ({...draft, duration: Number(event.target.value)}))}>{[15, 30, 40, 45, 60, 90, 120].map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}</select></Field>
+            </div>
+            {quickError && <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger-strong">{quickError}</p>}
+            <button className={button + ' w-full'} disabled={Boolean(busy) || !quickRoom?.paired || !quickDraft.teacherId || !quickDraft.subject.trim()}>{busy === 'day-quick' ? 'Preparing…' : 'Prepare on board'} <ArrowRight size={16}/></button>
+          </fieldset></form>
+        </RoomDialog>}
         {showRoomGuide && <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-soft p-3" aria-label="First classroom operations guide">
           <div>
           <h4 className="mt-1 text-[15px] font-semibold text-ink">{roomGuidance[0]}</h4>
@@ -1189,6 +1268,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
                 <p className="mt-1 break-words text-[13px] text-ink">{room.classes?.length ? room.classes.map((klass) => klass.name).join(', ') : 'No assigned classes'}</p>
               </div>
               <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+                {room.paired && room.classes?.length > 0 && <button type="button" className={button + ' !min-h-10'} disabled={roomWritesDisabled} onClick={() => {
+                  const klass = classes.find(item => item.id === selected?.id && room.classes.some(assigned => assigned.id === item.id)) || classes.find(item => room.classes.some(assigned => assigned.id === item.id))
+                  if (klass && selectWorkspaceSection('today', klass.id) !== false) openQuickClass(klass, room.id)
+                }}>Start class now</button>}
                 {!room.paired && <button type="button" className={button + ' !min-h-10'} disabled={roomWritesDisabled} onClick={() => openConnection(room)}><MonitorUp size={15}/> Connect board</button>}
                 <button type="button" className={outline + ' !min-h-10'} disabled={roomWritesDisabled}
                   aria-label={'Edit room: ' + roomLabel(room.name)} onClick={() => {
@@ -1218,16 +1301,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
           <div className="mt-3 space-y-3 text-[13px] text-muted">
             <p>Open the board screen on the classroom device in its own browser profile. Generate a short connection code and approve it from the room directory.</p>
             <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>Board screen <ArrowRight size={15}/></Link>
-            <details className="border-t border-line pt-3">
-              <summary className="cursor-pointer font-semibold">Legacy class login</summary>
-              <p className="mt-2">Only for boards that already use a class account. Select the class before issuing a replacement password.</p>
-              <select aria-label="Legacy board class" className={input + ' mt-2'} value={selected?.id || ''} onChange={(e) => {
-                setScheduleParams(previous => classroomDestination(previous, setupSection, e.target.value), { replace: true })
-              }}>
-                {classes.map((klass) => <option key={klass.id} value={klass.id}>{klass.name}</option>)}
-              </select>
-              <button type="button" className={outline + ' mt-2'} onClick={credential} disabled={Boolean(busy) || !ready || !selected}><LockKeyhole size={15}/> Issue / rotate class password</button>
-            </details>
           </div>
         </details>
         {roomFormOpen && <RoomDialog title="Add teaching room" onClose={closeRoomForm}>

@@ -59,7 +59,7 @@ test('teacher, room and board readiness is not misreported due to a day without 
   assert.doesNotMatch(component, /complete: false/)
   assert.doesNotMatch(component, /\{setupReadyCount\} of 4 ready/)
   assert.match(component, /Teacher[s]? manage their PIN from their own account/)
-  assert.match(component, /Legacy class login/)
+  assert.doesNotMatch(component, /Legacy class login/)
   assert.match(component, /Pairing remains valid after setup, but does not guarantee the board is currently online/)
 })
 

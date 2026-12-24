@@ -163,6 +163,76 @@ def launch_room_shift(*, coordinator, shift, room, now=None, expected=None):
             "expires_at": now + timedelta(seconds=ttl)}
 
 
+@transaction.atomic
+def prepare_immediate_class(*, coordinator, institution, classroom, room,
+                            teacher_id, subject, duration, expected_date, now=None):
+    """A room-bound, single-date lesson using the normal teacher/QR/PIN gates."""
+    from .weekly_routines import create_weekly_routine, ensure_weekly_day, _room_occupying_shifts
+    require_coordinator(coordinator, institution)
+    classroom = Classroom.objects.select_for_update().get(pk=classroom.pk, organization=institution)
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk, institution=institution)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
+    now = now or timezone.now()
+    local = now.astimezone(DAY_ZONE)
+    day = local.date()
+    if expected_date != day.isoformat():
+        raise ValidationError("The date changed. Refresh today's classes.")
+    if type(duration) is not int or not 15 <= duration <= 120:
+        raise ValidationError("Choose a duration between 15 and 120 minutes.")
+    if not isinstance(subject, str) or not subject.strip() or len(subject.strip()) > 80:
+        raise ValidationError("Enter a lesson name (1–80 characters).")
+    if not teacher_id:
+        raise ValidationError("Choose an assigned teacher.")
+    if not room.enabled or not room.classrooms.filter(pk=classroom.pk).exists():
+        raise ValidationError("Assign this class to the room first.")
+    session = RoomDeviceSession.objects.filter(
+        room=room, device_generation=room.generation, revoked_at__isnull=True,
+        expires_at__gt=now,
+    ).order_by("-created_at").first()
+    if not session or not valid_room_session(session, now=now):
+        raise ValidationError("Connect this board first.")
+    from django.db.models import Q
+    from .models import ShiftTeachingState
+    # An over-running lesson must never be replaced by an immediate opening.
+    if ShiftTeachingState.objects.filter(
+        Q(room_session__room=room) | Q(shift__classroom=classroom),
+        current_teacher__isnull=False,
+    ).exists():
+        raise ValidationError("A teacher is still using this board or class. End that lesson first.")
+    start = local.replace(second=0, microsecond=0)
+    end = start + timedelta(minutes=duration)
+    if end.date() != day:
+        raise ValidationError("Choose a duration that ends before midnight.")
+    occupying = _room_occupying_shifts(room).filter(
+        opens_at__lt=end, closes_at__gt=start,
+    ).exclude(status__in=[ClassShift.Status.CANCELLED, ClassShift.Status.CLOSED])
+    if occupying.exists() or ClassShift.objects.filter(
+        classroom=classroom, opens_at__lt=end, closes_at__gt=start,
+    ).exclude(status=ClassShift.Status.CANCELLED).exists():
+        raise ValidationError("A lesson already occupies this time. Use today's existing opening or choose a shorter duration.")
+    rule = create_weekly_routine(
+        coordinator=coordinator, institution=institution,
+        values={
+            "class_id": str(classroom.pk), "room_id": str(room.pk),
+            "teacher_id": teacher_id, "subject": subject.strip(),
+            "label": subject.strip()[:72] + " · " + start.strftime("%H:%M"),
+            "weekdays": [day.weekday()], "start_time": start.time(), "end_time": end.time(),
+            "effective_from": day.isoformat(), "effective_until": day.isoformat(),
+            "auto_prepare": True, "enabled": True,
+        },
+    )
+    # Only the new rule is materialized here; do not acquire other classroom locks.
+    ensure_weekly_day(classroom=classroom, room=room, now=now, routine_id=rule["id"])
+    shift = ClassShift.objects.filter(weekly_routine_id=rule["id"], local_date=day).first()
+    if shift is None or not paired_room_launch_ready(shift=shift, room_session=session, now=now):
+        raise ValidationError("Could not prepare this opening. Check the existing timetable and board.")
+    return {"shift_id": str(shift.pk), "room_id": str(room.pk), "room_name": room.name,
+            "class_id": str(classroom.pk), "local_date": day.isoformat(), "launch_ready": True,
+            "requires_approval": not room_day_approved(room_session=session, day=day, now=now)}
+
+
+
 def finish_room_launch(*, shift, room_session):
     if room_session:
         cache.delete(_key(shift.pk, room_session.pk))

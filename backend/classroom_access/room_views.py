@@ -14,7 +14,7 @@ from django.utils import timezone
 from rest_framework import status
 
 from .lobby_services import create_shift_activation_challenge, issue_manual_activation_code
-from .room_launch import launch_room_shift, day_launch_preview, launch_institution_day
+from .room_launch import launch_room_shift, day_launch_preview, launch_institution_day, prepare_immediate_class
 from .lobby_views import (
     ClassOnlyAPIView, _clear_cookie, _count_attempt, no_store_response,
 )
@@ -190,6 +190,27 @@ class CoordinatorDayLaunchView(CoordinatorAccessView):
             expected_date=nepal_day(now).isoformat(),
         )
         return no_store_response(result, status.HTTP_202_ACCEPTED)
+
+
+class CoordinatorImmediateClassView(CoordinatorAccessView):
+    def post(self, request, org_id, room_id, class_id):
+        from uuid import UUID
+        org = self.org(request, org_id)
+        classroom = self.classroom(request, org_id, class_id)
+        room = get_object_or_404(RoomDevice, pk=room_id, institution=org)
+        try:
+            teacher_id = UUID(str(request.data.get("teacher_id")))
+        except (ValueError, TypeError):
+            return no_store_response({"detail": "Choose an assigned teacher."}, status.HTTP_400_BAD_REQUEST)
+        try:
+            result = prepare_immediate_class(
+                coordinator=request.user, institution=org, classroom=classroom, room=room,
+                teacher_id=teacher_id, subject=request.data.get("subject"),
+                duration=request.data.get("duration"), expected_date=request.data.get("expected_date"),
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response(result, status.HTTP_201_CREATED)
 
 
 class CoordinatorRoomShiftLaunchView(CoordinatorAccessView):
