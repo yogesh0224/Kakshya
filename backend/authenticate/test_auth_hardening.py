@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.cache import cache
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from django.utils.encoding import force_bytes
@@ -153,7 +153,7 @@ class PasswordResetRaceTests(TransactionTestCase):
                 result = client.post("/api/auth/password-reset/confirm/", {**proof, "password": password}, format="json")
                 return result.status_code, password
             finally:
-                close_old_connections()
+                connections["default"].close()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(attempt, ("Replacement-Horse-82!", "Another-Horse-93!")))
