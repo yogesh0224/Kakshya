@@ -20,7 +20,7 @@ export default function BoardTeacherResourceStage({
   onSelectResource, materials, onInkChanged,
   resourceInk, onResourceInkChange, resourcePages, onResourcePagesChange,
   captureTargetKey = '', onSettledCapture = null,
-  focusMode = false, inkSettings, dockTarget,
+  focusMode = false, inkSettings, dockTarget, boardOptions,
 }) {
   const pages = resourcePages
   const setPages = onResourcePagesChange
@@ -113,6 +113,11 @@ export default function BoardTeacherResourceStage({
       [id]: Math.max(1, Math.min(count, (previous[id] || 1) + step)),
     }))
   }, [id, count])
+  const goToPage = useCallback((target) => {
+    const next = Number(target)
+    if (!id || !Number.isInteger(next) || next < 1 || next > count) return
+    setPages(previous => ({...previous, [id]: next}))
+  }, [id, count, setPages])
   const setViewport = useCallback((viewport) => {
     if (!id) return
     setViewports((previous) => ({
@@ -135,13 +140,13 @@ export default function BoardTeacherResourceStage({
     (active ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
   }>
     <PresenterToolbar
-      mode="resource" classroom boardDock boardActive={active} dockTarget={dockTarget} resource={resource}
+      mode="resource" classroom boardDock boardActive={active} dockTarget={dockTarget} boardOptions={boardOptions} resource={resource}
       focusMode={focusMode} palmErase={palmErase} onPalmEraseChange={setPalmErase}
       resources={materials} boards={[]}
       activeId={id} activeBoardId=""
       onSelectResource={(selectedId) => onSelectResource('select', selectedId)}
       onSelectBoard={onWhiteboard}
-      page={page} onPrevious={() => move(-1)} onNext={() => move(1)}
+      page={page} onGoToPage={goToPage} onPrevious={() => move(-1)} onNext={() => move(1)}
       boardName="" boardIndex={0} boardCount={0}
       onPreviousBoard={() => {}} onNextBoard={() => {}}
       onNewBoard={() => {}}

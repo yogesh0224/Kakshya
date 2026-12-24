@@ -1322,39 +1322,59 @@ textarea.ui-control {
 }
 
 
-/* Shared board: exactly one lower control strip. On a small viewport,
-   the control strip scrolls horizontally instead of consuming another row. */
-.board-session-dock { display:flex; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:8px; min-height:58px; padding:5px 10px; box-shadow:0 -2px 10px #182b4412; }
-.board-session-navigation, .board-session-actions { flex:none; gap:3px; white-space:nowrap; }
-.board-drawing-controls { flex:1; min-width:0; }
-.board-ink-row { display:flex; flex-wrap:nowrap; justify-content:center; gap:5px; min-height:46px; }
-.board-ink-tools { flex:none; flex-wrap:nowrap; gap:4px; padding:0; overflow:visible; }
-.board-ink-tools > * { flex-shrink:0; }
-.board-ink-tools > div { border:0; background:transparent; padding:0; gap:1px; }
-.board-ink-dock button, .board-nav-button { min-height:44px; min-width:44px; }
-.board-ink-dock button svg { width:20px; height:20px; }
-.board-ink-dock button[aria-pressed="true"][aria-label*="fit"], .board-ink-dock button[aria-pressed="true"][aria-label="Fit document width"] {background:#e8f0ff;color:#155eef;}
-.board-nav-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:8px; padding:0 8px; font-size:13px; font-weight:600; color:#344054; border:1px solid transparent; }
-.board-nav-button:hover { background:#f1f5f9; }
-.board-nav-button[aria-pressed="true"] { color:#155eef; background:#e8f0ff; }
-.board-nav-button:focus-visible { outline:2px solid #155eef; outline-offset:2px; }
-.board-nav-button:disabled { opacity:.4; cursor:not-allowed; }
-.board-finish-compact { display:none; }
-.board-present-only { display:inline-flex; gap:4px; align-items:center; font-size:11px; }
-@media (max-width: 1700px) {
- .board-dock-label, .board-finish-wide, .board-ink-dock .lesson-new-sheet-label, .board-ink-dock .lesson-style-label { display:none; }
- .board-finish-compact { display:inline-flex; }
- .board-ink-dock button[aria-label="Whiteboard background"] span { display:none; }
- .board-ink-dock button[aria-label="Whiteboard background"] { padding:0 7px; }
- .board-ink-dock button[aria-label="Reset zoom and fit presentation"] { min-width:57px; }
- .board-ink-dock .lesson-sheet-count { min-width:36px; }
- .board-session-dock { gap:4px; }
+/* Smartboard dock prioritizes labelled surfaces and the handover action.
+   Optional actions live in a popover; no control strip scroll or wrapping. */
+.board-session-dock { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px; min-height:58px; padding:5px 8px; box-shadow:0 -2px 10px #182b4412; }
+.board-session-navigation, .board-session-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:3px; white-space:nowrap; min-width:0; }
+.board-drawing-controls { min-width:0; }
+.board-compact-controls { display:flex; flex-wrap:nowrap; align-items:center; justify-content:center; gap:5px; }
+.board-primary-tools, .board-page-controls { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; }
+.board-primary-tools > *, .board-page-controls > *, .board-more-trigger { flex-shrink:0; }
+.board-tool-button, .board-nav-button { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:44px; min-width:44px; border-radius:8px; padding:0 7px; font-size:13px; font-weight:600; color:#344054; white-space:nowrap; border:1px solid transparent; }
+.board-tool-button:hover, .board-nav-button:hover {background:#f1f5f9;}
+.board-tool-button[aria-pressed="true"], .board-nav-button[aria-pressed="true"] {background:#e8f0ff;color:#155eef;}
+.board-primary-tools button[aria-label="Pen"][aria-pressed="true"], .board-primary-tools button[aria-label="Eraser"][aria-pressed="true"], .board-primary-tools button[aria-label="Highlighter"][aria-pressed="true"], .board-primary-tools button[aria-label="Move canvas"][aria-pressed="true"] {background:#155eef;color:white;}
+.board-tool-button:disabled, .board-nav-button:disabled {opacity:.4;cursor:not-allowed;}
+.board-material-trigger {padding-inline:8px;}
+.board-page-count {min-width:48px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:#344054;white-space:nowrap;}
+.board-style-trigger {min-width:44px;min-height:44px;padding-inline:6px;gap:4px;}
+.board-style-trigger svg {width:14px;height:14px;}
+.board-theme-direct button {min-width:44px;min-height:44px;padding:0 6px;}
+.board-theme-direct button span {display:none;}
+.board-theme-direct button svg {width:18px;height:18px;}
+.board-present-only {display:inline-flex;gap:4px;align-items:center;font-size:11px;}
+.board-menu-page-controls {display:none;}
+@media (max-width: 1199px) {
+ .board-present-only > span {display:none;}
+ .board-fullscreen-direct {display:none;}
+ .board-compact-controls {gap:3px;}
+ .board-fit-direct {display:none;}
+ .board-more-trigger > span {display:none;}
 }
-@media (max-width: 1350px) {
- .board-session-dock { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; justify-content:flex-start; }
- .board-drawing-controls { flex:none; margin-inline:auto; }
+@media (max-width: 999px) {
+ .board-secondary-direct, .board-theme-direct {display:none;}
+ .board-new-direct > span {display:none;}
+ .board-save-status .save-indicator-label {display:none;}
+ .board-session-navigation .board-nav-button svg, .board-material-trigger > svg:first-child {display:none;}
+ .board-session-dock {gap:4px;padding-inline:5px;}
 }
-
+@media (max-width: 759px) {
+ .board-new-direct {display:none;}
+ .board-page-controls {display:none;}
+ .board-menu-page-controls {display:block;}
+ .board-present-only {display:none;}
+}
+@media (max-width: 559px) {
+ .board-save-status {display:none;}
+ .board-primary-tools > .board-tool-button {display:none;}
+ .board-style-trigger svg {display:none;}
+ .board-material-trigger > svg {display:none;}
+ .board-material-trigger {padding-inline:5px;}
+ .board-session-navigation .board-nav-button {padding-inline:5px;font-size:12px;}
+ .board-session-actions > button {padding-inline:7px;font-size:12px;}
+ .board-compact-controls {gap:1px;}
+ .board-session-dock {gap:2px;padding-inline:3px;}
+}
 /* Saved lessons: a reading canvas, not another dashboard. */
 .memory-reader {background:#e7ebf0;}
 .memory-reader .memory-content {border:0; border-radius:0; background-color:#e7ebf0;}

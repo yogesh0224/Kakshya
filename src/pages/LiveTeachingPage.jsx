@@ -26,6 +26,7 @@ import {
   MicOff,
   Minus,
   MousePointer2,
+  MoreHorizontal,
   Pencil,
   Plus,
   Presentation,
@@ -66,6 +67,7 @@ import { retryTeachingSaves } from '../lib/teachingSaveRetry'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
 import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
 import {
+  WHITEBOARD_BACKGROUNDS,
   normalizeWhiteboardBackground,
   whiteboardBackgroundStyle,
   isDarkWhiteboardBackground,
@@ -1227,6 +1229,7 @@ export function PresenterToolbar({
   boardDock = false,
   boardActive = true,
   dockTarget = null,
+  boardOptions = null,
   palmErase = false,
   onPalmEraseChange,
   focusMode = false,
@@ -1245,6 +1248,7 @@ export function PresenterToolbar({
   navigationDisabled = false,
   page,
   onPrevious,
+  onGoToPage,
   onNext,
   boardName,
   boardIndex,
@@ -1296,11 +1300,13 @@ export function PresenterToolbar({
   const styleOpen = stylePopover.open
   const setStyleOpen = stylePopover.setOpen
   const styleButtonRef = stylePopover.triggerRef
+  const optionsPopover = useTeachingPopover({ width: 352, align: 'end' })
   // Tool changes also arrive via keyboard shortcuts and stage controls,
   // not only this toolbar's buttons. Never leave a stale style panel open.
   useEffect(() => {
     setStyleOpen(false)
   }, [activeTool, mode, boardActive])
+  useEffect(() => { optionsPopover.setOpen(false) }, [mode, boardActive])
   const palette = activeTool === 'highlight' ? HIGHLIGHT_COLORS : boardDock ? BOARD_PEN_COLORS : PEN_COLORS
   const selectedColor = activeTool === 'highlight' ? highlightColor : penColor
   const sizes = drawingTool ? boardDock && activeTool === 'pen'
@@ -1332,9 +1338,97 @@ export function PresenterToolbar({
     else onPenSizeChange(value)
   }
 
+  const styleTrigger = resizableTool && annotationEnabled ? (
+          <button
+            type="button"
+            ref={styleButtonRef}
+            onClick={() => setStyleOpen((open) => !open)}
+            aria-expanded={styleOpen}
+            aria-controls="live-ink-style-controls"
+            aria-label={activeTool === 'eraser' ? 'Eraser size' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
+            className={(boardDock ? 'board-style-trigger ' : '') + 'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
+              (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
+          >
+            {activeTool === 'eraser'
+              ? <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[10px]" aria-hidden="true">{eraserRadius}</span>
+              : <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />}
+            <span className={boardDock ? "board-size-label" : "lesson-style-label"}>{boardDock ? (activeTool === 'eraser' ? String(eraserRadius) : String(selectedSize)) : activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
+          </button>
+        ) : null
+  const boardToolButton = ([id, Icon, label]) => <button key={id} type="button"
+    aria-label={label} aria-pressed={activeTool === id} title={label}
+    className={'board-tool-button focus-ring ' + (id === 'pan' || id === 'highlight' ? 'board-secondary-direct ' : '')}
+    onClick={() => onToolChange(id)}><Icon size={21}/></button>
+  const boardMenuAction = (label, action, disabled = false, pressed = undefined) => <button type="button"
+    disabled={disabled} aria-pressed={pressed}
+    className="focus-ring min-h-11 rounded-lg border border-line px-2 py-1 text-sm font-medium text-ink hover:bg-subtle disabled:opacity-40"
+    onClick={() => { optionsPopover.close(true); action?.() }}>{label}</button>
+  const boardPageControls = (compact = false) => <div className={compact ? "board-page-controls" : "flex items-center justify-between gap-2"}>
+    <button type="button" className="board-tool-button focus-ring" aria-label={paged ? 'Previous page' : 'Previous whiteboard sheet'}
+      onClick={paged ? onPrevious : onPreviousBoard} disabled={paged ? page <= 1 : boardIndex <= 0}><ChevronLeft size={20}/></button>
+    <span className="board-page-count" aria-label={paged ? 'Current material page' : 'Current whiteboard sheet'}>{paged ? page + '/' + resource.total : (boardIndex + 1) + '/' + boardCount}</span>
+    <button type="button" className="board-tool-button focus-ring" aria-label={paged ? 'Next page' : 'Next whiteboard sheet'}
+      onClick={paged ? onNext : onNextBoard} disabled={paged ? page >= resource.total : boardIndex >= boardCount - 1}><ChevronRight size={20}/></button>
+  </div>
+  const physicalBoardControls = <div className="board-compact-controls">
+    <div className="board-primary-tools">
+      {tools.filter(([id]) => ['pen', 'eraser', 'pan', 'highlight'].includes(id)).map(boardToolButton)}
+      {styleTrigger}
+      <button type="button" className="board-tool-button board-secondary-direct focus-ring" onClick={onUndo}
+        disabled={!canUndo} aria-label="Undo annotation" title="Undo"><Undo2 size={20}/></button>
+      {mode === 'resource' && <button type="button" className="board-fit-direct board-tool-button focus-ring" onClick={onFitView}
+        aria-label="Reset zoom and fit presentation" aria-pressed={boardFit === 'page'} title="Fit entire page">Fit page</button>}
+      {boardPaged && <div className="board-theme-direct"><WhiteboardBackgroundPicker
+        value={boardBackground} onChange={onBoardBackgroundChange}
+        disabled={backgroundUpdating || navigationDisabled || !boardActive} active={boardActive}/></div>}
+      {boardPaged && <button type="button" className="board-new-direct board-tool-button focus-ring" aria-label="New sheet" title="New sheet" onClick={onNewBoard}><Plus size={20}/><span>Sheet</span></button>}
+    </div>
+    {(paged || boardPaged) && boardPageControls(true)}
+    <button ref={optionsPopover.triggerRef} type="button" className="board-more-trigger board-tool-button focus-ring"
+      aria-label="More board tools" title="More board tools" aria-expanded={optionsPopover.open} aria-haspopup="dialog"
+      onClick={() => optionsPopover.setOpen(open => !open)}><MoreHorizontal size={22}/><span>More</span></button>
+    <TeachingPopoverPanel popover={optionsPopover} label="Board tools and view" id="board-more-tools">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between"><h2 className="text-sm font-semibold text-ink">Board tools</h2><button type="button" className="focus-ring rounded-md px-2 py-2 text-sm text-brand" onClick={() => optionsPopover.close(true)}>Done</button></div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {tools.map(([id, , label]) => <button key={id} type="button" aria-pressed={activeTool === id} className={'focus-ring min-h-11 rounded-lg border px-2 text-sm font-medium ' + (activeTool === id ? 'border-brand bg-brand-soft text-brand' : 'border-line text-ink')} onClick={() => { optionsPopover.close(true); onToolChange(id) }}>{label}</button>)}
+          {boardMenuAction('Undo', onUndo, !canUndo)}
+          {boardMenuAction('Redo', onRedo, !canRedo)}
+          {boardMenuAction('Clear annotations', onClear, !canUndo)}
+        </div>
+        {mode === 'resource' && <div className="border-t border-line pt-3 space-y-2"><h3 className="text-xs font-semibold text-muted">Presentation</h3>
+          <div className="grid grid-cols-2 gap-1.5">
+            {boardMenuAction('Fit entire page', onFitView, false, boardFit === 'page')}
+            {boardMenuAction('Fit width', onFitWidthView, false, boardFit === 'width')}
+            {boardMenuAction('Zoom out', onZoomOut, viewZoom <= 0.75)}
+            {boardMenuAction('Zoom in', onZoomIn, viewZoom >= maxViewZoom)}
+          </div>
+          {paged && <form className="flex items-end gap-2" onSubmit={event => {
+            event.preventDefault()
+            const value = Number(new FormData(event.currentTarget).get('page'))
+            if (Number.isInteger(value) && value >= 1 && value <= resource.total) { onGoToPage?.(value); optionsPopover.close(true) }
+          }}><label className="min-w-0 flex-1 text-xs font-medium text-muted">Go to page (1–{resource.total})<input key={page} name="page" type="number" min={1} max={resource.total} step={1} defaultValue={page} required className="focus-ring mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm text-ink"/></label><button type="submit" className="focus-ring h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-white">Go</button></form>}
+        </div>}
+        {boardPaged && <div className="border-t border-line pt-3 space-y-2">
+          <label className="block text-xs font-semibold text-muted">Whiteboard background<select aria-label="Board theme" value={normalizeWhiteboardBackground(boardBackground)} disabled={backgroundUpdating || navigationDisabled} onChange={event => onBoardBackgroundChange?.(event.target.value)} className="focus-ring mt-1 h-11 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink">{WHITEBOARD_BACKGROUNDS.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</select></label>
+          {boardMenuAction('New sheet', onNewBoard)}
+        </div>}
+        {(paged || boardPaged) && <div className="board-menu-page-controls border-t border-line pt-2">{boardPageControls()}</div>}
+        <div className="grid grid-cols-2 gap-1.5 border-t border-line pt-3">
+          {boardMenuAction(boardOptions?.fullscreen ? 'Exit full screen' : 'Full screen', boardOptions?.onFullscreen)}
+          {boardMenuAction('Shortcuts', boardOptions?.onHelp)}
+        </div>
+        {boardOptions?.saveState && <TeachingSaveIndicator state={boardOptions.saveState} compact/>}
+        {boardOptions?.presentOnly && <p className="text-xs text-attention">Present only · material not saved to Class Memory</p>}
+      </div>
+    </TeachingPopoverPanel>
+  </div>
+
   const toolbar = (
     <div className={boardDock ? "board-ink-dock min-w-0" : "shrink-0 border-b border-[#DDE4EE] bg-white [container:lesson/inline-size]"}
       data-presentation-focus-toolbar={focusMode ? '' : undefined}>
+    {boardDock ? physicalBoardControls : (
     <div className={'flex items-center justify-between gap-3 ' +
       (boardDock ? 'board-ink-row min-h-[54px] ' : focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'lesson-toolbar min-h-[58px] px-3 py-2 ')}>
       <div className={focusMode || boardDock ? 'hidden' : 'min-w-0 max-w-[300px]'}>
@@ -1408,24 +1502,7 @@ export function PresenterToolbar({
           ))}
         </div>
 
-        {resizableTool && annotationEnabled ? (
-          <button
-            type="button"
-            ref={styleButtonRef}
-            onClick={() => setStyleOpen((open) => !open)}
-            aria-expanded={styleOpen}
-            aria-controls="live-ink-style-controls"
-            aria-label={activeTool === 'eraser' ? 'Eraser size' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
-            className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
-              (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
-          >
-            {activeTool === 'eraser'
-              ? <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[10px]" aria-hidden="true">{eraserRadius}</span>
-              : <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />}
-            <span className={boardDock ? "board-size-label" : "lesson-style-label"}>{boardDock ? (activeTool === 'eraser' ? 'Size ' + eraserRadius : 'Size ' + selectedSize) : activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
-            <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
-          </button>
-        ) : null}
+        {styleTrigger}
 
         {mode === 'resource' ? (
           <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
@@ -1575,6 +1652,7 @@ export function PresenterToolbar({
       </div>
       {focusMode && !boardDock ? focusPinnedControls : null}
     </div>
+    )}
     {resizableTool && annotationEnabled && styleOpen && boardActive ? (
       <TeachingPopoverPanel id="live-ink-style-controls" popover={stylePopover}
         label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}>

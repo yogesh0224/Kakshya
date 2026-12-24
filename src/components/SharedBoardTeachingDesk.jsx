@@ -1,6 +1,6 @@
 import EndTeachingSessionDialog from './EndTeachingSessionDialog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Keyboard, Maximize2, Minimize2, Pencil, Presentation, X } from 'lucide-react'
+import { AlertTriangle, Maximize2, Minimize2, NotebookTabs, X } from 'lucide-react'
 import TeachingSurfaceSwitcher from './TeachingSurfaceSwitcher'
 import TeachingSaveIndicator from './TeachingSaveIndicator'
 import BoardTeacherResourceStage from './BoardTeacherResourceStage'
@@ -502,10 +502,12 @@ export default function SharedBoardTeachingDesk({
 
   const canFinish = !busy && !offline && memoryReady && !finishing && saveState !== 'error'
   const elapsedLabel = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
-  const goToMaterial = () => {
-    if (selectedResource) onMaterialEvent('select', selectedResource.id)
-    else if (materials.length === 1) onMaterialEvent('select', materials[0].id)
-    else materialsButtonRef.current?.click()
+  const boardOptions = {
+    onHelp: () => setHelpOpen(true),
+    onFullscreen: presentationFocus ? exitPresentationFocus : enterPresentationFocus,
+    fullscreen: presentationFocus,
+    saveState: visibleSaveState,
+    presentOnly: mode === 'resource' && selectedResource?.visibility === 'present-only',
   }
 
   return <div ref={rootRef} className="live-room-enter flex h-screen supports-[height:100dvh]:h-dvh min-h-0 w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
@@ -532,7 +534,7 @@ export default function SharedBoardTeachingDesk({
       {memoryReady && <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <main aria-label="Shared classroom teaching desk" className={(mode === 'whiteboard' ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#F5F7FA]'}>
           <PresenterToolbar
-            mode="whiteboard" classroom boardDock boardActive={mode === 'whiteboard'} dockTarget={dockTarget}
+            mode="whiteboard" classroom boardDock boardActive={mode === 'whiteboard'} dockTarget={dockTarget} boardOptions={boardOptions}
             focusMode={presentationFocus && mode === 'whiteboard'}
             palmErase={palmErase} onPalmEraseChange={setPalmErase}
             resource={null} resources={materials} boards={sheets}
@@ -588,7 +590,7 @@ export default function SharedBoardTeachingDesk({
           resourcePages={resourcePages} onResourcePagesChange={setResourcePages}
           captureTargetKey={captureTargetKey} onSettledCapture={recordSettledView}
           focusMode={presentationFocus && mode === 'resource'}
-          inkSettings={inkSettings} dockTarget={dockTarget}
+          inkSettings={inkSettings} dockTarget={dockTarget} boardOptions={boardOptions}
         />
       </div>}
       <nav aria-label="Classroom board controls" className="board-session-dock shrink-0 border-t border-line bg-white px-3 py-1.5">
@@ -602,17 +604,16 @@ export default function SharedBoardTeachingDesk({
             onSelectBoard={(id) => { setActiveId(id); setMode('whiteboard') }}
             disabled={!memoryReady}
           />
-          <button type="button" className="board-nav-button" disabled={!memoryReady || !materials.length} aria-label="Present" title="Present material" aria-pressed={mode === 'resource'} onClick={goToMaterial}><Presentation size={20}/><span className="board-dock-label">Present</span></button>
-          <button type="button" className="board-nav-button" disabled={!memoryReady} aria-label="Whiteboard" title="Whiteboard" aria-pressed={mode === 'whiteboard'} onClick={() => setMode('whiteboard')}><Pencil size={20}/><span className="board-dock-label">Whiteboard</span></button>
+          <button type="button" className="board-nav-button" disabled={!memoryReady} aria-label="Whiteboard" title="Whiteboard" aria-pressed={mode === 'whiteboard'} onClick={() => setMode('whiteboard')}><NotebookTabs size={20}/><span>Whiteboard</span></button>
         </div>
         <div className="board-drawing-controls min-w-0" ref={setDockTarget}/>
         <div className="board-session-actions flex shrink-0 items-center gap-1">
           {mode === 'resource' && selectedResource?.visibility === 'present-only' && <span role="status" aria-label="Present only · not saved to Class Memory" title="Present only · not saved to Class Memory" className="board-present-only text-attention"><AlertTriangle size={17}/><span>Present only</span></span>}
           <span className="board-save-status" title={elapsedLabel}><TeachingSaveIndicator state={visibleSaveState} compact/></span>
-          <button type="button" className="board-nav-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setHelpOpen(true)}><Keyboard size={20}/></button>
-          {presentationFocus ? <button type="button" className="board-nav-button" ref={focusExitButtonRef} aria-label="Exit presentation focus" onClick={exitPresentationFocus}><Minimize2 size={20}/><span className="sr-only">Exit focus</span></button>
-            : <button type="button" className="board-nav-button" aria-label="Enter presentation focus" onClick={enterPresentationFocus}><Maximize2 size={20}/><span className="sr-only">Full screen</span></button>}
-          <button type="button" className="focus-ring min-h-12 rounded-lg bg-danger-strong px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!canFinish} onClick={() => setEndOpen(true)} aria-label="Finish & hand over" title="Finish & hand over"><span className="board-finish-wide">Finish &amp; hand over</span><span className="board-finish-compact">Finish</span></button>
+
+          {presentationFocus ? <button type="button" className="board-nav-button board-fullscreen-direct" ref={focusExitButtonRef} aria-label="Exit presentation focus" onClick={exitPresentationFocus}><Minimize2 size={20}/><span className="sr-only">Exit focus</span></button>
+            : <button type="button" className="board-nav-button board-fullscreen-direct" aria-label="Enter presentation focus" onClick={enterPresentationFocus}><Maximize2 size={20}/><span className="sr-only">Full screen</span></button>}
+          <button type="button" className="focus-ring min-h-12 rounded-lg bg-danger-strong px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!canFinish} onClick={() => setEndOpen(true)} aria-label="Finish & hand over" title="Finish & hand over">Finish</button>
         </div>
       </nav>
     </div>

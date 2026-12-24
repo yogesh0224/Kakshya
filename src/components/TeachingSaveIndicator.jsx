@@ -23,7 +23,7 @@ export default function TeachingSaveIndicator({ state, compact = false }) {
         (failed ? 'bg-danger-soft text-danger' : saved ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted') +
         (compact ? '' : ' sm:text-[12px]')}>
       <Icon size={13} aria-hidden="true" />
-      {failed ? 'Save issue' : saved ? 'Saved' : waiting ? 'Syncing…' : 'Saving…'}
+      <span className="save-indicator-label">{failed ? 'Save issue' : saved ? 'Saved' : waiting ? 'Syncing…' : 'Saving…'}</span>
     </span>
   )
 }

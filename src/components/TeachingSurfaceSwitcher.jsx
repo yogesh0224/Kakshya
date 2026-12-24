@@ -43,12 +43,12 @@ export default function TeachingSurfaceSwitcher({
         title="Switch lesson material or whiteboard sheet"
         onClick={() => popover.setOpen((current) => !current)}
         className={'focus-ring inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-[8px] border font-semibold text-ink hover:bg-subtle disabled:opacity-50 ' +
-          (touch ? 'min-h-12 max-w-[220px] border-line bg-white px-3 text-sm' : compact ? 'h-9 max-w-[190px] border-line bg-white px-2.5 text-[12px]'
+          (touch ? 'board-material-trigger min-h-11 border-line bg-white text-[13px]' : compact ? 'h-9 max-w-[190px] border-line bg-white px-2.5 text-[12px]'
             : 'border-transparent px-1.5 py-1 text-[13px] hover:border-line')}
       >
         {mode === 'whiteboard' ? <Pencil size={14} className="shrink-0 text-brand" aria-hidden="true" />
           : <FileText size={14} className="shrink-0 text-brand" aria-hidden="true" />}
-        <span className={touch ? "board-dock-label min-w-0 truncate" : "min-w-0 truncate"}>{title}</span>
+        <span className={touch ? "board-material-label whitespace-nowrap" : "min-w-0 truncate"}>{title}</span>
         <ChevronDown size={14} className="shrink-0 text-muted" aria-hidden="true" />
       </button>
       <TeachingPopoverPanel popover={popover} id={menuId} label="Choose teaching material or whiteboard">
