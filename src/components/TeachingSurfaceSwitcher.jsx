@@ -48,11 +48,11 @@ export default function TeachingSurfaceSwitcher({
       >
         {mode === 'whiteboard' ? <Pencil size={14} className="shrink-0 text-brand" aria-hidden="true" />
           : <FileText size={14} className="shrink-0 text-brand" aria-hidden="true" />}
-        <span className="min-w-0 truncate">{title}</span>
+        <span className={touch ? "board-dock-label min-w-0 truncate" : "min-w-0 truncate"}>{title}</span>
         <ChevronDown size={14} className="shrink-0 text-muted" aria-hidden="true" />
       </button>
       <TeachingPopoverPanel popover={popover} id={menuId} label="Choose teaching material or whiteboard">
-        <p className="mb-2 px-1 text-[13px] font-semibold text-ink">Choose material</p>
+        <p className="mb-2 px-1 text-[13px] font-semibold text-ink">Lesson materials</p>
         <div role="group" aria-label="Lesson materials" className="max-h-[min(42vh,360px)] space-y-1 overflow-y-auto">
           {resources.length ? resources.map((resource, index) => {
             const active = mode === 'resource' && String(activeId) === String(resource.id)
@@ -70,9 +70,9 @@ export default function TeachingSurfaceSwitcher({
         </div>
         {/* The Board button already opens the current board. Only show a
             separate sheet list when direct sheet selection actually helps. */}
-        {boards.length > 1 ? <>
+        {(touch ? boards.length > 0 : boards.length > 1) ? <>
         <div className="my-2 border-t border-line" />
-        <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Other whiteboard sheets</p>
+        <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Whiteboards</p>
         <div role="group" aria-label="Whiteboard sheets" className="max-h-[144px] space-y-1 overflow-y-auto">
           {boards.map((board, index) => {
             const active = mode === 'whiteboard' && String(activeBoardId) === String(board.id)

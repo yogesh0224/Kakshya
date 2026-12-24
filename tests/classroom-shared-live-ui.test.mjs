@@ -188,3 +188,12 @@ test('new shared sheets inherit the active sheet theme without changing earlier 
   assert.notEqual(next.id, previous.id)
   assert.deepEqual(next.strokes, [])
 })
+
+test('physical board keeps a single dock at scaled display widths', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  const desk = readFileSync(new URL('../src/components/SharedBoardTeachingDesk.jsx', import.meta.url), 'utf8')
+  assert.match(css, /\.board-session-dock\s*\{ display:flex; flex-wrap:nowrap;/)
+  assert.doesNotMatch(css, /\.board-session-dock[^}]*grid-template/)
+  assert.match(css, /\.board-session-dock\s*\{ overflow-x:auto;/)
+  assert.doesNotMatch(desk, /<header aria-label="Current lesson"/)
+})

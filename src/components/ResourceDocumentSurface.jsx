@@ -13,9 +13,39 @@ function pxPercent(value, total) {
 
 // Pure rendering only: preview loading and permission checks stay outside.
 const PptxSlide = memo(function PptxSlide({ preview, page }) {
+  const slideRef = useRef(null)
   const slide = preview.slides[Math.max(Math.min(page, preview.pageCount), 1) - 1]
   const width = preview.width || 12192000
   const height = preview.height || 6858000
+
+  useLayoutEffect(() => {
+    const node = slideRef.current
+    if (!node) return undefined
+    let active = true
+    const fitText = () => {
+      if (!active || !node.clientWidth) return
+      for (const box of node.querySelectorAll('[data-pptx-text-box]')) {
+        if (!box.clientHeight || !box.clientWidth) continue
+        const fits = () => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1
+        box.style.setProperty('--pptx-text-fit', '1')
+        if (fits()) continue
+        // Scale only this overflowing shape, never the whole slide.
+        let low = 0.15, high = 1
+        for (let i = 0; i < 9; i++) {
+          const scale = (low + high) / 2
+          box.style.setProperty('--pptx-text-fit', String(scale))
+          if (fits()) low = scale
+          else high = scale
+        }
+        box.style.setProperty('--pptx-text-fit', String(low))
+      }
+    }
+    fitText()
+    const observer = new ResizeObserver(fitText)
+    observer.observe(node)
+    document.fonts?.ready.then(fitText)
+    return () => { active = false; observer.disconnect() }
+  }, [slide, width, height])
 
   if (!slide) {
     return (
@@ -27,6 +57,7 @@ const PptxSlide = memo(function PptxSlide({ preview, page }) {
 
   return (
     <div
+      ref={slideRef}
       data-pptx-slide
       className="relative w-full overflow-hidden rounded-[10px] border border-[#DCE3EA] shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
       style={{
@@ -83,12 +114,14 @@ const PptxSlide = memo(function PptxSlide({ preview, page }) {
           return (
             <div
               key={'text-' + index}
+              data-pptx-text-box
               style={{
                 ...style,
                 overflow: 'hidden',
                 whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
                 lineHeight: 1.16,
-                fontSize: pptxTextSizeCqw(element.fontSize),
+                fontSize: 'calc(var(--pptx-text-fit, 1) * ' + pptxTextSizeCqw(element.fontSize) + ')',
                 fontWeight: element.bold ? 700 : 400,
                 fontStyle: element.italic ? 'italic' : 'normal',
                 color: element.color || '#172033',
@@ -103,7 +136,7 @@ const PptxSlide = memo(function PptxSlide({ preview, page }) {
                   }}>
                     {(paragraph.runs || []).map((run, runIndex) => (
                       <span key={'run-' + runIndex} style={{
-                        fontSize: pptxTextSizeCqw(run.fontSize ?? element.fontSize),
+                        fontSize: 'calc(var(--pptx-text-fit, 1) * ' + pptxTextSizeCqw(run.fontSize ?? element.fontSize) + ')',
                         fontWeight: run.bold == null ? (element.bold ? 700 : 400) : (run.bold ? 700 : 400),
                         fontStyle: run.italic == null ? (element.italic ? 'italic' : 'normal') : (run.italic ? 'italic' : 'normal'),
                         color: run.color || element.color || '#172033',

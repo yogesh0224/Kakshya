@@ -1322,47 +1322,49 @@ textarea.ui-control {
 }
 
 
-/* Shared physical boards: tools live at the lower edge, with touch targets
-   sized for an arm's-length display rather than a desktop mouse. */
-.board-ink-row { justify-content: center; flex-wrap: wrap; gap: 6px 12px; }
-.board-ink-tools > * { flex-shrink: 0; }
-.board-ink-dock button { min-height: 48px; min-width: 48px; }
-.board-ink-dock button svg { width: 21px; height: 21px; }
-.board-ink-dock button[aria-label="Whiteboard background"] { max-width: 210px; }
-.board-ink-tools { padding: 2px; scrollbar-width: thin; }
-.board-nav-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 9px; padding: 0 12px; font-size: 14px; font-weight: 600; color: #344054; border: 1px solid transparent; }
-.board-nav-button:hover { background: #fff; border-color: #dce4ef; }
-.board-nav-button[aria-pressed="true"] { color: #155eef; background: #e8f0ff; border-color: #bfd3fa; }
-.board-nav-button:focus-visible { outline: 2px solid #155eef; outline-offset: 2px; }
-.board-nav-button:disabled { opacity: .4; cursor: not-allowed; }
-@media (max-width: 780px) {
-  .board-ink-row { justify-content: flex-start; }
-  .board-ink-tools { flex-basis: 100%; }
-  .board-session-dock { justify-content: flex-start; }
-  .board-nav-button { padding: 0 8px; font-size: 12px; }
+/* Shared board: exactly one lower control strip. On a small viewport,
+   the control strip scrolls horizontally instead of consuming another row. */
+.board-session-dock { display:flex; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:8px; min-height:58px; padding:5px 10px; box-shadow:0 -2px 10px #182b4412; }
+.board-session-navigation, .board-session-actions { flex:none; gap:3px; white-space:nowrap; }
+.board-drawing-controls { flex:1; min-width:0; }
+.board-ink-row { display:flex; flex-wrap:nowrap; justify-content:center; gap:5px; min-height:46px; }
+.board-ink-tools { flex:none; flex-wrap:nowrap; gap:4px; padding:0; overflow:visible; }
+.board-ink-tools > * { flex-shrink:0; }
+.board-ink-tools > div { border:0; background:transparent; padding:0; gap:1px; }
+.board-ink-dock button, .board-nav-button { min-height:44px; min-width:44px; }
+.board-ink-dock button svg { width:20px; height:20px; }
+.board-ink-dock button[aria-pressed="true"][aria-label*="fit"], .board-ink-dock button[aria-pressed="true"][aria-label="Fit document width"] {background:#e8f0ff;color:#155eef;}
+.board-nav-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:8px; padding:0 8px; font-size:13px; font-weight:600; color:#344054; border:1px solid transparent; }
+.board-nav-button:hover { background:#f1f5f9; }
+.board-nav-button[aria-pressed="true"] { color:#155eef; background:#e8f0ff; }
+.board-nav-button:focus-visible { outline:2px solid #155eef; outline-offset:2px; }
+.board-nav-button:disabled { opacity:.4; cursor:not-allowed; }
+.board-finish-compact { display:none; }
+.board-present-only { display:inline-flex; gap:4px; align-items:center; font-size:11px; }
+@media (max-width: 1700px) {
+ .board-dock-label, .board-finish-wide, .board-ink-dock .lesson-new-sheet-label, .board-ink-dock .lesson-style-label { display:none; }
+ .board-finish-compact { display:inline-flex; }
+ .board-ink-dock button[aria-label="Whiteboard background"] span { display:none; }
+ .board-ink-dock button[aria-label="Whiteboard background"] { padding:0 7px; }
+ .board-ink-dock button[aria-label="Reset zoom and fit presentation"] { min-width:57px; }
+ .board-ink-dock .lesson-sheet-count { min-width:36px; }
+ .board-session-dock { gap:4px; }
+}
+@media (max-width: 1350px) {
+ .board-session-dock { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; justify-content:flex-start; }
+ .board-drawing-controls { flex:none; margin-inline:auto; }
 }
 
-/* One consolidated bottom dock on wide classroom displays. At laptop
-   widths the drawing row stays separately reachable without canvas overlap. */
-.board-session-dock { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px 14px; box-shadow: 0 -3px 15px #182b4410; }
-.board-ink-row { flex-wrap: nowrap; justify-content: center; gap: 6px; }
-.board-ink-tools { gap: 5px; padding: 1px; }
-.board-ink-tools > div { border: 0; background: transparent; padding: 0; gap: 2px; }
-.board-ink-dock button { min-width: 44px; min-height: 46px; }
-.board-session-navigation { grid-column: 1; }
-.board-drawing-controls { grid-column: 2; }
-.board-session-actions { grid-column: 3; justify-self: end; }
-.board-session-actions .board-nav-button { min-width: 44px; padding: 0 8px; }
-@media (max-width: 1599px) {
- .board-session-dock { grid-template-columns: minmax(0,1fr) auto; }
- .board-drawing-controls { grid-row: 1; grid-column: 1 / -1; }
- .board-session-navigation { grid-row: 2; grid-column: 1; }
- .board-session-actions { grid-row: 2; grid-column: 2; }
-}
-@media (max-width: 640px) {
- .board-session-dock { grid-template-columns: minmax(0,1fr); }
- .board-drawing-controls, .board-session-navigation, .board-session-actions {grid-column: 1;}
- .board-session-actions {grid-row: 3; justify-self: start; flex-wrap: wrap;}
- .board-ink-row {justify-content: flex-start;}
- .board-session-navigation {flex-wrap: wrap;}
+/* Saved lessons: a reading canvas, not another dashboard. */
+.memory-reader {background:#e7ebf0;}
+.memory-reader .memory-content {border:0; border-radius:0; background-color:#e7ebf0;}
+.memory-reader .memory-playback {order:3; margin:0; border:0; border-top:1px solid #dce2ea; border-radius:0; min-height:48px; padding:4px 8px; gap:4px; box-shadow:0 -2px 10px #182b4410;}
+.memory-reader .memory-playback button {border-color:transparent; }
+.memory-reader [aria-label="Study viewer"] {padding:0;}
+.memory-reader .memory-playback .memory-position {max-width:240px;}
+@media (max-width: 900px) {
+ .memory-reader .memory-playback .memory-position {max-width:110px;}
+ .memory-reader .memory-playback {flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; justify-content:flex-start;}
+ .memory-reader .memory-playback > div {flex:none; flex-wrap:nowrap; }
+ .memory-reader .memory-playback .memory-options {flex-wrap:nowrap; white-space:nowrap;}
 }

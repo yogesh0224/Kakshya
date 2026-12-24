@@ -1274,6 +1274,7 @@ export function PresenterToolbar({
   canRedo,
   viewZoom = 1,
   maxViewZoom = 2.5,
+  boardFit = null,
   onZoomIn,
   onZoomOut,
   onFitView,
@@ -1421,7 +1422,7 @@ export function PresenterToolbar({
             {activeTool === 'eraser'
               ? <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[10px]" aria-hidden="true">{eraserRadius}</span>
               : <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />}
-            <span className="lesson-style-label">{boardDock ? (activeTool === 'eraser' ? 'Size ' + eraserRadius : 'Size ' + selectedSize) : activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            <span className={boardDock ? "board-size-label" : "lesson-style-label"}>{boardDock ? (activeTool === 'eraser' ? 'Size ' + eraserRadius : 'Size ' + selectedSize) : activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
             <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
@@ -1442,6 +1443,7 @@ export function PresenterToolbar({
               type="button"
               onClick={onFitView}
               aria-label="Reset zoom and fit presentation"
+              aria-pressed={boardDock ? boardFit === 'page' : undefined}
               title="Reset zoom / fit presentation"
               className="focus-ring min-w-[58px] rounded-[8px] px-2 py-2 text-[11px] font-semibold tabular-nums text-[#42516A] hover:bg-white"
             >
@@ -1461,6 +1463,7 @@ export function PresenterToolbar({
               type="button"
               onClick={onFitWidthView}
               aria-label="Fit document width"
+              aria-pressed={boardDock ? boardFit === 'width' : undefined}
               title="Fit document to width (Shift+F)"
               className="focus-ring h-9 rounded-[8px] border-l border-line px-2 text-[11px] font-semibold text-[#42516A] hover:bg-white"
             >

@@ -515,18 +515,7 @@ export default function SharedBoardTeachingDesk({
       Saving the complete lesson to Class Memory. Keep this smartboard open until handoff is confirmed…
     </div>}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {!presentationFocus && <header aria-label="Current lesson" className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4 py-2 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true"/>
-          <h1 className="truncate text-sm font-semibold text-ink sm:text-base">{shift.class_name || 'Classroom'}</h1>
-          {shift.class_subject && <span className="hidden truncate border-l border-line pl-3 text-sm text-muted sm:block">{shift.class_subject}</span>}
-        </div>
-        <div className="min-w-0 truncate text-sm text-muted" title={mode === 'resource' ? selectedResource?.name : active.name}>
-          {mode === 'resource' ? selectedResource?.name : active.name}
-          {mode === 'resource' && selectedResource?.visibility === 'present-only' && <span className="ml-2 text-xs text-attention">Present only · not saved to Class Memory</span>}
-        </div>
-        <div className="flex shrink-0 items-center gap-3"><TeachingSaveIndicator state={visibleSaveState} compact/><span className="text-sm font-medium tabular-nums text-muted">{elapsedLabel}</span></div>
-      </header>}
+      <h1 className="sr-only">{shift.class_name || 'Classroom'} · {shift.class_subject || ''}</h1>
       {(error || offline) && <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] font-semibold text-danger">
         {error || 'Offline: new strokes remain on this screen until the server confirms a checkpoint. Do not close or hand over.'}
       </p>}
@@ -613,17 +602,17 @@ export default function SharedBoardTeachingDesk({
             onSelectBoard={(id) => { setActiveId(id); setMode('whiteboard') }}
             disabled={!memoryReady}
           />
-          <button type="button" className="board-nav-button" disabled={!memoryReady || !materials.length} aria-pressed={mode === 'resource'} onClick={goToMaterial}><Presentation size={20}/> Present</button>
-          <button type="button" className="board-nav-button" disabled={!memoryReady} aria-pressed={mode === 'whiteboard'} onClick={() => setMode('whiteboard')}><Pencil size={20}/> Whiteboard</button>
+          <button type="button" className="board-nav-button" disabled={!memoryReady || !materials.length} aria-label="Present" title="Present material" aria-pressed={mode === 'resource'} onClick={goToMaterial}><Presentation size={20}/><span className="board-dock-label">Present</span></button>
+          <button type="button" className="board-nav-button" disabled={!memoryReady} aria-label="Whiteboard" title="Whiteboard" aria-pressed={mode === 'whiteboard'} onClick={() => setMode('whiteboard')}><Pencil size={20}/><span className="board-dock-label">Whiteboard</span></button>
         </div>
         <div className="board-drawing-controls min-w-0" ref={setDockTarget}/>
         <div className="board-session-actions flex shrink-0 items-center gap-1">
-          {presentationFocus && mode === 'resource' && selectedResource?.visibility === 'present-only' && <span className="text-xs text-attention">Present only · not saved</span>}
-          {presentationFocus && <TeachingSaveIndicator state={visibleSaveState} compact/>}
+          {mode === 'resource' && selectedResource?.visibility === 'present-only' && <span role="status" aria-label="Present only · not saved to Class Memory" title="Present only · not saved to Class Memory" className="board-present-only text-attention"><AlertTriangle size={17}/><span>Present only</span></span>}
+          <span className="board-save-status" title={elapsedLabel}><TeachingSaveIndicator state={visibleSaveState} compact/></span>
           <button type="button" className="board-nav-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setHelpOpen(true)}><Keyboard size={20}/></button>
           {presentationFocus ? <button type="button" className="board-nav-button" ref={focusExitButtonRef} aria-label="Exit presentation focus" onClick={exitPresentationFocus}><Minimize2 size={20}/><span className="sr-only">Exit focus</span></button>
             : <button type="button" className="board-nav-button" aria-label="Enter presentation focus" onClick={enterPresentationFocus}><Maximize2 size={20}/><span className="sr-only">Full screen</span></button>}
-          <button type="button" className="focus-ring min-h-12 rounded-lg bg-danger-strong px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!canFinish} onClick={() => setEndOpen(true)}>{'Finish & hand over'}</button>
+          <button type="button" className="focus-ring min-h-12 rounded-lg bg-danger-strong px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!canFinish} onClick={() => setEndOpen(true)} aria-label="Finish & hand over" title="Finish & hand over"><span className="board-finish-wide">Finish &amp; hand over</span><span className="board-finish-compact">Finish</span></button>
         </div>
       </nav>
     </div>

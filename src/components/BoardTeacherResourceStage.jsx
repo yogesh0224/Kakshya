@@ -154,7 +154,7 @@ export default function BoardTeacherResourceStage({
       onUndo={undo} onRedo={redo} onClear={clear}
       canUndo={strokes.undo.length > 0 || strokes.strokes.length > 0}
       canRedo={strokes.redo.length > 0}
-      viewZoom={currentViewport.zoom} maxViewZoom={BOARD_MAX_ZOOM}
+      viewZoom={currentViewport.zoom} maxViewZoom={BOARD_MAX_ZOOM} boardFit={fit}
       onZoomOut={() => zoom(-0.25)} onZoomIn={() => zoom(0.25)}
       onFitView={fitPage}
       onFitWidthView={fitWidth}
