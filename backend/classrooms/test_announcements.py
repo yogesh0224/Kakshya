@@ -1,7 +1,7 @@
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
-from authenticate.models import User
+from authenticate.models import TeachingEntitlement, User
 from .models import ClassAnnouncement, Classroom, ClassMembership
 
 
@@ -11,6 +11,8 @@ class ClassAnnouncementApiTests(APITestCase):
         self.colleague = User.objects.create_user(username="colleague114", email="colleague114@example.com", display_name="Colleague", password="Test-Pass-114!")
         self.student = User.objects.create_user(username="student114", email="student114@example.com", display_name="Student", password="Test-Pass-114!")
         self.outsider = User.objects.create_user(username="outsider114", email="outsider114@example.com", display_name="Outsider", password="Test-Pass-114!")
+        for teacher in (self.teacher, self.colleague):
+            TeachingEntitlement.objects.create(user=teacher, enabled=True)
         self.classroom = Classroom.objects.create(name="Chemistry", created_by=self.teacher)
         for user, role in ((self.teacher, "teacher"), (self.colleague, "teacher"), (self.student, "student")):
             ClassMembership.objects.create(classroom=self.classroom, user=user, role=role)

@@ -267,7 +267,8 @@ class ClassAnnouncementListCreateView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
-        if not active_teacher_membership(request.user, classroom):
+        if (not has_teaching_entitlement(request.user)
+                or not active_teacher_membership(request.user, classroom)):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(classroom)
         if blocked:
@@ -310,8 +311,9 @@ class MembershipListCreateView(PrivateClassroomResponseMixin, APIView):
 
     @transaction.atomic
     def post(self, request, class_id):
-        classroom = get_object_or_404(Classroom, id=class_id)
-        if not active_teacher_membership(request.user, classroom):
+        classroom = get_object_or_404(Classroom.objects.select_for_update(), id=class_id)
+        if (not has_teaching_entitlement(request.user)
+                or not active_teacher_membership(request.user, classroom)):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(classroom)
         if blocked:
@@ -322,7 +324,30 @@ class MembershipListCreateView(PrivateClassroomResponseMixin, APIView):
                             status=status.HTTP_403_FORBIDDEN)
         serializer = AddMembershipSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = User.objects.get(email__iexact=serializer.validated_data["email"])
+        matches = list(User.objects.filter(
+            email__iexact=serializer.validated_data["email"], is_active=True,
+        ).order_by("pk")[:2])
+        if len(matches) != 1:
+            return Response({"detail": "Choose a unique, active account."},
+                            status=status.HTTP_409_CONFLICT)
+        user = matches[0]
+        desired_role = serializer.validated_data["role"]
+        previous = ClassMembership.objects.filter(classroom=classroom, user=user).first()
+        if user.pk == classroom.created_by_id and desired_role != ClassMembership.Role.TEACHER:
+            return Response({"detail": "The class creator must remain a teacher."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if (request.user.pk != classroom.created_by_id
+                and (desired_role == ClassMembership.Role.TEACHER
+                     or (previous and previous.role == ClassMembership.Role.TEACHER))):
+            return Response({"detail": "Only the class creator manages teacher roles."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if previous and previous.role == ClassMembership.Role.TEACHER and desired_role != previous.role:
+            from teaching.models import TeachingSession
+            if TeachingSession.objects.filter(
+                classroom=classroom, started_by=user, status=TeachingSession.Status.ACTIVE,
+            ).exists():
+                return Response({"detail": "Finish this teacher's active lesson before changing their role."},
+                                status=status.HTTP_409_CONFLICT)
         if not institution_member_allowed(classroom, user, serializer.validated_data["role"]):
             return Response({"detail": "Assign an active member of this institution with the same role."},
                             status=status.HTTP_403_FORBIDDEN)
@@ -361,8 +386,9 @@ class MembershipListCreateView(PrivateClassroomResponseMixin, APIView):
 class MembershipDetailView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def delete(self, request, class_id, membership_id):
-        classroom = get_object_or_404(Classroom, id=class_id)
-        if not active_teacher_membership(request.user, classroom):
+        classroom = get_object_or_404(Classroom.objects.select_for_update(), id=class_id)
+        if (not has_teaching_entitlement(request.user)
+                or not active_teacher_membership(request.user, classroom)):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(classroom)
         if blocked:
@@ -382,6 +408,17 @@ class MembershipDetailView(PrivateClassroomResponseMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if membership.role == ClassMembership.Role.TEACHER and request.user.pk != classroom.created_by_id:
+            return Response({"detail": "Only the class creator manages teacher roles."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if membership.role == ClassMembership.Role.TEACHER:
+            from teaching.models import TeachingSession
+            if TeachingSession.objects.filter(
+                classroom=classroom, started_by_id=membership.user_id,
+                status=TeachingSession.Status.ACTIVE,
+            ).exists():
+                return Response({"detail": "Finish this teacher's active lesson before removing access."},
+                                status=status.HTTP_409_CONFLICT)
         membership.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -553,8 +590,9 @@ class MyClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
 class ApproveClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, class_id, request_id):
-        classroom = get_object_or_404(Classroom, id=class_id)
-        if not active_teacher_membership(request.user, classroom):
+        classroom = get_object_or_404(Classroom.objects.select_for_update(), id=class_id)
+        if (not has_teaching_entitlement(request.user)
+                or not active_teacher_membership(request.user, classroom)):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(classroom)
         if blocked:
@@ -572,6 +610,14 @@ class ApproveClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
         if not institution_member_allowed(classroom, join_request.user, ClassMembership.Role.STUDENT):
             return Response({"detail": "This person is not an active institution student."},
                             status=status.HTTP_403_FORBIDDEN)
+        # A stale student application is never authority to overwrite a teacher.
+        if (join_request.user_id == classroom.created_by_id
+                or ClassMembership.objects.filter(
+                    classroom=classroom, user=join_request.user,
+                    role=ClassMembership.Role.TEACHER,
+                ).exists()):
+            return Response({"detail": "This account already has a teacher role."},
+                            status=status.HTTP_409_CONFLICT)
         membership, _ = ClassMembership.objects.update_or_create(
             classroom=classroom,
             user=join_request.user,
@@ -592,8 +638,9 @@ class ApproveClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
 class DeclineClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, class_id, request_id):
-        classroom = get_object_or_404(Classroom, id=class_id)
-        if not active_teacher_membership(request.user, classroom):
+        classroom = get_object_or_404(Classroom.objects.select_for_update(), id=class_id)
+        if (not has_teaching_entitlement(request.user)
+                or not active_teacher_membership(request.user, classroom)):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(classroom)
         if blocked:

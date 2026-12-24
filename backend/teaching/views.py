@@ -94,7 +94,7 @@ def teacher_resource_or_404(session, user, resource_id):
     return None
 
 
-def teacher_session_or_403(request, session_id):
+def teacher_session_or_403(request, session_id, *, allow_finish=False):
     session = get_object_or_404(
         TeachingSession.objects.select_related("classroom"),
         id=session_id,
@@ -102,6 +102,11 @@ def teacher_session_or_403(request, session_id):
     if (not active_teacher_membership(request.user, session.classroom)
             or session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
+    if not allow_finish and not has_teaching_entitlement(request.user):
+        return session, Response(
+            {"detail": "Teaching access is paused. You may finish the existing lesson, but cannot change it."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     # A managed class always uses the board-authorized mutation path, even
     # when a historical session has no board_turn marker.
     if session.classroom.organization_id:
@@ -610,7 +615,8 @@ class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
 
 class EndTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     def post(self, request, session_id):
-        session, denied = teacher_session_or_403(request, session_id)
+        # Preserve committed work and release the room even after suspension.
+        session, denied = teacher_session_or_403(request, session_id, allow_finish=True)
         if denied:
             return denied
 
