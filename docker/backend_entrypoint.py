@@ -5,6 +5,14 @@ import sys
 
 
 def main():
+    if os.geteuid() == 0:
+        raise SystemExit("The production backend must run under a non-root UID.")
+    os.umask(0o077)
+    # Keep process arguments and proxy trust under the image's control.
+    os.environ.pop("GUNICORN_CMD_ARGS", None)
+    os.environ.pop("FORWARDED_ALLOW_IPS", None)
+    if os.path.lexists("/app/.env"):
+        raise SystemExit("Remove /app/.env and inject production settings at runtime.")
     # A caller-supplied settings module must not bypass the production gate.
     os.environ["DJANGO_SETTINGS_MODULE"] = "kakshya.settings_production"
     port = os.environ.get("PORT") or "8000"

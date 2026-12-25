@@ -8,6 +8,13 @@ if DEBUG:
 ROOT_URLCONF = "kakshya.urls_production"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Never let the public static tree and private local media tree overlap.
+if storage_backend == "local":
+    media_path = MEDIA_ROOT.resolve()
+    static_path = STATIC_ROOT.resolve()
+    if media_path.is_relative_to(static_path) or static_path.is_relative_to(media_path):
+        raise ImproperlyConfigured("Private media and static directories must be separate.")
+
 MIDDLEWARE = list(MIDDLEWARE)
 MIDDLEWARE.insert(
     MIDDLEWARE.index("django.middleware.security.SecurityMiddleware") + 1,

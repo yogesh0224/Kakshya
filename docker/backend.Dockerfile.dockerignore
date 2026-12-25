@@ -1,0 +1,19 @@
+# Backend-only context. Keep the separate verification image's context intact.
+**
+!backend/manage.py
+!backend/requirements.txt
+!backend/requirements-production.txt
+!backend/requirements-production.lock.txt
+!backend/authenticate/**/*.py
+!backend/classroom_access/**/*.py
+!backend/classrooms/**/*.py
+!backend/kakshya/**/*.py
+!backend/operations/**/*.py
+!backend/teaching/**/*.py
+!docker/backend_entrypoint.py
+!docker/gunicorn.conf.py
+!docker/backend_smoke.py
+!docker/backend_worker_probe.py
+!docker/attempt_adapter_smoke.py
+!docker/dependency_inventory.py
+!docker/private_storage_smoke.py

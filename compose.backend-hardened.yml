@@ -1,0 +1,39 @@
+# Standalone production backend with persistent local media and external services.
+# This does not replace the development database compose.yml.
+services:
+  backend:
+    image: "${KAKSHYA_BACKEND_IMAGE:?Supply an existing backend image reference}"
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    init: true
+    pids_limit: 128
+    stop_grace_period: 40s
+    env_file:
+      - "${KAKSHYA_RUNTIME_ENV:?Supply an external runtime environment file}"
+    environment:
+      PORT: "8000"
+      DJANGO_DEBUG: "0"
+      DJANGO_SECURE_COOKIES: "1"
+      DJANGO_SECURE_SSL_REDIRECT: "1"
+      KAKSHYA_STORAGE_BACKEND: local
+      KAKSHYA_MEDIA_ROOT: /var/lib/kakshya/media
+    ports:
+      - "127.0.0.1:8000:8000"
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777"
+    volumes:
+      - type: bind
+        source: "${KAKSHYA_MEDIA_DIR:?Supply an existing private media directory}"
+        target: /var/lib/kakshya/media
+        bind:
+          create_host_path: false
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
