@@ -184,3 +184,28 @@ class CrossClassLessonReuseTests(APITestCase):
         refused = self.client.post(self.url, {}, format="json")
         self.assertEqual(refused.status_code, status.HTTP_409_CONFLICT)
         self.assertEqual(self.target.resources.count(), 0)
+
+    def test_reuse_does_not_disclose_other_teachers_private_matching_link(self):
+        ClassMembership.objects.create(classroom=self.target, user=self.other_teacher,
+                                       role=ClassMembership.Role.TEACHER)
+        foreign = Resource.objects.create(
+            classroom=self.target, uploaded_by=self.other_teacher, kind=Resource.Kind.LINK,
+            name=self.link.name, source_url=self.link.source_url,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        response = self.client.post(self.url, {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(str(foreign.pk), response.data["resource_ids"])
+        self.assertTrue(self.target.resources.filter(uploaded_by=self.teacher, kind=Resource.Kind.LINK).exists())
+
+    def test_reuse_denies_destination_revoked_after_initial_check(self):
+        from unittest.mock import patch
+        from .reuse import reuse_class_memory_materials
+        def revoke_then_reuse(**kwargs):
+            ClassMembership.objects.filter(classroom=self.target, user=self.teacher).update(
+                status=ClassMembership.Status.PAUSED)
+            return reuse_class_memory_materials(**kwargs)
+        with patch("teaching.views.reuse_class_memory_materials", side_effect=revoke_then_reuse):
+            response = self.client.post(self.url, {}, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.target.resources.exists())

@@ -6,7 +6,7 @@ from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.access import active_membership
 from classrooms.models import Classroom, ClassMembership
 from classroom_access.models import TeacherDailyPin, ClassroomAccessAudit
-from teaching.models import TeachingSession
+from teaching.models import TeachingSession, ClassMemory, WhiteboardSheet, TeachingMoment
 
 from .models import AdminAuditEvent, Institution, InstitutionMembership, Subscription, SupportCase
 
@@ -613,9 +613,32 @@ class AdminOperationsApiTests(APITestCase):
             active=True,
         ).count(), 2)
 
+        # The same seat invariant must apply to create and activation,
+        # not just explicit edits of an existing seat count.
+        denied_create = self.client.post("/api/admin/subscriptions/", {
+            "target_type": "institution", "target_id": str(institution.pk),
+            "plan": "institution", "status": "active", "teacher_seats": 1,
+        }, format="json")
+        self.assertEqual(denied_create.status_code, 409)
+        old = Subscription.objects.create(institution=institution, plan=Subscription.Plan.INSTITUTION,
+            status=Subscription.Status.PAUSED, teacher_seats=1, starts_at=timezone.now())
+        denied_activation = self.client.patch(f"/api/admin/subscriptions/{old.pk}/",
+            {"status": "active"}, format="json")
+        self.assertEqual(denied_activation.status_code, 409)
+        old.refresh_from_db()
+        self.assertEqual(old.status, Subscription.Status.PAUSED)
+        for invalid in (True, 1.5, 2**40):
+            denied_value = self.client.patch(f"/api/admin/subscriptions/{plan.pk}/",
+                {"teacher_seats": invalid}, format="json")
+            self.assertEqual(denied_value.status_code, 400)
+
     def test_class_suspension_ends_live_session_and_locks_teacher_changes(self):
         # Exercise the classroom moderation guard, not the entitlement guard.
         TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
+        sheet = WhiteboardSheet.objects.create(session=self.session, name="Saved ink", position=1)
+        ink = [{"id": "stroke", "points": [{"x": 10, "y": 20}]}]
+        TeachingMoment.objects.create(session=self.session, kind=TeachingMoment.Kind.WHITEBOARD,
+                                      whiteboard=sheet, sequence=1, strokes_snapshot=ink)
         self.client.force_authenticate(self.admin)
 
         moderated = self.client.patch(
@@ -633,6 +656,9 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual(self.session.status, TeachingSession.Status.ENDED)
         self.assertIsNotNone(self.session.ended_at)
 
+        memory = ClassMemory.objects.get(session=self.session)
+        self.assertEqual(memory.snapshot["trace"][0]["strokes_snapshot"], ink)
+        self.assertEqual(memory.committed_by_id, self.teacher.pk)
         teacher_client = self.client_class()
         teacher_client.force_login(self.teacher)
         blocked = teacher_client.post(

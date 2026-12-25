@@ -22,6 +22,31 @@ ACTIVE_SUBSCRIPTION_STATUSES = {
 }
 
 
+def parse_seat_count(value):
+    """Reject JSON booleans, fractional and out-of-range database values."""
+    if type(value) is int:
+        seats = value
+    elif isinstance(value, str) and re.fullmatch(r"[0-9]{1,10}", value):
+        seats = int(value)
+    else:
+        raise ValueError("Teacher seats must be a positive integer.")
+    if not 1 <= seats <= 2_147_483_647:
+        raise ValueError("Teacher seats must be a positive integer.")
+    return seats
+
+
+def seat_conflict(institution, seats):
+    current_teachers = institution.memberships.filter(
+        role=InstitutionMembership.Role.TEACHER, active=True,
+    ).count()
+    if seats < current_teachers:
+        return Response(
+            {"detail": f"Teacher seats cannot be lower than the {current_teachers} active institution teachers."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    return None
+
+
 def serialize_subscription(item):
     return {
         "id": str(item.id),
@@ -406,10 +431,8 @@ class AdminSubscriptionListCreateView(APIView):
             return Response({"detail": "Choose a valid subscription status."}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            teacher_seats = int(request.data.get("teacher_seats", 1))
+            teacher_seats = parse_seat_count(request.data.get("teacher_seats", 1))
         except (TypeError, ValueError):
-            return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
-        if teacher_seats < 1:
             return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
@@ -434,6 +457,11 @@ class AdminSubscriptionListCreateView(APIView):
             ).first()
             if not institution:
                 return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if institution and subscription_status in ACTIVE_SUBSCRIPTION_STATUSES:
+            conflict = seat_conflict(institution, teacher_seats)
+            if conflict is not None:
+                return conflict
 
         item = Subscription.objects.create(
             user=user,
@@ -491,21 +519,13 @@ class AdminSubscriptionDetailView(APIView):
 
         if "teacher_seats" in request.data:
             try:
-                seats = int(request.data.get("teacher_seats"))
+                seats = parse_seat_count(request.data.get("teacher_seats"))
             except (TypeError, ValueError):
                 return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
-            if seats < 1:
-                return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
             if item.institution_id:
-                current_teachers = item.institution.memberships.filter(
-                    role=InstitutionMembership.Role.TEACHER,
-                    active=True,
-                ).count()
-                if seats < current_teachers:
-                    return Response(
-                        {"detail": f"Teacher seats cannot be lower than the {current_teachers} active institution teachers."},
-                        status=status.HTTP_409_CONFLICT,
-                    )
+                conflict = seat_conflict(item.institution, seats)
+                if conflict is not None:
+                    return conflict
             if item.teacher_seats != seats:
                 changes["teacher_seats"] = {"from": item.teacher_seats, "to": seats}
                 item.teacher_seats = seats
@@ -529,6 +549,13 @@ class AdminSubscriptionDetailView(APIView):
             if item.notes != notes:
                 changes["notes"] = {"from": item.notes, "to": notes}
                 item.notes = notes
+
+        # Updating an old record (including notes) can make it the current
+        # seat policy because current selection orders by updated_at.
+        if changes and item.institution_id and item.status in ACTIVE_SUBSCRIPTION_STATUSES:
+            conflict = seat_conflict(item.institution, item.teacher_seats)
+            if conflict is not None:
+                return conflict
 
         if changes:
             item.managed_by = request.user

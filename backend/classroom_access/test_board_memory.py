@@ -830,3 +830,38 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(recovered.status_code, 201, recovered.data)
         self.assertEqual(ClassMemory.objects.get(session=session).snapshot["annotations"][0]["strokes"], self.ink())
         self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+
+    def test_aggregate_ink_limit_rejects_checkpoint_atomically(self):
+        self.activate()
+        ink = self.ink()
+        first = self.post(self.snapshot(ink))
+        self.assertEqual(first.status_code, 200)
+        session = TeachingSession.objects.get(pk=self.lesson_id)
+        count = session.moments.count()
+        payload = self.snapshot(ink * 8)
+        with patch("teaching.ink_budget.MAX_SESSION_INK_BYTES", 200):
+            refused = self.post(payload, revision=1)
+        self.assertEqual(refused.status_code, 400, refused.data)
+        session.refresh_from_db()
+        self.assertEqual(session.revision, 1)
+        self.assertEqual(session.moments.count(), count)
+        self.assertEqual(session.annotation_documents.get().strokes, ink)
+
+    def test_malformed_nested_checkpoint_values_are_rejected_without_writes(self):
+        self.activate()
+        for field in ("background", "page", "visit", "stage"):
+            payload = self.snapshot(self.ink())
+            if field == "background":
+                payload["boards"][0]["backgroundStyle"] = []
+            elif field == "page":
+                payload["pages"] = [{"resourceId": "test", "page": [], "strokes": []}]
+            elif field == "visit":
+                payload["visits"][0]["id"] = {}
+            else:
+                payload["stage"]["id"] = []
+            result = self.post(payload)
+            self.assertEqual(result.status_code, 400, (field, result.data))
+        session = TeachingSession.objects.get(pk=self.lesson_id)
+        self.assertEqual(session.revision, 0)
+        self.assertFalse(session.whiteboards.exists())
+        self.assertFalse(session.annotation_documents.exists())

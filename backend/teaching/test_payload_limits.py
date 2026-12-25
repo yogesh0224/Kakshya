@@ -243,3 +243,57 @@ class PersonalTeachingSpaceTests(APITestCase):
         self.assertTrue(memory.title.startswith("Long classroom name"))
         session.refresh_from_db()
         self.assertEqual(session.status, TeachingSession.Status.ENDED)
+
+    def test_combined_ink_limit_counts_copies_in_teaching_moments(self):
+        board = self.client.post(self.root + "whiteboards/", {"name": "Board"}, format="json").data
+        target = {"target_kind": "whiteboard", "whiteboard_id": board["id"]}
+        strokes = [{"id": "a", "points": [], "label": "x" * 100}]
+        with patch("teaching.ink_budget.MAX_SESSION_INK_BYTES", 320):
+            self.assertEqual(self.client.put(self.root + "annotations/", {
+                **target, "expected_revision": 0, "strokes": strokes,
+            }, format="json").status_code, 200)
+            visit = {"kind": "whiteboard", "whiteboard_id": board["id"], "client_key": "first"}
+            self.assertEqual(self.client.post(self.root + "moments/", visit, format="json").status_code, 201)
+            self.assertEqual(self.client.post(self.root + "moments/", visit, format="json").status_code, 200)
+            denied = self.client.post(self.root + "moments/", {**visit, "client_key": "second"}, format="json")
+            self.assertEqual(denied.status_code, 400)
+            oversize = self.client.put(self.root + "annotations/", {
+                **target, "expected_revision": 1, "strokes": [{"id": "b", "points": [], "label": "x" * 200}],
+            }, format="json")
+            self.assertEqual(oversize.status_code, 400)
+        session = TeachingSession.objects.get(pk=self.session_id)
+        self.assertEqual(session.moments.count(), 1)
+        self.assertEqual(session.annotation_documents.get().revision, 1)
+        self.assertEqual(session.annotation_documents.get().strokes, strokes)
+        self.assertEqual(self.client.post(self.root + "end/", {}, format="json").status_code, 201)
+
+    def test_bad_whiteboard_stage_identifier_is_rejected(self):
+        result = self.client.patch(self.root + "state/", {
+            "expected_revision": 0,
+            "current_stage": {"mode": "whiteboard", "board": {"id": "not-a-uuid"}},
+        }, format="json")
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(TeachingSession.objects.get(pk=self.session_id).revision, 0)
+
+    def test_whiteboard_name_cannot_exceed_database_column(self):
+        result = self.client.post(self.root + "whiteboards/", {"name": "x" * 121}, format="json")
+        self.assertEqual(result.status_code, 400)
+        self.assertFalse(TeachingSession.objects.get(pk=self.session_id).whiteboards.exists())
+
+    def test_invalid_page_numbers_reject_without_database_write(self):
+        from classrooms.models import Resource
+        resource = Resource.objects.create(classroom=self.classroom, uploaded_by=self.teacher,
+                                           kind=Resource.Kind.PDF, name="Sample")
+        for page in (True, 1.5, 0, 2**40):
+            result = self.client.post(self.root + "moments/", {
+                "kind": "resource", "resource_id": str(resource.pk), "resource_position": page,
+            }, format="json")
+            self.assertEqual(result.status_code, 400, result.data)
+            result = self.client.put(self.root + "annotations/", {
+                "target_kind": "resource", "resource_id": str(resource.pk), "resource_position": page,
+                "expected_revision": 0, "strokes": [],
+            }, format="json")
+            self.assertEqual(result.status_code, 400, result.data)
+        session = TeachingSession.objects.get(pk=self.session_id)
+        self.assertFalse(session.moments.exists())
+        self.assertFalse(session.annotation_documents.exists())

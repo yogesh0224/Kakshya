@@ -18,6 +18,7 @@ from django.shortcuts import get_object_or_404
 
 from classrooms.access import classroom_accepts_changes
 from teaching.writing_view import validate_writing_views
+from teaching.ink_budget import stored_ink_bytes, enforce_ink_budget
 from teaching.viewport_history import apply_viewport_updates, validate_viewport_snapshots, MAX_VIEWPORT_BYTES
 from teaching.models import (
     AnnotationDocument, ClassMemory, TeachingMoment, TeachingSession, WhiteboardSheet,
@@ -96,7 +97,7 @@ def validate_checkpoint(payload):
         raise ValidationError("Teaching checkpoint must be an object.")
     try:
         byte_count = len(json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8"))
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError, RecursionError, UnicodeError):
         raise ValidationError("Teaching checkpoint contains invalid ink data.") from None
     if byte_count > MAX_PAYLOAD_BYTES + MAX_VIEWPORT_BYTES:
         raise ValidationError("Teaching checkpoint is too large. Reduce annotations before saving.")
@@ -120,9 +121,10 @@ def validate_checkpoint(payload):
             raise ValidationError("Invalid or duplicate whiteboard key.")
         sheet_ids.add(key)
         if (not isinstance(board.get("name"), str)
-                or not 1 <= len(board["name"].strip()) <= 120):
+                or not 1 <= len(board["name"]) <= 120 or not board["name"].strip()
+                or "\x00" in board["name"]):
             raise ValidationError("Invalid whiteboard name.")
-        if board.get("backgroundStyle", "grid") not in VALID_BACKGROUNDS:
+        if not isinstance(board.get("backgroundStyle", "grid"), str) or board.get("backgroundStyle", "grid") not in VALID_BACKGROUNDS:
             raise ValidationError("Invalid whiteboard background.")
         _validate_strokes(board.get("strokes"))
         validate_writing_views(board["strokes"], material=False)
@@ -130,12 +132,12 @@ def validate_checkpoint(payload):
     for page in pages:
         if not isinstance(page, dict):
             raise ValidationError("Invalid document page.")
-        identity = (str(page.get("resourceId")), page.get("page"))
+        if type(page.get("page")) is not int or not 1 <= page["page"] <= 400:
+            raise ValidationError("Invalid document page number.")
+        identity = (str(page.get("resourceId")), page["page"])
         if identity in seen_pages:
             raise ValidationError("Duplicate document page.")
         seen_pages.add(identity)
-        if type(page.get("page")) is not int or not 1 <= page["page"] <= 400:
-            raise ValidationError("Invalid document page number.")
         _validate_strokes(page.get("strokes"))
         validate_writing_views(page["strokes"], material=True)
     visit_keys = set()
@@ -149,7 +151,7 @@ def validate_checkpoint(payload):
         visit_keys.add(client_key)
         if "viewportSnapshots" in visit:
             validate_viewport_snapshots(visit["viewportSnapshots"], material=visit["kind"] == "resource")
-        if visit["kind"] == "whiteboard" and visit.get("id") not in sheet_ids:
+        if visit["kind"] == "whiteboard" and (not isinstance(visit.get("id"), str) or visit.get("id") not in sheet_ids):
             raise ValidationError("Visit refers to an unknown whiteboard.")
         if visit["kind"] == "resource" and (
             type(visit.get("page")) is not int or not 1 <= visit["page"] <= 400
@@ -159,8 +161,8 @@ def validate_checkpoint(payload):
             _validate_strokes(visit["strokes_snapshot"])
             validate_writing_views(visit["strokes_snapshot"], material=visit["kind"] == "resource")
         if ("background_style_snapshot" in visit
-                and visit["background_style_snapshot"] not in VALID_BACKGROUNDS
-                and visit["background_style_snapshot"] != ""):
+                and (not isinstance(visit["background_style_snapshot"], str)
+                     or visit["background_style_snapshot"] not in VALID_BACKGROUNDS | {""})):
             raise ValidationError("Invalid teaching visit background.")
     # Preserve the previous ink-only budget; optional history has its own
     # strictly bounded allowance and must not crowd out ordinary ink.
@@ -335,6 +337,13 @@ def save_locked_lesson(shift, teacher, session, payload, expected_revision, expe
             return {"session_id": str(session.pk), "revision": session.revision, "saved": True}
         raise BoardRevisionConflict(session.revision)
 
+    previous_ink = None
+
+    def before_ink_change():
+        nonlocal previous_ink
+        if previous_ink is None:
+            previous_ink = stored_ink_bytes(session)
+
     # The active TeachingSession row is already locked above. Existing
     # client keys are unique within this lesson; fetch only requested keys.
     # Keep the normal creation helper for new sheets (limits and positions).
@@ -386,6 +395,7 @@ def save_locked_lesson(shift, teacher, session, payload, expected_revision, expe
         key = target["target_key"]
         old = existing_documents.get(key)
         if old is None or old.strokes != target["strokes"]:
+            before_ink_change()
             # Refresh the map on success: two differently spelled UUIDs can
             # resolve to the same resource/page key within one checkpoint.
             existing_documents[key] = upsert_annotation_document(
@@ -410,6 +420,7 @@ def save_locked_lesson(shift, teacher, session, payload, expected_revision, expe
         if visit["kind"] == "whiteboard":
             row = whiteboards[visit["id"]]
             if moment is None:
+                before_ink_change()
                 moment, _ = append_moment(
                     session=session, kind=TeachingMoment.Kind.WHITEBOARD,
                     whiteboard=row, client_key=client_key,
@@ -419,6 +430,7 @@ def save_locked_lesson(shift, teacher, session, payload, expected_revision, expe
             if item is None:
                 item = _resource_or_denied(shift, teacher, visit["id"])
             if moment is None:
+                before_ink_change()
                 moment, _ = append_moment(
                     session=session, kind=TeachingMoment.Kind.RESOURCE,
                     resource=item, resource_position=visit["page"],
@@ -442,6 +454,7 @@ def save_locked_lesson(shift, teacher, session, payload, expected_revision, expe
             # to the same document or use its later final strokes.
             changes = []
             if moment.strokes_snapshot != visit["strokes_snapshot"]:
+                before_ink_change()
                 moment.strokes_snapshot = visit["strokes_snapshot"]
                 changes.append("strokes_snapshot")
             if visit["kind"] == "whiteboard":
@@ -454,11 +467,13 @@ def save_locked_lesson(shift, teacher, session, payload, expected_revision, expe
                     changes.append("background_style_snapshot")
             if changes:
                 moment.save(update_fields=changes)
+    if previous_ink is not None:
+        enforce_ink_budget(session, previous_ink)
     apply_viewport_updates(session, viewport_updates)
     stage = payload.get("stage", {})
     if not isinstance(stage, dict) or stage.get("mode") not in ("whiteboard", "resource"):
         raise ValidationError("Invalid current teaching stage.")
-    if stage["mode"] == "whiteboard" and stage.get("id") not in whiteboards:
+    if stage["mode"] == "whiteboard" and (not isinstance(stage.get("id"), str) or stage.get("id") not in whiteboards):
         raise ValidationError("Current whiteboard is missing.")
     selected_resource = None
     if stage["mode"] == "resource":

@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from classrooms.models import Classroom
 from teaching.models import TeachingSession
+from teaching.services import end_teaching_session
 
 from .services import record_admin_action
 from .views import admin_class_queryset, serialize_admin_class
@@ -49,7 +50,6 @@ class AdminClassModerationView(APIView):
         preserved_board_sessions = 0
 
         if next_status != Classroom.OperationalStatus.ACTIVE:
-            now = timezone.now()
             active_sessions = TeachingSession.objects.filter(
                 classroom=classroom,
                 status=TeachingSession.Status.ACTIVE,
@@ -60,12 +60,14 @@ class AdminClassModerationView(APIView):
             preserved_board_sessions = active_sessions.filter(
                 current_stage__has_key="board_turn",
             ).count()
-            terminated_sessions = active_sessions.exclude(
+            # Save the acknowledged native lesson rather than discard it.
+            # The moderation audit identifies the staff actor; Class Memory
+            # keeps the original teacher attribution, as board recovery does.
+            for session in active_sessions.exclude(
                 current_stage__has_key="board_turn",
-            ).update(
-                status=TeachingSession.Status.ENDED,
-                ended_at=now,
-            )
+            ).select_related("started_by"):
+                end_teaching_session(session=session, user=session.started_by)
+                terminated_sessions += 1
 
         classroom.operational_status = next_status
         classroom.moderation_reason = reason or classroom.moderation_reason

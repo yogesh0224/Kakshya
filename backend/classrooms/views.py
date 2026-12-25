@@ -686,8 +686,9 @@ class ResourceListCreateView(PrivateClassroomResponseMixin, APIView):
 
         return Response(ResourceSerializer(resources, many=True).data)
 
+    @transaction.atomic
     def post(self, request, class_id):
-        classroom = get_object_or_404(Classroom, id=class_id)
+        classroom = get_object_or_404(Classroom.objects.select_for_update(), id=class_id)
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(classroom)
@@ -780,12 +781,12 @@ class ResourceDetailView(PrivateClassroomResponseMixin, APIView):
         serializer.save()
         return Response(serializer.data)
 
+    @transaction.atomic
     def delete(self, request, resource_id):
-        resource = get_object_or_404(
-            Resource.objects.select_related("classroom"),
-            id=resource_id,
-        )
-        if (not active_teacher_membership(request.user, resource.classroom)
+        candidate = get_object_or_404(Resource, id=resource_id)
+        classroom = get_object_or_404(Classroom.objects.select_for_update(), pk=candidate.classroom_id)
+        resource = get_object_or_404(Resource.objects.select_for_update(), pk=resource_id, classroom=classroom)
+        if (not active_teacher_membership(request.user, classroom)
                 or resource.uploaded_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(resource.classroom)

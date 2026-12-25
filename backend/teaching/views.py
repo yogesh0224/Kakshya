@@ -3,6 +3,9 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.conf import settings
+from django.utils.crypto import constant_time_compare
+from authenticate.models import User
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
@@ -78,6 +81,18 @@ def validation_error_response(exc):
     return Response({"detail": messages}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def valid_resource_position(value):
+    ceiling = max(settings.KAKSHYA_PDF_MAX_PREVIEW_PAGES, settings.KAKSHYA_PPTX_MAX_SLIDES)
+    return type(value) is int and 1 <= value <= min(ceiling, 2_147_483_647)
+
+
+def whiteboard_identifier(value):
+    try:
+        return UUID(str(value))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
 def teacher_resource_or_404(session, user, resource_id):
     """Classroom access never authorizes presenting another teacher's file."""
     try:
@@ -95,14 +110,22 @@ def teacher_resource_or_404(session, user, resource_id):
 
 
 def teacher_session_or_403(request, session_id, *, allow_finish=False):
-    session = get_object_or_404(
-        TeachingSession.objects.select_related("classroom"),
-        id=session_id,
-    )
-    if (not active_teacher_membership(request.user, session.classroom)
-            or session.started_by_id != request.user.id):
+    candidate = get_object_or_404(TeachingSession, id=session_id)
+    if candidate.started_by_id != request.user.id:
+        return candidate, Response(status=status.HTTP_403_FORBIDDEN)
+    # All personal writes share classroom -> account -> session lock order.
+    # A queued mutation must not survive a membership, moderation or account
+    # change while it waits for the previous lesson write to finish.
+    classroom = get_object_or_404(Classroom.objects.select_for_update(), pk=candidate.classroom_id)
+    locked_user = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk)
+    session = get_object_or_404(TeachingSession.objects.select_for_update(), pk=session_id, classroom=classroom)
+    session.classroom = classroom
+    if (not locked_user.is_active
+            or not constant_time_compare(locked_user.get_session_auth_hash(), request.user.get_session_auth_hash())
+            or not active_teacher_membership(locked_user, classroom)
+            or session.started_by_id != locked_user.pk):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
-    if not allow_finish and not has_teaching_entitlement(request.user):
+    if not allow_finish and not has_teaching_entitlement(locked_user):
         return session, Response(
             {"detail": "Teaching access is paused. You may finish the existing lesson, but cannot change it."},
             status=status.HTTP_403_FORBIDDEN,
@@ -145,7 +168,11 @@ class StartTeachingSessionView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, class_id):
         classroom = get_object_or_404(Classroom.objects.select_for_update(), id=class_id)
-        if not has_teaching_entitlement(request.user):
+        locked_user = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk)
+        if (not locked_user.is_active
+                or not constant_time_compare(locked_user.get_session_auth_hash(), request.user.get_session_auth_hash())):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if not has_teaching_entitlement(locked_user):
             return Response(
                 {"detail": "Teaching access is required to start a teaching session."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -294,6 +321,14 @@ class TeachingSessionStateView(PrivateClassroomResponseMixin, APIView):
             validate_personal_stage(current_stage)
         except DjangoValidationError as exc:
             return validation_error_response(exc)
+        if current_stage.get("mode") == "whiteboard" and "board" in current_stage:
+            board = current_stage["board"]
+            board_id = whiteboard_identifier(board.get("id")) if isinstance(board, dict) else None
+            if not board_id or not session.whiteboards.filter(pk=board_id).exists():
+                return Response({"detail": "Select a whiteboard from this lesson."}, status=400)
+        for key in ("page", "position"):
+            if key in current_stage and not valid_resource_position(current_stage[key]):
+                return Response({"detail": "Invalid teaching page or position."}, status=400)
         if current_stage.get("mode") == "resource":
             selected = current_stage.get("resource")
             resource_id = (
@@ -348,6 +383,7 @@ class WhiteboardListCreateView(PrivateClassroomResponseMixin, APIView):
             WhiteboardSerializer(session.whiteboards.all(), many=True).data
         )
 
+    @transaction.atomic
     def post(self, request, session_id):
         session, denied = teacher_session_or_403(request, session_id)
         if denied:
@@ -430,6 +466,7 @@ class TeachingMomentCreateView(PrivateClassroomResponseMixin, APIView):
             moments = student_moments(session, moments)
         return Response(TeachingMomentSerializer(moments, many=True).data)
 
+    @transaction.atomic
     def post(self, request, session_id):
         session, denied = teacher_session_or_403(request, session_id)
         if denied:
@@ -459,21 +496,14 @@ class TeachingMomentCreateView(PrivateClassroomResponseMixin, APIView):
                     {"detail": "Only your own class materials can be used in teaching."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            try:
-                resource_position = int(resource_position)
-            except (TypeError, ValueError):
+            if not valid_resource_position(resource_position):
                 return Response(
-                    {"detail": "resource_position must be a positive integer."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if resource_position < 1:
-                return Response(
-                    {"detail": "resource_position must be a positive integer."},
+                    {"detail": "resource_position must be an integer within the preview limit."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
         if kind == TeachingMoment.Kind.WHITEBOARD:
-            whiteboard_id = request.data.get("whiteboard_id")
+            whiteboard_id = whiteboard_identifier(request.data.get("whiteboard_id"))
             if not whiteboard_id:
                 return Response(
                     {"detail": "whiteboard_id is required for a whiteboard moment."},
@@ -515,6 +545,7 @@ class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
             documents = student_annotations(session, documents)
         return Response(AnnotationDocumentSerializer(documents, many=True).data)
 
+    @transaction.atomic
     def put(self, request, session_id):
         session, denied = teacher_session_or_403(request, session_id)
         if denied:
@@ -554,16 +585,10 @@ class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
                     {"detail": "resource_id and resource_position are required."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            try:
-                resource_position = int(request.data.get("resource_position"))
-            except (TypeError, ValueError):
+            resource_position = request.data.get("resource_position")
+            if not valid_resource_position(resource_position):
                 return Response(
-                    {"detail": "resource_id and resource_position are required."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if resource_position < 1:
-                return Response(
-                    {"detail": "resource_position must be a positive integer."},
+                    {"detail": "resource_position must be an integer within the preview limit."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             resource = teacher_resource_or_404(session, request.user, resource_id)
@@ -574,7 +599,7 @@ class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
                 )
             target_key = f"resource:{resource.id}:{resource_position}"
         else:
-            whiteboard_id = request.data.get("whiteboard_id")
+            whiteboard_id = whiteboard_identifier(request.data.get("whiteboard_id"))
             if not whiteboard_id:
                 return Response(
                     {"detail": "whiteboard_id is required."},
@@ -614,6 +639,7 @@ class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
 
 
 class EndTeachingSessionView(PrivateClassroomResponseMixin, APIView):
+    @transaction.atomic
     def post(self, request, session_id):
         # Preserve committed work and release the room even after suspension.
         session, denied = teacher_session_or_403(request, session_id, allow_finish=True)

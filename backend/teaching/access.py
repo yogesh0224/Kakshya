@@ -3,6 +3,8 @@
 Teacher history is authoritative. A class membership is not permission to
 retrieve private resources or unpublished teaching history.
 """
+from uuid import UUID
+
 from classrooms.access import valid_resource_asset_provenance_q
 from classrooms.models import Resource
 from .models import TeachingSession, WhiteboardSheet
@@ -65,7 +67,11 @@ def student_stage(session):
     if mode == "whiteboard":
         board = stage.get("board")
         board_id = board.get("id") if isinstance(board, dict) else None
-        sheet = WhiteboardSheet.objects.filter(id=board_id, session=session).first() if board_id else None
+        try:
+            board_id = UUID(str(board_id))
+        except (ValueError, TypeError, AttributeError):
+            return {"mode": "hidden"}
+        sheet = WhiteboardSheet.objects.filter(id=board_id, session=session).first()
         if not sheet:
             return {"mode": "hidden"}
         result = {"mode": "whiteboard", "board": {"id": str(sheet.id), "name": sheet.name}}

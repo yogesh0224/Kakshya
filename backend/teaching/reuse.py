@@ -6,6 +6,12 @@ classes. The canonical Class Memory, ink and board records never move.
 from uuid import UUID
 
 from django.db import transaction
+from django.utils.crypto import constant_time_compare
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from authenticate.models import User
+from authenticate.access import has_teaching_entitlement
+from classrooms.access import active_teacher_membership, classroom_accepts_changes
+from classrooms.external_links import safe_external_http_url
 
 from classrooms.models import Classroom, Resource
 
@@ -39,8 +45,23 @@ def memory_resource_ids(snapshot):
 
 @transaction.atomic
 def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
-    # Lock destination to serialize repeated clicks and concurrent imports.
-    destination = Classroom.objects.select_for_update().get(pk=destination.pk)
+    # Lock both scopes in deterministic order, then revalidate against
+    # membership, moderation and credential changes before importing.
+    scopes = {item.pk: item for item in Classroom.objects.select_for_update().filter(
+        pk__in=(memory.classroom_id, destination.pk),
+    ).order_by("pk")}
+    destination = scopes[destination.pk]
+    source_class = scopes[memory.classroom_id]
+    locked_teacher = User.objects.select_for_update().get(pk=teacher.pk)
+    if (not locked_teacher.is_active or not has_teaching_entitlement(locked_teacher)
+            or not constant_time_compare(locked_teacher.get_session_auth_hash(), teacher.get_session_auth_hash())
+            or memory.session.started_by_id != teacher.pk
+            or not active_teacher_membership(locked_teacher, source_class)
+            or not active_teacher_membership(locked_teacher, destination)):
+        raise PermissionDenied("Teaching access to both classes is required.")
+    if not classroom_accepts_changes(destination):
+        raise ValidationError("The destination class is not active.")
+    teacher = locked_teacher
     source_ids = memory_resource_ids(memory.snapshot)
     source_by_id = {
         str(resource.pk): resource
@@ -58,17 +79,21 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
             skipped += 1
             continue
         if source.kind == Resource.Kind.LINK:
-            if not source.source_url:
+            if not safe_external_http_url(source.source_url):
                 skipped += 1
                 continue
             existing = destination.resources.filter(
-                kind=Resource.Kind.LINK,
+                kind=Resource.Kind.LINK, uploaded_by=teacher,
                 name=source.name,
                 source_url=source.source_url,
             ).first()
         elif source.asset_id and source.asset.uploaded_by_id == teacher.pk:
             existing = destination.resources.filter(asset_id=source.asset_id).first()
         else:
+            skipped += 1
+            continue
+
+        if existing is not None and existing.uploaded_by_id != teacher.pk:
             skipped += 1
             continue
 

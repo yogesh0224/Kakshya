@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError
 from .writing_view import validate_writing_views
+from .ink_budget import stored_ink_bytes, enforce_ink_budget
 from .payload_limits import (
     MAX_WHITEBOARDS_PER_SESSION, MAX_MOMENTS_PER_SESSION,
     MAX_ANNOTATION_TARGETS_PER_SESSION,
@@ -64,6 +65,8 @@ def ensure_session_active(session):
 def create_whiteboard(*, session, name, client_key="", background_style="grid"):
     session = TeachingSession.objects.select_for_update().get(id=session.id)
     ensure_session_active(session)
+    if not isinstance(name, str) or len(name) > 120 or "\x00" in name:
+        raise ValidationError("Whiteboard name must be text of at most 120 characters.")
     normalized_client_key = str(client_key or "").strip()[:120]
     if normalized_client_key:
         existing = session.whiteboards.filter(client_key=normalized_client_key).first()
@@ -116,6 +119,7 @@ def append_moment(
         else f"whiteboard:{whiteboard.id}"
     )
     document = session.annotation_documents.filter(target_key=target_key).first()
+    previous_ink = None if session.current_stage.get("board_turn") else stored_ink_bytes(session)
     moment = TeachingMoment.objects.create(
         session=session,
         sequence=next_sequence,
@@ -127,6 +131,8 @@ def append_moment(
         strokes_snapshot=document.strokes if document is not None else [],
         background_style_snapshot=whiteboard.background_style if whiteboard else "",
     )
+    if previous_ink is not None:
+        enforce_ink_budget(session, previous_ink)
     return moment, True
 
 
@@ -167,6 +173,7 @@ def upsert_annotation_document(
             target_kind=target_kind,
             target_key=target_key,
         )
+    previous_ink = None if session.current_stage.get("board_turn") else stored_ink_bytes(session)
     document.target_kind = target_kind
     document.resource = resource
     document.resource_position = resource_position
@@ -188,6 +195,8 @@ def upsert_annotation_document(
     ):
         latest.strokes_snapshot = strokes
         latest.save(update_fields=["strokes_snapshot"])
+    if previous_ink is not None:
+        enforce_ink_budget(session, previous_ink)
     return document
 
 
