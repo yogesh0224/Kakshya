@@ -25,6 +25,10 @@ class PublicClassLookupThrottleTests(APITestCase):
         url = f"/api/classes/lookup/?code={classroom.class_code}"
 
         cache.clear()
+        self.addCleanup(cache.clear)
+        public = self.client.get(url)
+        self.assertEqual(set(public.data), {"id", "name", "subject", "class_code"})
+        cache.clear()
         try:
             with patch.dict(
                 ScopedRateThrottle.THROTTLE_RATES,

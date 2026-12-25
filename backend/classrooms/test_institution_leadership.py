@@ -99,6 +99,32 @@ class InstitutionLeadershipTests(APITestCase):
         self.client.force_authenticate(self.owner)
         self.assertEqual(self.client.get(self.url).data["pending_coordinator_invitations"], [])
 
+    def test_pending_invite_never_discloses_updated_account_identity(self):
+        original = self.coordinator.email
+        self.assertEqual(self.invite().status_code, 201)
+        self.coordinator.email = "new-private-address@example.test"
+        self.coordinator.display_name = "New private profile name"
+        self.coordinator.save(update_fields=["email", "display_name"])
+        response = self.client.get(self.url)
+        pending = response.data["pending_coordinator_invitations"][0]
+        self.assertEqual(pending["email"], original)
+        self.assertNotIn("name", pending)
+        self.assertNotIn(self.coordinator.email, response.content.decode())
+        self.assertNotIn(self.coordinator.display_name, response.content.decode())
+        # Legacy pending rows cannot prove what address the owner supplied.
+        InstitutionInvitation.objects.filter(user=self.coordinator).update(invited_email="")
+        legacy = self.client.get(self.url).data["pending_coordinator_invitations"][0]
+        self.assertEqual(legacy["email"], "")
+        self.assertNotIn("name", legacy)
+
+    def test_answered_invite_discards_destination_snapshot(self):
+        invited = self.invite()
+        self.assertEqual(invited.status_code, 201)
+        self.client.force_authenticate(self.coordinator)
+        declined = self.client.post(f"/api/institutions/invitations/{invited.data['id']}/decline/")
+        self.assertEqual(declined.status_code, 200)
+        self.assertEqual(InstitutionInvitation.objects.get(pk=invited.data["id"]).invited_email, "")
+
     def test_unverified_coordinator_email_cannot_be_invited(self):
         EmailVerificationState.objects.filter(user=self.coordinator).update(
             verified_email="", verified_at=None,

@@ -235,7 +235,7 @@ class ClassroomApiTests(APITestCase):
         )
         self.assertEqual(lookup.status_code, status.HTTP_200_OK)
         self.assertEqual(lookup.data["id"], str(classroom.id))
-        self.assertIsNone(lookup.data["membership_role"])
+        self.assertEqual(set(lookup.data), {"id", "name", "subject", "class_code"})
 
         self.client.force_login(self.student)
         join_request = self.client.post(
@@ -431,6 +431,12 @@ class ClassroomApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(added.status_code, status.HTTP_201_CREATED)
+        self.assertNotIn("email", added.data)
+        roster = self.client.get(f"/api/classes/{classroom.id}/memberships/")
+        self.assertEqual(roster.status_code, status.HTTP_200_OK)
+        self.assertTrue(roster.data)
+        for member in roster.data:
+            self.assertNotIn("email", member)
 
         removed = self.client.delete(
             f"/api/classes/{classroom.id}/memberships/{added.data['id']}/"

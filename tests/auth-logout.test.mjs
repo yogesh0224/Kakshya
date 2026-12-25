@@ -583,3 +583,22 @@ test('timed personal write with stalled response body never retries transport lo
     assert.equal(calls.filter(path => path.includes('/connect/')).length, 1)
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('account profile and old cached profiles never remain in local storage', async () => {
+  const settings = await import('../src/lib/localSettings.js')
+  clearAuthenticatedSession()
+  state.clear()
+  state.set('kakshya:user-settings:v1', JSON.stringify({
+    'account:old': {profile: {name: 'Old Private Name', email: 'old@example.test', phone: '5550100'}, preferences: {live: {cameraOn: true}}},
+  }))
+  acceptServerIdentity({id: 'verified-user', name: 'Private Name', email: 'private@example.test', phone: '5550101', institution: 'Private College'})
+  settings.savePreferences('account', {live: {cameraOn: true}})
+  assert.equal(settings.getUserProfile('account').email, 'private@example.test')
+  const stored = state.get('kakshya:user-settings:v1')
+  for (const value of ['Private Name', 'private@example.test', '5550101', 'Private College', 'old@example.test', '5550100']) {
+    assert.ok(!stored.includes(value), 'private value persisted')
+  }
+  clearAuthenticatedSession()
+  assert.equal(settings.getUserProfile('account').email, '')
+  assert.equal(JSON.parse(state.get('kakshya:user-settings:v1'))['account:verified-user'].preferences.live.cameraOn, true)
+})

@@ -118,7 +118,7 @@ class AccountProfileTests(APITestCase):
             must_change_password=True,
         )
         client = APIClient()
-        client.force_authenticate(user=learner)
+        self.assertTrue(client.login(username="managed115", password="Temporary-115!"))
         response = client.patch(
             "/api/auth/me/",
             {"name": "Learner Updated", "phone": "+977 9800011155",
@@ -154,22 +154,56 @@ class AccountProfileTests(APITestCase):
         # Django's create_user normalizes email=None to an empty string.
         # Either storage value means no email, while the API returns null.
         self.assertFalse(learner.email)
-        # The managed-user password rotation must happen before normal
-        # protected verification actions are permitted.
+        old_token = unquote(re.search(r"#token=([^\s]+)", mail.outbox[-1].body).group(1))
+        self.assertEqual(client.post(
+            "/api/auth/verification/confirm/", {"token": old_token}, format="json",
+        ).status_code, 403)
+
+        # A temporary-password holder cannot carry pending email ownership
+        # proof across password rotation. The current browser stays signed in.
         rotated = client.post(
             "/api/auth/change-password/",
             {"current_password": "Temporary-115!", "new_password": "Replacement-Horse-82!"},
             format="json",
         )
         self.assertEqual(rotated.status_code, 200)
+        self.assertFalse(rotated.data["must_change_password"])
+        self.assertEqual(rotated.data["pending_email"], "")
+        self.assertEqual(client.get("/api/auth/me/").status_code, 200)
+        self.assertEqual(client.post(
+            "/api/auth/verification/confirm/", {"token": old_token}, format="json",
+        ).status_code, 400)
         learner.refresh_from_db()
-        client.force_authenticate(user=learner)
+        self.assertFalse(learner.email)
+
+        # Resubmit with the new password and verify fresh ownership proof.
+        self.assertEqual(client.patch(
+            "/api/auth/me/",
+            {"email": "learner115@example.com", "current_password": "Temporary-115!"},
+            format="json",
+        ).status_code, 400)
+        requested = client.patch(
+            "/api/auth/me/",
+            {"email": "learner115@example.com", "current_password": "Replacement-Horse-82!"},
+            format="json",
+        )
+        self.assertEqual(requested.status_code, 200)
+        self.assertEqual(requested.data["pending_email"], "learner115@example.com")
         token = unquote(re.search(r"#token=([^\s]+)", mail.outbox[-1].body).group(1))
+        self.assertNotEqual(token, old_token)
+        self.assertEqual(client.post(
+            "/api/auth/verification/confirm/", {"token": old_token}, format="json",
+        ).status_code, 400)
         self.assertEqual(client.post(
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         ).status_code, 200)
+        self.assertEqual(client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        ).status_code, 400)
         learner.refresh_from_db()
         self.assertEqual(learner.email, "learner115@example.com")
+        self.assertFalse(learner.is_staff)
+        self.assertFalse(learner.must_change_password)
 
     def test_unique_email_race_reports_email_error_and_rolls_back(self):
         from unittest.mock import patch

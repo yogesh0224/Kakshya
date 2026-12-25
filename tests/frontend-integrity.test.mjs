@@ -4688,6 +4688,7 @@ test('Security settings use authenticated server APIs and preserve failed logout
   assert.match(settingsPage, /<SecuritySettings \/>/)
   assert.match(component, /authSource === 'django'/)
   assert.match(component, /await changeKakshyaPassword/)
+  assert.match(component, /account\?\.pendingEmail\s*\? 'Password changed\. You are still signed in\. Request your email change again in Profile\.'/)
   assert.match(component, /await requestKakshya\('\/api\/auth\/logout\/'/)
   assert.match(component, /if \(!response\.ok\) throw new Error/)
   assert.match(component, /clearAuthenticatedSession\(\)/)

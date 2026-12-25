@@ -18,6 +18,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from authenticate.presentation import teacher_label
 from authenticate.models import User
 from classrooms.models import ClassMembership, Classroom
 from .models import (
@@ -285,7 +286,7 @@ def _board_roster_payload(shift, *, room=None, now=None):
         "unavailable_teacher_count": max(0, assigned_count - len(roster)),
         "teachers": [{
             "id": str(teacher.pk),
-            "name": teacher.display_name or teacher.username,
+            "name": teacher_label(teacher.display_name, board_id=teacher.pk),
             # Keep the historical/audit meaning: this teacher has used a
             # PIN at least once on this shift and physical room.
             "used_today": teacher.pk in claimed,
@@ -377,7 +378,7 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
         ),
         "current_teacher_id": str(state.current_teacher_id) if state.current_teacher_id else None,
         "current_teacher_name": (
-            (state.current_teacher.display_name or state.current_teacher.username)
+            (teacher_label(state.current_teacher.display_name, board_id=state.current_teacher_id))
             if state.current_teacher_id else None
         ),
         "teaching_started_at": state.started_at,
@@ -645,7 +646,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     return {"ok": True, "session_id": str(lesson.pk),
             "shift_opened_by_pin": followup_open,
             "teacher_id": str(teacher.pk),
-            "teacher_name": teacher.display_name or teacher.username}
+            "teacher_name": teacher_label(teacher.display_name, board_id=teacher.pk)}
 
 
 @transaction.atomic

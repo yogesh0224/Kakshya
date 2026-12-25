@@ -28,6 +28,7 @@ test('PPTX manifest validates each open archive once without bypassing standalon
   assert.match(manifest, /with zipfile\.ZipFile\(file_handle\) as archive:\s*reader = ValidatedPptxReader\(archive\)/)
   assert.equal((manifest.match(/ValidatedPptxReader\(archive\)/g) || []).length, 1)
   assert.doesNotMatch(manifest, /safe_pptx_member\(|validate_pptx_archive\(/)
-  assert.match(previews, /ET\.fromstring\(reader\.read\(path\)\)/)
+  assert.match(previews, /return parse_pptx_xml\(reader\.read\(path\)\)/)
+  assert.match(safety, /def parse_pptx_xml\(data\):\s*return ET\.fromstring\(data, parser=ET\.XMLParser\(target=BoundedTreeBuilder\(\)\)\)/)
   assert.match(previews, /safe_pptx_member\(archive, path, media_only=True\)/)
 })

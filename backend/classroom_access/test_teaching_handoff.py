@@ -78,6 +78,41 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
                 }, format="json",
             )
 
+    def test_board_does_not_reveal_login_identity_or_personal_profile(self):
+        self.teacher.phone = "private-board-phone"
+        self.teacher.institution = "private-board-employer"
+        self.teacher.display_name = ""
+        self.teacher.save(update_fields=["phone", "institution", "display_name"])
+        # Pairing must remove even a real personal session already present on
+        # a shared device, not merely hide the account interface.
+        self.board.force_login(self.teacher)
+        self.assertEqual(self.board.get("/api/auth/me/").status_code, 200)
+        self._open()
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now):
+            lobby = self.board.get("/api/classroom-access/rooms/lobby/")
+        self.assertEqual(lobby.status_code, 200)
+        roster = next(s for s in lobby.data["shifts"] if s["id"] == str(self.shift.pk))["teachers"]
+        self.assertEqual(roster[0]["id"], str(self.teacher.pk))
+        self.assertNotIn(self.teacher.username, roster[0]["name"])
+        self.assertIn("no-store", lobby["Cache-Control"])
+        for private in (self.teacher.username, self.teacher.email, self.teacher.phone,
+                        self.teacher.institution, self.teacher.password):
+            self.assertNotIn(private, lobby.content.decode())
+        for path in ("/api/auth/me/", "/api/library/assets/", f"/api/institutions/{self.org.pk}/",
+                     f"/api/classes/{self.management.pk}/memberships/"):
+            self.assertIn(self.board.get(path).status_code, (401, 403))
+        code = self._issue()
+        started = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(started.status_code, 200)
+        self.assertNotIn(self.teacher.username, started.content.decode())
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now):
+            active_lobby = self.board.get("/api/classroom-access/rooms/lobby/")
+        self.assertEqual(active_lobby.status_code, 200)
+        self.assertNotIn(self.teacher.username, active_lobby.content.decode())
+        self.assertNotIn(f'"{code}"', active_lobby.content.decode())
+        self.assertIn(self.board.get("/api/auth/me/").status_code, (401,403))
+        self.assertIn(self.board.get("/api/library/assets/").status_code, (401,403))
+
     def test_expired_previous_shift_claim_does_not_block_a_new_room_turn(self):
         entry = self._open()
         room_session = RoomDeviceSession.objects.get(

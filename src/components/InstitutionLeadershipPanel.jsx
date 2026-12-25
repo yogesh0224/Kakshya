@@ -30,7 +30,7 @@ export default function InstitutionLeadershipPanel({
 }) {
   const coordinators = members.filter((person) => person.role === 'coordinator' && person.active && person.is_active === true)
   const unavailableCoordinators = members.filter((person) => person.role === 'coordinator' && person.active && person.is_active !== true)
-  const pending = pendingInvitations.filter((item) => item?.id && item?.email)
+  const pending = pendingInvitations.filter((item) => item?.id)
   const teacherCount = members.filter((person) => person.role === 'teacher' && person.active).length
 
   if (role === 'owner') {
@@ -83,7 +83,7 @@ export default function InstitutionLeadershipPanel({
           {pending.length > 0 && <details className="mt-3 border-t border-line pt-3 text-[12px] text-muted">
             <summary className="focus-ring cursor-pointer font-medium text-brand">View pending invitations ({pending.length}{pending.length === 25 ? '+' : ''})</summary>
             <div className="mt-2 space-y-2">
-              {pending.map((item) => <p key={item.id} className="break-words">{item.email} · Expires {shortDate(item.expires_at)}</p>)}
+              {pending.map((item) => <p key={item.id} className="break-words">{item.email || 'Earlier invitation'} · Expires {shortDate(item.expires_at)}</p>)}
               {pending.length === 25 && <p>Showing up to 25 recent pending invitations.</p>}
             </div>
           </details>}

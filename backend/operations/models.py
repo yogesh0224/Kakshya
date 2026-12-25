@@ -171,6 +171,9 @@ class InstitutionInvitation(models.Model):
     status = models.CharField(
         max_length=16, choices=Status.choices, default=Status.PENDING,
     )
+    # Only the address the owner actually provided, not the invitee's mutable
+    # account email. Legacy offers have no trustworthy snapshot and stay blank.
+    invited_email = models.EmailField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(default=institution_invite_expires_at)
     responded_at = models.DateTimeField(null=True, blank=True)

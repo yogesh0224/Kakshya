@@ -87,7 +87,9 @@ export default function SecuritySettings() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      setNotice({ type: 'success', text: 'Password changed successfully. You are still signed in on this device.' })
+      setNotice({ type: 'success', text: account?.pendingEmail
+        ? 'Password changed. You are still signed in. Request your email change again in Profile.'
+        : 'Password changed successfully. You are still signed in on this device.' })
     } catch {
       setNotice({ type: 'error', text: 'Could not reach Kakshya. No password change was confirmed.' })
     } finally {

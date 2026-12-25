@@ -1,4 +1,4 @@
-import { applyDocumentSettings, saveProfile } from './localSettings.js'
+import { applyDocumentSettings, clearPrivateProfile, saveProfile } from './localSettings.js'
 import { clearPrivateResourceCaches } from './offlineResourceCache.js'
 
 const ACCOUNTS_KEY = 'kakshya:auth-accounts:v2'
@@ -161,6 +161,7 @@ export function getSessionHint() {
 function publishSession(session) {
   authRevision += 1
   verifiedSession = session || null
+  clearPrivateProfile()
   if (typeof window === 'undefined') return verifiedSession
   if (session) {
     writeJson(SESSION_KEY, { userId: session.userId, authSource: 'django' })
@@ -168,6 +169,10 @@ function publishSession(session) {
     window.localStorage.removeItem(SESSION_KEY)
   }
   window.localStorage.removeItem(LEGACY_SESSION_KEY)
+  if (session) saveProfile('account', {
+    name: session.name, email: session.email, phone: session.phone,
+    institution: session.institution, emailVerified: session.emailVerified,
+  })
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { session: verifiedSession } }))
   return verifiedSession
 }
@@ -182,6 +187,7 @@ if (typeof window !== 'undefined') {
     // A logout or account switch in another tab must revoke this tab's UI.
     authRevision += 1
     verifiedSession = null
+    clearPrivateProfile()
     clearServerSessionCaches()
     void clearPrivateResourceCaches()
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { session: null } }))
@@ -223,13 +229,6 @@ export function acceptServerIdentity(user) {
   }
 
   publishSession(session)
-  saveProfile('account', {
-    name: session.name,
-    email: session.email,
-    phone: session.phone,
-    institution: session.institution,
-    emailVerified: session.emailVerified,
-  })
   applyDocumentSettings('account')
   return session
 }

@@ -256,7 +256,9 @@ test('class moderation preserves board checkpoints and recovery retains authoriz
   const moderation = read('backend/operations/moderation_views.py')
   const recovery = read('backend/classroom_access/board_memory_recovery.py')
   const emergency = read('backend/operations/emergency_board_recovery.py')
-  assert.match(moderation, /active_sessions\.exclude\(\s*current_stage__has_key="board_turn",\s*\)\.update\(/)
+  // Native lessons are finalized through Class Memory; board turns stay recoverable.
+  assert.match(moderation, /preserved_board_sessions = active_sessions\.filter\(\s*current_stage__has_key="board_turn",\s*\)\.count\(\)/)
+  assert.match(moderation, /for session in active_sessions\.exclude\(\s*current_stage__has_key="board_turn",\s*\)\.select_related\("started_by"\):\s*end_teaching_session\(session=session, user=session.started_by\)/)
   assert.match(moderation, /"preserved_board_sessions": preserved_board_sessions/)
   assert.ok(moderation.indexOf('Classroom.objects.select_for_update()') < moderation.indexOf('request.user.refresh_from_db'))
   assert.match(recovery, /if \(not classroom_accepts_changes\(shift.classroom\)/)

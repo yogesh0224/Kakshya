@@ -13,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from authenticate.presentation import teacher_label
 from authenticate.models import User
 from classrooms.models import Classroom
 from operations.models import Institution
@@ -85,7 +86,7 @@ def serialize_period(period):
         "id": str(period.id),
         "position": period.position,
         "teacher_id": str(period.teacher_id),
-        "teacher_name": period.teacher.display_name or period.teacher.username,
+        "teacher_name": teacher_label(period.teacher.display_name),
         "subject": period.subject,
         "scheduled_start_at": period.scheduled_start_at,
         "scheduled_end_at": period.scheduled_end_at,

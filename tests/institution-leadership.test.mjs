@@ -187,3 +187,14 @@ test('each invitation offer has a new ID and stale responses require a fresh exp
   assert.match(answer, /Review any current invitation before responding/)
   assert.equal((answer.match(/await answerInstitutionInvitation\(/g) || []).length, 1)
 })
+
+// Previous offers do not have a provable destination snapshot. Keep these
+// pending offers visible without requesting the invitee’s current email.
+test('pending leadership offers support redacted legacy destinations', () => {
+  const panel = read('src/components/InstitutionLeadershipPanel.jsx')
+  assert.match(panel, /pendingInvitations\.filter\(\(item\) => item\?\.id\)/)
+  assert.match(panel, /item\.email \|\| 'Earlier invitation'/)
+  const backend = read('backend/classrooms/institution_views.py')
+  assert.match(backend, /"email": invitation\.invited_email/)
+  assert.doesNotMatch(backend, /"email": invitation\.user\.email/)
+})

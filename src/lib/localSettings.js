@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'kakshya:user-settings:v1'
 const EVENT_NAME = 'kakshya:settings-changed'
 const AUTH_SESSION_KEY = 'kakshya:auth-session:v2'
+let memoryProfile = null
 
 const defaults = {
   account: {
@@ -122,18 +123,44 @@ function mergeSettings(role, saved) {
   }
 }
 
+// Only explicitly supported boolean device preferences may persist.
+// Old versions wrote full account profiles; scrub every scope, not just
+// the signed-in account. No lesson drafts or unrelated keys are touched.
+function preferenceOnly(value) {
+  const preferences = {}
+  for (const [group, fields] of Object.entries(defaults.account.preferences)) {
+    const selected = {}
+    for (const key of Object.keys(fields)) {
+      const candidate = value?.preferences?.[group]?.[key]
+      if (typeof candidate === 'boolean') selected[key] = candidate
+    }
+    if (Object.keys(selected).length) preferences[group] = selected
+  }
+  return { preferences }
+}
+
 function readStore() {
   if (typeof window === 'undefined') return {}
-
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return {}
     const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    const clean = Object.fromEntries(Object.entries(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {})
+      .filter(([scope]) => /^(account(?::[A-Za-z0-9_-]{1,128})?|teacher|student)$/.test(scope))
+      .map(([scope, value]) => [scope, preferenceOnly(value)]))
+    const encoded = JSON.stringify(clean)
+    if (encoded !== raw) {
+      try { window.localStorage.setItem(STORAGE_KEY, encoded) } catch { /* retry at next read */ }
+    }
+    return clean
   } catch {
+    try { window.localStorage.removeItem(STORAGE_KEY) } catch { /* blocked storage */ }
     return {}
   }
 }
+
+// Clean legacy profile data even when the visitor has not signed in.
+readStore()
 
 function settingsScope(role) {
   if (role !== 'account' || typeof window === 'undefined') return role
@@ -151,14 +178,17 @@ function writeRole(role, value) {
   if (typeof window === 'undefined') return value
   const store = readStore()
   const scope = settingsScope(role)
-  const next = { ...store, [scope]: value }
+  const next = { ...store, [scope]: preferenceOnly(value) }
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { role, scope } }))
   return value
 }
 
 export function getUserSettings(role = 'account') {
-  return mergeSettings(role, readStore()[settingsScope(role)])
+  const scope = settingsScope(role)
+  const settings = mergeSettings(role, readStore()[scope])
+  if (memoryProfile?.scope === scope) settings.profile = { ...settings.profile, ...memoryProfile.profile }
+  return settings
 }
 
 export function getUserProfile(role = 'account') {
@@ -174,16 +204,23 @@ export function getLocaleSettings() {
   return { language: 'en', timeFormat: '12', numerals: 'latin' }
 }
 
+export function clearPrivateProfile() {
+  memoryProfile = null
+  readStore()
+}
+
 export function saveProfile(role, profilePatch) {
-  const current = getUserSettings(role)
-  const next = {
-    ...current,
-    profile: {
-      ...current.profile,
-      ...profilePatch,
-    },
+  const current = getUserSettings(role).profile
+  const profile = { ...current }
+  for (const key of Object.keys(defaults.account.profile)) {
+    if (Object.prototype.hasOwnProperty.call(profilePatch, key)) profile[key] = profilePatch[key]
   }
-  return writeRole(role, next).profile
+  const scope = settingsScope(role)
+  memoryProfile = { scope, profile }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { role, scope } }))
+  }
+  return profile
 }
 
 export function savePreferences(role, preferencesPatch) {

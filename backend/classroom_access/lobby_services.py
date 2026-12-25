@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from authenticate.presentation import teacher_label
 from classrooms.access import classroom_accepts_changes
 from classrooms.models import Classroom
 from operations.models import Institution
@@ -356,7 +357,7 @@ def preview_shift_activation(*, challenge_token, teacher, now=None):
         "shift_label": shift.label,
         "shift_start": shift.opens_at,
         "shift_end": shift.closes_at,
-        "teacher_name": teacher.display_name or teacher.username,
+        "teacher_name": teacher_label(teacher.display_name, board_id=teacher.pk),
         "expires_at": challenge.expires_at,
         "confirmation_required": True,
         "board_transfer": shift.status == ClassShift.Status.ACTIVE,

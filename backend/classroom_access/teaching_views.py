@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 
+from authenticate.presentation import teacher_label
 from operations.models import Institution, InstitutionMembership
 from classrooms.models import Classroom, ClassMembership
 from authenticate.access import has_teaching_entitlement
@@ -74,7 +75,7 @@ class CoordinatorTeacherPinReadinessView(CoordinatorAccessView):
                 reason = "Teaching authorization needs review."
             unavailable.append({
                 "teacher_id": str(person.pk),
-                "name": person.display_name or person.username,
+                "name": teacher_label(person.display_name),
                 "reason": reason,
             })
         today = nepal_day()

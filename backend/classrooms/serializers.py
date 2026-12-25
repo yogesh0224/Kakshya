@@ -3,6 +3,7 @@ from pathlib import Path
 from django.conf import settings
 from rest_framework import serializers
 
+from authenticate.presentation import teacher_label
 from authenticate.models import User
 from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
@@ -61,7 +62,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
 
     def get_teacher_name(self, obj):
         if not obj.organization_id:
-            return obj.created_by.display_name or obj.created_by.username
+            return teacher_label(obj.created_by.display_name)
         # The list endpoint supplies authorization-filtered names in bulk.
         # Detail and create responses retain their independent lookup path.
         if "institution_teacher_names" in self.context:
@@ -78,7 +79,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
             active=True,
         ).values_list("user_id", "role"))
         names = [
-            item.user.display_name or item.user.username for item in assigned
+            teacher_label(item.user.display_name) for item in assigned
             if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
             and has_teaching_entitlement(item.user)
         ]
@@ -116,11 +117,10 @@ class ClassroomSerializer(serializers.ModelSerializer):
 class MembershipSerializer(serializers.ModelSerializer):
     user_id = serializers.UUIDField(source="user.id", read_only=True)
     name = serializers.CharField(source="user.display_name", read_only=True)
-    email = serializers.EmailField(source="user.email", read_only=True)
 
     class Meta:
         model = ClassMembership
-        fields = ["id", "user_id", "name", "email", "role", "status", "joined_at"]
+        fields = ["id", "user_id", "name", "role", "status", "joined_at"]
 
 
 class AddMembershipSerializer(serializers.Serializer):

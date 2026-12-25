@@ -15,6 +15,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from authenticate.presentation import teacher_label
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import TeachingEntitlement, User
 from operations.models import InstitutionMembership
@@ -150,9 +151,9 @@ class ClassListCreateView(PrivateClassroomResponseMixin, APIView):
                 role=ClassMembership.Role.TEACHER,
                 status=ClassMembership.Status.ACTIVE,
             ).order_by("joined_at").values_list(
-                "classroom_id", "user_id", "user__display_name", "user__username",
+                "classroom_id", "user_id", "user__display_name",
             ))
-            teacher_ids = {user_id for _, user_id, _, _ in assignments}
+            teacher_ids = {user_id for _, user_id, _ in assignments}
             if teacher_ids:
                 assigned_roles = {
                     (organization_id, user_id): role
@@ -164,13 +165,13 @@ class ClassListCreateView(PrivateClassroomResponseMixin, APIView):
                 entitled_ids = set(TeachingEntitlement.objects.filter(
                     user_id__in=teacher_ids, enabled=True,
                 ).values_list("user_id", flat=True))
-                for classroom_id, user_id, display_name, username in assignments:
+                for classroom_id, user_id, display_name in assignments:
                     if (user_id in entitled_ids and institution_role_allows_class_role(
                         assigned_roles.get((class_organizations[classroom_id], user_id)),
                         ClassMembership.Role.TEACHER,
                     )):
                         teacher_names.setdefault(classroom_id, []).append(
-                            display_name or username
+                            teacher_label(display_name)
                         )
             teacher_names = {
                 classroom_id: ", ".join(names)
@@ -233,12 +234,16 @@ class ClassLookupView(PrivateClassroomResponseMixin, APIView):
             operational_status=Classroom.OperationalStatus.ACTIVE,
             organization__isnull=True,
         )
-        return Response(
-            ClassroomSerializer(
-                classroom,
-                context={"request": request},
-            ).data
-        )
+        # Join-code preview only needs identity, name, subject and the
+        # presented code. Do not disclose roster size, teacher identifiers,
+        # institution details, schedule or role before membership approval.
+        return Response({
+            "id": str(classroom.id),
+            "name": classroom.name,
+            "subject": classroom.subject,
+            "class_code": classroom.class_code,
+        })
+
 
 
 class ClassAnnouncementListCreateView(PrivateClassroomResponseMixin, APIView):
@@ -251,7 +256,7 @@ class ClassAnnouncementListCreateView(PrivateClassroomResponseMixin, APIView):
             "class_id": str(item.classroom_id),
             "text": item.text,
             "posted_by": str(item.posted_by_id),
-            "posted_by_name": item.posted_by.display_name or item.posted_by.username,
+            "posted_by_name": teacher_label(item.posted_by.display_name),
             "created_at": item.created_at,
         }
 

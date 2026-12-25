@@ -13,6 +13,7 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
+from authenticate.presentation import teacher_label
 from classrooms.access import classroom_accepts_changes
 from classrooms.models import Classroom
 
@@ -106,7 +107,7 @@ def _override_summary(item):
 def _serialize_period(item):
     return {
         "teacher_id": str(item.teacher_id),
-        "teacher_name": item.teacher.display_name or item.teacher.username,
+        "teacher_name": teacher_label(item.teacher.display_name),
         "subject": item.subject,
         "weekdays": item.weekdays,
         "start_time": item.start_time.strftime("%H:%M"),
@@ -129,7 +130,7 @@ def _serialized(rule):
         "room_name": rule.room.name,
         "teacher_id": str(rule.teacher_id) if rule.teacher_id else None,
         "teacher_name": (
-            (rule.teacher.display_name or rule.teacher.username)
+            (teacher_label(rule.teacher.display_name))
             if rule.teacher_id else None
         ),
         "subject": rule.subject,

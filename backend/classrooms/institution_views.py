@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from authenticate.presentation import teacher_label
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import EmailVerificationState, TeachingEntitlement, User
 from authenticate.views import create_username
@@ -65,6 +66,11 @@ def verified_current_account_email(user):
 
 def readable_user(user):
     return {"id": str(user.id), "name": user.display_name or user.username, "email": user.email, "username": user.username}
+
+
+def lesson_teacher_identity(user):
+    # Lesson history and live status do not need sign-in or contact details.
+    return {"id": str(user.id), "name": teacher_label(user.display_name)}
 
 
 def readable_member(member):
@@ -150,7 +156,7 @@ def read_memory(memory, *, details=False, allowed_ids=None):
     record = {
         "id": str(memory.id), "class_id": str(memory.classroom_id),
         "class_name": memory.classroom.name, "subject": memory.classroom.subject,
-        "teacher": readable_user(memory.session.started_by),
+        "teacher": lesson_teacher_identity(memory.session.started_by),
         "title": memory.title, "started_at": memory.session.started_at,
         "ended_at": memory.session.ended_at, "saved_at": memory.created_at,
         "moment_count": len(trace), "materials": materials,
@@ -352,6 +358,8 @@ class InstitutionInviteExistingView(PrivateClassroomResponseMixin, APIView):
         values = {
             "role": role, "status": InstitutionInvitation.Status.PENDING,
             "invited_by": request.user,
+            # Only leadership offers display the already-known destination.
+            "invited_email": email.strip() if role == InstitutionMembership.Role.COORDINATOR else "",
             "expires_at": now + timedelta(days=14),
             "responded_at": None,
         }
@@ -476,7 +484,8 @@ class InstitutionInvitationAnswerView(PrivateClassroomResponseMixin, APIView):
         else:
             return Response(status=status.HTTP_404_NOT_FOUND)
         invitation.responded_at = timezone.now()
-        invitation.save(update_fields=["status", "responded_at"])
+        invitation.invited_email = ""
+        invitation.save(update_fields=["status", "responded_at", "invited_email"])
         return Response({"status": invitation.status, "institution_id": str(invitation.institution_id)})
 
 
@@ -524,7 +533,7 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
                 role=InstitutionMembership.Role.COORDINATOR,
                 status=InstitutionInvitation.Status.PENDING,
                 expires_at__gt=timezone.now(),
-            ).select_related("user").order_by("-created_at")[:25]
+            ).only("id", "invited_email", "expires_at").order_by("-created_at")[:25]
         ) if owner_only else []
         # This is a *record*, not a payment receipt or evidence that all
         # classroom authorization paths enforce the subscription end date.
@@ -535,8 +544,7 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
             "pending_coordinator_invitations": [
                 {
                     "id": str(invitation.id),
-                    "name": invitation.user.display_name or invitation.user.username,
-                    "email": invitation.user.email,
+                    "email": invitation.invited_email,
                     "expires_at": invitation.expires_at,
                 }
                 for invitation in coordinator_invitations
@@ -579,7 +587,7 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
             "active_sessions": [{
                 "id": str(item.id), "class_id": str(item.classroom_id),
                 "class_name": item.classroom.name, "subject": item.classroom.subject,
-                "teacher": readable_user(item.started_by), "started_at": item.started_at,
+                "teacher": lesson_teacher_identity(item.started_by), "started_at": item.started_at,
             } for item in live],
             "lessons": [
                 read_memory(m, allowed_ids=lesson_resources.get(m.classroom_id, set()))

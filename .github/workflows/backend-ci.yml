@@ -135,7 +135,7 @@ jobs:
           KAKSHYA_CLASS_LOOKUP_RATE: "2/min"
         run: python tests/redis_throttle_smoke.py
 
-      - name: Exercise PostgreSQL backup and isolated restore in CI
+      - name: Exercise paired PostgreSQL and private-media restore in CI
         # This is a disposal-only rehearsal; never run on a local database.
         env:
           PGPASSWORD: kakshya
@@ -155,32 +155,40 @@ jobs:
           pg16 pg_dump --version
           pg16 pg_restore --version
 
-          python backend/manage.py shell -c 'from authenticate.models import User; from classrooms.models import Classroom, ClassMembership; u = User.objects.create_user(username="ci-restore-teacher", email="ci-restore@example.test", password="Disposable-CI-Only!"); c = Classroom.objects.create(name="CI Restore Marker", created_by=u); ClassMembership.objects.create(classroom=c, user=u, role=ClassMembership.Role.TEACHER, status=ClassMembership.Status.ACTIVE)'
-          backup="$(mktemp --suffix=.dump)"
+          recovery_root="$(mktemp -d)"
           restore_db="kakshya_restore_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
           cleanup() {
             pg16 dropdb --if-exists "$restore_db" || true
-            rm -f "$backup"
+            rm -rf "$recovery_root"
           }
           trap cleanup EXIT
-          pg16 pg_dump --format=custom --no-owner --no-acl --dbname="$POSTGRES_DB" > "$backup"
-          test -s "$backup"
-          pg16 createdb "$restore_db"
-          pg16 pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_db" < "$backup"
+          mkdir "$recovery_root/source-media" "$recovery_root/restore-media"
+          export KAKSHYA_RECOVERY_REHEARSAL=1 KAKSHYA_DATABASE_BACKEND=postgresql
+          export KAKSHYA_STORAGE_BACKEND=local KAKSHYA_REDIS_URL="" KAKSHYA_EDGE_SECRET=""
+          export DJANGO_EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend
+          export KAKSHYA_MEDIA_ROOT="$recovery_root/source-media"
+          python tests/recovery_rehearsal_fixture.py seed
 
-          verify_db() {
-            migrations_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM django_migrations")"
-            test "$migrations_count" -gt 0
-            class_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classroom WHERE name = 'CI Restore Marker'")"
-            test "$class_count" = "1"
-            user_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM authenticate_user WHERE username = 'ci-restore-teacher'")"
-            test "$user_count" = "1"
-            membership_count="$(pg16 psql -X --set ON_ERROR_STOP=1 --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classmembership cm JOIN classrooms_classroom c ON c.id=cm.classroom_id WHERE c.name = 'CI Restore Marker'")"
-            test "$membership_count" = "1"
-          }
-          verify_db "$POSTGRES_DB"
-          verify_db "$restore_db"
-          echo "PASS: isolated PostgreSQL dump/restore preserved migrations, teacher, class and membership"
+          # Rehearse a copy into a brand-new private persistent directory.
+          python -B -m scripts.keop_media_cutover --source "$KAKSHYA_MEDIA_ROOT" \
+            --destination "$recovery_root/cutover-media" --copy --confirm-quiesced
+          DJANGO_DEBUG=1 python -B -m scripts.keop_media_references \
+            --media-root "$recovery_root/cutover-media" --confirm-local-quiesced
+
+          # No concurrent writers: fixture finished before both backups.
+          pg16 pg_dump --format=custom --no-owner --no-acl --dbname="$POSTGRES_DB" > "$recovery_root/database.dump"
+          test -s "$recovery_root/database.dump"
+          tar -czf "$recovery_root/private-media.tar.gz" -C "$KAKSHYA_MEDIA_ROOT" .
+          # Archive created here from synthetic files only; never extract an
+          # external or untrusted archive with this CI workflow.
+          tar -xzf "$recovery_root/private-media.tar.gz" -C "$recovery_root/restore-media"
+          pg16 createdb "$restore_db"
+          pg16 pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_db" < "$recovery_root/database.dump"
+          POSTGRES_DB="$restore_db" KAKSHYA_MEDIA_ROOT="$recovery_root/restore-media" \
+            python tests/recovery_rehearsal_fixture.py verify
+          DJANGO_DEBUG=1 POSTGRES_DB="$restore_db" python -B -m scripts.keop_media_references \
+            --media-root "$recovery_root/restore-media" --confirm-local-quiesced
+          echo "PASS: isolated paired logical PostgreSQL and media restore"
 
       - name: SQLite local-development smoke check
         run: |
