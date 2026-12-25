@@ -853,6 +853,15 @@ class ResourceAssetDetailView(PrivateClassroomResponseMixin, APIView):
 class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
     throttle_scope = "library_upload"
 
+    def initialize_request(self, request, *args, **kwargs):
+        # Install before DRF session authentication can trigger multipart
+        # parsing through CSRF validation. Keep the default storage handlers.
+        if request.method == "POST":
+            from .upload_policy import LibraryUploadLimit
+
+            request.upload_handlers.insert(0, LibraryUploadLimit(request))
+        return super().initialize_request(request, *args, **kwargs)
+
     def get_throttles(self):
         # Reject abusive upload bursts in DRF.initial(), before request.data
         # parses/scans an attacker-supplied PDF, image or PPTX archive.
@@ -895,8 +904,15 @@ class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
                 {"detail": "Active teaching access is required to upload Library files."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        # StopUpload can leave completed parts in FILES. Reject the entire
+        # operation before persisting any part of a rejected request.
+        payload = request.data
+        if getattr(request._request, "_library_over_limit", False):
+            return Response({"file": ["Upload exceeds the file size limit."]}, status=413)
+        if list(request.FILES) != ["file"] or len(request.FILES.getlist("file")) != 1:
+            return Response({"file": ["Upload exactly one Library file."]}, status=400)
         serializer = ResourceAssetSerializer(
-            data=request.data,
+            data=payload,
             context={"request": request},
         )
         serializer.is_valid(raise_exception=True)

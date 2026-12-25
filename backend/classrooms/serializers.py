@@ -186,7 +186,11 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
         ]
 
     def validate_file(self, value):
-        suffix = Path(value.name or "").suffix.lower()
+        name = value.name or ""
+        if (any(ord(c) < 32 or ord(c) == 127 or c in "\\/:" for c in name)
+                or any("\u202a" <= c <= "\u202e" or "\u2066" <= c <= "\u2069" for c in name)):
+            raise serializers.ValidationError("Rename the file without control or path characters.")
+        suffix = Path(name).suffix.lower()
         kind_by_suffix = {
             ".pdf": ResourceAsset.Kind.PDF,
             ".pptx": ResourceAsset.Kind.PPTX,

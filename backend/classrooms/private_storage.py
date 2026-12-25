@@ -35,9 +35,26 @@ def open_file_response(field, *, verify=None, **kwargs):
     handle without emitting request_finished for a discarded response.
     Errors after streaming starts cannot be converted to another HTTP status.
     """
+    # Never render unsupported historical types as active browser documents.
+    filename = kwargs.get("filename")
+    if filename is not None:
+        suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        types = {
+            "pdf": "application/pdf",
+            "png": "image/png",
+            "jpg": "image/jpeg",
+            "jpeg": "image/jpeg",
+            "webp": "image/webp",
+            "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        }
+        kwargs["content_type"] = types.get(suffix, "application/octet-stream")
+        if suffix not in types or suffix == "pptx":
+            kwargs["as_attachment"] = True
     handle = field.open("rb")
     try:
         response = FileResponse(handle, **kwargs)
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
         if verify is not None:
             # Before handing the response to Django, allow a second access
             # check after potentially slow storage/header preparation.

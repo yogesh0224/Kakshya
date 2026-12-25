@@ -4,6 +4,7 @@ These checks reduce parsing and decompression risk, but are not a substitute
 for malware scanning, worker isolation or an upload size limit at the proxy.
 """
 import re
+import stat
 import zipfile
 from pathlib import PurePosixPath
 from xml.etree import ElementTree as ET
@@ -37,7 +38,9 @@ def validate_pptx_archive(archive):
         if (
             not name or name.startswith("/") or "\\" in name
             or ".." in parts or any(":" in part for part in parts)
-            or name in names
+            or name in names or item.orig_filename != name
+            or any(ord(char) < 32 for char in name)
+            or stat.S_ISLNK(item.external_attr >> 16)
         ):
             raise ValueError("PowerPoint contains an unsafe archive path.")
         names.add(name)
@@ -117,6 +120,12 @@ def validate_uploaded_asset(upload, suffix):
             if valid:
                 with zipfile.ZipFile(upload) as archive:
                     reader = ValidatedPptxReader(archive)
+                    for name in archive.namelist():
+                        # Restrict new uploads to passive presentation content.
+                        part = name.casefold()
+                        if (part.startswith(("ppt/activex/", "ppt/embeddings/"))
+                                or part.endswith(("/vbaproject.bin", "/vbadata.xml"))):
+                            raise ValueError("Remove macros, ActiveX and embedded objects from the presentation.")
                     # Validate the bounded OOXML root before persisting.
                     xml = reader.read("ppt/presentation.xml")
                     root = ET.fromstring(xml)

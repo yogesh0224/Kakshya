@@ -227,6 +227,8 @@ else:
     MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
 KAKSHYA_MAX_UPLOAD_BYTES = int(os.environ.get("KAKSHYA_MAX_UPLOAD_BYTES", 25 * 1024 * 1024))
+if KAKSHYA_MAX_UPLOAD_BYTES < 1:
+    raise ImproperlyConfigured("KAKSHYA_MAX_UPLOAD_BYTES must be positive.")
 KAKSHYA_TEACHER_ASSET_QUOTA_BYTES = int(
     os.environ.get("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES", 2 * 1024 * 1024 * 1024)
 )
@@ -246,6 +248,7 @@ KAKSHYA_PPTX_MAX_RATIO = int(os.environ.get("KAKSHYA_PPTX_MAX_RATIO", 500))
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"file_permissions_mode": 0o600, "directory_permissions_mode": 0o700},
     },
     "staticfiles": {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
@@ -276,6 +279,7 @@ if storage_backend == "s3":
             "default_acl": None,
             "querystring_auth": True,
             "file_overwrite": False,
+            "object_parameters": {"CacheControl": "private, no-store"},
         },
     }
 
