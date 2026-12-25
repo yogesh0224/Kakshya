@@ -44,3 +44,34 @@ class PublicClassLookupThrottleTests(APITestCase):
                 )
         finally:
             cache.clear()
+
+    def test_forwarded_header_cannot_change_anonymous_rate_budget(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        with patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"class_lookup": "2/min"}):
+            for i, expected in enumerate([404, 404, 429]):
+                response = self.client.get("/api/classes/lookup/?code=NONEXIST", REMOTE_ADDR="192.0.2.50",
+                                           HTTP_X_FORWARDED_FOR=f"198.51.100.{i+1}")
+                self.assertEqual(response.status_code, expected)
+                self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_authenticated_edge_separates_clients_but_forged_identity_does_not(self):
+        from django.test import override_settings
+        secret = "synthetic-edge-secret-0123456789-abcdef"
+        cache.clear()
+        self.addCleanup(cache.clear)
+        url = "/api/classes/lookup/?code=NONEXIST"
+        with override_settings(KAKSHYA_EDGE_SECRET=secret), patch.dict(
+            ScopedRateThrottle.THROTTLE_RATES, {"class_lookup": "1/min"},
+        ):
+            def lookup(ip, token):
+                return self.client.get(url, REMOTE_ADDR="192.0.2.50",
+                                       HTTP_X_KAKSHYA_EDGE_SECRET=token,
+                                       HTTP_X_KAKSHYA_CLIENT_IP=ip).status_code
+
+            self.assertEqual(lookup("192.0.2.1", secret), 404)
+            self.assertEqual(lookup("192.0.2.2", secret), 404)
+            self.assertEqual(lookup("192.0.2.1", secret), 429)
+            self.assertEqual(lookup("192.0.2.3", "forged"), 404)
+            self.assertEqual(lookup("192.0.2.4", "forged"), 429)
+            self.assertEqual(lookup("192.0.2.5, 192.0.2.6", secret), 429)

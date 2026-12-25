@@ -38,6 +38,8 @@ class Command(BaseCommand):
             "pin_pepper": settings.KAKSHYA_CLASS_PIN_PEPPER,
             "email": {
                 "backend": settings.EMAIL_BACKEND,
+                "resend_api_key": settings.RESEND_API_KEY,
+                "from_email": settings.DEFAULT_FROM_EMAIL,
                 "host": settings.EMAIL_HOST,
                 "user": settings.EMAIL_HOST_USER,
                 "password": settings.EMAIL_HOST_PASSWORD,

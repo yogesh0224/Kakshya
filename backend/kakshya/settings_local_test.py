@@ -26,6 +26,7 @@ os.environ.update({
     "DJANGO_DEBUG": "1",
     "DJANGO_SECRET_KEY": "isolated-test-only-" + suffix,
     "KAKSHYA_REDIS_URL": "",
+    "KAKSHYA_EDGE_SECRET": "",
     "KAKSHYA_STORAGE_BACKEND": "local",
     "KAKSHYA_MEDIA_ROOT": str(media),
     "DJANGO_EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend",

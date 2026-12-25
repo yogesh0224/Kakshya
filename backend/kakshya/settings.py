@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -63,6 +64,7 @@ MIDDLEWARE = [
     "kakshya.api_timing.ApiTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "authenticate.middleware.AuthNoStoreMiddleware",
+    "authenticate.middleware.TrustedEdgeIdentityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "classrooms.upload_boundary.LibraryUploadBoundaryMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -370,7 +372,16 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 # Per-IP limits on anonymous authentication endpoints. For a multi-worker
 # deployment use a shared Django cache, not the default per-process LocMemCache.
 # Rate limits are an abuse mitigation, not a substitute for edge controls.
+# A server-only shared secret, never a VITE_ variable. The Pages function
+# overwrites caller-supplied identity headers. Empty disables proxy identity.
+KAKSHYA_EDGE_SECRET = os.environ.get("KAKSHYA_EDGE_SECRET", "")
+if KAKSHYA_EDGE_SECRET and not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", KAKSHYA_EDGE_SECRET):
+    raise ImproperlyConfigured("KAKSHYA_EDGE_SECRET must be a random URL-safe 32-128 character secret.")
+
 REST_FRAMEWORK = {
+    # Never trust an arbitrary X-Forwarded-For chain. TrustedEdgeIdentityMiddleware
+    # resolves the authenticated edge identity before DRF and board limits run.
+    "NUM_PROXIES": 0,
     "DEFAULT_THROTTLE_RATES": {
         "auth_login": os.environ.get("KAKSHYA_AUTH_LOGIN_RATE", "60/min"),
         "auth_email_verification_resend": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_RATE", "5/hour"),

@@ -34,3 +34,62 @@ test('Cloudflare API proxy rejects missing and non-HTTPS upstream configurations
     assert.equal(response.status, 500)
   }
 })
+
+test('proxy strips untrusted identity and never follows an upstream redirect', async () => {
+  const originalFetch = globalThis.fetch
+  const secret = 'synthetic-edge-secret-0123456789-abcdef'
+  globalThis.fetch = async (request, options) => {
+    assert.equal(options.cache, 'no-store')
+    assert.equal(request.redirect, 'manual')
+    assert.equal(request.headers.get('x-kakshya-edge-secret'), secret)
+    assert.equal(request.headers.get('x-kakshya-client-ip'), '192.0.2.8')
+    assert.equal(request.headers.get('x-forwarded-for'), null)
+    assert.equal(request.headers.get('cookie'), 'sessionid=synthetic')
+    return new Response(null, {status: 302, headers: {Location: 'https://elsewhere.example.test/'}})
+  }
+  try {
+    const response = await onRequest({
+      request: new Request('https://app.example.test/api/auth/me/', {headers: {
+        'CF-Connecting-IP': '192.0.2.8', 'X-Forwarded-For': '198.51.100.23',
+        'X-Kakshya-Edge-Secret': 'forged', 'X-Kakshya-Client-IP': '198.51.100.23',
+        Cookie: 'sessionid=synthetic',
+      }}),
+      env: {API_ORIGIN: 'https://api.example.test', KAKSHYA_EDGE_SECRET: secret},
+    })
+    assert.equal(response.status, 502)
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('proxy strips caller identity without a configured secret and disables API caching', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (request) => {
+    assert.equal(request.headers.get('x-kakshya-edge-secret'), null)
+    assert.equal(request.headers.get('x-kakshya-client-ip'), null)
+    return new Response('ok', {headers: {'Cache-Control': 'public, max-age=3600'}})
+  }
+  try {
+    const response = await onRequest({
+      request: new Request('https://app.example.test/api/auth/me/', {headers: {
+        'X-Kakshya-Edge-Secret': 'forged', 'X-Kakshya-Client-IP': '192.0.2.8',
+      }}),
+      env: {API_ORIGIN: 'https://api.example.test'},
+    })
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('same upstream API redirects stay on the browser origin', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(null, {status: 301, headers: {
+    Location: 'https://api.example.test/api/auth/me/',
+  }})
+  try {
+    const response = await onRequest({
+      request: new Request('https://app.example.test/api/auth/me'),
+      env: {API_ORIGIN: 'https://api.example.test'},
+    })
+    assert.equal(response.status, 301)
+    assert.equal(response.headers.get('location'), '/api/auth/me/')
+  } finally { globalThis.fetch = originalFetch }
+})

@@ -2,6 +2,7 @@
 from urllib.parse import urlsplit
 
 REDIS_BACKEND = "django.core.cache.backends.redis.RedisCache"
+RESEND_BACKEND = "kakshya.email_backend.ResendEmailBackend"
 SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 S3_BACKEND = "storages.backends.s3.S3Storage"
 LOCAL_STORAGE = "django.core.files.storage.FileSystemStorage"
@@ -29,14 +30,19 @@ def https_origin(value):
 
 
 def redis_location(value):
-    if not isinstance(value, str) or any(c.isspace() for c in value):
+    if not isinstance(value, str) or not value or len(value) > 4096:
+        return False
+    if any(ord(c) <= 32 or ord(c) == 127 or c in "? #;,\\" for c in value):
         return False
     try:
         url = urlsplit(value)
         port = url.port
         return bool(url.scheme in ("redis", "rediss") and url.hostname
-                    and (port is None or port > 0) and not url.fragment)
-    except ValueError:
+                    and "%" not in url.hostname and (port is None or 1 <= port <= 65535)
+                    and (url.path in ("", "/") or (
+                        url.path.startswith("/") and url.path[1:].isascii()
+                        and url.path[1:].isdecimal() and len(url.path) <= 10)))
+    except (ValueError, UnicodeError):
         return False
 
 
@@ -81,9 +87,18 @@ def pilot_configuration(config):
             and storage.get("OPTIONS", {}).get("default_acl") is None
             and storage.get("OPTIONS", {}).get("querystring_auth") is True
         ) or (storage.get("BACKEND") == LOCAL_STORAGE and config.get("explicit_media_root") is True),
-        "smtp_configuration": email.get("backend") == SMTP_BACKEND
+        "email_delivery_configuration": (
+            email.get("backend") == SMTP_BACKEND
             and all(bool(email.get(key)) for key in ("host", "user", "password"))
-            and ((email.get("tls") is True) != (email.get("ssl") is True)),
+            and ((email.get("tls") is True) != (email.get("ssl") is True))
+        ) or (
+            email.get("backend") == RESEND_BACKEND
+            and isinstance(email.get("resend_api_key"), str)
+            and email["resend_api_key"].startswith("re_")
+            and strong_secret(email["resend_api_key"], 16)
+            and isinstance(email.get("from_email"), str)
+            and "@" in email["from_email"] and ".local" not in email["from_email"].lower()
+        ),
     }
     return {
         "configuration_status": "PASS_CONFIGURATION_ONLY" if all(checks.values()) else "HOLD",

@@ -35,3 +35,33 @@ streams the upstream response, including `Set-Cookie`, back to the browser.
 
 After deploying, verify that `/api/auth/csrf/` on `https://kakshyaa.com`
 returns JSON, and that its response sets the CSRF cookie on `kakshyaa.com`.
+
+## Authenticated edge identity (security rollout)
+
+Before deploying the matching frontend and backend changes, generate a fresh
+independent random URL-safe secret (at least 32 characters, e.g. using a
+password manager or Python's secrets.token_urlsafe(48)). Configure the same
+value as **KAKSHYA_EDGE_SECRET** in Cloudflare Pages Production (a server-side
+secret, not VITE_*) and the Railway application service. Never put the value
+in Git, a ticket, application logs, or a client bundle. Do not reuse the
+Django secret or PIN pepper. Prepare both settings before the coordinated
+deployment; do not redeploy the backend while uploads remain unprotected.
+
+The Pages function overwrites identity headers, sends the Cloudflare-provided
+visitor address over HTTPS, disables API response caching, and does not
+follow upstream redirects. Django ignores untrusted X-Forwarded-For chains.
+Only the matching edge secret can establish a visitor address. Direct
+Railway traffic or an absent/mismatched secret uses the connection peer's
+budget, which behind a proxy may aggregate many users. Do not compensate by
+blindly increasing limits. Verify this with both deployment artifacts on a
+staging environment before release, including multiple real networks and the
+same NAT, session/CSRF cookies, redirect behavior, and board PIN redemption.
+Do not trust other same-zone Workers to supply arbitrary visitor identity.
+The header is a rate-limit identity assertion only, not account or board
+authorization. Configure CDN rules to bypass cache for /api/*; no-store
+headers are defense in depth, not a substitute for that rule.
+
+Rotate the secret if exposed; coordinate both sides. During mismatch, clients
+may share a rate budget but do not receive authorization or access to another
+account. Keep the previous known-good paired artifacts and settings available
+for rollback. Avoid enabling HTTP/HTTPS proxy trust on unreviewed ingress.

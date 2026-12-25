@@ -1,4 +1,6 @@
 import time
+import hmac
+import ipaddress
 
 from django.conf import settings
 from django.contrib.auth import logout
@@ -87,14 +89,40 @@ class RequirePasswordChangeMiddleware:
         return self.get_response(request)
 
 
+class TrustedEdgeIdentityMiddleware:
+    """Use only identity supplied by our authenticated Cloudflare Pages proxy.
+
+    Direct requests remain supported but use the network peer's rate budget.
+    This header is never a login or authorization credential.
+    """
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        supplied = request.META.pop("HTTP_X_KAKSHYA_EDGE_SECRET", "")
+        address = request.META.pop("HTTP_X_KAKSHYA_CLIENT_IP", "")
+        secret = settings.KAKSHYA_EDGE_SECRET
+        if secret and isinstance(supplied, str) and len(supplied) <= 256 and hmac.compare_digest(
+            supplied.encode("utf-8"), secret.encode("utf-8")
+        ):
+            try:
+                # No scoped IPv6 addresses or comma-separated proxy chains.
+                if len(address) <= 45 and "%" not in address:
+                    ip = ipaddress.ip_address(address)
+                    request.META["REMOTE_ADDR"] = str(getattr(ip, "ipv4_mapped", None) or ip)
+            except (ValueError, TypeError):
+                pass
+        return self.get_response(request)
+
+
 class AuthNoStoreMiddleware:
-    """Prevent cache storage of authentication responses, including errors."""
+    """Prevent cache storage of API responses, including errors."""
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         response = self.get_response(request)
-        if request.path.startswith("/api/auth/"):
+        if request.path_info.startswith("/api/"):
             response["Cache-Control"] = "private, no-store"
             response["Pragma"] = "no-cache"
         return response

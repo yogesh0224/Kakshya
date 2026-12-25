@@ -3,7 +3,7 @@ import json
 import unittest
 
 from backend.operations.keop_deployment_config import (
-    LOCAL_STORAGE, REDIS_BACKEND, S3_BACKEND, SMTP_BACKEND,
+    LOCAL_STORAGE, REDIS_BACKEND, S3_BACKEND, SMTP_BACKEND, RESEND_BACKEND,
     https_origin, pilot_configuration, redis_location,
 )
 
@@ -77,10 +77,27 @@ class DeploymentConfigurationTests(unittest.TestCase):
         config["email"]["backend"] = "django.core.mail.backends.console.EmailBackend"
         config["storage"]["OPTIONS"]["default_acl"] = "public-read"
         checks = pilot_configuration(config)["checks"]
-        self.assertEqual(checks["smtp_configuration"], "REVIEW")
+        self.assertEqual(checks["email_delivery_configuration"], "REVIEW")
         self.assertEqual(checks["private_storage_configuration"], "REVIEW")
 
     def test_report_never_echoes_values(self):
         encoded = json.dumps(pilot_configuration(example()))
         for value in ("synthetic", "example.test", "redis://", "rediss://"):
             self.assertNotIn(value, encoded)
+
+    def test_resend_configuration_is_supported_without_exposing_credentials(self):
+        config = example()
+        config["email"] = {
+            "backend": RESEND_BACKEND, "resend_api_key": "re_synthetic-secret-for-test",
+            "from_email": "Kakshya <sender@example.test>",
+        }
+        report = pilot_configuration(config)
+        self.assertEqual(report["configuration_status"], "PASS_CONFIGURATION_ONLY")
+        self.assertNotIn("re_synthetic", json.dumps(report))
+        config["email"]["resend_api_key"] = ""
+        self.assertEqual(pilot_configuration(config)["checks"]["email_delivery_configuration"], "REVIEW")
+
+    def test_redis_gate_refuses_connection_option_overrides(self):
+        for value in ("redis://cache.example.test?socket_timeout=99",
+                      "redis://cache.example.test/abc", "redis://cache.example.test;other"):
+            self.assertFalse(redis_location(value))
