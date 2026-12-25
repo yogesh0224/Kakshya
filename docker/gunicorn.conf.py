@@ -9,3 +9,6 @@ umask = 0o077
 limit_request_line = 4094
 limit_request_fields = 100
 limit_request_field_size = 8190
+
+# No management socket is needed on the read-only production filesystem.
+control_socket_disable = True

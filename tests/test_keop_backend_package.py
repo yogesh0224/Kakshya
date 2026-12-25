@@ -13,6 +13,29 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BackendPackageTests(unittest.TestCase):
+    def setUp(self):
+        # Simulate the image UID independently of the build host (including Windows).
+        for mock in (
+            patch("os.geteuid", return_value=10001, create=True),
+            patch("os.umask"),
+            patch("os.path.lexists", return_value=False),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def test_root_never_runs_gate_or_server(self):
+        entrypoint = runpy.run_path(str(ROOT / "docker/backend_entrypoint.py"))["main"]
+        with patch("os.geteuid", return_value=0), patch("subprocess.run") as gate, \
+                patch("os.execv") as launch:
+            with self.assertRaisesRegex(SystemExit, "non-root UID"):
+                entrypoint()
+            gate.assert_not_called()
+            launch.assert_not_called()
+
+    def test_read_only_runtime_disables_control_socket(self):
+        config = runpy.run_path(str(ROOT / "docker/gunicorn.conf.py"))
+        self.assertIs(config["control_socket_disable"], True)
+
     def test_archive_command_is_build_only(self):
         sha = "a" * 40
         args = build_command(sha)
@@ -64,7 +87,7 @@ class BackendPackageTests(unittest.TestCase):
         for value in ("-1", "0", "65536", "invalid", "8000;exit", "１２３"):
             with patch.dict(os.environ, {"PORT": value}, clear=True), \
                     patch("subprocess.run") as gate, patch("os.execv") as launch:
-                with self.assertRaises(SystemExit):
+                with self.assertRaisesRegex(SystemExit, "PORT must be"):
                     entrypoint()
                 gate.assert_not_called()
                 launch.assert_not_called()
@@ -80,7 +103,11 @@ class BackendPackageTests(unittest.TestCase):
     def test_production_settings_opt_in_and_private_media(self):
         text = (ROOT / "backend/kakshya/settings_production.py").read_text()
         self.assertIn('SECURE_REDIRECT_EXEMPT = [r"^healthz$"]', text)
-        self.assertNotIn("MEDIA_ROOT", text)
+        self.assertIn("media_path = MEDIA_ROOT.resolve()", text)
+        self.assertIn("static_path = STATIC_ROOT.resolve()", text)
+        self.assertIn("media_path.is_relative_to(static_path)", text)
+        self.assertIn("static_path.is_relative_to(media_path)", text)
+        self.assertNotIn("WHITENOISE_ROOT", text)
         self.assertNotIn("whitenoise", (ROOT / "backend/kakshya/settings.py").read_text().lower())
         self.assertIn("django.db.backends.dummy", (ROOT / "backend/kakshya/settings_static_build.py").read_text())
 

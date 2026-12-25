@@ -167,11 +167,35 @@ class RealNotificationsApiTests(APITestCase):
         entitlement = TeachingEntitlement.objects.create(
             user=self.teacher, enabled=True,
         )
+        # A second assigned teacher can post an institution announcement.
+        colleague = User.objects.create_user(
+            username="colleague116", email="colleague116@example.com",
+        )
+        InstitutionMembership.objects.create(
+            institution=org, user=colleague, role=InstitutionMembership.Role.TEACHER,
+        )
+        TeachingEntitlement.objects.create(user=colleague, enabled=True)
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=colleague, role=ClassMembership.Role.TEACHER,
+        )
+        post = ClassAnnouncement.objects.create(
+            classroom=self.classroom, posted_by=colleague, text="Lab schedule",
+        )
+        event_id = "announcement:" + str(post.id)
+
+        # Managed classes use coordinator enrollment, even with stale requests.
         waiting = ClassJoinRequest.objects.create(
             classroom=self.classroom, user=self.outsider,
         )
-        event_id = "join:" + str(waiting.id)
-        self.assertIn(event_id, [item["id"] for item in self.items(self.teacher)])
+        stale_id = "join:" + str(waiting.id)
+        ids = [item["id"] for item in self.items(self.teacher)]
+        self.assertIn(event_id, ids)
+        self.assertNotIn(stale_id, ids)
+        self.assertEqual(
+            self.client_as(self.teacher).patch(
+                self.url, {"ids": [stale_id]}, format="json",
+            ).status_code, 403,
+        )
 
         entitlement.enabled = False
         entitlement.save(update_fields=["enabled"])

@@ -66,20 +66,11 @@ class ClassroomSerializer(serializers.ModelSerializer):
             return self.context["institution_teacher_names"].get(
                 obj.id, "Teacher not assigned",
             )
-        assigned = list(obj.memberships.filter(
+        assigned = visible_roster_entries(obj.memberships.filter(
             role=ClassMembership.Role.TEACHER,
             status=ClassMembership.Status.ACTIVE,
-        ).select_related("user"))
-        org_roles = dict(InstitutionMembership.objects.filter(
-            institution_id=obj.organization_id,
-            user_id__in=[item.user_id for item in assigned],
-            active=True,
-        ).values_list("user_id", "role"))
-        names = [
-            item.user.display_name or item.user.username for item in assigned
-            if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
-            and has_teaching_entitlement(item.user)
-        ]
+        )).select_related("user").order_by("joined_at")
+        names = [item.user.display_name or item.user.username for item in assigned]
         return ", ".join(names) if names else "Teacher not assigned"
 
     def get_membership_role(self, obj):
