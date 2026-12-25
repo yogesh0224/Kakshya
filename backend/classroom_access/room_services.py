@@ -346,12 +346,17 @@ def pair_room(*, code, now=None):
     return session, token
 
 
+def room_session_deadline(session):
+    """Use the earlier of the sliding expiry and original pairing deadline."""
+    return min(session.expires_at, session.created_at + ROOM_SESSION_ABSOLUTE_AGE)
+
+
 def valid_room_session(session, *, now):
     room = session.room
     return (
         room.enabled and room.institution.active
         and session.device_generation == room.generation
-        and session.revoked_at is None and session.expires_at > now
+        and session.revoked_at is None and room_session_deadline(session) > now
         and room.classrooms.exists()
     )
 
@@ -376,9 +381,6 @@ def renew_room_session(*, token, now=None):
     teaching turns and Class Memory are never rebound to a different board.
     A renewal is NOT a new pairing or an extension of the 180-day trust limit.
     """
-    now = now or timezone.now()
-    if not isinstance(token, str) or not 32 <= len(token) <= 256:
-        raise PermissionDenied("Room board is not paired.")
     # Obtain the room lock before the session lock, matching coordinator
     # revocation/re-pairing; recheck every permission condition under the lock.
     candidate = RoomDeviceSession.objects.filter(
@@ -390,13 +392,13 @@ def renew_room_session(*, token, now=None):
     session = RoomDeviceSession.objects.select_for_update().filter(
         room=room, token_digest=_digest(token),
     ).first()
+    # Time spent waiting for the room/session locks counts toward expiry.
+    now = now or timezone.now()
     if not session or not valid_room_session(session, now=now):
         raise PermissionDenied("Room board is no longer paired.")
     absolute_deadline = session.created_at + ROOM_SESSION_ABSOLUTE_AGE
-    if now >= absolute_deadline:
-        raise PermissionDenied("Board pairing must be renewed by a coordinator.")
     next_expiry = min(now + ROOM_SESSION_AGE, absolute_deadline)
-    if next_expiry > session.expires_at:
+    if next_expiry > session.expires_at or session.expires_at > absolute_deadline:
         session.expires_at = next_expiry
         session.save(update_fields=["expires_at"])
     return session

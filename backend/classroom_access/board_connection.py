@@ -15,7 +15,7 @@ from operations.models import Institution
 
 from .models import (BoardConnectionRequest, RoomDevice, RoomDeviceSession,
                      RoomPairingCode, ClassShift, ShiftTeachingState)
-from .room_services import (ROOM_SESSION_AGE, _digest, require_finished_room_turn,
+from .room_services import (ROOM_SESSION_ABSOLUTE_AGE, ROOM_SESSION_AGE, _digest, require_finished_room_turn,
                             lock_room_and_institution, valid_room_session)
 from .services import audit, require_coordinator
 
@@ -71,7 +71,8 @@ def _assert_room_available(room, now):
     if not room.enabled or not room.institution.active or not room.classrooms.exists():
         raise ValidationError("This room is unavailable.")
     if RoomDeviceSession.objects.filter(room=room, revoked_at__isnull=True,
-            expires_at__gt=now, device_generation=room.generation).exists():
+            expires_at__gt=now, created_at__gt=now - ROOM_SESSION_ABSOLUTE_AGE,
+            device_generation=room.generation).exists():
         raise ValidationError("This room already has a paired board. Disconnect it explicitly first.")
     require_finished_room_turn(room)
     if ShiftTeachingState.objects.filter(room_session__room=room,

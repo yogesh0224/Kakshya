@@ -7,9 +7,14 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound
 
 from .lobby_views import ClassOnlyAPIView, _count_attempt, _clear_cookie, no_store_response
+from .room_services import room_session_deadline
 from .room_views import _set_room_cookie
 from .views import CoordinatorAccessView
 from .board_connection import create_connection, approve_connection, connection_status, claim_connection, cancel_connection
+
+
+def _fields(request):
+    return request.data if isinstance(request.data, dict) else {}
 
 
 def _enabled():
@@ -47,12 +52,12 @@ class BoardConnectionApproveView(CoordinatorAccessView):
         _count_attempt("board-connect-approve-org:" + str(org.pk), 50, seconds=300)
         _count_attempt("board-connect-approve-global", 600, seconds=300)
         if "request_id" in request.data and (not isinstance(request.data["request_id"], str)
-                or request.data.get("confirm") is not True):
+                or _fields(request).get("confirm") is not True):
             return no_store_response({"detail": "Confirm the physical room and enter its board code."},
                                      status.HTTP_400_BAD_REQUEST)
         try:
             return no_store_response(approve_connection(coordinator=request.user, institution=org,
-                room_id=room_id, code=request.data.get("code"), request_id=request.data.get("request_id")))
+                room_id=room_id, code=_fields(request).get("code"), request_id=_fields(request).get("request_id")))
         except (PermissionDenied, ValidationError) as exc:
             return _rejected(exc)
 
@@ -60,7 +65,7 @@ class BoardConnectionApproveView(CoordinatorAccessView):
 class BoardConnectionStatusView(ClassOnlyAPIView):
     def post(self, request):
         _enabled()
-        token = request.data.get("device_token")
+        token = _fields(request).get("device_token")
         try:
             return no_store_response(connection_status(token=token))
         except PermissionDenied as exc:
@@ -72,16 +77,16 @@ class BoardConnectionClaimView(ClassOnlyAPIView):
         _enabled()
         _count_attempt("board-connect-claim-ip:" + _ip(request), 30, seconds=300)
         try:
-            session, token = claim_connection(token=request.data.get("device_token"),
-                room_id=request.data.get("room_id"))
+            session, token = claim_connection(token=_fields(request).get("device_token"),
+                room_id=_fields(request).get("room_id"))
         except (PermissionDenied, ValidationError) as exc:
             return _rejected(exc)
         underlying = request._request
         if SESSION_KEY in underlying.session:
             logout_personal_account(underlying)
         response = no_store_response({"room_id": str(session.room_id), "room_name": session.room.name,
-                                     "expires_at": session.expires_at})
-        _set_room_cookie(response, token)
+                                     "expires_at": room_session_deadline(session)})
+        _set_room_cookie(response, token, session=session)
         _clear_cookie(response)
         return response
 
@@ -90,6 +95,6 @@ class BoardConnectionCancelView(ClassOnlyAPIView):
     def post(self, request):
         _enabled()
         try:
-            return no_store_response(cancel_connection(token=request.data.get("device_token")))
+            return no_store_response(cancel_connection(token=_fields(request).get("device_token")))
         except PermissionDenied as exc:
             return _rejected(exc)

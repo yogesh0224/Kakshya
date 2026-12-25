@@ -21,7 +21,7 @@ from .lobby_views import (
 from .models import ClassShift, RoomDevice, RoomDeviceSession
 from .room_presence import note_board_heartbeat
 from .room_services import (
-    ROOM_SESSION_AGE, create_room, issue_pair_code, pair_room, renew_room_session,
+    room_session_deadline, create_room, issue_pair_code, pair_room, renew_room_session,
     revoke_room, room_from_cookie, room_shifts_today,
     serialize_room, unpair_room_session, update_room_classes,
     rename_room, archive_room, restore_room,
@@ -33,10 +33,12 @@ ROOM_COOKIE = "kakshya_room_board"
 ROOM_COOKIE_PATH = "/api/classroom-access/"
 
 
-def _set_room_cookie(response, token, *, max_age=None):
+def _set_room_cookie(response, token, *, session):
+    # A retried claim must not restart the device cookie lifetime.
+    remaining = (room_session_deadline(session) - timezone.now()).total_seconds()
     response.set_cookie(
         ROOM_COOKIE, token, path=ROOM_COOKIE_PATH,
-        max_age=max_age if max_age is not None else int(ROOM_SESSION_AGE.total_seconds()),
+        max_age=max(0, int(remaining)),
         httponly=True, samesite="Lax",
         secure=bool(settings.SESSION_COOKIE_SECURE or not settings.DEBUG),
     )
@@ -251,7 +253,7 @@ class RoomBoardMixin(ClassOnlyAPIView):
 
 class RoomPairView(ClassOnlyAPIView):
     def post(self, request):
-        raw = request.data.get("pairing_code")
+        raw = request.data.get("pairing_code") if isinstance(request.data, dict) else None
         ip = str(request.META.get("REMOTE_ADDR") or "unknown")[:80]
         # Do not log the secret or trust client-supplied forwarded-for headers.
         _count_attempt(
@@ -274,9 +276,9 @@ class RoomPairView(ClassOnlyAPIView):
         response = no_store_response({
             "room_id": str(session.room_id),
             "room_name": session.room.name,
-            "expires_at": session.expires_at,
+            "expires_at": room_session_deadline(session),
         })
-        _set_room_cookie(response, token)
+        _set_room_cookie(response, token, session=session)
         # Avoid preferring an old class-account cookie over the room pairing.
         _clear_cookie(response)
         return response
@@ -296,7 +298,7 @@ class RoomLobbyView(RoomBoardMixin):
                 for klass in session.room.classrooms.all().order_by("name", "pk")
             ],
             "shifts": room_shifts_today(session=session),
-            "expires_at": session.expires_at,
+            "expires_at": room_session_deadline(session),
         })
 
 
@@ -330,13 +332,12 @@ class RoomSessionRenewView(RoomBoardMixin):
             return response
         # The same room-only token and session ID remain bound to active lessons.
         # Match cookie expiry to the database's hard 180-day expiry cap.
-        age = max(1, int((session.expires_at - timezone.now()).total_seconds()))
         response = no_store_response({
             "room_id": str(session.room_id),
-            "expires_at": session.expires_at,
+            "expires_at": room_session_deadline(session),
             "renewed": True,
         })
-        _set_room_cookie(response, token, max_age=age)
+        _set_room_cookie(response, token, session=session)
         return response
 
 
