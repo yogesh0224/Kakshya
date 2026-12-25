@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from teaching.models import TeachingSession
-from .access import institution_role_allows_class_role
+from .access import institution_role_allows_class_role, valid_resource_asset_provenance_q
 from .models import (
     ClassAnnouncement, ClassJoinRequest, ClassMembership,
     ClassNotificationRead, Classroom, Resource,
@@ -86,6 +86,7 @@ def real_classroom_events(user):
             })
 
     for request in ClassJoinRequest.objects.filter(
+        classroom__organization__isnull=True,
         classroom_id__in=teacher_ids, status=ClassJoinRequest.Status.PENDING,
     ).select_related("classroom", "user").order_by("-requested_at")[:60]:
         name = request.user.display_name or request.user.username
@@ -94,6 +95,7 @@ def real_classroom_events(user):
             f"/classes/{request.classroom_id}/students", request.requested_at)
 
     for request in ClassJoinRequest.objects.filter(
+        classroom__organization__isnull=True,
         user=user, classroom_id__in=student_ids, status=ClassJoinRequest.Status.APPROVED,
     ).select_related("classroom").order_by("-resolved_at")[:60]:
         add("class", "approved:", request, "You joined " + request.classroom.name,
@@ -112,6 +114,7 @@ def real_classroom_events(user):
             announcement.created_at)
 
     for resource in Resource.objects.filter(
+        valid_resource_asset_provenance_q(),
         classroom_id__in=student_ids,
         visibility=Resource.Visibility.CLASS_VISIBLE,
         shared_at__isnull=False,

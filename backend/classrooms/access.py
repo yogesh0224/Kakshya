@@ -1,5 +1,5 @@
 """Single access boundary for personal and institution-owned classrooms."""
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 
 from operations.models import InstitutionMembership
 from authenticate.access import has_teaching_entitlement
@@ -31,17 +31,48 @@ def valid_resource_asset_provenance_q():
     )
 
 
+INSTITUTION_TEACHING_ROLES = (
+    InstitutionMembership.Role.TEACHER,
+    InstitutionMembership.Role.OWNER,
+    InstitutionMembership.Role.COORDINATOR,
+    InstitutionMembership.Role.MANAGER,
+)
+
+
 def institution_role_allows_class_role(institution_role, class_role):
     if class_role == ClassMembership.Role.STUDENT:
         return institution_role == InstitutionMembership.Role.STUDENT
     if class_role == ClassMembership.Role.TEACHER:
-        return institution_role in (
-            InstitutionMembership.Role.TEACHER,
-            InstitutionMembership.Role.OWNER,
-            InstitutionMembership.Role.COORDINATOR,
-            InstitutionMembership.Role.MANAGER,
-        )
+        return institution_role in INSTITUTION_TEACHING_ROLES
     return False
+
+
+def visible_roster_entries(memberships):
+    """Filter roster subjects after the caller has authorized the viewer.
+
+    Keep the personal roster (including paused students) available for
+    management. For managed classes bind BOTH user and institution to
+    the same active membership row, even for multi-school accounts.
+    """
+    roster = InstitutionMembership.objects.filter(
+        institution_id=OuterRef("classroom__organization_id"),
+        user_id=OuterRef("user_id"),
+        institution__active=True,
+        active=True,
+    )
+    students = Q(role=ClassMembership.Role.STUDENT) & Exists(
+        roster.filter(role=InstitutionMembership.Role.STUDENT)
+    )
+    teachers = Q(
+        role=ClassMembership.Role.TEACHER,
+        user__teaching_entitlement__enabled=True,
+    ) & Exists(roster.filter(role__in=INSTITUTION_TEACHING_ROLES))
+    managed = Q(
+        classroom__organization__isnull=False,
+        status=ClassMembership.Status.ACTIVE,
+        user__is_active=True,
+    ) & (students | teachers)
+    return memberships.filter(Q(classroom__organization__isnull=True) | managed)
 
 
 def institution_member_allowed(classroom, user, role):
@@ -96,7 +127,7 @@ def accessible_teacher_classroom_ids(user):
 
 
 def active_membership(user, classroom):
-    if not user or not user.is_authenticated:
+    if not user or not user.is_authenticated or not user.is_active:
         return None
     membership = (
         ClassMembership.objects.filter(

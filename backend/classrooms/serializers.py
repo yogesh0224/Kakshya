@@ -4,9 +4,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from authenticate.models import User
-from authenticate.access import has_teaching_entitlement
-from operations.models import InstitutionMembership
-from .access import institution_role_allows_class_role
+from .access import visible_roster_entries
 from .file_safety import validate_uploaded_asset
 from .external_links import safe_external_http_url
 from .memory_references import resource_identity_is_protected
@@ -107,10 +105,10 @@ class ClassroomSerializer(serializers.ModelSerializer):
     def get_student_count(self, obj):
         if hasattr(obj, "_active_student_count"):
             return obj._active_student_count
-        return obj.memberships.filter(
+        return visible_roster_entries(obj.memberships.filter(
             role=ClassMembership.Role.STUDENT,
             status=ClassMembership.Status.ACTIVE,
-        ).count()
+        )).count()
 
 
 class MembershipSerializer(serializers.ModelSerializer):
