@@ -301,6 +301,8 @@ if not 900 <= SESSION_COOKIE_AGE <= 604800:
     raise ImproperlyConfigured(
         "KAKSHYA_SESSION_TTL_SECONDS must be 900 to 604800 seconds."
     )
+# Reset links expire one hour after issuance, including outstanding links.
+PASSWORD_RESET_TIMEOUT = 3600
 SESSION_SAVE_EVERY_REQUEST = False
 SESSION_COOKIE_HTTPONLY = True
 # Local HTTP development remains possible, but secure deployment is the default
@@ -373,6 +375,7 @@ REST_FRAMEWORK = {
         "auth_email_verification_resend": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_RATE", "5/hour"),
         "auth_email_verification_confirm": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_CONFIRM_RATE", "20/hour"),
         "auth_registration": os.environ.get("KAKSHYA_AUTH_REGISTRATION_RATE", "30/hour"),
+        "auth_password_change": os.environ.get("KAKSHYA_PASSWORD_CHANGE_RATE", "10/min"),
         "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
         "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),
         "class_lookup": os.environ.get("KAKSHYA_CLASS_LOOKUP_RATE", "240/min"),

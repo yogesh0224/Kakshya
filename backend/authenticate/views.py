@@ -3,7 +3,7 @@ import time
 import uuid
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth import SESSION_KEY, authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -155,7 +155,7 @@ class RegisterView(APIView):
         if not all(isinstance(value, str) for value in (name, email, password)):
             return Response({"detail": "Invalid signup details."}, status=400)
         name, email = name.strip(), email.strip().lower()
-        if not name or len(name) > 150 or not password or len(email) > 254:
+        if not name or len(name) > 150 or not 1 <= len(password) <= 512 or len(email) > 254:
             return Response({"detail": "Enter a valid name, email and password."}, status=400)
         try:
             validate_email(email)
@@ -301,6 +301,8 @@ class LoginView(APIView):
     throttle_scope = "auth_login"
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Invalid email, username, or password."}, status=400)
         identifier = request.data.get("identifier", "")
         password = request.data.get("password", "")
         # Bound input size and reject nested JSON before a database lookup or
@@ -357,17 +359,26 @@ class LoginView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Django rotates anonymous sessions and flushes account switches.
+        # Explicitly renew an already signed-in account's key on re-login.
+        if str(request.session.get(SESSION_KEY)) == str(user.pk):
+            request.session.cycle_key()
         login(request, user)
         request.session["kakshya_session_started_at"] = int(time.time())
         return Response(serialize_user(user))
 
 
 class ChangePasswordView(APIView):
-    def post(self, request):
-        current_password = str(request.data.get("current_password", ""))
-        new_password = str(request.data.get("new_password", ""))
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_password_change"
 
-        if not current_password or not new_password:
+    def post(self, request):
+        fields = request.data if isinstance(request.data, dict) else {}
+        current_password = fields.get("current_password")
+        new_password = fields.get("new_password")
+
+        if not all(isinstance(value, str) and 1 <= len(value) <= 512
+                   for value in (current_password, new_password)):
             return Response(
                 {"detail": "Current password and new password are required."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -379,7 +390,7 @@ class ChangePasswordView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if request.user.check_password(new_password):
+        if current_password == new_password:
             return Response(
                 {"detail": "Choose a password different from the current password."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -408,7 +419,10 @@ class PasswordResetRequestView(APIView):
     throttle_scope = "auth_password_reset"
 
     def post(self, request):
-        email = str(request.data.get("email", "")).strip().lower()
+        email = request.data.get("email") if isinstance(request.data, dict) else None
+        if not isinstance(email, str) or not 1 <= len(email.strip()) <= 254:
+            return Response({"detail": "Enter a valid email address."}, status=400)
+        email = email.strip().lower()
         user = User.objects.filter(email__iexact=email, is_active=True).first()
         # Reset links cannot be sent to an address ownership never proved.
         # Grandfathered users can sign in and verify via account settings.
@@ -445,20 +459,23 @@ class PasswordResetConfirmView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth_password_reset_confirm"
 
+    @transaction.atomic
     def post(self, request):
-        uid = str(request.data.get("uid", "")).strip()
-        token = str(request.data.get("token", "")).strip()
-        password = str(request.data.get("password", ""))
-
-        if not uid or not token or not password:
+        fields = request.data if isinstance(request.data, dict) else {}
+        uid, token, password = (fields.get(key) for key in ("uid", "token", "password"))
+        if not all(isinstance(value, str) and 1 <= len(value) <= limit
+                   for value, limit in ((uid, 128), (token, 256), (password, 512))):
             return Response(
                 {"detail": "Reset link and new password are required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         try:
-            user_id = urlsafe_base64_decode(uid).decode()
-            user = User.objects.get(pk=user_id, is_active=True)
+            user_id = uuid.UUID(urlsafe_base64_decode(uid.strip()).decode())
+            token = token.strip()
+            # Serialize reset confirmations on PostgreSQL. The next request
+            # checks its token against the already updated password hash.
+            user = User.objects.select_for_update().get(pk=user_id, is_active=True)
         except (TypeError, ValueError, OverflowError, User.DoesNotExist):
             user = None
 
