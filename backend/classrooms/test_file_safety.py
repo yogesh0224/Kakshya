@@ -162,3 +162,66 @@ class PptxValidationWorkTests(SimpleTestCase):
             validate_uploaded_asset(document, ".pptx")
             self.assertEqual(validate.call_count, 1)
         self.assertEqual(document.tell(), 0)
+
+
+class AdditionalUploadBoundaryTests(SimpleTestCase):
+    @override_settings(KAKSHYA_PPTX_MAX_SLIDES=2)
+    def test_logical_slide_order_cannot_exceed_limit_via_repeat_references(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("ppt/presentation.xml",
+                '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                '<p:sldIdLst><p:sldId r:id="r1"/><p:sldId r:id="r1"/><p:sldId r:id="r1"/>'
+                '</p:sldIdLst></p:presentation>')
+            archive.writestr("ppt/_rels/presentation.xml.rels",
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="r1" Target="slides/slide1.xml"/></Relationships>')
+            archive.writestr("ppt/slides/slide1.xml",
+                '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>')
+        data = output.getvalue()
+        self.assertFalse(upload("repeat.pptx", data).is_valid())
+        with self.assertRaises(ValueError):
+            pptx_manifest(io.BytesIO(data), "resource-a")
+
+    def test_pptx_xml_rejects_document_type_declarations_in_upload_and_preview(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("ppt/presentation.xml",
+                '<!DOCTYPE p:presentation [<!ENTITY demo "sample">]>'
+                '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+                '&demo;</p:presentation>')
+        data = output.getvalue()
+        self.assertFalse(upload("doctype.pptx", data).is_valid())
+        with self.assertRaises(ValueError):
+            pptx_manifest(io.BytesIO(data), "resource-a")
+
+    def test_legacy_pptx_media_rejects_wrong_content_even_with_image_extension(self):
+        data = small_pptx(extra={"ppt/media/notimage.png": b"not image bytes"})
+        resource = SimpleNamespace(asset_id="test", asset=SimpleNamespace(
+            file=SimpleNamespace(open=lambda mode: io.BytesIO(data))))
+        with self.assertRaises(ValueError):
+            pptx_media_bytes(resource, "ppt/media/notimage.png")
+
+    def test_legacy_document_content_type_is_not_chosen_from_untrusted_filename(self):
+        from .private_storage import safe_asset_delivery
+        asset = SimpleNamespace(original_name="legacy.html", kind="pdf")
+        self.assertEqual(safe_asset_delivery(asset, "pdf"), ("application/octet-stream", True))
+        asset.original_name = "lesson.pdf"
+        self.assertEqual(safe_asset_delivery(asset, "pdf"), ("application/pdf", False))
+        self.assertEqual(safe_asset_delivery(asset, "image"), ("application/octet-stream", True))
+
+    @override_settings(KAKSHYA_PDF_MAX_PREVIEW_PAGES=2)
+    def test_pdf_tree_budget_is_applied_and_restored(self):
+        from pypdf import PdfReader, get_configuration
+        original = get_configuration().page_tree_maximum_entries
+        output = io.BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=600, height=800)
+        writer.write(output)
+        def assert_budget(*args, **kwargs):
+            self.assertLessEqual(get_configuration().page_tree_maximum_entries, 108)
+            return PdfReader(*args, **kwargs)
+        with patch("classrooms.previews.PdfReader", side_effect=assert_budget):
+            self.assertEqual(pdf_manifest(output)["page_count"], 1)
+        self.assertEqual(get_configuration().page_tree_maximum_entries, original)

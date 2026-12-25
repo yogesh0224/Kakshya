@@ -414,3 +414,49 @@ class LibraryStorageBudgetTests(APITestCase):
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(len(listed.data), 9)
         self.assertLessEqual(len(many), len(single) + 1)
+
+
+    def test_upload_rechecks_entitlement_under_account_lock_after_validation(self):
+        from .serializers import ResourceAssetSerializer
+        original = ResourceAssetSerializer.is_valid
+
+        def revoke_after_validation(serializer, *args, **kwargs):
+            result = original(serializer, *args, **kwargs)
+            TeachingEntitlement.objects.filter(user=self.teacher).update(enabled=False)
+            return result
+
+        with patch.object(ResourceAssetSerializer, "is_valid", revoke_after_validation):
+            denied = self.upload()
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertFalse(ResourceAsset.objects.filter(uploaded_by=self.teacher).exists())
+
+    def test_multiple_file_parts_are_not_silently_accepted(self):
+        result = self.client.post(self.upload_url, {"file": [
+            SimpleUploadedFile("first.pdf", b"%PDF-1.4 first"),
+            SimpleUploadedFile("second.pdf", b"%PDF-1.4 second"),
+        ]}, format="multipart")
+        self.assertIn(result.status_code, (400, 413))
+        self.assertFalse(ResourceAsset.objects.filter(uploaded_by=self.teacher).exists())
+
+    @override_settings(KAKSHYA_MAX_UPLOAD_BYTES=50)
+    def test_upload_stream_rejects_oversized_file(self):
+        result = self.upload(b"%PDF-1.4 " + b"x" * 60)
+        self.assertEqual(result.status_code, 413, result.data)
+        self.assertFalse(ResourceAsset.objects.filter(uploaded_by=self.teacher).exists())
+
+    def test_legacy_original_file_is_delivered_as_attachment(self):
+        room = Classroom.objects.create(name="Legacy materials", created_by=self.teacher)
+        ClassMembership.objects.create(classroom=room, user=self.teacher, role=ClassMembership.Role.TEACHER)
+        uploaded = self.upload()
+        self.assertEqual(uploaded.status_code, 201)
+        asset = ResourceAsset.objects.get(pk=uploaded.data["id"])
+        asset.original_name = "legacy.html"
+        asset.save(update_fields=["original_name"])
+        resource = Resource.objects.create(classroom=room, uploaded_by=self.teacher,
+            asset=asset, name="Legacy", kind=Resource.Kind.PDF)
+        response = self.client.get(f"/api/resources/{resource.pk}/file/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/octet-stream")
+        self.assertTrue(response["Content-Disposition"].startswith("attachment"))
+        self.assertNotEqual(response.get("X-Frame-Options"), "SAMEORIGIN")
+        self.assertTrue(b"".join(response.streaming_content).startswith(b"%PDF-"))

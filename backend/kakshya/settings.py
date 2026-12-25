@@ -64,6 +64,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "authenticate.middleware.AuthNoStoreMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    "classrooms.upload_boundary.LibraryUploadBoundaryMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

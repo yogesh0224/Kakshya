@@ -1,4 +1,6 @@
 """Sanitized private file read failures for local and S3-compatible storage."""
+from pathlib import PurePosixPath
+
 from botocore.exceptions import BotoCoreError, ClientError
 from django.http import FileResponse
 
@@ -62,3 +64,17 @@ def material_registration(resource):
          asset.file.name, asset.rendered_pdf.name,
          asset.rendered_pdf_source_sha256) if asset else None,
     )
+
+
+def safe_asset_delivery(asset, resource_kind, *, download=False):
+    """Do not derive an active response MIME type from imported filenames."""
+    suffix = PurePosixPath(asset.original_name).suffix.lower()
+    mime = {
+        "pdf": {".pdf": "application/pdf"},
+        "pptx": {".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+        "image": {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                  ".gif": "image/gif", ".webp": "image/webp"},
+    }.get(resource_kind, {}).get(suffix) if asset.kind == resource_kind else None
+    if not mime:
+        return "application/octet-stream", True
+    return mime, download or resource_kind == "pptx"

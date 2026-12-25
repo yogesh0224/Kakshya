@@ -1,5 +1,4 @@
 import logging
-import mimetypes
 import re
 import zipfile
 
@@ -24,7 +23,7 @@ from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembers
 from .external_links import safe_external_http_url
 from .memory_references import resource_in_committed_snapshot
 from .private_responses import PrivateClassroomResponseMixin
-from .private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure, material_registration
+from .private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure, safe_asset_delivery, material_registration
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .storage_usage import create_asset_with_budget, original_upload_usage
 from .serializers import (
@@ -942,8 +941,12 @@ class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
                 {"detail": "Active teaching access is required to upload Library files."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        data = request.data
+        rejected = getattr(request._request, "library_upload_rejected", None)
+        if rejected:
+            return Response({"detail": "Upload exactly one file within the size limit."}, status=rejected)
         serializer = ResourceAssetSerializer(
-            data=request.data,
+            data=data,
             context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
@@ -988,13 +991,13 @@ class ResourceFileView(PrivateClassroomResponseMixin, APIView):
         if not resource.asset_id or not resource.asset.file:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        content_type, _ = mimetypes.guess_type(resource.asset.original_name)
+        content_type, attachment = safe_asset_delivery(resource.asset, resource.kind, download=request.query_params.get("download") == "1")
         try:
             response = open_file_response(
                 resource.asset.file,
-                as_attachment=request.query_params.get("download") == "1",
+                as_attachment=attachment,
                 filename=resource.asset.original_name,
-                content_type=content_type or "application/octet-stream",
+                content_type=content_type,
                 verify=verify,
             )
         except STORAGE_READ_ERRORS as exc:
@@ -1006,7 +1009,7 @@ class ResourceFileView(PrivateClassroomResponseMixin, APIView):
         # Firefox honors DENY and otherwise displays a blocked-page warning.
         # Permit only inline PDFs to be framed by our *own* origin. Keep
         # download responses, other assets and all unrelated views protected.
-        if resource.kind == Resource.Kind.PDF and request.query_params.get("download") != "1":
+        if content_type == "application/pdf" and not attachment:
             response["X-Frame-Options"] = "SAMEORIGIN"
         return response
 

@@ -4,7 +4,6 @@ No changes to Class Memory writers, authentication sessions, or independent clas
 Only active owner/coordinator members can administer or inspect an institution.
 """
 import secrets
-import mimetypes
 import zipfile
 from datetime import timedelta
 from uuid import uuid4
@@ -34,7 +33,7 @@ from .models import Classroom, ClassMembership, Resource
 from .previews import resource_preview_manifest, pptx_media_bytes
 from .private_responses import PrivateClassroomResponseMixin
 from .private_storage import (
-    STORAGE_READ_ERRORS, open_file_response, storage_read_failure,
+    STORAGE_READ_ERRORS, open_file_response, storage_read_failure, safe_asset_delivery,
     material_registration as _institution_material_registration,
 )
 from .access import institution_role_allows_class_role, valid_resource_asset_provenance
@@ -970,16 +969,16 @@ class InstitutionMemoryResourceFileView(PrivateClassroomResponseMixin, APIView):
         if not resource.asset_id or not resource.asset.file:
             return Response(status=404)
         verify = institution_material_recheck(request, org_id, memory_id, resource_id, resource)
-        content_type, _ = mimetypes.guess_type(resource.asset.original_name)
+        content_type, attachment = safe_asset_delivery(resource.asset, resource.kind)
         try:
             response = open_file_response(
-                resource.asset.file, as_attachment=False, filename=resource.asset.original_name,
-                content_type=content_type or "application/octet-stream", verify=verify,
+                resource.asset.file, as_attachment=attachment, filename=resource.asset.original_name,
+                content_type=content_type, verify=verify,
             )
         except STORAGE_READ_ERRORS as exc:
             return institution_storage_failure(exc)
         response["Cache-Control"] = "private, no-store"
-        if resource.kind == Resource.Kind.PDF:
+        if content_type == "application/pdf" and not attachment:
             response["X-Frame-Options"] = "SAMEORIGIN"
         return response
 

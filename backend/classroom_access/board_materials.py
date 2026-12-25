@@ -5,7 +5,6 @@ resources uploaded *by the current teaching-turn owner to this exact class*.
 Every request rechecks the room/lobby cookie, assignment, shift, handoff and
 current daily PIN generation. There are no upload, mutation, or account APIs.
 """
-import mimetypes
 import zipfile
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -21,7 +20,7 @@ from rest_framework.response import Response
 from classrooms.access import classroom_accepts_changes
 from classrooms.models import Resource
 from classrooms.previews import pptx_media_bytes, resource_preview_manifest
-from classrooms.private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure
+from classrooms.private_storage import STORAGE_READ_ERRORS, open_file_response, storage_read_failure, safe_asset_delivery
 
 from .lobby_views import ClassOnlyAPIView, RestrictedBoardAPIView, no_store_response
 from .models import IndependentBoardPass
@@ -272,16 +271,16 @@ class BoardMaterialFileView(BoardMaterialAPIView):
         if (resource.kind not in (Resource.Kind.PDF, Resource.Kind.IMAGE)
                 or not resource.asset_id or not resource.asset.file):
             return no_store_response({"detail": "File unavailable."}, status.HTTP_404_NOT_FOUND)
-        mime, _ = mimetypes.guess_type(resource.asset.original_name)
+        mime, attachment = safe_asset_delivery(resource.asset, resource.kind)
         try:
             response = open_file_response(
-                resource.asset.file, content_type=mime or "application/octet-stream",
-                as_attachment=False, filename=resource.asset.original_name, verify=verify,
+                resource.asset.file, content_type=mime,
+                as_attachment=attachment, filename=resource.asset.original_name, verify=verify,
             )
         except STORAGE_READ_ERRORS as exc:
             status_code, payload = storage_read_failure(exc)
             return no_store_response(payload, status_code)
-        if resource.kind == Resource.Kind.PDF:
+        if mime == "application/pdf" and not attachment:
             response["X-Frame-Options"] = "SAMEORIGIN"
         return _file_headers(response)
 

@@ -1,4 +1,5 @@
 import mimetypes
+import math
 import posixpath
 import re
 import zipfile
@@ -6,11 +7,12 @@ from pathlib import PurePosixPath
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf import PdfReader, apply_configuration, get_configuration
+from pypdf.errors import PdfReadError, LimitReachedError
 from django.conf import settings
 
-from .file_safety import ValidatedPptxReader, safe_pptx_member
+from .file_safety import (ValidatedPptxReader, safe_pptx_member, parse_pptx_xml,
+                          presentation_slide_paths)
 from .private_storage import STORAGE_READ_ERRORS
 
 
@@ -24,7 +26,7 @@ NS = {"a": A_NS, "p": P_NS, "r": R_NS, "rel": REL_NS}
 
 def _xml(reader, path):
     try:
-        return ET.fromstring(reader.read(path))
+        return parse_pptx_xml(reader.read(path))
     except (KeyError, FileNotFoundError, ET.ParseError):
         # Optional slide relationship files are often absent.
         return None
@@ -39,7 +41,7 @@ def _rels(reader, path, base_dir):
     for rel in root.findall(f"{{{REL_NS}}}Relationship"):
         rel_id = rel.attrib.get("Id", "")
         target = rel.attrib.get("Target", "")
-        if not rel_id or not target or "://" in target:
+        if not rel_id or not target or "://" in target or rel.get("TargetMode", "").lower() == "external":
             continue
         normalized = posixpath.normpath(posixpath.join(base_dir, target))
         result[rel_id] = normalized
@@ -259,29 +261,7 @@ def pptx_manifest(file_handle, resource_id):
         width = max(_int(size.attrib.get("cx") if size is not None else 12192000), 1)
         height = max(_int(size.attrib.get("cy") if size is not None else 6858000), 1)
 
-        presentation_rels = _rels(
-            reader,
-            "ppt/_rels/presentation.xml.rels",
-            "ppt",
-        )
-        slide_paths = []
-        slide_list = presentation.find("p:sldIdLst", NS)
-        if slide_list is not None:
-            for slide_id in slide_list.findall("p:sldId", NS):
-                rel_id = slide_id.attrib.get(f"{{{R_NS}}}id", "")
-                target = presentation_rels.get(rel_id, "")
-                if target.startswith("ppt/slides/") and target.endswith(".xml"):
-                    slide_paths.append(target)
-
-        if not slide_paths:
-            slide_paths = sorted(
-                (
-                    name
-                    for name in archive.namelist()
-                    if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)
-                ),
-                key=lambda value: int(re.search(r"(\d+)", value).group(1)),
-            )
+        slide_paths = presentation_slide_paths(reader, presentation, archive.namelist())
 
         slides = []
         for index, slide_path in enumerate(slide_paths, start=1):
@@ -384,23 +364,31 @@ def pptx_manifest(file_handle, resource_id):
 
 def pdf_manifest(file_handle):
     file_handle.seek(0)
-    reader = PdfReader(file_handle)
     max_pages = getattr(settings, "KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400)
-    if len(reader.pages) > max_pages:
-        raise ValueError("PDF exceeds the preview page limit.")
+    config = get_configuration()
     pages = []
-    for index, page in enumerate(reader.pages, start=1):
-        box = page.mediabox
-        width = float(box.width or 1)
-        height = float(box.height or 1)
-        pages.append(
-            {
-                "index": index,
-                "width": width,
-                "height": height,
-                "aspect_ratio": width / height if height else 1.0,
-            }
-        )
+    # pypdf flattens the page tree before reporting its length. Bound that
+    # traversal too; the context is restored after this request.
+    try:
+        with apply_configuration(
+            page_tree_maximum_entries=min(config.page_tree_maximum_entries, max_pages * 4 + 100),
+            page_tree_maximum_page_entries=min(config.page_tree_maximum_page_entries, 250000),
+            page_tree_maximum_depth=min(config.page_tree_maximum_depth, 64),
+        ):
+            reader = PdfReader(file_handle)
+            if len(reader.pages) > max_pages:
+                raise ValueError("PDF exceeds the preview page limit.")
+            for index, page in enumerate(reader.pages, start=1):
+                box = page.mediabox
+                width, height = float(box.width), float(box.height)
+                if not all(math.isfinite(v) and v > 0 for v in (width, height)):
+                    raise ValueError("PDF contains an invalid page size.")
+                ratio = width / height
+                if not math.isfinite(ratio) or ratio <= 0:
+                    raise ValueError("PDF contains an invalid page size.")
+                pages.append({"index": index, "width": width, "height": height, "aspect_ratio": ratio})
+    except LimitReachedError as exc:
+        raise ValueError("PDF exceeds the preview complexity limit.") from exc
     return {
         "kind": "pdf",
         "page_count": len(pages),

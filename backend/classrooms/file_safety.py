@@ -3,6 +3,7 @@
 These checks reduce parsing and decompression risk, but are not a substitute
 for malware scanning, worker isolation or an upload size limit at the proxy.
 """
+import posixpath
 import re
 import zipfile
 from pathlib import PurePosixPath
@@ -13,6 +14,89 @@ from django.conf import settings
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 PPTX_MEDIA_SUFFIXES = IMAGE_SUFFIXES
+
+
+P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+
+class BoundedTreeBuilder(ET.TreeBuilder):
+    """OOXML does not require DTDs. Bound tree complexity before allocation."""
+    def __init__(self):
+        super().__init__()
+        self.nodes = self.depth = 0
+
+    def doctype(self, name, pubid, system):
+        raise ValueError("PowerPoint XML document types are unsupported.")
+
+    def start(self, tag, attrs):
+        self.nodes += 1
+        self.depth += 1
+        if self.nodes > 100000 or self.depth > 100:
+            raise ValueError("PowerPoint XML exceeds the complexity limit.")
+        return super().start(tag, attrs)
+
+    def end(self, tag):
+        self.depth -= 1
+        return super().end(tag)
+
+
+def parse_pptx_xml(data):
+    return ET.fromstring(data, parser=ET.XMLParser(target=BoundedTreeBuilder()))
+
+
+def presentation_slide_paths(reader, presentation, archive_names):
+    """Limit logical slide order as well as physical ZIP members."""
+    maximum = getattr(settings, "KAKSHYA_PPTX_MAX_SLIDES", 300)
+    slide_list = presentation.find(f"{{{P_NS}}}sldIdLst")
+    paths = []
+    if slide_list is not None:
+        ids = [node.get(f"{{{R_NS}}}id", "") for node in slide_list.findall(f"{{{P_NS}}}sldId")]
+        if len(ids) > maximum or len(ids) != len(set(ids)):
+            raise ValueError("PowerPoint exceeds the slide limit or repeats slide references.")
+        try:
+            rels = parse_pptx_xml(reader.read("ppt/_rels/presentation.xml.rels"))
+        except FileNotFoundError:
+            rels = None
+        targets = {}
+        if rels is not None:
+            for rel in rels.findall(f"{{{REL_NS}}}Relationship"):
+                if rel.get("TargetMode", "").lower() == "external":
+                    continue
+                key = rel.get("Id", "")
+                if key in targets:
+                    raise ValueError("PowerPoint repeats relationship identifiers.")
+                target = rel.get("Target", "")
+                targets[key] = posixpath.normpath(target.lstrip("/") if target.startswith("/")
+                                                  else posixpath.join("ppt", target))
+        names = set(archive_names)
+        for key in ids:
+            target = targets.get(key, "")
+            if target.startswith("ppt/slides/") and target.endswith(".xml") and target in names:
+                paths.append(target)
+        if ids and len(paths) != len(ids):
+            raise ValueError("PowerPoint contains an invalid slide reference.")
+    if not paths:
+        paths = sorted(
+            (name for name in archive_names if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)),
+            key=lambda name: int(re.search(r"(\d+)", name).group(1)),
+        )
+    if len(paths) > maximum or len(paths) != len(set(paths)):
+        raise ValueError("PowerPoint exceeds the slide limit or repeats slide targets.")
+    return paths
+
+
+def image_signature_matches(magic, suffix):
+    if suffix == ".png":
+        return magic.startswith(b"\x89PNG\r\n\x1a\n")
+    if suffix in (".jpg", ".jpeg"):
+        return magic.startswith(b"\xff\xd8\xff")
+    if suffix == ".webp":
+        return magic.startswith(b"RIFF") and magic[8:12] == b"WEBP"
+    if suffix == ".gif":
+        return magic.startswith((b"GIF87a", b"GIF89a"))
+    return False
 
 
 def validate_pptx_archive(archive):
@@ -47,7 +131,7 @@ def validate_pptx_archive(archive):
             raise ValueError("Unsupported PowerPoint compression.")
         if item.file_size > max_member:
             raise ValueError("A PowerPoint member exceeds the size limit.")
-        if name.endswith((".xml", ".rels")) and item.file_size > max_xml:
+        if name.lower().endswith((".xml", ".rels")) and item.file_size > max_xml:
             raise ValueError("PowerPoint XML exceeds the size limit.")
         if item.file_size > max_ratio * max(item.compress_size, 1):
             raise ValueError("PowerPoint compression ratio exceeds the safety limit.")
@@ -88,7 +172,10 @@ class ValidatedPptxReader:
             max_media = getattr(settings, "KAKSHYA_PPTX_MAX_MEDIA_BYTES", 12 * 1024 * 1024)
             if info.file_size > max_media:
                 raise ValueError("PowerPoint media exceeds the response limit.")
-        return self._archive.read(info)
+        payload = self._archive.read(info)
+        if media_only and not image_signature_matches(payload[:16], suffix):
+            raise ValueError("PowerPoint media does not match its image format.")
+        return payload
 
 
 def safe_pptx_member(archive, path, *, media_only=False):
@@ -104,12 +191,8 @@ def validate_uploaded_asset(upload, suffix):
         upload.seek(0)
         if suffix == ".pdf":
             valid = magic.startswith(b"%PDF-")
-        elif suffix == ".png":
-            valid = magic.startswith(b"\x89PNG\r\n\x1a\n")
-        elif suffix in (".jpg", ".jpeg"):
-            valid = magic.startswith(b"\xff\xd8\xff")
-        elif suffix == ".webp":
-            valid = magic.startswith(b"RIFF") and magic[8:12] == b"WEBP"
+        elif suffix in IMAGE_SUFFIXES - {".gif"}:
+            valid = image_signature_matches(magic, suffix)
         elif suffix == ".pptx":
             # Reject self-extracting/polyglot files prepended to a ZIP archive.
             valid = magic.startswith(b"PK\x03\x04") and zipfile.is_zipfile(upload)
@@ -119,11 +202,13 @@ def validate_uploaded_asset(upload, suffix):
                     reader = ValidatedPptxReader(archive)
                     # Validate the bounded OOXML root before persisting.
                     xml = reader.read("ppt/presentation.xml")
-                    root = ET.fromstring(xml)
+                    root = parse_pptx_xml(xml)
                     valid = root.tag == (
                         "{http://schemas.openxmlformats.org/presentationml/2006/main}"
                         "presentation"
                     )
+                    if valid:
+                        presentation_slide_paths(reader, root, archive.namelist())
         else:
             valid = False
         if not valid:

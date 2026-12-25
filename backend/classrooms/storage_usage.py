@@ -10,6 +10,9 @@ from django.db import transaction
 from django.db.models import Count, Sum
 
 from authenticate.models import User
+from authenticate.access import has_teaching_entitlement
+from django.utils.crypto import constant_time_compare
+from rest_framework.exceptions import PermissionDenied
 from .models import ResourceAsset
 
 
@@ -36,12 +39,15 @@ def create_asset_with_budget(*, user, serializer):
     All budget-enforced upload requests for one teacher share this lock.
     """
     with transaction.atomic():
-        User.objects.select_for_update().only("id").get(pk=user.pk)
-        usage = original_upload_usage(user)
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        if (not locked.is_active or not has_teaching_entitlement(locked)
+                or not constant_time_compare(locked.get_session_auth_hash(), user.get_session_auth_hash())):
+            raise PermissionDenied("Active teaching access is required to upload Library files.")
+        usage = original_upload_usage(locked)
         incoming = int(serializer.validated_data["file"].size)
         if incoming > usage["original_upload_remaining_bytes"]:
             return None, usage
-        asset = serializer.save(uploaded_by=user)
+        asset = serializer.save(uploaded_by=locked)
         usage = {
             **usage,
             "asset_count": usage["asset_count"] + 1,
