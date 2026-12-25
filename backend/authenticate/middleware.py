@@ -56,6 +56,7 @@ class AbsoluteAccountSessionMiddleware:
                 or now - started_at >= settings.SESSION_COOKIE_AGE
             ):
                 logout(request)
+                request.kakshya_account_expired = True
                 if request.path.startswith("/api/") and request.path not in SESSION_RECOVERY_PATHS:
                     return JsonResponse(
                         {"detail": "Your session has expired. Please sign in again.",

@@ -61,6 +61,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "kakshya.response_policy.PrivateApiResponseMiddleware",
+    "kakshya.security_events.SecurityEventMiddleware",
     "kakshya.api_timing.ApiTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
@@ -85,12 +86,18 @@ LOGGING = {
         "api_timing": {"format": "%(asctime)s %(levelname)s %(message)s"},
     },
     "handlers": {
+        "security_console": {"class": "logging.StreamHandler"},
         "api_timing_console": {
             "class": "logging.StreamHandler",
             "formatter": "api_timing",
         },
     },
     "loggers": {
+        "kakshya.security": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "kakshya.api_timing": {
             "handlers": ["api_timing_console"],
             "level": "INFO",
