@@ -13,3 +13,13 @@ backend/htmlcov/
 backend/media/
 backend/db.sqlite3
 backend/*.sqlite3
+
+# Local database snapshots, transaction files and exports
+*.sqlite3.*
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.bak
+*.sql.gz
+*.pgdump
+*.dump
