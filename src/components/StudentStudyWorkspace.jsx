@@ -1,3 +1,4 @@
+import { readableStudentMaterialName } from '../lib/studentClassOverview'
 import '../styles/ClassMemory.css'
 import FeedbackToast from './FeedbackToast'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -93,6 +94,8 @@ export default function StudentStudyWorkspace({
   onDocumentPageCount,
   onDownload,
   onRemoveDownload,
+  fileAction = '',
+  messageTone = 'info',
   fullMemoryMode = false,
   replayRequest = null,
   lessonSections = [],
@@ -110,6 +113,7 @@ export default function StudentStudyWorkspace({
   const [fitMode, setFitMode] = useState('page')
   const [writingViewSelection, setWritingViewSelection] = useState(null)
   const viewerRef = useRef(null)
+  const controlsRef = useRef(null)
   const toolsDialogRef = useRef(null)
   const toolsHistoryRef = useRef(null)
   const viewOptionsRef = useRef(null)
@@ -188,7 +192,7 @@ export default function StudentStudyWorkspace({
     : Number(resourceArtifact?.page || selectedPage || 1)
   const displayKind = selectedMoment?.entry.resourceKind || resource.type
   const positionLabel = selectedMoment?.label || (displayedBoard ? displayedBoard.name || 'Whiteboard'
-    : displayKind === 'slides' ? 'Slide ' + displayPage
+    : !fullMemoryMode && displayKind === 'link' ? 'Shared link' : displayKind === 'slides' ? 'Slide ' + displayPage
       : displayKind === 'image' ? 'Image' : 'Page ' + displayPage)
 
   const chronologicalReplay = fullMemoryMode && showingMemory && studyTarget.startsWith('moment:')
@@ -348,6 +352,12 @@ export default function StudentStudyWorkspace({
     function onKeyDown(event) {
       if (toolsDialogRef.current?.open || toolsHistoryRef.current?.open || viewOptionsRef.current?.open) return
       if (event.key === 'Escape') {
+        const options = controlsRef.current?.querySelector('details[open]')
+        if (options) {
+          options.open = false
+          options.querySelector('summary')?.focus()
+          return
+        }
         setFocused(false)
         setNavOpen(false)
         return
@@ -382,14 +392,29 @@ export default function StudentStudyWorkspace({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [previous?.key, next?.key, onNavigate, fullMemoryMode, navigation.moments, chronologicalReplay, replayRequest, readingSequence.length, notesMode])
 
+  useEffect(() => {
+    if (fullMemoryMode) return
+    function dismiss(event) {
+      const options = controlsRef.current?.querySelector('details[open]')
+      if (options && !options.contains(event.target)) options.open = false
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [fullMemoryMode])
+
+  const hasNavigation = fullMemoryMode || showingMemory || navigation.pages.length > 1
   const externalUrl = resource.type === 'link'
     ? (resource.sourceUrl || resource.detail || '') : ''
 
   return (
     <WorkspaceShell mode="study" label="Study workspace"
-      mainLabel={fullMemoryMode ? 'Class Memory reader' : undefined} hideSidebar hideTopbar>
+      mainLabel={fullMemoryMode ? 'Class Memory reader' : 'Resource viewer'} hideSidebar hideTopbar>
       <div tabIndex={fullMemoryMode ? 0 : undefined}
-        className={'app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC] ' + (fullMemoryMode ? 'memory-reader' : '')}>
+        className={'app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC] ' + (fullMemoryMode ? 'memory-reader' : 'resource-reader')}>
         {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-3">
           {!focused ? (
             <Link to={backTo || '/student/classes/' + resource.classId + '/resources'}
@@ -402,11 +427,12 @@ export default function StudentStudyWorkspace({
           {!focused ? <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" /> : null}
 
           <div className="min-w-0 flex-[1_1_220px]">
-            <h1 className="truncate text-[14px] font-semibold tracking-tight text-ink" title={resource.name}>{resource.name}</h1>
+            <h1 className="truncate text-[14px] font-semibold tracking-tight text-ink" title={resource.name}>{fullMemoryMode ? resource.name : readableStudentMaterialName(resource.name)}</h1>
             <p className="truncate text-[11px] text-muted">
               {fullMemoryMode
                 ? [resource.classTitle, resource.teacher !== 'Teacher' && resource.teacher, dateLabel(selectedVersion?.session.endedAt)].filter(Boolean).join(' · ')
-                : <>{resource.classTitle || 'Class'} · {resource.type === 'slides' ? 'PPTX' : resource.type === 'pdf' ? 'PDF' : resource.type === 'image' ? 'Image' : 'Reference'} · {resource.teacher}</>}
+                : [resource.classTitle, resource.type === 'slides' ? 'Slides' : resource.type === 'pdf' ? 'PDF' : resource.type === 'image' ? 'Image' : 'Reference',
+                  resource.teacher !== 'Teacher' && resource.teacher].filter(Boolean).join(' · ')}
             </p>
           </div>
 
@@ -418,7 +444,7 @@ export default function StudentStudyWorkspace({
               <button type="button" disabled={!cleanAllowed} onClick={onClean} aria-pressed={view === 'clean'}
                 className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[12px] font-semibold disabled:opacity-40 ' +
                   (view === 'clean' ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink')}>
-                Clean
+                Original
               </button>
               <button type="button" onClick={onClass} aria-pressed={view === 'class'}
                 className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[12px] font-semibold ' +
@@ -442,6 +468,7 @@ export default function StudentStudyWorkspace({
           ) : null}
 
           <button type="button" onClick={() => setFocused((value) => !value)}
+            title={showingMemory ? 'Expand lesson' : 'Focus on material'}
             className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
             aria-label={focused ? 'Exit focused study view' : 'Enter focused study view'}>
             {focused ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -450,8 +477,8 @@ export default function StudentStudyWorkspace({
         </header> : null}
 
         <div className={'relative min-h-0 flex-1 ' +
-          (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[264px_minmax(0,1fr)]' : '')}>
-          {(!focused || navOpen) ? (
+          (hasNavigation && !focused && !navCollapsed ? 'lg:grid lg:grid-cols-[264px_minmax(0,1fr)]' : '')}>
+          {hasNavigation && (!focused || navOpen) ? (
             <>
               {navOpen ? (
                 <button type="button" onClick={() => setNavOpen(false)}
@@ -462,7 +489,7 @@ export default function StudentStudyWorkspace({
               <aside aria-label="Study navigation"
                 className={'z-50 min-h-0 flex-col border-r border-[#E4EAF2] bg-white ' +
                   (navOpen ? 'fixed inset-y-0 left-0 flex w-[280px] max-w-[86vw] overflow-hidden shadow-2xl ' : 'hidden ') +
-                  (!focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:flex lg:h-full lg:overflow-hidden' : '')}>
+                  (hasNavigation && !focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:flex lg:h-full lg:overflow-hidden' : '')}>
                 <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
                   <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">{fullMemoryMode ? 'Lesson contents' : 'Study navigation'}</span>
                   <button type="button" onClick={() => {setNavCollapsed(true);setNavOpen(false)}}
@@ -577,7 +604,6 @@ export default function StudentStudyWorkspace({
                           aria-label="Jump to a teaching moment"
                           className="w-full cursor-pointer accent-[#2563EB]"
                         />
-                        <p className="mt-1 text-[10px] leading-4 text-muted">Use ← and → to follow the lesson.</p>
                       </>
                     ) : (
                       <button type="button" onClick={() => switchNavSection('lesson')}
@@ -603,10 +629,10 @@ export default function StudentStudyWorkspace({
             <div className="mx-auto flex h-full min-h-0 w-full flex-col">
               {/* Keep lesson position and previous/next usable at phone widths;
                   secondary fit, zoom and marks controls collapse independently. */}
-              <div className={'mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-white px-2 py-1 ' + (fullMemoryMode ? 'memory-playback' : '')}>
+              <div ref={controlsRef} className={'mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-white px-2 py-1 ' + (fullMemoryMode ? 'memory-playback' : 'resource-controls')}>
                 <div className="flex min-w-[160px] flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    {(!focused || !navOpen) ? (
+                    {hasNavigation && (!focused || !navOpen) ? (
                       <button type="button" onClick={() => { setNavCollapsed(false); setNavOpen(focused || window.innerWidth < 1024) }}
                         aria-label="Open study navigation"
                         className={'focus-ring inline-flex items-center shrink-0 rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed && !focused ? 'lg:hidden' : '')}>
@@ -618,7 +644,7 @@ export default function StudentStudyWorkspace({
                       {!notesMode && selectedMoment?.time ? <span className="ml-1.5 font-normal text-muted">· {selectedMoment.time}</span> : null}
                     </p>
                   </div>
-                  <nav aria-label="Lesson page and moment controls" className="flex shrink-0 items-center gap-1">
+                  {hasNavigation && <nav aria-label="Lesson page and moment controls" className="flex shrink-0 items-center gap-1">
                     <button type="button" onClick={() => navigateStep(previous)} disabled={!previous}
                       aria-label="Previous page or lesson moment"
                       className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
@@ -632,23 +658,16 @@ export default function StudentStudyWorkspace({
                       className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
                       <ChevronRight size={16} aria-hidden="true" />
                     </button>
-                  </nav>
+                  </nav>}
                 </div>
                 <div className="memory-options flex min-w-0 flex-wrap items-center gap-2">
-                  {showingMemory && !fullMemoryMode && !displayedBoard && !focused ? (
-                    <button type="button" onClick={() => setFocused(true)}
-                      aria-label="Expand annotated lesson"
-                      className="focus-ring min-h-9 rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
-                      Expand lesson
-                    </button>
-                  ) : null}
                   {notesMode && activeSection?.steps.length > 1 && <button type="button" aria-haspopup="dialog" className="focus-ring memory-history" onClick={() => toolsHistoryRef.current?.showModal()}>
                     Saved views <span>{savedViewIndex >= 0 ? (savedViewIndex + 1) + '/' : ''}{activeSection.steps.length}</span>
                   </button>}
                   {fullMemoryMode ? <div className="flex items-center gap-1">
                     <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'} className="focus-ring min-h-9 rounded-lg px-2 text-xs font-semibold text-brand">Fit page</button>
                     <button type="button" aria-haspopup="dialog" onClick={() => viewOptionsRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-2 text-xs font-semibold">View options</button>
-                  </div> : <details className="group min-w-0">
+                  </div> : !showingMemory && externalUrl ? null : <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
                       {fullMemoryMode ? (fitMode === 'page' ? 'Fit lesson' : fitMode === 'width' ? 'Fit width' : effectiveZoom + '% of fitted size') : 'Reading options · ' + effectiveZoom + '%'} <span className="ml-1 text-muted">▾</span>
                     </summary>
@@ -664,14 +683,14 @@ export default function StudentStudyWorkspace({
                         title="Show the complete annotated lesson without scrolling"
                         className={'focus-ring min-h-9 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
                           (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
-                        Entire page
+                        Fit page
                       </button>
                       <button type="button" onClick={() => setFitMode('width')}
                         aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'}
                         title="Zoom for reading; scroll inside the viewer to reach the edges"
                         className={'focus-ring min-h-9 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
                           (fitMode === 'width' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
-                        Width
+                        Fit width
                       </button>
                       <button type="button" onClick={() => adjustZoom(25)}
                         disabled={effectiveZoom >= 800} aria-label="Zoom in"
@@ -690,25 +709,24 @@ export default function StudentStudyWorkspace({
                 </div>
               </div>
 
-              {!online && view === 'clean' ? (
+              {!online && cached && view === 'clean' ? (
                 <div role="status" className="mb-3 flex items-center gap-2 rounded-[9px] border border-attention/20 bg-attention-soft px-3 py-2 text-[12px] text-[#6E5528]">
                   <WifiOff size={15} aria-hidden="true" />
-                  {cached ? 'Saved file bytes are available on this device. The in-app preview may need a connection.' :
-                    'This file is not available offline. Reconnect and try again.'}
+                  Offline · The in-app preview may need a connection.
                   {cached && offlineFileUrl ? (
                     <a href={offlineFileUrl} target="_blank" rel="noreferrer"
                       className="focus-ring ml-auto font-semibold underline">Open saved copy</a>
                   ) : null}
                 </div>
               ) : null}
-              {message ? <FeedbackToast message={message} tone="info" onDismiss={onDismissMessage} /> : null}
+              {message ? <FeedbackToast message={message} tone={messageTone} onDismiss={onDismissMessage} /> : null}
 
 
               {usableWritingView && !capturedStep && <p className="shrink-0 px-2 py-1 text-[11px] text-muted">Recorded pen-down viewport · Final saved ink from this visit, not a point-in-time checkpoint.</p>}
               {selectedWritingView && !usableWritingView && <p role="status" className="shrink-0 px-2 py-1 text-[11px] text-muted">{loadedAspect ? 'The material dimensions differ from the capture. Showing fitted ink instead.' : 'Waiting for verified material dimensions. Showing fitted ink for now.'}</p>}
               {fullMemoryMode && selectedMoment?.entry.captureStatus === 'legacy-final' && <p className="shrink-0 px-2 py-1 text-[11px] text-muted">{memoryMomentCaptureLabel(selectedMoment.entry)}</p>}
               <div ref={viewerRef}
-                role="region" aria-label="Saved teaching content"
+                role="region" aria-label={showingMemory ? 'Saved teaching content' : 'Material preview'}
                 className={'memory-content min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] ' +
                   (fullBoard ? 'p-0 ' : 'bg-[#F8FAFC] ') +
                   (fullBoard ? '' : 'p-0.5 sm:p-1') +
@@ -739,11 +757,9 @@ export default function StudentStudyWorkspace({
                     </div>
                   ) : cleanAllowed && canOpenClean ? (
                     externalUrl ? (
-                      <div className="mx-auto grid min-h-[55vh] max-w-[700px] place-items-center rounded-[10px] border border-line bg-white p-8 text-center">
+                      <div className="resource-reference">
                         <div>
-                          <ExternalLink size={24} className="mx-auto text-brand" aria-hidden="true" />
-                          <h2 className="mt-3 text-[16px] font-semibold text-ink">Open shared reference</h2>
-                          <p className="mt-2 text-[12px] text-muted">This material opens on your teacher's external site.</p>
+                          <h2 className="text-base font-semibold text-ink">{readableStudentMaterialName(resource.name)}</h2>
                           <a href={externalUrl} target="_blank" rel="noreferrer"
                             className="focus-ring mt-4 inline-flex items-center gap-1.5 rounded-[8px] bg-brand px-4 py-2 text-[12px] font-semibold text-white">
                             <ExternalLink size={14} /> Open link
@@ -754,36 +770,34 @@ export default function StudentStudyWorkspace({
                       <TeachingContextSurface resource={resource} page={selectedPage} reading readingCrop={fitMode === 'width'} onDocumentInfo={handleDocumentInfo} />
                     )
                   ) : (
-                    <div className="mx-auto grid min-h-[50vh] max-w-xl place-items-center rounded-[10px] bg-white px-5 text-center">
+                    <div className="resource-reference">
                       <div>
                         <WifiOff size={24} className="mx-auto text-muted" />
                         <p className="mt-3 text-[14px] font-semibold text-ink">
                           {cleanAllowed ? 'Reconnect to study this material' : 'Original file not shared'}
                         </p>
-                        <p className="mt-2 text-[12px] text-muted">
-                          {cleanAllowed ? 'Connect to the internet or save an offline copy.' : 'Open the Class version to review the material as taught.'}
-                        </p>
+
                       </div>
                     </div>
                   )}
                 </div>
               </div>
 
-              {!focused && view === 'clean' ? <footer className="mt-1 flex shrink-0 flex-wrap items-center justify-end gap-2 text-[11px] text-[#667085]">
+              {!focused && view === 'clean' ? <footer hidden={!downloadable || (!online && !cached)} className="mt-1 flex shrink-0 flex-wrap items-center justify-end gap-2 text-[11px] text-[#667085]">
                 <div className="flex flex-wrap items-center gap-2">
                   {view === 'clean' && downloadable && (
-                    <button type="button" onClick={onDownload}
+                    <button type="button" onClick={onDownload} disabled={Boolean(fileAction) || !online} aria-busy={fileAction === 'save'}
                       className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] border border-line bg-white px-3 py-1.5 font-semibold text-brand hover:bg-subtle">
-                      <Download size={14} /> {cached ? 'Update offline' : 'Save offline'}
+                      <Download size={14} /> {fileAction === 'save' ? 'Saving…' : cached ? 'Update offline' : 'Save offline'}
                     </button>
                   )}
                   {view === 'clean' && downloadable && cached ? (
-                    <button type="button" onClick={onRemoveDownload} aria-label="Remove offline copy"
+                    <button type="button" onClick={onRemoveDownload} disabled={Boolean(fileAction)} title="Remove offline copy" aria-label="Remove offline copy"
                       className="focus-ring rounded-[7px] border border-line bg-white p-1.5 text-muted hover:text-danger">
                       <Trash2 size={14} />
                     </button>
                   ) : null}
-                  {view === 'clean' && downloadable && offlineFileUrl ? (
+                  {view === 'clean' && downloadable && offlineFileUrl && online ? (
                     <a href={offlineFileUrl} target="_blank" rel="noreferrer"
                       className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
                       <ExternalLink size={13} aria-hidden="true" /> Open saved copy

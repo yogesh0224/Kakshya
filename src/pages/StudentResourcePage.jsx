@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, FileText, Presentation } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { Skeleton } from '../components/SkeletonLoaders'
+import { confirmAction } from '../lib/feedback'
+import '../styles/StudentResourceViewer.css'
 import StudentStudyWorkspace from '../components/StudentStudyWorkspace'
 import { buildClassStudyNavigation, resolveClassReplayTarget } from '../lib/studentStudyNavigation'
 import { getStudentClass, getStudentResource } from '../data/studentExperience'
@@ -92,12 +93,12 @@ function StudentResourcePage() {
   const [view, setView] = useState(() => (requestedVersion || !cleanAllowed ? 'class' : 'clean'))
   const [selectedSessionId, setSelectedSessionId] = useState(() => firstVersion?.session.id || '')
   const [selectedPage, setSelectedPage] = useState(
-    () => requestedPage || firstVersion?.artifacts?.[0]?.page || 1,
+    () => requestedPage || (view === 'class' && firstVersion?.artifacts?.[0]?.page) || 1,
   )
   const [studyTarget, setStudyTarget] = useState(() =>
     requestedBoard ? 'board:' + requestedBoard
       : requestedMoment !== null ? 'moment:' + requestedMoment
-        : 'page:' + (requestedPage || firstVersion?.artifacts?.[0]?.page || 1),
+        : 'page:' + (requestedPage || (view === 'class' && firstVersion?.artifacts?.[0]?.page) || 1),
   )
   const [cleanPageCount, setCleanPageCount] = useState(1)
   const [online, setOnline] = useState(
@@ -111,6 +112,8 @@ function StudentResourcePage() {
   const [offlineFileUrl, setOfflineFileUrl] = useState('')
   const [offlineRevision, setOfflineRevision] = useState(0)
   const [message, setMessage] = useState('')
+  const [fileAction, setFileAction] = useState('')
+  const [messageTone, setMessageTone] = useState('info')
   const [resourceRetry, setResourceRetry] = useState(0)
   const [resourceLookup, setResourceLookup] = useState(() => ({
     resourceId,
@@ -175,11 +178,11 @@ function StudentResourcePage() {
   }, [canUseClassMemory, resource?.classId, resource?.serverBacked])
 
   useEffect(() => {
-    if (!selectedVersion) return
+    if (!selectedVersion || view !== 'class') return
     if (!memoryPages.some((artifact) => artifact.page === selectedPage)) {
       setSelectedPage(memoryPages[0]?.page || 1)
     }
-  }, [selectedVersion?.session.id])
+  }, [selectedVersion?.session.id, view])
 
   useEffect(() => {
     if (!requestedVersion) return
@@ -225,41 +228,34 @@ function StudentResourcePage() {
     const forbidden = currentLookup?.forbidden
     const missing = currentLookup?.notFound
     return (
-      <WorkspaceShell>
-        <div className="ui-container-reading ui-page text-center">
-          <FileText size={24} strokeWidth={1.7} className={'mx-auto ' + (loading ? 'text-brand animate-pulse' : 'text-muted')} />
-          <h1 className="mt-2 ui-section-title text-ink">
-            {loading ? 'Verifying resource access…' : forbidden ? 'Resource access denied' : missing ? 'Resource not found' : currentLookup?.error ? 'Could not verify resource' : 'Resource not found'}
+      <WorkspaceShell mode="home" hideClassShortcuts>
+        <div className="viewer-state ui-container-reading ui-page">
+          <h1 role={loading ? 'status' : undefined} className="ui-section-title text-ink">
+            {loading ? 'Checking material access…' : forbidden ? 'Resource access denied'
+              : missing || !currentLookup?.error ? 'Material not found' : 'Unable to verify access'}
           </h1>
-          {loading ? (
-            <div className="mx-auto mt-5 max-w-sm space-y-2.5">
-              <Skeleton className="h-3.5 w-full rounded-[6px]" />
-              <Skeleton className="mx-auto h-3 w-4/5 rounded-[5px]" />
-            </div>
-          ) : null}
           {!loading && currentLookup?.error ? (
-            <p role="alert" className="mx-auto mt-2 max-w-[420px] ui-body-sm text-danger">
-              {forbidden ? 'You can no longer open this material. Ask your teacher about access.'
+            <p role="alert" className="mt-2 max-w-[520px] ui-body-sm text-danger">
+              {forbidden ? 'You no longer have access to this material.'
                 : missing ? 'This material was removed or the link is outdated.'
                   : currentLookup.error}
             </p>
           ) : null}
-          {!loading && verifyCleanFile ? (
-            <button type="button" onClick={() => setResourceRetry((count) => count + 1)}
-              className="ui-control ui-control-md ui-button focus-ring mt-3 border-brand bg-white text-brand">
-              Retry verifying resource
-            </button>
-          ) : null}
-          {!loading ? (
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <Link to="/student/classes" className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
-                Back to classes
-              </Link>
-              <Link to="/materials" className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
-                Shared materials
-              </Link>
-            </div>
-          ) : null}
+          {!loading && <div className="mt-4 flex flex-wrap gap-2">
+            {verifyCleanFile ? (
+              <button type="button" onClick={() => setResourceRetry((count) => count + 1)}
+                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white">
+                Retry verifying resource
+              </button>
+            ) : null}
+            <Link to={requestedClassId ? '/student/classes/' + encodeURIComponent(requestedClassId) + '/resources' : '/student/classes'}
+              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-ink">
+              {requestedClassId ? 'Class materials' : 'Back to classes'}
+            </Link>
+            <Link to="/materials" className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-ink">
+              All materials
+            </Link>
+          </div>}
         </div>
       </WorkspaceShell>
     )
@@ -267,8 +263,8 @@ function StudentResourcePage() {
 
   if (resource.access === 'present-only' && !memoryVersions.length) {
     return (
-      <WorkspaceShell>
-        <div className="ui-container-reading ui-page">
+      <WorkspaceShell mode="home" hideClassShortcuts>
+        <div className="viewer-state ui-container-reading ui-page">
           <Link
             to={'/student/classes/' + resource.classId}
             className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
@@ -276,13 +272,8 @@ function StudentResourcePage() {
             <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
             <span>Back to class</span>
           </Link>
-          <section className="mt-4 rounded-panel border border-attention/25 bg-attention-soft p-5">
-            <Presentation size={24} strokeWidth={1.8} className="text-attention" aria-hidden="true" />
-            <h1 className="mt-3 ui-section-title text-ink">Available during live class only</h1>
-            <p className="mt-2 ui-body-sm text-[#6E5528]">
-              Your teacher presented “{resource.name}” during class but did not share it for later access.
-            </p>
-          </section>
+          <h1 className="mt-3 ui-section-title text-ink">Available during live class only</h1>
+          <p className="mt-2 text-sm text-muted">{resource.name}</p>
         </div>
       </WorkspaceShell>
     )
@@ -306,6 +297,21 @@ function StudentResourcePage() {
         moments: [],
       }
 
+  async function runFileAction(action) {
+    if (fileAction) return
+    setFileAction(action)
+    setMessage('')
+    setMessageTone('error')
+    try {
+      if (action === 'save') await download()
+      else if (await confirmAction('Remove the offline copy of “' + resource.name + '” from this device?')) await remove()
+    } catch {
+      setMessage('Could not update the offline copy. Try again.')
+    } finally {
+      setFileAction('')
+    }
+  }
+
   async function download() {
     if (!online) {
       setMessage('Connect to the internet to save this resource offline.')
@@ -326,6 +332,7 @@ function StudentResourcePage() {
       return
     }
 
+    setMessageTone('success')
     setOfflineRevision((count) => count + 1)
     setMessage(result.updated ? 'Offline file updated.' : 'File saved in this browser.')
   }
@@ -336,6 +343,7 @@ function StudentResourcePage() {
       setMessage('Could not remove the offline copy. Check browser storage and retry.')
       return
     }
+    setMessageTone('success')
     setOfflineRevision((count) => count + 1)
     setMessage('Offline copy removed.')
   }
@@ -345,7 +353,7 @@ function StudentResourcePage() {
     setView('clean')
     setSelectedPage(1)
     setStudyTarget('page:1')
-    setSearchParams({}, { replace: true })
+    setSearchParams({ class: resource.classId }, { replace: true })
   }
 
   function selectMemory(sessionId) {
@@ -414,8 +422,10 @@ function StudentResourcePage() {
         if (view !== 'class' && selectedVersion) selectMemory(selectedVersion.session.id)
       }}
       onDocumentPageCount={(count) => setCleanPageCount((current) => current === count ? current : count)}
-      onDownload={download}
-      onRemoveDownload={remove}
+      messageTone={messageTone}
+      fileAction={fileAction}
+      onDownload={() => runFileAction('save')}
+      onRemoveDownload={() => runFileAction('remove')}
     />
   )
 }
