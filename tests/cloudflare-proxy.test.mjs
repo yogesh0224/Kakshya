@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { onRequest } from '../functions/api/[[path]].js'
 
 test('Cloudflare API proxy pins the configured origin for network-path-like URLs', async () => {
@@ -92,4 +93,30 @@ test('same upstream API redirects stay on the browser origin', async () => {
     assert.equal(response.status, 301)
     assert.equal(response.headers.get('location'), '/api/auth/me/')
   } finally { globalThis.fetch = originalFetch }
+})
+
+test('proxy and static frontend reject framing and private API caching', async () => {
+  const error = await onRequest({
+    request: new Request('https://app.example.test/api/auth/me/'),
+    env: {},
+  })
+  for (const [key, value] of [
+    ['cache-control', 'private, no-store'], ['pragma', 'no-cache'],
+    ['x-content-type-options', 'nosniff'], ['x-frame-options', 'DENY'],
+  ]) assert.equal(error.headers.get(key), value)
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('ok', {headers: {'X-Frame-Options': 'SAMEORIGIN'}})
+  try {
+    const response = await onRequest({
+      request: new Request('https://app.example.test/api/auth/me/'),
+      env: { API_ORIGIN: 'https://api.example.test' },
+    })
+    assert.equal(response.headers.get('x-frame-options'), 'DENY')
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  } finally { globalThis.fetch = originalFetch }
+  const staticHeaders = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8')
+  assert.match(staticHeaders, /frame-ancestors 'none'/)
+  assert.match(staticHeaders, /X-Frame-Options: DENY/)
+  assert.match(staticHeaders, /Referrer-Policy: same-origin/)
 })

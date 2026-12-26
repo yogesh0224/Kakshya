@@ -122,7 +122,9 @@ class AuthNoStoreMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        if request.path_info.startswith("/api/"):
+        if request.path_info == "/api" or request.path_info.startswith("/api/"):
             response["Cache-Control"] = "private, no-store"
             response["Pragma"] = "no-cache"
+            response["X-Content-Type-Options"] = "nosniff"
+            response["X-Frame-Options"] = "DENY"
         return response

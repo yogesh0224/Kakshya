@@ -61,9 +61,9 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "authenticate.middleware.AuthNoStoreMiddleware",
     "kakshya.api_timing.ApiTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    "authenticate.middleware.AuthNoStoreMiddleware",
     "authenticate.middleware.TrustedEdgeIdentityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "classrooms.upload_boundary.LibraryUploadBoundaryMiddleware",

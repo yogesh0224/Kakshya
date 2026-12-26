@@ -1,2 +1,12 @@
 # Docker verification uses git archive. Never package this database backup.
 backend/db.sqlite3.pre-realtime-upgrade.bak export-ignore
+# Defense in depth: never package database backup formats in archive builds.
+*.sqlite3 export-ignore
+*.sqlite3.* export-ignore
+*.sqlite3-* export-ignore
+*.sqlite export-ignore
+*.sqlite-* export-ignore
+*.bak export-ignore
+*.sql.gz export-ignore
+*.pgdump export-ignore
+*.dump export-ignore

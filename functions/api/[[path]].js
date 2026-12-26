@@ -1,5 +1,14 @@
+function setPrivateHeaders(headers) {
+  headers.set('Cache-Control', 'private, no-store')
+  headers.set('Pragma', 'no-cache')
+  headers.set('X-Content-Type-Options', 'nosniff')
+  headers.set('X-Frame-Options', 'DENY')
+}
+
 function apiResponse(body, status) {
-  return new Response(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+  const response = new Response(body, { status })
+  setPrivateHeaders(response.headers)
+  return response
 }
 
 function getApiOrigin(env) {
@@ -52,7 +61,6 @@ export async function onRequest({ request, env }) {
     }
     response.headers.set('Location', target.pathname + target.search + target.hash)
   }
-  response.headers.set('Cache-Control', 'private, no-store')
-  response.headers.set('Pragma', 'no-cache')
+  setPrivateHeaders(response.headers)
   return response
 }

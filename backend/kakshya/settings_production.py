@@ -1,6 +1,7 @@
 """Explicit production image settings; not used by local manage.py."""
 from django.core.exceptions import ImproperlyConfigured
 from .settings import *  # noqa: F403,F401
+from .storage_boundary import validate_private_media_path
 
 if DEBUG:
     raise ImproperlyConfigured("Production image requires DJANGO_DEBUG=0.")
@@ -8,6 +9,9 @@ if DEBUG:
 ROOT_URLCONF = "kakshya.urls_production"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# A local private media directory must never overlap the served static tree.
+if storage_backend == "local":
+    validate_private_media_path(MEDIA_ROOT, STATIC_ROOT)
 MIDDLEWARE = list(MIDDLEWARE)
 MIDDLEWARE.insert(
     MIDDLEWARE.index("django.middleware.security.SecurityMiddleware") + 1,
