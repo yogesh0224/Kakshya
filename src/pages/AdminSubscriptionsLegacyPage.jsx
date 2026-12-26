@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useState } from 'react'
 import { Building2, CreditCard, Plus, UserPlus, X } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
@@ -96,7 +98,7 @@ function AdminSubscriptionsLegacyPage() {
     if (busy || !subscriptionForm.target_id) return
     const target = (subscriptionForm.target_type === 'institution' ? institutions : users)
       .find((item) => String(item.id) === String(subscriptionForm.target_id))
-    if (!window.confirm(describeAdminImpact('create-subscription', {
+    if (!await confirmAction(describeAdminImpact('create-subscription', {
       subject: target?.name || target?.username || 'the selected account',
       after: subscriptionForm.plan,
     }))) return
@@ -146,7 +148,7 @@ function AdminSubscriptionsLegacyPage() {
 
   async function removeTeacher(institutionId, membershipId) {
     if (busy) return
-    if (!window.confirm('Remove this teacher from the institution? Their institution-sponsored teaching access may change. The membership record will be updated.')) return
+    if (!await confirmAction('Remove this teacher from the institution? Their institution-sponsored teaching access may change. The membership record will be updated.')) return
     setBusy(true)
     setSuccess('')
     setError('')
@@ -167,12 +169,12 @@ function AdminSubscriptionsLegacyPage() {
     if (!field || String(item[field] ?? '') === String(patch[field] ?? '')) return
     const nextStatus = patch.status
     if (nextStatus && nextStatus !== item.status &&
-      !window.confirm(`Change subscription for ${item.target_name || item.name || 'this account'} from ${item.status} to ${nextStatus}? Pausing, canceling or expiring a subscription can remove teaching privileges. Continue?`)) return
+      !await confirmAction(`Change subscription for ${item.target_name || item.name || 'this account'} from ${item.status} to ${nextStatus}? Pausing, canceling or expiring a subscription can remove teaching privileges. Continue?`)) return
     if (patch.teacher_seats !== undefined && Number(patch.teacher_seats) < Number(item.teacher_seats) &&
-      !window.confirm('Reduce teacher seat capacity? Existing institution teachers may lose covered seats. Continue?')) return
+      !await confirmAction('Reduce teacher seat capacity? Existing institution teachers may lose covered seats. Continue?')) return
     if (nextStatus === undefined && (patch.teacher_seats === undefined ||
       Number(patch.teacher_seats) >= Number(item.teacher_seats)) &&
-      !window.confirm(describeAdminImpact('subscription-update', {
+      !await confirmAction(describeAdminImpact('subscription-update', {
         subject: item.target?.name || item.target?.username || 'this subscription',
         field, before: item[field], after: patch[field],
       }))) return
@@ -196,7 +198,7 @@ function AdminSubscriptionsLegacyPage() {
       description="Legacy manual controls. Use Institution operations for reviewed onboarding and institution-specific changes. Some controls here remain separate and may bypass the application workflow."
     >
       {error ? <div role="alert" className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
-      {success && !error ? <p role="status" className="mb-4 rounded-[10px] bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
+      {success && !error ? <FeedbackToast message={success} onDismiss={() => setSuccess('')} /> : null}
 
       <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-[12px] leading-5 text-amber-900">
         These are legacy separate creation and plan tools. They do not perform the institution
@@ -390,7 +392,7 @@ function AdminSubscriptionsLegacyPage() {
                       type="button"
                       disabled={busy}
                       onClick={async () => {
-                        if (busy || !window.confirm(describeAdminImpact('institution-status', {
+                        if (busy || !await confirmAction(describeAdminImpact('institution-status', {
                           subject: institution.name,
                           after: institution.active ? 'paused' : 'active',
                         }))) return

@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import DailyBoardPin from '../components/DailyBoardPin'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -278,7 +280,7 @@ function TeacherWorkspace({ orgId }) {
 
   async function recoverInterruptedLesson(lesson) {
     if (recoveryLock.current || recoveryBusy || !lesson.recoverable) return
-    if (!window.confirm(
+    if (!await confirmAction(
       'Commit the last saved checkpoint for ' + lesson.class_name +
       '? Unsaved ink that never reached the server cannot be recovered.',
     )) return
@@ -393,8 +395,8 @@ function TeacherWorkspace({ orgId }) {
           <section className="rounded-xl border border-line bg-white p-4 sm:p-5" aria-label="Interrupted teaching recovery">
             <h2 className="text-[17px] font-semibold text-ink">Recover interrupted teaching</h2>
             <p className="mt-2 text-[13px] text-muted">Save the last synced lesson checkpoint. Unsaved work cannot be restored.</p>
-            {recoveryError && <p role="alert" className="mt-3 text-[13px] text-danger">{recoveryError}</p>}
-            {recoveryNotice && <p role="status" className="mt-3 text-[13px] text-success-strong">{recoveryNotice}</p>}
+            {recoveryError && <FeedbackToast message={recoveryError} tone="error" onDismiss={() => setRecoveryError('')} />}
+            {recoveryNotice && <FeedbackToast message={recoveryNotice} onDismiss={() => setRecoveryNotice('')} />}
             {interruptedLessons.map((lesson) => <div key={lesson.session_id}
               className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-subtle px-4 py-3">
               <div>

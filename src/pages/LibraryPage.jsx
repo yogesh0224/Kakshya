@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   FileImage,
@@ -505,7 +507,7 @@ function LibraryPage() {
   async function handleDetachClassLink(link) {
     const resource = resources.find((item) => item.id === manageId)
     if (!resource?.serverAsset || !link?.resourceId || manageLock.current) return
-    if (!window.confirm('Remove “' + resource.name + '” from ' + link.className +
+    if (!await confirmAction('Remove “' + resource.name + '” from ' + link.className +
       '? Saved lessons cannot lose materials they already used.')) return
     const startedVersion = authVersion.current
     manageLock.current = true
@@ -521,7 +523,7 @@ function LibraryPage() {
       const refreshed = await refreshLiveLibrary()
       if (startedVersion !== authVersion.current) return
       if (!refreshed.ok) setManageError(refreshed.error)
-      else setShareNotice('Removed from ' + link.className + '. The Library original is still available.')
+      else setShareNotice('Removed from ' + link.className + '.')
     } finally {
       if (startedVersion === authVersion.current) {
         manageLock.current = false
@@ -641,7 +643,7 @@ function LibraryPage() {
           setFilter('all')
         }
         setShareNotice(additions.length
-          ? additions.length + ' file(s) saved in My Library. Select a class and its visibility to share.'
+          ? additions.length + (additions.length === 1 ? ' file saved.' : ' files saved.')
           : '')
         if (errors.length) setLibraryError(errors.join(' | '))
       } finally {
@@ -727,7 +729,7 @@ function LibraryPage() {
     // Class-visible sharing changes student access. Keep an explicit
     // confirmation for that choice; private sharing has no extra popup.
     if (visibility === 'class-visible' &&
-        !window.confirm('Allow students in ' + classItem.title + ' to open “' + resource.name + '”?')) return
+        !await confirmAction('Allow students in ' + classItem.title + ' to open “' + resource.name + '”?')) return
     const startedVersion = authVersion.current
     shareLock.current = true
     setShareError('')
@@ -757,7 +759,7 @@ function LibraryPage() {
         return next
       })
       if (resource.serverAsset) void refreshLiveLibrary()
-      setShareNotice(resource.name + ' attached to ' + classItem.title + '. ' + visibilityHint(visibility))
+      setShareNotice('Resource added to ' + classItem.title + '.')
       setShareId('')
     } finally {
       if (startedVersion === authVersion.current) {
@@ -844,12 +846,9 @@ function LibraryPage() {
           <p role="status" className="mt-2 text-[12px] font-medium text-ink">{libraryQuotaWarning(storageUsage)}</p>
         ) : null}
         {uploadProgress ? <p role="status" className="mt-3 ui-body-sm text-muted">{uploadProgress}</p> : null}
-        {shareNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{shareNotice}</p> : null}
-        {shareError || libraryError ? (
-          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
-            {shareError || libraryError}
-          </div>
-        ) : null}
+        {shareNotice ? <FeedbackToast message={shareNotice} onDismiss={() => setShareNotice('')} /> : null}
+        <FeedbackToast message={libraryError} tone="error" onDismiss={() => setLibraryError('')} />
+        {!shareId && <FeedbackToast message={shareError} tone="error" onDismiss={() => setShareError('')} />}
 
         <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface library-panel">
           <div className="library-toolbar">

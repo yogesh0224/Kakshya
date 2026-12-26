@@ -1,3 +1,4 @@
+import FeedbackToast from './FeedbackToast'
 import { useState } from 'react'
 import {
   Check,
@@ -25,7 +26,6 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
       await navigator.clipboard.writeText(item.classCode)
       setCopyError('')
       setCopied(true)
-      window.setTimeout(() => setCopied(false), 1400)
     } catch {
       setCopied(false)
       setCopyError('Could not copy the code. Select it manually instead.')
@@ -72,8 +72,8 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                     ? <Check size={13} strokeWidth={2} className="text-success" aria-hidden="true" />
                     : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
                 </button> : <span>Class code unavailable</span>)}
-                {copied ? <span role="status" className="font-semibold text-success-strong">Class code copied</span> : null}
-                {copyError ? <span role="alert" className="font-semibold text-danger">{copyError}</span> : null}
+                {copied ? <FeedbackToast message="Class code copied" onDismiss={() => setCopied(false)} /> : null}
+                {copyError ? <FeedbackToast message={copyError} tone="error" onDismiss={() => setCopyError('')} /> : null}
               </div>
             </div>
           </div>

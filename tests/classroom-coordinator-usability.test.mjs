@@ -125,6 +125,6 @@ test('setup repair preserves selected class and does not report stale room data 
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   const launch = read('backend/classroom_access/room_launch.py')
   assert.match(ui, /roomDirectoryVerified \? roomDevices.filter/)
-  assert.match(ui, /if \(selectWorkspaceSection\(section, item.class_id\) === false\) return/)
+  assert.match(ui, /if \(await selectWorkspaceSection\(section, item.class_id\) === false\) return/)
   assert.match(launch, /"repair_section": repair_section/)
 })

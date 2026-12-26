@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useId, useRef, useState } from 'react'
 import { LockKeyhole, X } from 'lucide-react'
 import { getPortableTeacherPin, manageBoardPin, nepalDate } from '../lib/classroomAccessApi'
@@ -25,7 +26,7 @@ export default function DailyBoardPin({ item, label = 'Daily board PIN', compact
     return () => clearTimeout(timeout)
   }, [pin])
   async function reveal(rotate = false) {
-    if (rotate && !window.confirm('Replace today’s PIN? The previous PIN will no longer start lessons.')) return
+    if (rotate && !await confirmAction('Replace today’s PIN? The previous PIN will no longer start lessons.')) return
     const ticket = ++version.current
     const account = getAuthSession()?.userId
     setBusy(true); setError(''); setPin(''); setBoardPass(null)
@@ -44,7 +45,7 @@ export default function DailyBoardPin({ item, label = 'Daily board PIN', compact
     }
   }
   async function closeBoard() {
-    if (!boardPass?.id || !window.confirm('Close this board? Only already synced changes will be saved.')) return
+    if (!boardPass?.id || !await confirmAction('Close this board? Only already synced changes will be saved.')) return
     const ticket = ++version.current
     setBusy(true)
     try {

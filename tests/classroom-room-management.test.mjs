@@ -38,7 +38,7 @@ test('room removal is reversible and requires fresh device pairing', () => {
   const api = read('src/lib/classroomAccessApi.js')
   const service = read('backend/classroom_access/room_services.py')
   assert.match(ui, /Remove room/)
-  assert.match(ui, /window\.confirm\(/)
+  assert.match(ui, /await confirmAction\(/)
   assert.match(ui, /Removed rooms \(/)
   assert.match(ui, /Restore room/)
   assert.match(api, /export const removeRoomDevice/)

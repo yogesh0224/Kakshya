@@ -1,3 +1,5 @@
+import FeedbackToast from './FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -181,10 +183,10 @@ export default function TimetableWorkspace({
   }
   const hasUnsaved = () => Boolean(draft && payloadDirty(draft) !== baselineRef.current)
   useLayoutEffect(() => {
-    const guard = () => {
+    const guard = async () => {
       if (saving || saveLock.current) return false
-      if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
-      if ((dateDirtyRef.current || extraDraft) && !window.confirm('Discard unsaved changes for this date?')) return false
+      if (hasUnsaved() && !await confirmAction('Discard unsaved timetable changes?')) return false
+      if ((dateDirtyRef.current || extraDraft) && !await confirmAction('Discard unsaved changes for this date?')) return false
       // Do not mutate any draft until every required confirmation succeeds.
       baselineRef.current = payloadDirty(draft)
       dateDirtyRef.current = false
@@ -196,9 +198,9 @@ export default function TimetableWorkspace({
     onRegisterNavigationGuard?.(guard)
     return () => onRegisterNavigationGuard?.(null)
   }, [draft, extraDraft, saving, onRegisterNavigationGuard])
-  const closeEditor = () => {
+  const closeEditor = async () => {
     if (saving || saveLock.current) return
-    if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return
+    if (hasUnsaved() && !await confirmAction('Discard unsaved timetable changes?')) return
     setDraft(null); baselineRef.current = ''; setError('')
     setView('overview')
   }
@@ -216,11 +218,11 @@ export default function TimetableWorkspace({
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [draft, extraDraft, dateDirty, view, saving])
-  const beginEdit = (newBlock = false, skipExtraGuard = false, weekday = null) => {
+  const beginEdit = async (newBlock = false, skipExtraGuard = false, weekday = null) => {
     if (!classroom || saving || saveLock.current) return
     if (!routinesReady) { setError('Load the existing timetable before editing.'); return }
     if (!shiftsReady) { setError('Wait for classroom records to load before editing.'); return }
-    if (!skipExtraGuard && extraDraft && !window.confirm('Discard the extra class form?')) return
+    if (!skipExtraGuard && extraDraft && !await confirmAction('Discard the extra class form?')) return
     const initial = futureTimetableDraft(newBlock ? null : selectedRule, {
       classroom, rooms, selectedDate: targetDate,
     })
@@ -283,7 +285,7 @@ export default function TimetableWorkspace({
     if (draft.id && payload.effective_from <= decisionDay) {
       setError('Choose tomorrow or a later date. Use Change this date for today.'); return
     }
-    if (draft.id && !window.confirm('Apply recurring changes from ' + payload.effective_from + '? Earlier dates and recorded periods will be preserved.')) return
+    if (draft.id && !await confirmAction('Apply recurring changes from ' + payload.effective_from + '? Earlier dates and recorded periods will be preserved.')) return
     if (saveLock.current) return
     saveLock.current = true
     setSaving(true); setError('')
@@ -348,7 +350,7 @@ export default function TimetableWorkspace({
   }
   const skipDay = async (row) => {
     if (saving || !dateEditable(row) || row.kind !== 'recurring') return
-    if (!window.confirm('Skip ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
+    if (!await confirmAction('Skip ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
     if (saveLock.current) return
     saveLock.current = true
     setSaving(true); setError('')
@@ -362,7 +364,7 @@ export default function TimetableWorkspace({
   }
   const restoreDay = async (row) => {
     if (saving || !dateRestorable(row)) return
-    if (!window.confirm('Restore ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
+    if (!await confirmAction('Restore ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
     if (saveLock.current) return
     saveLock.current = true
     setSaving(true); setError('')
@@ -378,7 +380,7 @@ export default function TimetableWorkspace({
     if (saving || !dateEditable(row) || !row.dateChangesAvailable || !row.changed) return
     const rule = classRoutines.find((r) => r.id === row.ruleId)
     const previous = (rule?.date_overrides || []).find((v) => v.local_date === targetDate)
-    if (!previous || !window.confirm('Use the usual lessons for ' + shortDate(targetDate) + '?')) return
+    if (!previous || !await confirmAction('Use the usual lessons for ' + shortDate(targetDate) + '?')) return
     if (saveLock.current) return
     saveLock.current = true
     setSaving(true); setError('')
@@ -437,7 +439,7 @@ export default function TimetableWorkspace({
   }
   const cancelExtra = async (row) => {
     if (saving || !dateEditable(row) || !row.shift) return
-    if (!window.confirm('Cancel ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
+    if (!await confirmAction('Cancel ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
     if (saveLock.current) return
     saveLock.current = true
     setSaving(true); setError('')
@@ -488,7 +490,7 @@ export default function TimetableWorkspace({
   </section>
   if (view === 'date') return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
     {dailyDataStatus}
-    {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
+    {notice && <FeedbackToast message={notice} onDismiss={() => setNotice('')} />}
     <TimetableDatePage key={orgId + '/' + classroom.id + '/' + targetDate} date={targetDate} classroom={classroom} rows={selectedRows} teacherPicker={teacherPicker}
       loading={loading} saving={saving} error={error}
       extraDraft={extraDraft} onSetExtraDraft={setExtraDraft} onOpenExtra={openExtra}
@@ -508,8 +510,8 @@ export default function TimetableWorkspace({
     .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
   const extraRows = current.rows.filter((row) => row.kind === 'one-time' && row.status !== 'cancelled')
   const week = weekStart(date)
-  const switchClass = id => {
-    if (extraDraft && !window.confirm('Discard the extra class form?')) return
+  const switchClass = async id => {
+    if (extraDraft && !await confirmAction('Discard the extra class form?')) return
     setClassQuery('')
     onSelectClass?.(id)
     setParams(previous => {
@@ -525,7 +527,7 @@ export default function TimetableWorkspace({
     shortDate(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })
   return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3" aria-label="Timetable workspace">
     {dailyDataStatus}
-    {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-[13px] font-medium text-emerald-800">{notice}</p>}
+    {notice && <FeedbackToast message={notice} onDismiss={() => setNotice('')} />}
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-[23px] font-bold tracking-tight text-ink">Timetable</h2>

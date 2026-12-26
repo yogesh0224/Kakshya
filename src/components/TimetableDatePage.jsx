@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/feedback.js'
 import TimetableTeacherField from './TimetableTeacherField'
 import { useLayoutEffect, useState } from 'react'
 import { ArrowLeft, CalendarClock, Check, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
@@ -70,20 +71,20 @@ export default function TimetableDatePage({
     const saved = await onSaveDate(activeEditing, ordered)
     if (saved) { setEditingRule(''); setLessonDraft([]); setLocalError('') }
   }
-  const confirmLeave = () => {
+  const confirmLeave = async () => {
     if (saving) return false
-    if ((editingRule || extraDraft) && !window.confirm('Discard unsaved changes for this date?')) return false
+    if ((editingRule || extraDraft) && !await confirmAction('Discard unsaved changes for this date?')) return false
     onDirtyChange?.(false)
     return true
   }
-  const back = () => { if (confirmLeave()) onBack() }
-  const editWeekly = () => { if (confirmLeave()) onEditWeekly() }
+  const back = async () => { if (await confirmLeave()) onBack() }
+  const editWeekly = async () => { if (await confirmLeave()) onEditWeekly() }
   const hasOpenEditor = Boolean(editingRule || extraDraft)
-  const closeDateEditor = () => {
-    if (!saving && window.confirm('Discard unsaved changes for this date?')) { setEditingRule(''); setLessonDraft([]); setLocalError('') }
+  const closeDateEditor = async () => {
+    if (!saving && await confirmAction('Discard unsaved changes for this date?')) { setEditingRule(''); setLessonDraft([]); setLocalError('') }
   }
-  const closeExtraEditor = () => {
-    if (!saving && window.confirm('Discard the extra class form?')) onCloseExtra()
+  const closeExtraEditor = async () => {
+    if (!saving && await confirmAction('Discard the extra class form?')) onCloseExtra()
   }
   return <section className="w-full space-y-5 pb-8" aria-label="Change one date">
     <header className="border-b border-[#E6EBF3] pb-4">

@@ -58,7 +58,7 @@ test('unsaved weekly edits are guarded on Back, browser exit and other instituti
   const parent = read('src/components/InstitutionClassroomAccess.jsx')
   const workspace = read('src/components/TimetableWorkspace.jsx')
   assert.match(workspace, /payloadDirty/)
-  assert.match(workspace, /window\.confirm\('Discard unsaved timetable changes\?'\)/)
+  assert.match(workspace, /await confirmAction\('Discard unsaved timetable changes\?'\)/)
   assert.match(workspace, /window\.addEventListener\('beforeunload', onBeforeUnload\)/)
   assert.match(parent, /scheduleExitGuardRef\.current\?\.\(\)/)
   assert.match(institution, /classroomExitGuardRef\.current\?\.\(\)/)

@@ -1,3 +1,4 @@
+import FeedbackToast from '../components/FeedbackToast'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, NotebookTabs, PencilLine, Repeat2, RefreshCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -317,7 +318,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
           Save bookmark for moment {activeMoment + 1}
         </button>
       </div>
-      {bookmarkError ? <p role="alert" className="mt-2 text-[12px] text-danger">{bookmarkError}</p> : null}
+      {bookmarkError ? <FeedbackToast message={bookmarkError} tone="error" onDismiss={() => setBookmarkError('')} /> : null}
       {bookmarkLoading ? <p role="status" className="mt-2 text-[12px] text-muted">Loading bookmarks…</p> : null}
       {topicBookmarks.length ? (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label="Saved teaching bookmarks">

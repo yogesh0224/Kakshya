@@ -1,3 +1,5 @@
+import { cancelConfirmation } from './lib/feedback.js'
+import './feedback.css'
 import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createBrowserRouter, RouterProvider, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
@@ -461,6 +463,12 @@ function AppRouteContent() {
 const appRouter = createBrowserRouter(
   [{ path: '*', element: <AppRouteContent /> }],
 )
+
+let feedbackLocation = appRouter.state.location
+appRouter.subscribe(({ location }) => {
+  if (location !== feedbackLocation) cancelConfirmation()
+  feedbackLocation = location
+})
 
 function AppRoutes({ authSessionRevision }) {
   return <AuthRevisionContext.Provider value={authSessionRevision}>

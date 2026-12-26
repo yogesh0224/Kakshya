@@ -1,0 +1,71 @@
+.kk-confirm, .kk-toast {
+  color: #121b2e;
+  background: white;
+  border: 1px solid #dfe4ec;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgb(15 23 42 / 12%);
+  overflow-wrap: anywhere;
+}
+dialog.kk-confirm {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 22px;
+  margin: auto;
+}
+.kk-confirm::backdrop { background: rgb(15 23 42 / 38%); }
+.kk-confirm h2 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.kk-confirm p { margin: 10px 0 22px; color: #475569; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+.kk-confirm > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.kk-confirm button, .kk-toast button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  background: #f1f5f9;
+}
+.kk-confirm [data-confirm] { background: #155bea; color: white; }
+.kk-confirm .kk-danger { background: #bb292e; }
+.kk-confirm button:focus-visible, .kk-toast button:focus-visible { outline: 2px solid #155bea; outline-offset: 2px; }
+.kk-toasts {
+  position: fixed;
+  z-index: 2147483647;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(360px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.kk-toasts > div:empty { display: none; }
+.kk-toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+}
+.kk-toast span { max-height: 24dvh; overflow: auto; padding-block: 6px; }
+.kk-toast > svg { color: #155bea; }
+.kk-toast[data-tone=success] > svg { color: #087655; }
+.kk-toast[data-tone=error] > svg { color: #bb292e; }
+.kk-toast button { background: transparent; color: #475569; display: grid; place-items: center; width: 40px; min-height: 40px; padding: 0; }
+@media (hover: hover) {
+  .kk-confirm button:hover { filter: brightness(.94); }
+  .kk-toast button:hover { background: #f1f5f9; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kk-confirm[open], .kk-toast { animation: kk-feedback-in 180ms cubic-bezier(.22,.8,.2,1); }
+  .kk-toast[data-phase=closing] { animation: kk-feedback-in 150ms ease-in reverse forwards; }
+  .kk-confirm button, .kk-toast button { transition: transform 110ms ease-out, filter 180ms, background-color 180ms; }
+  .kk-confirm button:active, .kk-toast button:active { transform: scale(.98); }
+}
+@keyframes kk-feedback-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

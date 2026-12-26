@@ -5,8 +5,12 @@ import unittest
 
 from playwright.sync_api import expect, sync_playwright
 
+if __package__:
+    from .browser_smoke import PASSWORD
+else:
+    from browser_smoke import PASSWORD
+
 BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
-PASSWORD = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
 
 
 class ClassMaterialsBrowserAcceptance(unittest.TestCase):
@@ -126,8 +130,8 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         visibility=options.get_by_role("combobox",name="Student visibility for Geometry classroom sketch")
         expect(visibility).to_have_value("teacher-private")
         # Cancelling the confirmation must not widen a learner's access.
-        page.once("dialog", lambda dialog: dialog.dismiss())
         visibility.select_option("class-visible")
+        page.locator("dialog.kk-confirm button:not([data-confirm])").click()
         expect(visibility).to_have_value("teacher-private")
         self.assertEqual(require("GET",f"/api/resources/{rid}/",200)["visibility"],"teacher-private")
 
@@ -173,15 +177,15 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         # Explicitly exposing a private file to students still needs an
         # extra confirmation. Dismissing it must write nothing.
         access.select_option("class-visible")
-        page.once("dialog",lambda dialog: dialog.dismiss())
         submit.click()
+        page.locator("dialog.kk-confirm button:not([data-confirm])").click()
         self.assertEqual(require("GET",f"/api/classes/{dest_id}/resources/",200),[])
 
         # The safe teacher-private default requires only one submit.
         access.select_option("teacher-private")
         submit.click()
         expect(share_dialog).to_have_count(0,timeout=20000)
-        expect(page.get_by_text("geometry-preview.png attached to Library attachment destination",exact=False)).to_be_visible(timeout=20000)
+        expect(page.get_by_text("Resource added to Library attachment destination",exact=False)).to_be_visible(timeout=20000)
         attached=require("GET",f"/api/classes/{dest_id}/resources/",200)
         self.assertEqual(len(attached),1)
         self.assertEqual(attached[0]["name"],"geometry-preview.png")
@@ -200,8 +204,8 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         for class_name in ("Library attachment destination","Class resources preview QA"):
             # Use the corresponding class link, not the first generic button.
             match=manage_dialog.get_by_role("link",name=class_name,exact=True).locator("../..")
-            page.once("dialog",lambda dialog: dialog.accept())
             match.get_by_role("button",name="Remove from class").click()
+            page.locator("dialog.kk-confirm button[data-confirm]").click()
             expect(manage_dialog.get_by_text(class_name,exact=True)).to_have_count(0,timeout=20000)
 
         delete_button=manage_dialog.get_by_role("button",name="Delete from Library")

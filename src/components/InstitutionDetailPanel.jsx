@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useState } from 'react'
 import {
   addInstitutionTeacher, assignVerifiedInstitutionOwner,
@@ -51,10 +52,10 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     setEditEnd(grant?.ends_at ? String(grant.ends_at).slice(0, 10) : '')
   }, [grant?.id, grant?.status, grant?.teacher_seats, grant?.ends_at])
 
-  function assignOwner(event) {
+  async function assignOwner(event) {
     event.preventDefault()
     if (!ownerConfirmed || !ownerEmail.trim() || ownerNote.trim().length < 10) return
-    if (!window.confirm('Make ' + ownerEmail.trim() +
+    if (!await confirmAction('Make ' + ownerEmail.trim() +
       ' the institutional owner? This grants administrative access to this institution.')) return
     void onAction(
       () => assignVerifiedInstitutionOwner(institution.id, {
@@ -65,7 +66,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     )
   }
 
-  function issueGrant(event) {
+  async function issueGrant(event) {
     event.preventDefault()
     const seatNumber = Number(seats)
     const dayNumber = Number(days)
@@ -73,7 +74,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
         !Number.isInteger(seatNumber) || seatNumber < Math.max(1, health.teacherCount) ||
         seatNumber > 500 || !Number.isInteger(dayNumber) || dayNumber < 1 ||
         dayNumber > 365) return
-    if (!window.confirm(
+    if (!await confirmAction(
       'Issue a ' + plan + ' record for ' + institution.name + ' with ' +
       seatNumber + ' teacher seats for ' + dayNumber + ' days? This is a manual grant, NOT a payment.'
     )) return
@@ -89,7 +90,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     ).then((ok) => { if (ok) setGrantFormOpen(false) })
   }
 
-  function saveGrant(event) {
+  async function saveGrant(event) {
     event.preventDefault()
     if (!grant) return
     const seatNumber = Number(editSeats)
@@ -100,7 +101,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     const patch = {
       status: editStatus, teacher_seats: seatNumber, ends_at: iso,
     }
-    if (!window.confirm(
+    if (!await confirmAction(
       'Update recorded plan for ' + institution.name + '? ' +
       'Status: ' + editStatus + '; seats: ' + seatNumber +
       '; end: ' + (editEnd || 'no end date') +
@@ -122,8 +123,8 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     ).then((ok) => { if (ok) setTeacherId('') })
   }
 
-  function removeTeacher(teacher) {
-    if (!window.confirm(
+  async function removeTeacher(teacher) {
+    if (!await confirmAction(
       'Remove ' + (teacher.name || teacher.username) +
       ' from this institution? Their institution classroom access may change.'
     )) return
@@ -133,9 +134,9 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     )
   }
 
-  function toggleInstitution() {
+  async function toggleInstitution() {
     const next = institution.active ? 'pause' : 'reactivate'
-    if (!window.confirm(
+    if (!await confirmAction(
       'Do you want to ' + next + ' ' + institution.name + '? This changes institution operating status, ' +
       'not the recorded plan or payment. Existing classroom access may be affected.'
     )) return

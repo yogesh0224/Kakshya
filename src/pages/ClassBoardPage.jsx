@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import EntryLayout from '../components/EntryLayout'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -269,7 +271,7 @@ export default function ClassBoardPage() {
   async function logOut() {
     if (busy || offline || actionLock.current) return
     if (lobby?.board_mode === 'room' &&
-        !window.confirm('Unpair this board? A coordinator must issue a new code before this room can reconnect.')) return
+        !await confirmAction('Unpair this board? A coordinator must issue a new code before this room can reconnect.')) return
     actionLock.current = true
     setBusy('logout'); setError('')
     refreshFenceRef.current.beginSessionChange()
@@ -456,7 +458,7 @@ export default function ClassBoardPage() {
   }
   async function resetReviewedFinish() {
     if (!finishPending?.restored || finishPending.inFlight || finishRetryLock.current) return
-    if (!window.confirm('Has the original teacher verified their Class Memory or completed personal recovery, and has the coordinator verified that the original lesson is no longer live? This does not recover unsaved ink or certify a save.')) return
+    if (!await confirmAction('Has the original teacher verified their Class Memory or completed personal recovery, and has the coordinator verified that the original lesson is no longer live? This does not recover unsaved ink or certify a save.')) return
     if (!clearBoardFinishMarker(finishPending.marker)) {
       setFinishPending(old => ({ ...old, error: 'Could not clear this exact recovery reference.' }))
       return
@@ -500,7 +502,7 @@ export default function ClassBoardPage() {
       if (checked.ok) return
       const denied = [401, 403].includes(checked.status)
       if (reset && recoveryMayReset(reloadRecovery, { roomDenied: denied, coordinatorConfirmed: true }) &&
-          window.confirm('Has the coordinator checked the original room and explicitly disconnected any orphaned pairing? Only continue after that check.') &&
+          await confirmAction('Has the coordinator checked the original room and explicitly disconnected any orphaned pairing? Only continue after that check.') &&
           clearBoardEnrollmentMarker(reloadRecovery.requestId)) {
         setReloadRecovery(null); await refresh()
       } else setError('Expected room not verified. Check the original room with the coordinator. Do not replace its pairing.')
@@ -578,7 +580,7 @@ export default function ClassBoardPage() {
       </details>}
     </header>
 
-    {handoffNotice && !error && !offline && <p role="status" className="mb-5 rounded-xl border border-line bg-white p-4 text-[14px] font-medium text-ink">{handoffNotice}</p>}
+    {handoffNotice && !error && !offline && <FeedbackToast message={handoffNotice} onDismiss={() => setHandoffNotice('')} />}
     {(error || offline) && <p role="alert" className="mb-5 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">
       <WifiOff size={17}/>{offline ? 'Classroom status unavailable. Reconnecting automatically. New PIN and opening actions are paused.' : error}
     </p>}
