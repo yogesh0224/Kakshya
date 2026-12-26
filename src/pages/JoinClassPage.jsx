@@ -1,11 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Hash,
-  Info,
-  ShieldCheck,
-} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import '../styles/JoinClass.css'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -15,7 +10,7 @@ import {
   normalizeJoinCode,
   requestClassJoin as requestLocalClassJoin,
 } from '../lib/localMemberships'
-import { getAuthSession } from '../lib/localAuth'
+import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import {
   hydrateClassrooms,
   fetchMyClassJoinStatus,
@@ -23,83 +18,60 @@ import {
   requestServerClassJoin,
 } from '../lib/classroomsApi'
 
-function ClassSummary({ classItem }) {
-  return (
-    <div className="rounded-row border border-line bg-[#F8FAFD] p-4">
-      <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
-          <ShieldCheck size={18} strokeWidth={1.8} aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-[15px] font-semibold text-ink">{classItem.title}</p>
-          <p className="mt-1 ui-meta text-muted">
-            {classItem.subject || classItem.context || 'Class'} · Code {normalizeJoinCode(classItem.joinCode || classItem.classCode)}
-          </p>
-        </div>
-      </div>
-    </div>
-  )
-}
+function JoinShell({ session, title, children }) {
+  const heading = useRef(null)
+  const previous = useRef(title)
+  useEffect(() => {
+    if (previous.current !== title) heading.current?.focus()
+    previous.current = title
+  }, [title])
 
-function JoinShell({ session, title, subtitle, children, backTo = '/classes', backLabel = 'Classes' }) {
+  const label = <span ref={heading} tabIndex={-1} className="join-heading">{title}</span>
+  const body = <div key={title} className="join-body">{children}</div>
   if (!session?.userId) {
     return (
-      <AuthShell
-        title={title}
-        subtitle={subtitle}
-        backTo={backTo === '/classes' ? '/auth' : backTo}
-        backLabel={backLabel === 'Classes' ? 'Back' : backLabel}
-      >
-        {children}
+      <AuthShell title={label} width="join-panel">
+        {body}
       </AuthShell>
     )
   }
 
   return (
     <WorkspaceShell>
-      <div className="app-page-enter mx-auto w-full max-w-[620px] px-4 ui-page sm:px-6">
-        <Link
-          to={backTo}
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
-        >
-          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>{backLabel}</span>
+      <div className="join-workspace ui-page">
+        <Link to="/classes" className="join-back">
+          <ArrowLeft size={16} aria-hidden="true" /> Classes
         </Link>
-
-        <div className="mt-4">
-          <h1 className="ui-page-title text-ink">{title}</h1>
-          <p className="mt-1 max-w-[620px] ui-body text-muted">{subtitle}</p>
-        </div>
-
-        <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
-          {children}
+        <section className="join-panel">
+          <h1 className="ui-page-title">{label}</h1>
+          {body}
         </section>
       </div>
     </WorkspaceShell>
   )
 }
 
-function StateMessage({ tone = 'brand', title, detail }) {
-  const palette =
-    tone === 'success'
-      ? 'border-success/25 bg-success-soft/60 text-success'
-      : tone === 'danger'
-        ? 'border-danger/20 bg-danger-soft text-danger'
-        : 'border-brand/20 bg-brand-soft/55 text-brand'
-
+function ClassSummary({ classItem, code, account }) {
+  const subject = classItem.subject || classItem.context
   return (
-    <div className={'rounded-row border p-4 ' + palette}>
-      <ShieldCheck size={20} strokeWidth={1.9} aria-hidden="true" />
-      <p className="mt-2 ui-label text-ink">{title}</p>
-      <p className="mt-1 ui-body-sm text-[#42516A]">{detail}</p>
+    <div className="join-summary">
+      <h2>{classItem.title}</h2>
+      {subject && subject !== classItem.title && <p>{subject}</p>}
+      <dl>
+        <div><dt>Class code</dt><dd className="join-code">{code}</dd></div>
+        {account && <div>
+          <dt>Joining as</dt>
+          <dd>{account.name || account.email}{account.username && <span> @{account.username}</span>}</dd>
+        </div>}
+      </dl>
     </div>
   )
 }
 
-function JoinClassPage() {
-  const { code: routeCode = '' } = useParams()
+function JoinFlow({ routeCode, authSession }) {
   const navigate = useNavigate()
-  const authSession = getAuthSession()
+  const inputRef = useRef(null)
+  const editRequested = useRef(false)
 
   const initialCode = normalizeJoinCode(routeCode)
   const initialLocalClass = useMemo(
@@ -115,7 +87,28 @@ function JoinClassPage() {
   const [approvalError, setApprovalError] = useState('')
   const [busy, setBusy] = useState(() => Boolean(routeCode && !initialLocalClass))
 
-  const cameFromInviteLink = Boolean(routeCode)
+  const cameFromInviteLink = Boolean(routeCode && code === initialCode)
+
+  useEffect(() => {
+    if (step === 'code' && editRequested.current) {
+      editRequested.current = false
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+  }, [step])
+
+  function changeCode() {
+    if (routeCode) {
+      navigate('/join', { replace: true })
+      return
+    }
+    editRequested.current = true
+    setClassItem(null)
+    setStep('code')
+    setError('')
+    setApprovalError('')
+  }
+
   const cachedRole = authSession?.userId && classItem
     ? getClassRole(authSession.userId, classItem.id)
     : null
@@ -242,6 +235,7 @@ function JoinClassPage() {
     setBusy(false)
 
     if (!result.ok || !result.classItem) {
+      inputRef.current?.focus()
       setClassItem(null)
       setError(
         result.error ||
@@ -310,146 +304,70 @@ function JoinClassPage() {
     setRequestState(result.alreadyRequested ? 'existing' : 'sent')
   }
 
+  const summaryCode = normalizeJoinCode(classItem?.joinCode || classItem?.classCode || code)
+  const alert = (error || approvalError) && <p className="join-error" role="alert">{error || approvalError}</p>
+
   if (requestState && classItem) {
     const declined = requestState === 'declined'
     const paused = requestState === 'paused'
     return (
-      <JoinShell
-        session={authSession}
-        title={paused ? 'Class membership paused' : declined ? 'Request declined' : requestState === 'existing' ? 'Request already sent' : 'Request sent'}
-        subtitle={paused
-          ? 'Your class membership is paused. Contact your teacher for help.'
-          : declined
-            ? 'Your teacher declined this join request. You can request again if appropriate.'
-            : 'Kakshya checks the request while this tab is open and will open the class after approval.'}
-      >
-        <ClassSummary classItem={classItem} />
-        <div className="mt-4">
-          <StateMessage
-            tone={declined || paused ? 'danger' : 'brand'}
-            title={paused ? 'Access temporarily paused' : declined ? 'Not approved' : 'Waiting for teacher approval'}
-            detail={paused
-              ? 'Your teacher needs to restore access before you can join.'
-              : declined
-                ? 'Your access has not been granted. Contact the teacher if you need help.'
-                : 'Request recorded by Kakshya. Keep studying elsewhere while the teacher reviews it.'}
-          />
-        </div>
-        {error || approvalError ? (
-          <p role="alert" className="mt-3 ui-body-sm text-danger">{error || approvalError}</p>
-        ) : null}
+      <JoinShell session={authSession}
+        title={paused ? 'Class membership paused' : declined ? 'Request declined'
+          : requestState === 'existing' ? 'Request pending' : 'Request sent'}>
+        <ClassSummary classItem={classItem} code={summaryCode} />
+        {!declined && (
+          <p role="status" className="join-status">
+            {paused ? 'Your teacher can restore access to this class.' : 'Waiting for teacher approval.'}
+          </p>
+        )}
+        {alert}
         {declined ? (
-          <button type="button" disabled={busy} onClick={(event) => { void join(event, true) }}
-            className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-60">
-            {busy ? 'Requesting again…' : 'Request again'}
+          <button type="button" disabled={busy} onClick={event => join(event, true)} className="join-primary">
+            {busy ? 'Requesting…' : 'Request again'}
           </button>
         ) : null}
-        <Link to="/app"
-          className="ui-control ui-control-md ui-button focus-ring mt-3 w-full border-line bg-white text-brand hover:bg-brand-soft">
-          Return to workspace
-        </Link>
+        <Link to="/app" className={declined ? 'join-secondary' : 'join-primary'}>Return to workspace</Link>
       </JoinShell>
     )
   }
 
   if (step === 'confirm' && classItem) {
+    const summary = <ClassSummary classItem={classItem} code={summaryCode} />
     if (!authSession?.userId) {
-      const returnPath = '/join/' + normalizeJoinCode(classItem.joinCode || classItem.classCode)
-
+      const returnPath = '/join/' + summaryCode
       return (
-        <JoinShell
-          session={authSession}
-          title="Sign in to join"
-          subtitle="Use your Kakshya account so this class can be added to your learning workspace."
-          backTo="/join"
-          backLabel="Back"
-        >
-          <ClassSummary classItem={classItem} />
-
-          <Link
-            to="/auth/login"
-            state={{ from: returnPath }}
-            className="auth-primary focus-ring mt-5 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand px-4 text-[15px] font-semibold text-white hover:bg-brand-strong"
-          >
-            Sign in
-            <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
-          </Link>
-
-          <Link
-            to="/auth/register"
-            state={{ from: returnPath }}
-            className="auth-secondary focus-ring mt-2.5 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/30 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
-          >
-            Create account
-          </Link>
+        <JoinShell title="Sign in to join">
+          {summary}
+          <Link to="/auth/login" state={{ from: returnPath }} className="join-primary">Sign in</Link>
+          <Link to="/auth/register" state={{ from: returnPath }} className="join-secondary">Create account</Link>
+          <button type="button" className="join-secondary" onClick={changeCode}>Use another code</button>
         </JoinShell>
       )
     }
 
-    if (existingRole === 'student') {
+    const teaching = ['owner', 'teacher'].includes(existingRole)
+    if (existingRole === 'student' || teaching) {
       return (
-        <JoinShell
-          session={authSession}
-          title="You’re already in this class"
-          subtitle="This class is already part of your learning workspace."
-        >
-          <ClassSummary classItem={classItem} />
-          <Link
-            to={'/student/classes/' + classItem.id}
-            className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            Open class
-          </Link>
-        </JoinShell>
-      )
-    }
-
-    if (['owner', 'teacher'].includes(existingRole)) {
-      return (
-        <JoinShell
-          session={authSession}
-          title="You already teach this class"
-          subtitle="Open the teaching workspace instead of joining it as a learner."
-        >
-          <ClassSummary classItem={classItem} />
-          <Link
-            to={'/classes/' + classItem.id}
-            className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            Open teaching workspace
+        <JoinShell session={authSession} title={teaching ? 'You teach this class' : 'You’re already in this class'}>
+          {summary}
+          {alert}
+          <Link to={(teaching ? '/classes/' : '/student/classes/') + classItem.id} className="join-primary">
+            {teaching ? 'Open teaching workspace' : 'Open class'}
           </Link>
         </JoinShell>
       )
     }
 
     return (
-      <JoinShell
-        session={authSession}
-        title="Request class access"
-        subtitle="A class teacher will approve your request before the class appears under Learning."
-      >
-        <ClassSummary classItem={classItem} />
-
-        <div className="mt-4 rounded-row border border-line bg-white px-4 py-3.5">
-          <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-muted">Joining as</p>
-          <p className="mt-1 ui-label text-ink">{authSession.name}</p>
-          {authSession.username ? <p className="mt-0.5 ui-meta text-muted">@{authSession.username}</p> : null}
-        </div>
-
-        {error ? (
-          <p role="alert" className="mt-4 rounded-control border border-danger/20 bg-danger-soft px-3.5 py-3 ui-label text-danger">
-            {error}
-          </p>
-        ) : null}
-
-        <form onSubmit={join} className="mt-4">
-          <button
-            type="submit"
-            disabled={busy}
-            className="ui-control ui-control-lg ui-button focus-ring w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
-          >
+      <JoinShell session={authSession} title="Request class access">
+        <ClassSummary classItem={classItem} code={summaryCode} account={authSession} />
+        {alert}
+        <form onSubmit={join}>
+          <button type="submit" disabled={busy} className="join-primary">
             {busy ? 'Sending…' : 'Request access'}
-            <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <button type="button" disabled={busy} className="join-secondary" onClick={changeCode}>
+            Use another code
           </button>
         </form>
       </JoinShell>
@@ -457,84 +375,47 @@ function JoinClassPage() {
   }
 
   return (
-    <JoinShell
-      session={authSession}
-      title="Join a class"
-      subtitle={authSession?.userId
-        ? 'Enter the class code your teacher shared with you.'
-        : 'Enter a class code or open an invitation link to find your class.'}
-    >
-      <form onSubmit={continueWithCode}>
-        <label className="block">
-          <span className="ui-field-label">Class code</span>
-          <span className="relative block">
-            <Hash
-              size={18}
-              strokeWidth={1.8}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#667085]"
-              aria-hidden="true"
-            />
-            <input
-              value={code}
-              onChange={(event) => {
-                setCode(normalizeJoinCode(event.target.value))
-                setClassItem(null)
-                setStep('code')
-                setError('')
-              }}
-              autoCapitalize="characters"
-              autoComplete="off"
-              inputMode="text"
-              placeholder="e.g. 7K4B9D"
-              className={
-                (authSession?.userId
-                  ? 'ui-control ui-control-lg ui-control-leading focus-ring'
-                  : 'auth-field h-[52px] rounded-[10px] border border-[#D8E1ED] bg-white pl-12 pr-4 outline-none') +
-                ' w-full font-mono text-[15px] font-semibold tracking-[0.08em] text-ink placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-[#98A2B3]'
-              }
-              required
-            />
-          </span>
-        </label>
-
-        {error ? (
-          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft p-3.5">
-            <p className="ui-label text-danger">{error}</p>
-          </div>
-        ) : null}
-
-        <button
-          type="submit"
-          disabled={!code.trim() || busy}
-          className={
-            (authSession?.userId
-              ? 'ui-control ui-control-lg ui-button'
-              : 'auth-primary inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[10px] px-4 text-[15px] font-semibold') +
-            ' focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-[#E4E7EC] disabled:bg-[#E4E7EC] disabled:text-muted'
-          }
-        >
+    <JoinShell session={authSession} title="Join a class">
+      <form onSubmit={continueWithCode} aria-busy={busy}>
+        <label htmlFor="join-code">Class code</label>
+        <input id="join-code" ref={inputRef} value={code} readOnly={busy}
+          autoCapitalize="characters" autoComplete="off" spellCheck={false}
+          placeholder="7K4B9D" required
+          aria-invalid={Boolean(error)} aria-describedby={error ? 'join-code-error' : undefined}
+          onPaste={event => {
+            const text = event.clipboardData.getData('text').trim()
+            if (busy || !/^https?:\/\//i.test(text)) return
+            event.preventDefault()
+            let link
+            try { link = new URL(text) } catch { link = null }
+            const match = link?.pathname.match(/^\/join\/([a-z0-9]{1,12})\/?$/i)
+            if (!match || link.origin !== window.location.origin) {
+              setError('Use a class code or a Kakshya invitation link.')
+              return
+            }
+            setCode(normalizeJoinCode(match[1]))
+            setError('')
+          }}
+          onChange={event => {
+            setCode(normalizeJoinCode(event.target.value))
+            setError('')
+          }}
+        />
+        {error && <p id="join-code-error" className="join-error" role="alert">{error}</p>}
+        <button type="submit" disabled={!code || busy} className="join-primary">
           {busy ? 'Checking…' : 'Continue'}
-          <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
         </button>
       </form>
-
-      <div className="mt-4 flex items-start gap-2.5 rounded-row bg-brand-soft/45 px-3.5 py-3">
-        <Info size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-        <p className="ui-meta text-[#42516A]">
-          If you already belong to the class, Kakshya will take you straight there.
-        </p>
-      </div>
-
-      {!authSession?.userId ? (
-        <p className="mt-5 text-center ui-body-sm text-muted">
-          Already have a Kakshya account?{' '}
-          <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
-            Sign in
-          </Link>
-        </p>
-      ) : null}
+      {!authSession?.userId && (
+        <Link to="/auth/login" state={{ from: '/join' }} className="join-secondary">Sign in</Link>
+      )}
     </JoinShell>
   )
 }
 
-export default JoinClassPage
+export default function JoinClassPage() {
+  const { code = '' } = useParams()
+  useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  const session = getAuthSession()
+  return <JoinFlow key={JSON.stringify([code, session?.userId])} routeCode={code} authSession={session} />
+}
