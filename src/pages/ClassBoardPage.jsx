@@ -540,9 +540,10 @@ export default function ClassBoardPage() {
       <details className="entry-alternate">
         <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a room setup code</summary>
         <form onSubmit={pairBoard} className="mt-4 space-y-4">
+            <p id="room-setup-code-help" className="text-xs text-muted">Not your daily teaching PIN.</p>
           <label className="block">
             <span className="sr-only">Room setup code</span>
-            <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
+            <input autoComplete="off" autoCapitalize="off" spellCheck={false} required aria-describedby="room-setup-code-help"
               className={field + ' font-mono'}
               value={pairingCode} onChange={(event) => {
                 setPairingCode(event.target.value); if (error) setError('')
