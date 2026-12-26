@@ -1,10 +1,9 @@
 import {
   ArrowLeft,
   ArrowRight,
-  Bell,
-  BookOpen,
+  ChevronRight,
   Clock3,
-  Download,
+  Link2,
   FileImage,
   FileText,
   NotebookTabs,
@@ -13,6 +12,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import './WorkspaceHome.css'
+import '../styles/StudentClass.css'
 import WorkspaceShell from '../components/WorkspaceShell'
 import StudentClassAccessMessage from '../components/StudentClassAccessMessage'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
@@ -22,7 +23,7 @@ import {
   getClassMemories,
   getReadableMemoryTitle,
 } from '../lib/localSessions'
-import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
+import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
 import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { hydrateActiveLiveRoom, fetchStudentMemoryIndex } from '../lib/teachingApi'
@@ -37,6 +38,7 @@ import { recordClassroomTiming } from '../lib/classroomPerformance'
 function resourceIcon(resource) {
   if (resource.type === 'slides' || resource.type === 'pptx') return Presentation
   if (resource.type === 'image') return FileImage
+  if (resource.type === 'link') return Link2
   return FileText
 }
 
@@ -46,6 +48,7 @@ export default function StudentClassPage() {
   const item = getStudentClass(classId)
   const accountId = getAuthSession()?.userId
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+  const [liveRetry, setLiveRetry] = useState(0)
   const [liveStatus, setLiveStatus] = useState({ classId: '', verified: false, error: '' })
   const [memoryState, setMemoryState] = useState({
     classId: '', loading: Boolean(item?.serverBacked), verified: false, error: '',
@@ -98,7 +101,7 @@ export default function StudentClassPage() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', checkLive)
     }
-  }, [classId, item?.serverBacked])
+  }, [classId, item?.serverBacked, liveRetry])
 
   useEffect(() => {
     if (!item?.serverBacked) return undefined
@@ -225,212 +228,162 @@ export default function StudentClassPage() {
   const classPath = '/student/classes/' + item.id
   const hasSchedule = !isLive && hasUpcomingStudentClass(item.nextLabel)
 
-  return (
-    <WorkspaceShell mode="study" label="Class overview">
-      <div className="app-page-enter ui-container-standard ui-page">
-        <Link to="/student/classes"
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12px] font-medium text-[#526077] hover:text-brand">
-          <ArrowLeft size={15} aria-hidden="true" /> All classes
-        </Link>
+  const classInfo = [
+    item.subject !== item.title && !['Class', 'No subject selected'].includes(item.subject) && item.subject,
+    item.teacher !== 'Teacher' && item.teacher,
+  ].filter(Boolean).join(' · ')
+  const lessonDate = featuredMemory?.endedAt ? new Date(featuredMemory.endedAt) : null
+  const momentCount = featuredMemory ? memoryMomentCount(featuredMemory) : 0
+  const currentMoment = resumeMomentIndex(savedPosition, featuredMemory?.id, momentCount)
+  const showMaterials = resources.length > 0 || resourceState.loading
 
-        <header className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+  return (
+    <WorkspaceShell mode="home" label="Class overview" hideClassShortcuts>
+      <div className="student-overview ui-container-standard ui-page">
+        <Link to="/student/classes" className="student-back">
+          <ArrowLeft size={16} aria-hidden="true" /> All classes
+        </Link>
+        <header className="student-heading">
           <div className="min-w-0">
-            <p className="text-[12px] font-medium text-[#667085]">{item.subject}</p>
-            <h1 className="mt-0.5 ui-page-title break-words text-ink">
-              {item.title}
-            </h1>
-            <p className="mt-0.5 text-[12px] text-[#667085]">With {item.teacher}</p>
+            <h1 className="ui-page-title">{item.title}</h1>
+            {classInfo && <p className="mt-1 text-sm text-muted">{classInfo}</p>}
           </div>
-          <nav aria-label="Class learning navigation" className="flex flex-wrap items-center gap-2">
-            <Link to={classPath + '/notebook'}
-              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12.5px] font-semibold text-[#40516A] hover:bg-subtle">
-              <NotebookTabs size={16} aria-hidden="true" /> Notes by date
+          <nav aria-label="Class learning navigation">
+            <Link to={classPath + '/notebook'} className="student-action">
+              <NotebookTabs size={16} aria-hidden="true" /> Class notebook
             </Link>
-            <Link to={classPath + '/resources'}
-              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12.5px] font-semibold text-[#40516A] hover:bg-subtle">
+            <Link to={classPath + '/resources'} className="student-action">
               <FileText size={16} aria-hidden="true" /> All materials
             </Link>
           </nav>
         </header>
 
-
         {hasSchedule ? (
-          <p className="mt-3 inline-flex items-center gap-2 rounded-[8px] bg-white px-2.5 py-1.5 text-[12px] text-[#526077]">
-            <Clock3 size={14} className="text-brand" aria-hidden="true" />
-            <span className="font-semibold">Next class</span>
-            <span aria-hidden="true">·</span>
-            <span>{item.nextLabel}</span>
+          <p className="student-schedule">
+            <Clock3 size={15} aria-hidden="true" />
+            <strong>Next class</strong>
+            <span>{item.nextLabel.replace(/^next class\s*[·:–-]?\s*/i, '')}</span>
           </p>
         ) : null}
 
-        {item.serverBacked && !memoriesVerified ? (
-          <div role={memoryState.error ? 'alert' : 'status'}
-            className="mt-4 rounded-[12px] border border-line bg-white px-4 py-3 ui-body-sm text-muted">
-            {memoryState.error
-              ? 'Saved lessons could not be verified: ' + memoryState.error
-              : 'Checking your latest saved Class Memory…'}
-            {memoryState.error ? (
-              <button type="button" onClick={() => setMemoryRetry((count) => count + 1)}
-                className="focus-ring ml-2 font-semibold text-brand underline">Retry lessons</button>
-            ) : null}
+        {item.serverBacked && liveStatus.classId === item.id && liveStatus.error ? (
+          <div role="alert" className="student-notice">
+            Live status unavailable
+            <button type="button" onClick={() => setLiveRetry(value => value + 1)}>Retry live status</button>
           </div>
-        ) : null}
-        {item.serverBacked && liveStatus.error ? (
-          <p role="alert" className="mt-3 ui-body-sm text-muted">
-            Live teaching status is unavailable. Reopen Follow Class to check when you're connected.
-          </p>
         ) : null}
 
         {(isLive || featuredMemory) ? (
-          <section aria-label="Your class activity"
-            className={'mt-4 grid gap-3 ' + (isLive && featuredMemory ? 'lg:grid-cols-2' : '')}>
+          <section aria-label="Your class activity" className="student-activity">
             {isLive ? (
-              <div aria-label="Class in progress"
-                className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[12px] border border-success/30 bg-white px-4 py-3.5">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-success-soft text-success">
-                    <Radio size={18} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold text-success-strong">
-                      {teachingModeMeta.label} in progress
-                    </p>
-                    <p className="truncate text-[13px] font-semibold text-ink"
-                      title={roomState?.resource?.name || item.liveTopic || item.subject}>
-                      {roomState?.resource?.name || item.liveTopic || item.subject}
-                    </p>
-                  </div>
+              <section aria-label="Class in progress" className="student-panel student-session">
+                <div>
+                  <p className="student-live text-success-strong">
+                    <Radio size={16} aria-hidden="true" /> {teachingModeMeta.label} in progress
+                  </p>
+                  <h2>{roomState?.resource?.name || item.liveTopic || item.subject || item.title}</h2>
                 </div>
-                <Link to={classPath + '/join'}
-                  className="focus-ring inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-success-strong px-3 text-[12px] font-semibold text-white hover:bg-[#055c38]">
-                  {classroom ? 'Follow class' : 'Join class'} <ArrowRight size={14} aria-hidden="true" />
+                <Link to={classPath + '/join'} className="student-action student-primary">
+                  {classroom ? 'Follow class' : 'Join class'} <ArrowRight size={16} aria-hidden="true" />
                 </Link>
-              </div>
+              </section>
             ) : null}
-
             {featuredMemory ? (
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[12px] border border-brand/20 bg-white px-4 py-3.5"
-                aria-labelledby="continue-lesson-title">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
-                    <BookOpen size={18} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold text-brand">
-                      {inProgressMemory ? 'Continue learning' : 'Last saved lesson'}
+              <section aria-labelledby="continue-lesson-title" className="student-panel student-session">
+                <div>
+                  <p className="student-lesson-meta">
+                    {inProgressMemory ? 'Continue learning' : 'Last saved lesson'}
+                    {lessonDate && Number.isFinite(lessonDate.getTime()) && (
+                      <time dateTime={lessonDate.toISOString()}>
+                        {lessonDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </time>
+                    )}
+                  </p>
+                  <h2 id="continue-lesson-title">{getReadableMemoryTitle(featuredMemory, item.subject)}</h2>
+                  {inProgressMemory && (
+                    <p className="mt-1 text-[13px] text-muted">
+                      Moment {currentMoment + 1} of {momentCount}
+                      <span className="sr-only"> · Position saved on this device</span>
                     </p>
-                    <h2 id="continue-lesson-title" className="truncate text-[13px] font-semibold text-ink"
-                      title={getReadableMemoryTitle(featuredMemory, item.subject)}>
-                      {getReadableMemoryTitle(featuredMemory, item.subject)}
-                    </h2>
-                    <p className="text-[11px] text-muted">
-                      {inProgressMemory
-                        ? 'Your reading position is saved on this device'
-                        : 'Review the lesson and teacher writing'}
-                    </p>
-                  </div>
+                  )}
                 </div>
                 <Link to={resumeMemoryPath(item.id, featuredMemory, savedPosition)}
-                  className="focus-ring inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong">
+                  className={isLive ? 'student-action' : 'student-action student-primary'}>
                   {inProgressMemory ? 'Resume lesson' : 'Review lesson'}
-                  <ArrowRight size={14} aria-hidden="true" />
+                  <ArrowRight size={16} aria-hidden="true" />
                 </Link>
-              </div>
+              </section>
             ) : null}
           </section>
         ) : null}
 
-        {resourceState.error ? (
-          <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
-            Could not refresh class materials: {resourceState.error}{' '}
-            <button type="button" onClick={() => setResourceRefresh((value) => value + 1)}
-              className="focus-ring font-semibold underline">Retry</button>
+        {item.serverBacked && !memoriesVerified ? (
+          <div role={memoryState.error ? 'alert' : 'status'} className="student-notice">
+            {memoryState.error || 'Checking saved lessons…'}
+            {memoryState.error && (
+              <button type="button" onClick={() => setMemoryRetry(count => count + 1)}>Retry lessons</button>
+            )}
           </div>
         ) : null}
-        {(resources.length > 0 || resourceState.loading || announcement || announcementError) ? (
-        <div className={'mt-3 grid items-start gap-3 ' +
-          (announcement ? 'xl:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]' : '')}>
-          {(resources.length > 0 || resourceState.loading) ? (
-          <section aria-labelledby="class-materials-title"
-            className="min-w-0 overflow-hidden rounded-[13px] border border-line bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-              <div>
-                <h2 id="class-materials-title" className="text-[15px] font-semibold text-ink">
-                  Learning materials
-                </h2>
-                <p className="mt-0.5 text-[11.5px] text-[#667085]">
-                  {resources.length ? 'Open a file and study at your own pace' : resourceState.loading ? 'Checking shared files…' : resourceState.error ? 'Unable to verify shared files' : 'Shared files will appear here'}
-                </p>
-              </div>
-              {resources.length ? (
-                <Link to={classPath + '/resources'}
-                  className="focus-ring inline-flex min-h-8 items-center gap-1 rounded-[7px] px-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
-                  View all <ArrowRight size={14} aria-hidden="true" />
-                </Link>
-              ) : null}
-            </div>
+        {resourceState.error && (
+          <div role="alert" className="student-notice">
+            <span><span className="sr-only">Could not refresh class materials: </span>{resourceState.error}</span>
+            <button type="button" onClick={() => setResourceRefresh(value => value + 1)}>Retry materials</button>
+          </div>
+        )}
 
-            {resources.length ? (
-              <div className="divide-y divide-line">
-                {resources.slice(0, 5).map((resource) => {
+        {(showMaterials || announcement || announcementError) && (
+          <div className={'student-content ' + (showMaterials && announcement ? 'xl:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]' : '')}>
+            {showMaterials && (
+              <section aria-labelledby="class-materials-title" className="student-panel student-materials">
+                <header>
+                  <h2 id="class-materials-title">Learning materials</h2>
+                  {resources.length > 0 && <span>{resources.length > 5 ? '5 of ' : ''}{resources.length}</span>}
+                </header>
+                {resources.length ? resources.slice(0, 5).map(resource => {
                   const Icon = resourceIcon(resource)
+                  const meta = [
+                    resource.meta || resource.type?.toUpperCase(),
+                    resource.status !== 'Shared by teacher' && resource.status,
+                    resource.access === 'downloadable' && 'Download available',
+                  ].filter(Boolean)
                   return (
                     <Link key={resource.id} to={'/student/resources/' + resource.id}
-                      className="app-row-interactive focus-ring group flex min-h-[54px] items-center gap-3 px-4 py-2.5 hover:bg-subtle/60 sm:px-5">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
-                        <Icon size={17} aria-hidden="true" />
+                      className="student-material min-h-[54px]">
+                      <Icon size={19} aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="student-file" title={resource.name}>{readableStudentMaterialName(resource.name)}</span>
+                        {meta.length > 0 && <span className="student-file-meta">{[...new Set(meta)].join(' · ')}</span>}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand"
-                          title={resource.name}>
-                          {readableStudentMaterialName(resource.name)}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-[#667085]">
-                          {[resource.meta, resource.status].filter(Boolean).join(' · ')}
-                        </span>
-                      </span>
-                      {resource.access === 'downloadable'
-                        ? <Download size={16} className="shrink-0 text-[#667085]" aria-label="Download available" />
-                        : <ArrowRight size={16} className="shrink-0 text-[#667085]" aria-hidden="true" />}
+                      <ChevronRight size={16} aria-hidden="true" />
                     </Link>
                   )
-                })}
-              </div>
-            ) : (
-              <div className="px-4 py-7 text-[12.5px] text-[#667085] sm:px-5">
-                {resourceState.loading
-                  ? 'Checking the latest materials shared by your teacher…'
-                  : resourceState.error
-                    ? 'Could not verify shared class materials. Retry above.'
-                    : 'Your teacher has not shared any materials with this class yet.'}
-              </div>
+                }) : <p role="status" className="px-5 py-4 text-sm text-muted">Checking shared files…</p>}
+              </section>
             )}
-          </section>
-          ) : null}
-
-          {announcementError ? (
-            <div role="alert" className="rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
-              {announcementError}{' '}
-              <button type="button" onClick={() => setAnnouncementRefresh((x) => x + 1)} className="focus-ring font-semibold underline">Retry</button>
-            </div>
-          ) : null}
-          {announcement ? (
-            <aside aria-label="Class announcement"
-              className="rounded-[13px] border border-line bg-white p-4 sm:p-5">
-              <div className="flex items-center gap-2">
-                <Bell size={17} className="text-[#B45309]" aria-hidden="true" />
-                <h2 className="text-[14px] font-semibold text-ink">From your teacher</h2>
-              </div>
-              <p className="mt-3 break-words text-[12.5px] leading-6 text-[#526077]">{announcement.text}</p>
-              {announcement.author || announcement.posted ? (
-                <p className="mt-2 text-[11px] text-muted">
-                  {[announcement.author, announcement.posted].filter(Boolean).join(' · ')}
-                </p>
-              ) : null}
-            </aside>
-          ) : null}
-        </div>
-        ) : null}
+            {(announcement || announcementError) && (
+              <aside aria-label="Class announcement" className="student-panel student-announcement">
+                <h2>From your teacher</h2>
+                {announcement && (
+                  <>
+                    <p className="mt-3 break-words whitespace-pre-wrap text-sm leading-6">{announcement.text}</p>
+                    {(announcement.author || announcement.posted) && (
+                      <p className="mt-3 text-[13px] text-muted">
+                        {[announcement.author, announcement.posted].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </>
+                )}
+                {announcementError && (
+                  <div role="alert" className="student-notice">
+                    {announcementError}
+                    <button type="button" onClick={() => setAnnouncementRefresh(value => value + 1)}>Retry announcement</button>
+                  </div>
+                )}
+              </aside>
+            )}
+          </div>
+        )}
       </div>
     </WorkspaceShell>
   )
