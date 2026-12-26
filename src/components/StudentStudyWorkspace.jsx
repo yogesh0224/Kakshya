@@ -37,7 +37,7 @@ import { recordedWritingViews, writingViewBounds } from '../lib/writingViewGeome
 import { buildLessonReplay, resolveLessonReplay, replayCheckpoints, replayCheckpointLabel, replayWritingVisits, firstWrittenReplayStep } from '../lib/lessonReplay'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
-function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef, momentIndex, momentCount }) {
+function NavItem({ written, active, icon: Icon, title, detail, onSelect, activeRef, momentIndex, momentCount }) {
   return (
     <button
       ref={active ? activeRef : undefined}
@@ -53,7 +53,7 @@ function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef, momen
     >
       <Icon size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="block break-words text-[13px] font-semibold">{title}</span>
+        <span className="block break-words text-[13px] font-semibold">{title}{written && <span className="sr-only"> · Teacher writing</span>}</span>
         {detail ? (
           <span className={'mt-0.5 block truncate text-[11px] ' + (active ? 'text-brand/80' : 'text-muted')}>
             {detail}
@@ -97,6 +97,7 @@ export default function StudentStudyWorkspace({
   fileAction = '',
   messageTone = 'info',
   fullMemoryMode = false,
+  studentReader = false,
   replayRequest = null,
   lessonSections = [],
   backTo = null,
@@ -207,10 +208,20 @@ export default function StudentStudyWorkspace({
   const activeSectionIndex = lessonSections.findIndex(section => section.visits.includes(selectedMoment?.index))
   const activeSection = lessonSections[activeSectionIndex]
   const savedViewIndex = activeSection?.steps.findIndex(step => step.key === activeReplayStep?.key) ?? -1
-  const sectionSteps = lessonSections.map(section => section.preferred)
+  const writtenSections = lessonSections.filter(section => section.written)
+  const visibleSections = writingOnly ? writtenSections : lessonSections
+  const readingSections = studentReader ? visibleSections : lessonSections
+  const sectionSteps = readingSections.map(section => section.preferred)
+
+  function filterWriting(checked) {
+    setWritingOnly(checked)
+    if (studentReader && checked && !activeSection?.written) {
+      navigateStep(writtenSections[0]?.preferred)
+    }
+  }
   const readingSequence = notesMode ? sectionSteps : sequence
   const activeIndex = sequence.findIndex((item) => item.key === (activeReplayStep?.key || studyTarget))
-  const readingIndex = notesMode ? activeSectionIndex : activeIndex
+  const readingIndex = notesMode ? readingSections.indexOf(activeSection) : activeIndex
   const previous = readingIndex > 0 ? readingSequence[readingIndex - 1] : null
   const next = readingIndex >= 0 && readingIndex < readingSequence.length - 1 ? readingSequence[readingIndex + 1] : null
   const followingLesson = showingMemory && studyTarget.startsWith('moment:')
@@ -358,6 +369,10 @@ export default function StudentStudyWorkspace({
           options.querySelector('summary')?.focus()
           return
         }
+        if (studentReader && navOpen) {
+          setNavOpen(false)
+          return
+        }
         setFocused(false)
         setNavOpen(false)
         return
@@ -390,7 +405,7 @@ export default function StudentStudyWorkspace({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [previous?.key, next?.key, onNavigate, fullMemoryMode, navigation.moments, chronologicalReplay, replayRequest, readingSequence.length, notesMode])
+  }, [previous?.key, next?.key, onNavigate, fullMemoryMode, navigation.moments, chronologicalReplay, replayRequest, readingSequence.length, notesMode, studentReader, navOpen])
 
   useEffect(() => {
     if (fullMemoryMode) return
@@ -406,14 +421,16 @@ export default function StudentStudyWorkspace({
     }
   }, [fullMemoryMode])
 
-  const hasNavigation = fullMemoryMode || showingMemory || navigation.pages.length > 1
+  const hasNavigation = studentReader && notesMode
+    ? lessonSections.length > 1
+    : fullMemoryMode || showingMemory || navigation.pages.length > 1
   const externalUrl = resource.type === 'link'
     ? (resource.sourceUrl || resource.detail || '') : ''
 
   return (
     <WorkspaceShell mode="study" label="Study workspace"
       mainLabel={fullMemoryMode ? 'Class Memory reader' : 'Resource viewer'} hideSidebar hideTopbar>
-      <div tabIndex={fullMemoryMode ? 0 : undefined}
+      <div data-student-memory={studentReader || undefined} tabIndex={fullMemoryMode ? 0 : undefined}
         className={'app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC] ' + (fullMemoryMode ? 'memory-reader' : 'resource-reader')}>
         {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-3">
           {!focused ? (
@@ -491,7 +508,7 @@ export default function StudentStudyWorkspace({
                   (navOpen ? 'fixed inset-y-0 left-0 flex w-[280px] max-w-[86vw] overflow-hidden shadow-2xl ' : 'hidden ') +
                   (hasNavigation && !focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:flex lg:h-full lg:overflow-hidden' : '')}>
                 <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">{fullMemoryMode ? 'Lesson contents' : 'Study navigation'}</span>
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">{studentReader ? <>Contents <small>{visibleSections.length}</small></> : fullMemoryMode ? 'Lesson contents' : 'Study navigation'}</span>
                   <button type="button" onClick={() => {setNavCollapsed(true);setNavOpen(false)}}
                     className={'focus-ring rounded-[7px] p-1 text-muted hover:bg-subtle ' + (navOpen ? 'block' : 'hidden lg:block')}
                     aria-label="Collapse study navigation"><PanelLeftClose size={17} /></button>
@@ -517,17 +534,18 @@ export default function StudentStudyWorkspace({
                   </div>
                 ) : null}
 
-                {notesMode && <div className="shrink-0 border-b border-line px-4 py-3">
-                  <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={writingOnly} onChange={event => setWritingOnly(event.target.checked)} className="accent-brand"/> With teacher writing only</label>
+                {notesMode && (!studentReader || (writtenSections.length > 0 && writtenSections.length < lessonSections.length)) && <div className="shrink-0 border-b border-line px-4 py-3">
+                  <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={writingOnly} onChange={event => filterWriting(event.target.checked)} className="accent-brand" aria-label="With teacher writing only"/>
+                    {studentReader ? 'Teacher writing only (' + writtenSections.length + ')' : 'With teacher writing only'}</label>
                 </div>}
                 <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-3" aria-label={notesMode ? 'Lesson sections' : followingLesson ? 'Chronological class flow' : 'Material pages'}>
                   {notesMode ? (
                     <div role="group" aria-label="Lesson notes" onKeyDown={handleSectionKeyboard} className="space-y-1">
-                      {lessonSections.filter(section => !writingOnly || section.written).map(section => (
-                        <NavItem key={section.key} active={activeSection?.key === section.key} activeRef={activeNavRef}
-                          icon={section.kind === 'whiteboard' ? NotebookTabs : Presentation}
-                          title={section.context ? section.context : section.label}
-                          detail={[section.context ? section.label : "", section.written ? "Teacher writing" : ""].filter(Boolean).join(" · ")}
+                      {visibleSections.map(section => (
+                        <NavItem written={studentReader && section.written} key={section.key} active={activeSection?.key === section.key} activeRef={activeNavRef}
+                          icon={studentReader && section.written ? PencilLine : section.kind === 'whiteboard' ? NotebookTabs : Presentation}
+                          title={studentReader ? section.label : section.context || section.label}
+                          detail={studentReader ? section.context : [section.context ? section.label : "", section.written ? "Teacher writing" : ""].filter(Boolean).join(" · ")}
                           onSelect={() => navigateStep(section.preferred)}/>
                       ))}
                       {writingOnly && !lessonSections.some(section => section.written) && <p className="px-2 py-3 text-xs text-muted">No saved writing in this lesson.</p>}
@@ -579,7 +597,7 @@ export default function StudentStudyWorkspace({
                     </>
                   )}
                 </nav>
-                {notesMode ? <div className="shrink-0 border-t border-line px-4 py-3 text-xs text-muted">{lessonSections.length} sections · {lessonSections.filter(section => section.written).length} with writing</div> : !fullMemoryMode && showingMemory && navigation.moments.length > 1 ? (
+                {notesMode && !studentReader ? <div className="shrink-0 border-t border-line px-4 py-3 text-xs text-muted">{lessonSections.length} sections · {writtenSections.length} with writing</div> : !fullMemoryMode && showingMemory && navigation.moments.length > 1 ? (
                   <div className="shrink-0 border-t border-line bg-white px-3 py-2.5" aria-label="Class pace">
                     {writtenMomentIndices.length > 0 ? (
                       <button type="button" onClick={reviewNextWrittenMoment}
@@ -640,7 +658,8 @@ export default function StudentStudyWorkspace({
                       </button>
                     ) : null}
                     <p aria-live={fullMemoryMode ? "polite" : undefined} className="memory-position min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink" title={fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' + positionLabel : positionLabel}>
-                      {fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' : ''}{notesMode ? activeSection?.label || positionLabel : positionLabel}
+                      {fullMemoryMode && !studentReader && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' : ''}{notesMode ? activeSection?.label || positionLabel : positionLabel}
+                      {studentReader && activeSection?.context && <span className="ml-2 font-normal text-muted">{activeSection.context}</span>}
                       {!notesMode && selectedMoment?.time ? <span className="ml-1.5 font-normal text-muted">· {selectedMoment.time}</span> : null}
                     </p>
                   </div>
@@ -661,11 +680,23 @@ export default function StudentStudyWorkspace({
                   </nav>}
                 </div>
                 <div className="memory-options flex min-w-0 flex-wrap items-center gap-2">
-                  {notesMode && activeSection?.steps.length > 1 && <button type="button" aria-haspopup="dialog" className="focus-ring memory-history" onClick={() => toolsHistoryRef.current?.showModal()}>
+                  {studentReader && writingOnly && <button type="button" className="focus-ring memory-filter-clear" aria-label="Show all sections" onClick={() => filterWriting(false)}>
+                    Writing only <X size={14} aria-hidden="true" />
+                  </button>}
+                  {notesMode && activeSection?.steps.length > 1 && <button type="button" aria-haspopup="dialog" className="focus-ring memory-history" onClick={() => {
+                    const dialog = toolsHistoryRef.current
+                    dialog?.showModal()
+                    if (studentReader) dialog?.querySelector('[aria-current]')?.focus()
+                  }}>
                     Saved views <span>{savedViewIndex >= 0 ? (savedViewIndex + 1) + '/' : ''}{activeSection.steps.length}</span>
                   </button>}
                   {fullMemoryMode ? <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'} className="focus-ring min-h-9 rounded-lg px-2 text-xs font-semibold text-brand">Fit page</button>
+                    {studentReader && <div className="memory-zoom" role="group" aria-label="Zoom">
+                      <button type="button" disabled={effectiveZoom <= 75} onClick={() => adjustZoom(-25)} aria-label="Zoom out"><Minus size={16} /></button>
+                      <button type="button" onClick={() => { setFitMode('page'); setZoom(100) }} aria-label="Fit entire material to viewer" title="Fit page">{effectiveZoom}%</button>
+                      <button type="button" disabled={effectiveZoom >= 800} onClick={() => adjustZoom(25)} aria-label="Zoom in"><Plus size={16} /></button>
+                    </div>}
+                    {!studentReader && <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'} className="focus-ring min-h-9 rounded-lg px-2 text-xs font-semibold text-brand">Fit page</button>}
                     <button type="button" aria-haspopup="dialog" onClick={() => viewOptionsRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-2 text-xs font-semibold">View options</button>
                   </div> : !showingMemory && externalUrl ? null : <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
@@ -816,7 +847,7 @@ export default function StudentStudyWorkspace({
         </div>
         {fullMemoryMode && <dialog ref={toolsHistoryRef} aria-label="Saved views of this section" className="memory-dialog">
           <div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-ink">Saved views · {activeSection?.label}</h2><button className="focus-ring p-2" type="button" aria-label="Close saved views" onClick={() => toolsHistoryRef.current?.close()}><X size={18}/></button></div>
-          <p className="mb-3 text-xs text-muted">Earlier views may include erased writing.</p>
+          {!studentReader && <p className="mb-3 text-xs text-muted">Earlier views may include erased writing.</p>}
           <div className="space-y-1">{activeSection?.steps.map((step,index) => <button key={step.key} type="button" aria-current={activeReplayStep?.key === step.key ? 'step' : undefined} onClick={() => { navigateStep(step); toolsHistoryRef.current?.close() }} className={'focus-ring flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm '+(activeReplayStep?.key === step.key?'bg-brand-soft text-brand':'hover:bg-subtle text-ink')}>
             <span>{step.event ? replayCheckpointLabel(step.event, Number(step.checkpoint)) : 'Saved view · '+(navigation.moments[step.visitIndex]?.time || 'Visit '+(activeSection.visits.indexOf(step.visitIndex)+1))}</span>{step.written && <PencilLine size={15} aria-label="Contains teacher writing"/>}
           </button>)}</div>
