@@ -113,9 +113,9 @@ class KakshyaBrowserSmoke(unittest.TestCase):
     def test_small_screen_board_choices_and_workspace_navigation(self):
         page = self.new_page(320)
         page.goto(BASE + "/auth/login")
-        board = page.get_by_role("region", name="Shared board access")
+        board = page.get_by_role("navigation", name="Shared board access")
         expect(board.get_by_role("link", name="Institution board")).to_have_attribute("href", "/classroom")
-        board.get_by_role("link", name="Use a board PIN").click()
+        board.get_by_role("link", name="Personal board").click()
         pin = page.get_by_label("Daily PIN", exact=True)
         expect(pin).to_be_visible()
         proceed = page.get_by_role("button", name="Continue", exact=True)
@@ -142,7 +142,7 @@ class KakshyaBrowserSmoke(unittest.TestCase):
     def test_02_auth_validation_and_server_errors(self):
         page = self.new_page(390)
         page.goto(BASE + "/auth/register")
-        expect(page.get_by_role("heading", name="Create your account")).to_be_visible()
+        expect(page.get_by_role("heading", name="Create account")).to_be_visible()
         page.locator('input[autocomplete="name"]').fill("Browser Test")
         page.locator('input[autocomplete="email"]').fill("wrong-email")
         page.locator('input[autocomplete="new-password"]').fill("Valid-Test-71!")
