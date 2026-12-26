@@ -10,7 +10,7 @@ test('institution has a user-facing Classrooms destination and contextual setup 
   const institution = read('src/pages/InstitutionPage.jsx')
   assert.match(institution, /id: 'classroom', text: 'Classrooms'/)
   assert.match(institution, /Prepare classroom/)
-  assert.match(institution, /showTab\('classroom'\); setOpenClassroomSetup\(true\)/)
+  assert.match(institution, /showTab\('classroom', true\)/)
   assert.match(institution, /initialOpenSetup=\{openClassroomSetup\}/)
   assert.match(read('src/components/InstitutionClassroomAccess.jsx'), /useState\(Boolean\(initialOpenSetup\)\)/)
   assert.match(institution, /initialClassId=\{selectedClassId\}/)

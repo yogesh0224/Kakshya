@@ -1,3 +1,5 @@
+import FeedbackToast from './FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import TimetableTeacherField from './TimetableTeacherField'
 import { useState } from 'react'
 import {
@@ -46,13 +48,13 @@ export default function TimetableEditor({
     setDraft((previous) => ({ ...previous, selectedDay: index }))
     setRowMenu(-1); setCopyOpen(false); setLocalError(''); setCopyNotice('')
   }
-  const toggleDay = () => {
+  const toggleDay = async () => {
     if (saving) return
     if (active && draft.activeDays.length === 1) {
       setLocalError('Keep at least one teaching day.')
       return
     }
-    if (active && rows.length && !window.confirm('Remove ' + day.name + ' from this timetable?')) return
+    if (active && rows.length && !await confirmAction('Remove ' + day.name + ' from this timetable?')) return
     setDraft((previous) => ({
       ...previous,
       activeDays: active
@@ -120,10 +122,10 @@ export default function TimetableEditor({
     setCopyDays([])
     setCopyOpen(true); setCopyNotice(''); setLocalError('')
   }
-  const applyCopy = () => {
+  const applyCopy = async () => {
     if (!copyDays.length) { setLocalError('Choose a destination day.'); return }
     const hasLessons = copyWouldReplaceLessons(draft, day.index, copyDays)
-    if (hasLessons && !window.confirm('Replace existing lessons on the selected days?')) return
+    if (hasLessons && !await confirmAction('Replace existing lessons on the selected days?')) return
     setDraft((previous) => copyLessonsBetweenDays(previous, day.index, copyDays))
     setCopyOpen(false); setLocalError('')
     setCopyNotice('Copied to ' + copyDays.length + (copyDays.length === 1 ? ' day' : ' days') + '.')
@@ -288,7 +290,7 @@ export default function TimetableEditor({
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <button type="button" className={outline} onClick={() => append(null)} disabled={saving}><Plus size={15}/> Add lesson</button>
               {!together && <button type="button" className={outline} onClick={openCopy} disabled={saving || !rows.length}><Copy size={14}/> Copy to other days</button>}
-              {copyNotice && <span role="status" className="text-[11px] font-semibold text-[#23764E]"><Check size={13} className="mr-1 inline"/>{copyNotice}</span>}
+              {copyNotice && <FeedbackToast message={copyNotice} onDismiss={() => setCopyNotice('')} />}
             </div>
           </div>
         </>}

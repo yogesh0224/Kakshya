@@ -1,3 +1,4 @@
+import FeedbackToast from './FeedbackToast'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -77,7 +78,7 @@ export default function StudentStudyWorkspace({
   offlineFileUrl = '',
   cached,
   online,
-  message,
+  message, onDismissMessage,
   view,
   memoryVersions,
   selectedVersion,
@@ -695,7 +696,7 @@ export default function StudentStudyWorkspace({
                   ) : null}
                 </div>
               ) : null}
-              {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
+              {message ? <FeedbackToast message={message} tone="info" onDismiss={onDismissMessage} /> : null}
 
 
               {usableWritingView && !capturedStep && <p className="shrink-0 px-2 py-1 text-[11px] text-muted">Recorded pen-down viewport · Final saved ink from this visit, not a point-in-time checkpoint.</p>}

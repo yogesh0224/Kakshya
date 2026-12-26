@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useState } from 'react'
 import { CheckCircle2, Search, Wrench } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
@@ -53,7 +55,7 @@ function AdminSupportCasesPage() {
       setActionError('Add a resolution note before resolving this support case.')
       return
     }
-    if (status === 'resolved' && !window.confirm('Mark this support case resolved? The user will see the resolution note and updated case status.')) return
+    if (status === 'resolved' && !await confirmAction('Mark this support case resolved? The user will see the resolution note and updated case status.')) return
     setBusyId(item.id)
     setActionError('')
     try {
@@ -100,7 +102,7 @@ function AdminSupportCasesPage() {
           </select>
         </div>
 
-        {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
+        {actionError ? <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} /> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
           <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' support cases' : state === 'error' ? 'Case count unavailable' : 'Checking cases…'}</p>

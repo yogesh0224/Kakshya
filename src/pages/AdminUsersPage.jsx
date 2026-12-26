@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useState } from 'react'
 import { Search, ShieldCheck, UserPlus } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -31,8 +33,8 @@ function AdminUsersPage() {
 
   async function patchUser(user, patch) {
     if (busyId) return
-    if (patch.is_active === false && !window.confirm('Deactivate ' + (user.name || user.email) + '? They will lose access to Kakshya.')) return
-    if (patch.teaching_enabled === false && !window.confirm('Disable teaching access for ' + (user.name || user.email) + '?')) return
+    if (patch.is_active === false && !await confirmAction('Deactivate ' + (user.name || user.email) + '? They will lose access to Kakshya.')) return
+    if (patch.teaching_enabled === false && !await confirmAction('Disable teaching access for ' + (user.name || user.email) + '?')) return
 
     setBusyId(user.id)
     setActionError('')
@@ -89,8 +91,8 @@ function AdminUsersPage() {
           </select>
         </div>
 
-        {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
-        {success && !actionError && state === 'ready' ? <p role="status" className="border-b border-success/20 bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
+        {actionError ? <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} /> : null}
+        {success && !actionError && state === 'ready' ? <FeedbackToast message={success} onDismiss={() => setSuccess('')} /> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
           <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' accounts' : state === 'error' ? 'Account count unavailable' : 'Checking accounts…'}</p>

@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, Plus, Pencil, Trash2 } from 'lucide-react'
@@ -55,7 +56,7 @@ function Routine() {
     setForm(null)
   }
   async function remove(slot) {
-    if (!window.confirm('Remove this lesson from your personal routine? Saved lessons will not be deleted.')) return
+    if (!await confirmAction('Remove this lesson from your personal routine? Saved lessons will not be deleted.')) return
     setBusy(true); setError('')
     const result = await deletePersonalRoutine(slot.id)
     setBusy(false)

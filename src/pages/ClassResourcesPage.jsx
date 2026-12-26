@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Eye,
@@ -192,6 +194,7 @@ function ClassResourcesPage() {
   const busyRef = useRef(false)
   const modalRef = useRef(null)
   const returnFocusRef = useRef(null)
+  const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [editingResource, setEditingResource] = useState(null)
   const [renameName, setRenameName] = useState('')
@@ -208,6 +211,7 @@ function ClassResourcesPage() {
     setEditingResource(null)
     setPreviewResource(null)
     setComposerOpen(false)
+    setActionError('')
     setNotice('')
   }, [classId])
 
@@ -288,13 +292,14 @@ function ClassResourcesPage() {
 
   async function updateVisibility(resource, visibility) {
     if (busyRef.current || visibility === resource.visibility) return
-    if (!window.confirm('Change ' + resource.name + ' for ' + item.name + '? ' + visibilityHint(visibility))) return
+    if (!await confirmAction('Change ' + resource.name + ' for ' + item.name + '? ' + visibilityHint(visibility))) return
     busyRef.current = true
     setBusyResourceId(resource.id)
-    setResourceError('')
+    setActionError('')
+    setNotice('')
     try {
       const result = await updateServerResourceVisibility(item.id, resource.id, visibility)
-      if (!result.ok) setResourceError(result.error || 'Could not update visibility.')
+      if (!result.ok) setActionError(result.error || 'Could not update visibility.')
       else setNotice(resource.name + ' visibility updated to ' +
         (resourceVisibilityOptions.find((opt) => opt.value === visibility)?.label || visibility) + '.')
     } finally { busyRef.current = false; setBusyResourceId('') }
@@ -335,13 +340,14 @@ function ClassResourcesPage() {
   }
 
   async function removeResource(resource) {
-    if (busyRef.current || !window.confirm('Remove ' + resource.name + ' from this class? The Library file will remain.')) return
+    if (busyRef.current || !await confirmAction('Remove ' + resource.name + ' from this class? The Library file will remain.')) return
     busyRef.current = true
     setBusyResourceId(resource.id)
-    setResourceError('')
+    setActionError('')
+    setNotice('')
     try {
       const result = await deleteServerResource(item.id, resource.id)
-      if (!result.ok) setResourceError(result.error || 'Could not remove this resource.')
+      if (!result.ok) setActionError(result.error || 'Could not remove this resource.')
       else setNotice(resource.name + ' removed from this class.')
     } finally { busyRef.current = false; setBusyResourceId('') }
   }
@@ -414,7 +420,8 @@ function ClassResourcesPage() {
               }} />
           </div>
         ) : null}
-        {notice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{notice}</p> : null}
+        <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />
+        {notice ? <FeedbackToast message={notice} onDismiss={() => setNotice('')} /> : null}
         {resourceError ? (
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
             {resourceError}

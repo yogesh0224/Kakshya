@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/feedback.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Eraser, PenLine, RotateCcw, Trash2 } from 'lucide-react'
 
@@ -107,9 +108,9 @@ export default function BoardWhiteboard() {
     setStrokes(strokesRef.current.length)
     redraw()
   }
-  const clear = () => {
+  const clear = async () => {
     if (pointerRef.current || !strokesRef.current.length) return
-    if (!window.confirm('Clear all ink from this board? This cannot be undone.')) return
+    if (!await confirmAction('Clear all ink from this board? This cannot be undone.')) return
     strokesRef.current = []
     setStrokes(0)
     redraw()

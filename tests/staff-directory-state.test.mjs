@@ -100,7 +100,7 @@ test('sensitive staff decisions remain explicitly gated', () => {
   const support = source('src/pages/AdminSupportCasesPage.jsx')
   const accounts = source('src/pages/AdminUsersPage.jsx')
   const classes = source('src/pages/AdminClassesPage.jsx')
-  assert.match(requests, /window\.confirm\('Approve teaching access/)
+  assert.match(requests, /await confirmAction\('Approve teaching access/)
   assert.match(requests, /resolveAdminTeachingRequest\(item\.id, decision\)/)
   assert.match(support, /Mark this support case resolved/)
   assert.match(support, /resolution_note: notes\[item\.id\]/)

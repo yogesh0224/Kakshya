@@ -1,3 +1,4 @@
+import FeedbackToast from '../components/FeedbackToast'
 import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
@@ -153,7 +154,7 @@ function SupportPage() {
               </label>
 
               {error ? <p role="alert" className="ui-field-error">{error}</p> : null}
-              {success ? <p role="status" className="rounded-[9px] bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">{success}</p> : null}
+              {success ? <FeedbackToast message={success} onDismiss={() => setSuccess('')} /> : null}
 
               <button
                 type="submit"

@@ -16,8 +16,12 @@ from pypdf import PdfWriter
 
 from playwright.sync_api import expect, sync_playwright
 
+if __package__:
+    from .browser_smoke import PASSWORD
+else:
+    from browser_smoke import PASSWORD
+
 BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
-PASSWORD = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
 
 
 class InstitutionBrowserAcceptance(unittest.TestCase):
@@ -118,9 +122,8 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         editor_url = owner.url
 
         def cancel_and_verify(action):
-            with owner.expect_event("dialog", timeout=10000):
-                owner.once("dialog", lambda dialog: dialog.dismiss())
-                action()
+            action()
+            owner.locator("dialog.kk-confirm button:not([data-confirm])").click()
             expect(owner).to_have_url(editor_url)
             expect(subject).to_have_value("Unsaved history regression")
 
@@ -130,9 +133,8 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         cancel_and_verify(lambda: owner.evaluate("history.back()"))
         # Confirming discard must allow the genuine previous entry, not add
         # another replacement or silently restore the editor.
-        with owner.expect_event("dialog", timeout=10000):
-            owner.once("dialog", lambda dialog: dialog.accept())
-            owner.evaluate("history.back()")
+        owner.evaluate("history.back()")
+        owner.locator("dialog.kk-confirm button[data-confirm]").click()
         expect(editor).to_have_count(0)
         expect(owner.get_by_role("heading", name="Timetable", exact=True)).to_be_visible()
 
@@ -171,14 +173,12 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         name = dialog.get_by_role("textbox", name="Room number or name")
         name.fill("302")
         choice.check()
-        with owner.expect_event("dialog", timeout=10000):
-            owner.once("dialog", lambda confirmation: confirmation.dismiss())
-            dialog.get_by_role("button", name="Cancel", exact=True).click()
+        dialog.get_by_role("button", name="Cancel", exact=True).click()
+        owner.locator("dialog.kk-confirm button:not([data-confirm])").click()
         expect(name).to_have_value("302")
         expect(choice).to_be_checked()
-        with owner.expect_event("dialog", timeout=10000):
-            owner.once("dialog", lambda confirmation: confirmation.accept())
-            dialog.get_by_role("button", name="Cancel", exact=True).click()
+        dialog.get_by_role("button", name="Cancel", exact=True).click()
+        owner.locator("dialog.kk-confirm button[data-confirm]").click()
         expect(dialog).to_have_count(0)
         expect(directory.get_by_role("heading", name="Science Lab")).to_be_visible()
 
@@ -219,8 +219,8 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         expect(code).to_be_visible(timeout=20000)
         connect.get_by_role("textbox", name="Board connection code").fill(
             code.inner_text().replace(" ", ""))
-        owner.once("dialog", lambda dialog: dialog.accept())
         connect.get_by_role("button", name="Approve connection", exact=True).click()
+        owner.locator("dialog.kk-confirm button[data-confirm]").click()
         expect(connect.get_by_text("Approval is not pairing yet.", exact=False)).to_be_visible()
         expect(short_code.get_by_role("heading", name="Room 903", exact=True)).to_be_visible(timeout=20000)
         before = self.require(owner, "GET", f"/api/institutions/{org_id}/room-devices/", 200)
@@ -288,8 +288,9 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         teacher.on("response", lambda response: class_responses.append(response.status)
                    if response.url.split("?")[0].endswith("/api/classes/") else None)
         teacher.get_by_label("Temporary password").fill(member["temporary_password"])
-        teacher.get_by_placeholder("Create your password").fill("Browser-Horse-99!")
-        teacher.get_by_label("Confirm new password").fill("Browser-Horse-99!")
+        replacement = "Test-" + uuid.uuid4().hex + "!7"
+        teacher.get_by_placeholder("Create your password").fill(replacement)
+        teacher.get_by_label("Confirm new password").fill(replacement)
         teacher.get_by_role("button", name="Set my password").click()
         teacher.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
         denied = self.api(teacher, "POST", "/api/classes/", {

@@ -1,7 +1,7 @@
+import FeedbackToast from '../components/FeedbackToast'
 import { useMemo, useState } from 'react'
 import {
   BellRing,
-  Check,
   Download,
   ShieldCheck,
   Video,
@@ -30,25 +30,6 @@ function Toggle({ checked, onChange, label }) {
     >
       <span className={'absolute top-2 h-6 w-6 rounded-full bg-white shadow-sm transition-all ' + (checked ? 'left-7' : 'left-1')} />
     </button>
-  )
-}
-
-function SaveBanner({ message, error = false }) {
-  if (!message) return null
-
-  return (
-    <div
-      role="status"
-      className={
-        'mb-3 flex items-center gap-2 rounded-control border px-3 py-2.5 ui-meta font-medium ' +
-        (error
-          ? 'border-danger/20 bg-danger-soft text-danger'
-          : 'border-success/20 bg-success-soft text-success-strong')
-      }
-    >
-      <Check size={14} strokeWidth={2} aria-hidden="true" />
-      {message}
-    </div>
   )
 }
 
@@ -153,7 +134,8 @@ function ProfileSettings({ role }) {
 
   return (
     <form onSubmit={save}>
-      <SaveBanner message={error || message} error={Boolean(error)} />
+      <FeedbackToast message={error || message} tone={error ? 'error' : 'success'}
+        onDismiss={() => { setErrorField(''); setError(''); setMessage('') }} />
 
       <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
         <div>

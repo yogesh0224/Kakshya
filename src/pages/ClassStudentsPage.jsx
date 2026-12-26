@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
@@ -344,6 +346,7 @@ function ClassStudentsPage() {
   const [addStudentOpen, setAddStudentOpen] = useState(false)
   const [manageStudent, setManageStudent] = useState(null)
   const [serverError, setServerError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [serverNotice, setServerNotice] = useState('')
   const [rosterLoading, setRosterLoading] = useState(Boolean(item.serverBacked))
   const [busyRequestId, setBusyRequestId] = useState('')
@@ -400,9 +403,10 @@ function ClassStudentsPage() {
     if (busyRequestId) return
     if (request.source === 'server') {
       setBusyRequestId(request.id)
-      setServerError('')
+      setActionError('')
+      setServerNotice('')
       const result = await approveClassJoinRequest(item.id, request.id)
-      if (!result.ok) setServerError(result.error)
+      if (!result.ok) setActionError(result.error)
       else setServerNotice(request.name + ' was admitted to the class.')
       setBusyRequestId('')
       return
@@ -425,9 +429,10 @@ function ClassStudentsPage() {
     const request = requests.find((entry) => entry.id === requestId)
     if (request?.source === 'server') {
       setBusyRequestId(requestId)
-      setServerError('')
+      setActionError('')
+      setServerNotice('')
       const result = await declineClassJoinRequest(item.id, requestId)
-      if (!result.ok) setServerError(result.error)
+      if (!result.ok) setActionError(result.error)
       else setServerNotice(request.name + '’s request was declined.')
       setBusyRequestId('')
       return
@@ -454,14 +459,15 @@ function ClassStudentsPage() {
     if (busyStudentId) return
     const student = roster.find((entry) => entry.id === studentId)
     if (!student?.membershipId) return
-    if (!window.confirm('Remove ' + student.name + ' from this class? Their class access will end.')) return
+    if (!await confirmAction('Remove ' + student.name + ' from this class? Their class access will end.')) return
     setBusyStudentId(studentId)
 
     if (student.serverBacked) {
-      setServerError('')
+      setActionError('')
+      setServerNotice('')
       const result = await removeClassMembership(item.id, student.membershipId)
       if (!result.ok) {
-        setServerError(result.error)
+        setActionError(result.error)
         setBusyStudentId('')
         return
       }
@@ -513,7 +519,8 @@ function ClassStudentsPage() {
             }} className="focus-ring ml-2 font-semibold underline">Retry roster</button>
           </div>
         ) : null}
-        {serverNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{serverNotice}</p> : null}
+        <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />
+        {serverNotice ? <FeedbackToast message={serverNotice} onDismiss={() => setServerNotice('')} /> : null}
 
         <div className={'mt-3.5 grid grid-cols-1 gap-3.5 ' + (!institutionManaged && requests.length > 0 ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
           <section className="min-w-0 rounded-panel border border-line bg-surface shadow-panel">

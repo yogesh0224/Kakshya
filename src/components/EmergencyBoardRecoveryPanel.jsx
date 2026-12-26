@@ -1,3 +1,4 @@
+import FeedbackToast from './FeedbackToast'
 import { useEffect, useRef, useState } from 'react'
 import { fetchEmergencyBoardLessons, recoverEmergencyBoardLesson } from '../lib/adminApi'
 
@@ -68,7 +69,7 @@ export default function EmergencyBoardRecoveryPanel({ userId, disabled }) {
     <p className="text-[12px] leading-5 text-muted">Finalize the last server-acknowledged checkpoint of a suspended teacher only. This cannot restore their access or recover unsent ink. The action is audited.</p>
     <button type="button" className={button} disabled={disabled || busy} onClick={load}>{busy ? 'Working…' : 'Check interrupted lessons'}</button>
     {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-    {notice && <p role="status" className="text-[12px] text-success-strong">{notice}</p>}
+    {notice && <FeedbackToast message={notice} onDismiss={() => setNotice('')} />}
     {lessons?.length === 0 && <p className="text-[12px] text-muted">No verified unfinished board lessons found in this result.</p>}
     {lessons?.length > 0 && <form className="space-y-3" onSubmit={recover}>
       <label className="block"><span className="ui-field-label">Interrupted lesson</span>

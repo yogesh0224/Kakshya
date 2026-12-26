@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Building2, ClipboardCheck, RefreshCw, Search, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -31,10 +33,10 @@ function TeacherPlanRow({ item, busy, onAction }) {
     setEnd(item.ends_at ? String(item.ends_at).slice(0, 10) : '')
   }, [item.id, item.status, item.ends_at])
 
-  function save(event) {
+  async function save(event) {
     event.preventDefault()
     const patch = { status, ends_at: end ? new Date(end + 'T23:59:59').toISOString() : null }
-    if (!window.confirm('Save this teacher plan record? This does not change teaching permissions.')) return
+    if (!await confirmAction('Save this teacher plan record? This does not change teaching permissions.')) return
     void onAction(() => updateAdminSubscription(item.id, patch), 'Teacher plan updated.')
       .then((ok) => { if (ok) setEditing(false) })
   }
@@ -270,7 +272,7 @@ export default function AdminSubscriptionsPage() {
           {error} <button type="button" className="ml-2 font-semibold underline" onClick={refresh}>Retry</button>
         </div>
       ) : null}
-      {notice ? <p role="status" className="mb-4 rounded-lg bg-success-soft p-3 text-[12px] text-success-strong">{notice}</p> : null}
+      {notice ? <FeedbackToast message={notice} onDismiss={() => setNotice('')} /> : null}
       {loading && view !== 'requests' ? (
         <p role="status" className="rounded-lg border border-line bg-white p-5 text-[12px] text-muted">Loading…</p>
       ) : null}

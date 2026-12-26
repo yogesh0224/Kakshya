@@ -1,3 +1,5 @@
+import FeedbackToast from './FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle, ArrowRight, BadgeCheck, Check,
@@ -35,16 +37,16 @@ function ReviewDetail({ item, busy, onReview }) {
   const validDays = Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 365
   const applicantVerified = item.requester?.email_verified && item.requester?.is_active
 
-  function review(action) {
+  async function review(action) {
     if (busy || !validNote) return
     if (action === 'approve') {
       if (!authorityVerified || !applicantVerified || !validSeats || !validDays) return
-      if (!window.confirm(
+      if (!await confirmAction(
         'Issue institutional access for ' + item.institution_name + ' to ' +
         (item.requester?.email || 'this applicant') + '? ' +
         'It does NOT collect payment or automatically stop access at expiry.'
       )) return
-    } else if (!window.confirm('Decline the request from ' + item.institution_name + '?')) return
+    } else if (!await confirmAction('Decline the request from ' + item.institution_name + '?')) return
     void onReview(item.id, action, {
       review_note: note.trim(),
       ...(action === 'approve' ? {
@@ -326,7 +328,7 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
           {error} <button type="button" onClick={() => reload()} className="ml-2 underline">Retry</button>
         </p>
       ) : null}
-      {notice ? <p role="status" className="mb-4 rounded-lg bg-success-soft p-4 text-[12px] text-success-strong">{notice}</p> : null}
+      {notice ? <FeedbackToast message={notice} onDismiss={() => setNotice('')} /> : null}
       {loading ? <p role="status" className="rounded-lg border border-line bg-white p-5 text-[12px] text-muted">Loading requests…</p> : null}
       {!loading && !error && records.length === 0 ? (
         <div className="rounded-xl border border-line bg-white px-6 py-10 text-center">

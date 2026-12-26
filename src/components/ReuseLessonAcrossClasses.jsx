@@ -1,3 +1,4 @@
+import FeedbackToast from './FeedbackToast'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Copy, Layers, Loader2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -61,7 +62,7 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
       setError(result.error)
       return
     }
-    setNotice('Django confirmed ' + result.result.resource_ids.length + ' destination material references.')
+    setNotice('Lesson materials copied.')
     if (!result.result.resource_ids.length) {
       setError(
         'No materials could be copied. The source files may be unavailable or belong to a different teacher.',
@@ -140,7 +141,7 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
               You do not have another active class yet. Create one to reuse these materials.
             </p>
           ) : null}
-          {notice ? <p role="status" className="mt-3 text-[12px] font-semibold text-brand">{notice}</p> : null}
+          {notice ? <FeedbackToast message={notice} onDismiss={() => setNotice('')} /> : null}
           {error ? <p role="alert" className="mt-3 text-[12px] font-semibold text-danger">{error}</p> : null}
         </section>
       ) : null}

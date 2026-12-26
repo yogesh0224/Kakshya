@@ -1,3 +1,5 @@
+import FeedbackToast from './FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { classroomSection, classroomDestination } from '../lib/institutionSection'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -157,7 +159,7 @@ function SecretDialog({ secret, onClose }) {
       <p className="mt-4 text-[12px] leading-5 text-[#67572B]">
         {pairing ? 'Expires in 10 minutes. Pairing remains valid after setup, but does not guarantee the board is currently online.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
       </p>
-      {copyFailed && <p role="alert" className="mt-3 text-[12px] text-danger-strong">Could not copy. Select and copy the code manually.</p>}
+      {copyFailed && <FeedbackToast tone="error" message="Could not copy the code." onDismiss={() => setCopyFailed(false)} />}
       <div className="mt-6 flex flex-wrap gap-2">
         <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : pairing ? 'Copy setup code' : sharedPin ? 'Copy PIN' : 'Copy password'}</button>
         <button type="button" className={button + ' flex-1'} onClick={onClose}>Done</button>
@@ -176,7 +178,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   const roomExitGuardRef = useRef(null)
   const registerScheduleExitGuard = useCallback((guard) => { scheduleExitGuardRef.current = guard }, [])
   useLayoutEffect(() => {
-    const guard = () => roomExitGuardRef.current?.() !== false && scheduleExitGuardRef.current?.() !== false
+    const guard = async () => await roomExitGuardRef.current?.() !== false && await scheduleExitGuardRef.current?.() !== false
     guard.needsConfirmation = () => Boolean(roomExitGuardRef.current?.needsConfirmation?.() || scheduleExitGuardRef.current?.needsConfirmation?.())
     onRegisterExitGuard?.(guard)
     return () => onRegisterExitGuard?.(null)
@@ -449,7 +451,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     if (!orgId || busy || dayLaunchLock.current || roomActionRef.current || !target ||
         pinDate !== expectedDate || scope?.orgId !== orgId ||
         scope.authRevision !== getAuthRevision() || scope.version !== dayReadVersion.current) return
-    if (!window.confirm('Prepare ' + item.class_name + ' on ' + item.room_name +
+    if (!await confirmAction('Prepare ' + item.class_name + ' on ' + item.room_name +
       '? Teaching will not start until the teacher is authorized.')) return
     dayLaunchLock.current = true
     setBusy('day-single'); setDayLaunchError(''); setDayLaunchReceipt(null)
@@ -481,7 +483,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     const expectedDate = pinDate
     const pending = classifyCoordinatorDayPlan(dayPlan).needsLaunch
     if (!pending.length) return
-    if (!window.confirm(
+    if (!await confirmAction(
       'Prepare ' + pending.length + ' scheduled class shift' + (pending.length === 1 ? '' : 's') +
       ' across the institution today? This will NOT start teacher lessons or give access to teacher files.',
     )) return
@@ -595,10 +597,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     if (key === 'shift') await refresh(preferShift?.(result.data))
     return result.data
   }
-  function selectWorkspaceSection(section, targetClass = selected?.id) {
+  async function selectWorkspaceSection(section, targetClass = selected?.id) {
     if (dayLaunchLock.current) return false
-    if (section !== 'rooms' && roomExitGuardRef.current?.() === false) return false
-    if (fullSchedulePage && scheduleExitGuardRef.current?.() === false) return false
+    if (section !== 'rooms' && await roomExitGuardRef.current?.() === false) return false
+    if (fullSchedulePage && await scheduleExitGuardRef.current?.() === false) return false
     setScheduleParams(previous => classroomDestination(previous, section, targetClass), { replace: true })
     // A launch success is relevant on Today, not while editing a room or schedule.
     setNotice('')
@@ -610,10 +612,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     }
   }
 
-  function openSetup(section, { newShift = false } = {}) {
+  async function openSetup(section, { newShift = false } = {}) {
     const selectedSection = section === 'board-section-title' ? 'rooms'
       : section === 'shift-section-title' ? 'schedule' : 'teachers'
-    if (selectWorkspaceSection(selectedSection) === false) return
+    if (await selectWorkspaceSection(selectedSection) === false) return
     setSetupFocus(section)
     if (newShift) setTimetableOpenToken((count) => count + 1)
   }
@@ -673,12 +675,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     }
   }
 
-  function closeRoomForm() {
+  async function closeRoomForm() {
     if (busy || roomActionRef.current) return false
     const editing = roomDevices.find((room) => room.id === editingRoomId)
     const dirty = roomFormOpen ? Boolean(roomName.trim() || roomClassIds.length)
       : editing && (editingRoomName !== editing.name || JSON.stringify([...editingClassIds].sort()) !== JSON.stringify((editing.classes || []).map((klass) => klass.id).sort()))
-    if (dirty && !window.confirm('Discard unsaved room changes?')) return false
+    if (dirty && !await confirmAction('Discard unsaved room changes?')) return false
     setRoomFormOpen(false); setRoomName(''); setRoomClassIds([])
     setEditingRoomId(''); setEditingRoomName(''); setEditingClassIds([]); setRoomError('')
     return true
@@ -717,9 +719,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     connectionScope.current = { orgId, roomId: room.id, userId: session.userId, revision: getAuthRevision() }
     setConnectRoom(room); setConnectCode(''); setConnectApproved(false); setConnectUncertain(false); setRoomError('')
   }
-  function closeConnection() {
+  async function closeConnection() {
     if (busy || roomActionRef.current) return false
-    if (connectUncertain && !window.confirm('Have you checked the original physical board and resolved its pending request? Do not generate a replacement code before resolving it.')) return false
+    if (connectUncertain && !await confirmAction('Have you checked the original physical board and resolved its pending request? Do not generate a replacement code before resolving it.')) return false
     connectionVersion.current += 1; connectionScope.current = null
     setConnectRoom(null); setConnectCode(''); setConnectApproved(false); setConnectUncertain(false); setRoomError('')
     return true
@@ -735,7 +737,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     if (!isCurrent() || connectApproved || connectUncertain || !roomsReady || roomsLoading ||
         freshRoom?.enabled !== true || freshRoom.paired !== false || !freshRoom.classes?.length ||
         !/^[0-9]{6}$/.test(connectCode) || busy || roomActionRef.current) return
-    if (!window.confirm('Approve the board showing this code for ' + roomLabel(freshRoom.name) + '? The board must confirm the room before it connects.')) return
+    if (!await confirmAction('Approve the board showing this code for ' + roomLabel(freshRoom.name) + '? The board must confirm the room before it connects.')) return
     roomActionRef.current = true
     setBusy('room-connect'); setRoomError('')
     try {
@@ -756,7 +758,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   }
   async function newPairCode(room) {
     if (!roomsReady || roomsLoading || busy || roomActionRef.current) return
-    if (room.paired && !window.confirm('Replace the setup code for ' + roomLabel(room.name) + '? The current board will be unpaired.')) return
+    if (room.paired && !await confirmAction('Replace the setup code for ' + roomLabel(room.name) + '? The current board will be unpaired.')) return
     const issued = await act('room-code', () => issueRoomPairCode(orgId, room.id))
     if (!issued) return
     setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
@@ -781,7 +783,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
   }
   async function removeRoom(room) {
     if (!roomsReady || roomsLoading || busy || roomActionRef.current) return
-    if (!window.confirm(
+    if (!await confirmAction(
       'Remove ' + roomLabel(room.name) + '?\n\n' +
       'The paired board will disconnect. Room history and class assignments are kept, and you can restore this room later. This is not a permanent deletion.',
     )) return
@@ -801,7 +803,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
 
   async function revokeBoard(room) {
     if (!roomsReady || roomsLoading || busy || roomActionRef.current) return
-    if (!window.confirm('Unpair ' + roomLabel(room.name) + '? Board access stops immediately. Any unfinished lesson stays on the server for its original teacher to recover. Unsaved board-only ink may be lost. The board will need a new setup code to reconnect.')) return
+    if (!await confirmAction('Unpair ' + roomLabel(room.name) + '? Board access stops immediately. Any unfinished lesson stays on the server for its original teacher to recover. Unsaved board-only ink may be lost. The board will need a new setup code to reconnect.')) return
     const result = await act('room-revoke', () => revokeRoomDevice(orgId, room.id),
       'Board access revoked. If a lesson was interrupted, its original teacher can recover the last server checkpoint from their personal workspace.')
     if (result) await refreshRooms()
@@ -892,9 +894,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
               : item.already_launched ? 'Board prepared' : 'Ready to launch'}
           </span>
         : <button type="button" className={outline}
-            onClick={() => {
+            onClick={async () => {
               const section = coordinatorRepairSection(item)
-              if (selectWorkspaceSection(section, item.class_id) === false) return
+              if (await selectWorkspaceSection(section, item.class_id) === false) return
               if (section === 'schedule' && !item.routine_id) setClassToolsOpen(true)
             }}>
             Fix setup <ArrowRight size={14}/>
@@ -962,7 +964,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
       </div>
     </div>}
 
-    {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
+    {notice && <FeedbackToast message={notice} onDismiss={() => setNotice('')} />}
     {coordinatorMode !== 'today' && !roomsWorkspace && !teacherWorkspace && !scheduleReadAllowed && (loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
       <Loader2 size={18} className="animate-spin"/> Loading classroom…
     </p>}
@@ -1011,7 +1013,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
             </select></Field>
             {!quickRoom?.paired && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft p-3 text-sm">
               <span>{quickRoom ? 'Connect this board first.' : 'Assign this class to a room first.'}</span>
-              <button type="button" className={outline} onClick={() => { setQuickDraft(null); if (selectWorkspaceSection('rooms', quickClass?.id) !== false && quickRoom) openConnection(quickRoom) }}>Rooms & boards <ArrowRight size={15}/></button>
+              <button type="button" className={outline} onClick={async () => { setQuickDraft(null); if (await selectWorkspaceSection('rooms', quickClass?.id) !== false && quickRoom) openConnection(quickRoom) }}>Rooms & boards <ArrowRight size={15}/></button>
             </div>}
             <Field label="Teacher"><select className={input} value={quickDraft.teacherId} onChange={event => setQuickDraft(draft => ({...draft, teacherId: event.target.value}))} required>
               <option value="">Choose teacher</option>{(quickClass?.teachers || []).map(teacher => <option key={teacher.id} value={teacher.id}>{teacher.name || teacher.display_name || teacher.username}</option>)}
@@ -1094,7 +1096,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
                 Automatic slots show their opening QR 10 minutes before class. Teachers still approve access.
               </p>
             </div>}
-          {dayLaunchError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{dayLaunchError}</p>}
+          {dayLaunchError && <FeedbackToast message={dayLaunchError} tone="error" onDismiss={() => setDayLaunchError('')} />}
           {dayLaunchReceipt?.local_date === pinDate && pinDate === nepalDate() && <div role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">
             {(dayLaunchReceipt.launched || []).length} prepared · {' '}{(dayLaunchReceipt.skipped || []).length} skipped. Teachers still approve the board.
             {(dayLaunchReceipt.skipped || []).map((item, index) => <p key={item.shift_id || index} className="mt-1">{item.class_name || 'Class'}: {item.reason || 'Check classroom setup'}</p>)}
@@ -1268,9 +1270,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
                 <p className="mt-1 break-words text-[13px] text-ink">{room.classes?.length ? room.classes.map((klass) => klass.name).join(', ') : 'No assigned classes'}</p>
               </div>
               <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
-                {room.paired && room.classes?.length > 0 && <button type="button" className={button + ' !min-h-10'} disabled={roomWritesDisabled} onClick={() => {
+                {room.paired && room.classes?.length > 0 && <button type="button" className={button + ' !min-h-10'} disabled={roomWritesDisabled} onClick={async () => {
                   const klass = classes.find(item => item.id === selected?.id && room.classes.some(assigned => assigned.id === item.id)) || classes.find(item => room.classes.some(assigned => assigned.id === item.id))
-                  if (klass && selectWorkspaceSection('today', klass.id) !== false) openQuickClass(klass, room.id)
+                  if (klass && await selectWorkspaceSection('today', klass.id) !== false) openQuickClass(klass, room.id)
                 }}>Start class now</button>}
                 {!room.paired && <button type="button" className={button + ' !min-h-10'} disabled={roomWritesDisabled} onClick={() => openConnection(room)}><MonitorUp size={15}/> Connect board</button>}
                 <button type="button" className={outline + ' !min-h-10'} disabled={roomWritesDisabled}
@@ -1319,7 +1321,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
           {connectApproved ? <div className="space-y-3">
             <p role="status" className="text-[14px] font-semibold text-ink">Approved. Ask the person at the board to confirm the room name.</p>
             <p className="text-[13px] text-muted">Approval is not pairing yet. Once the board confirms, refresh the room list.</p>
-            <button type="button" className={button} onClick={() => { if (closeConnection()) void refreshRooms() }}>Done &amp; refresh rooms</button>
+            <button type="button" className={button} onClick={async () => { if (await closeConnection()) void refreshRooms() }}>Done &amp; refresh rooms</button>
           </div> : connectUncertain ? <div className="space-y-3">
              <p role="alert" className="text-[14px] font-semibold text-danger-strong">{roomError}</p>
              <p className="text-[13px] text-muted">Approval is not pairing yet. Inspect the original board for the approved room or wait for its request to expire. If it already connected, verify the room directory before making changes.</p>
@@ -1339,7 +1341,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
             </div>
             <details className="mt-5 border-t border-line pt-3">
               <summary className="cursor-pointer text-[13px] text-muted">Troubleshooting: long setup code</summary>
-              <button type="button" className={outline + ' mt-2'} disabled={roomWritesDisabled} onClick={() => { if (closeConnection()) void newPairCode(connectRoom) }}>Generate long setup code</button>
+              <button type="button" className={outline + ' mt-2'} disabled={roomWritesDisabled} onClick={async () => { if (await closeConnection()) void newPairCode(connectRoom) }}>Generate long setup code</button>
             </details>
           </form>}
         </RoomDialog>}

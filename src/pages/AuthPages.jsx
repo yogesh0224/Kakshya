@@ -1,3 +1,4 @@
+import FeedbackToast from '../components/FeedbackToast'
 import EntryLayout from '../components/EntryLayout'
 import { useEffect, useRef, useState } from 'react'
 import { validateEmail, validateLogin, validateRegistration, validatePasswordPair } from '../lib/authFormValidation'
@@ -426,9 +427,7 @@ export function CheckEmailPage() {
               </p>
             ) : null}
             {notice ? (
-              <p role="status" aria-live="polite" className="mt-3 rounded-control bg-success-soft px-3 py-2.5 text-[12px] leading-5 text-success-strong">
-                {notice}
-              </p>
+              <FeedbackToast message={notice} onDismiss={() => setNotice('')} />
             ) : null}
             <button
               type="submit"

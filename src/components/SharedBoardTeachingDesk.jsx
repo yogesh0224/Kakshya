@@ -1,6 +1,8 @@
+import FeedbackToast from './FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import EndTeachingSessionDialog from './EndTeachingSessionDialog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Maximize2, Minimize2, NotebookTabs, X } from 'lucide-react'
+import { AlertTriangle, Maximize2, Minimize2, NotebookTabs } from 'lucide-react'
 import TeachingSurfaceSwitcher from './TeachingSurfaceSwitcher'
 import TeachingSaveIndicator from './TeachingSaveIndicator'
 import BoardTeacherResourceStage from './BoardTeacherResourceStage'
@@ -404,8 +406,8 @@ export default function SharedBoardTeachingDesk({
   }, [updateActive])
   const undo = useCallback(() => updateActive(undoTemporaryStrokes), [updateActive])
   const redo = useCallback(() => updateActive(redoTemporaryStrokes), [updateActive])
-  const clear = useCallback(() => {
-    if (!active.strokes.length || !window.confirm(
+  const clear = useCallback(async () => {
+    if (!active.strokes.length || !await confirmAction(
       'Clear this whiteboard sheet? The deletion will replace the saved ink at the next checkpoint.',
     )) return
     recordStrokes([])
@@ -557,9 +559,7 @@ export default function SharedBoardTeachingDesk({
             canUndo={active.undo.length > 0 || active.strokes.length > 0}
             canRedo={active.redo.length > 0}
           />
-          {message && <div role="status" className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-2 text-[12px] text-ink">
-            <span>{message}</span><button type="button" onClick={() => setMessage('')} aria-label="Dismiss information"><X size={15}/></button>
-          </div>}
+          <FeedbackToast message={message} tone="info" onDismiss={() => setMessage('')} />
           <div className="relative flex min-h-0 flex-1 items-stretch justify-stretch overflow-hidden">
             <WhiteboardStage
               name={active.name}

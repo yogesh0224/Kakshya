@@ -121,7 +121,7 @@ test('explicit privacy cleanup clears only the current account and keeps other t
 
 test('Security Settings requires confirmation and explains the recovery cost', () => {
   const ui = readFileSync(new URL('../src/components/SecuritySettings.jsx', import.meta.url), 'utf8')
-  assert.match(ui, /window\.confirm\(/)
+  assert.match(ui, /await confirmAction\(/)
   assert.match(ui, /cannot be undone/)
   assert.match(ui, /Download anything you need before clearing/)
   assert.match(ui, /clearAccountLocalTeachingCopies\(account\.userId\)/)

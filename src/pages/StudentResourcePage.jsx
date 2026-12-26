@@ -327,7 +327,7 @@ function StudentResourcePage() {
     }
 
     setOfflineRevision((count) => count + 1)
-    setMessage(result.updated ? 'Offline file updated. Open the saved copy to check it.' : 'File saved in this browser. Open the saved copy to check it.')
+    setMessage(result.updated ? 'Offline file updated.' : 'File saved in this browser.')
   }
 
   async function remove() {
@@ -337,7 +337,7 @@ function StudentResourcePage() {
       return
     }
     setOfflineRevision((count) => count + 1)
-    setMessage('Offline copy removed. The resource is still available online when permitted.')
+    setMessage('Offline copy removed.')
   }
 
   function useCleanVersion() {
@@ -399,6 +399,7 @@ function StudentResourcePage() {
       cached={cached}
       online={online}
       message={message}
+      onDismissMessage={() => setMessage('')}
       view={view}
       memoryVersions={memoryVersions}
       selectedVersion={selectedVersion}

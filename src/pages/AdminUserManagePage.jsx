@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, KeyRound, Save, ShieldCheck } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -54,8 +56,8 @@ function AdminUserManagePage() {
 
   async function patchAccess(patch) {
     if (busy) return
-    if (patch.teaching_enabled === false && !window.confirm('Disable teaching privileges for ' + (user?.name || user?.username) + '? Issued institution teaching PINs will be revoked.')) return
-    if (patch.is_active === false && !window.confirm('Deactivate account for ' + (user?.name || user?.username) + '? This user will no longer be able to sign in. Issued institution teaching PINs will be revoked. Unfinished lessons will not be deleted.')) return
+    if (patch.teaching_enabled === false && !await confirmAction('Disable teaching privileges for ' + (user?.name || user?.username) + '? Issued institution teaching PINs will be revoked.')) return
+    if (patch.is_active === false && !await confirmAction('Deactivate account for ' + (user?.name || user?.username) + '? This user will no longer be able to sign in. Issued institution teaching PINs will be revoked. Unfinished lessons will not be deleted.')) return
     setBusy(true)
     setError('')
     try {
@@ -70,7 +72,7 @@ function AdminUserManagePage() {
 
   async function resetPassword() {
     if (busy) return
-    if (!window.confirm('Issue a new temporary password? Existing signed-in sessions for this account will stop working.')) return
+    if (!await confirmAction('Issue a new temporary password? Existing signed-in sessions for this account will stop working.')) return
     setBusy(true)
     setError('')
     setIssuedPassword('')
@@ -95,7 +97,7 @@ function AdminUserManagePage() {
         <ArrowLeft size={13.5} /> Back to accounts
       </Link>
 
-      {error ? <div className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+      {error ? <FeedbackToast tone="error" message={error} onDismiss={() => setError('')} /> : null}
 
       {user ? (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(330px,.65fr)] xl:items-start">

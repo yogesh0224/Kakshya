@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useState } from 'react'
 import { CheckCircle2, GraduationCap, XCircle } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
@@ -31,8 +33,8 @@ function AdminTeachingRequestsPage() {
 
   async function resolve(item, decision) {
     if (busyId) return
-    if (decision === 'declined' && !window.confirm('Decline the teaching request from ' + item.user.name + '?')) return
-    if (decision === 'approved' && !window.confirm('Approve teaching access for ' + item.user.name + '? This enables teacher-only class operations.')) return
+    if (decision === 'declined' && !await confirmAction('Decline the teaching request from ' + item.user.name + '?')) return
+    if (decision === 'approved' && !await confirmAction('Approve teaching access for ' + item.user.name + '? This enables teacher-only class operations.')) return
 
     setBusyId(item.id)
     setActionError('')
@@ -76,7 +78,7 @@ function AdminTeachingRequestsPage() {
         </div>
 
         {actionError ? (
-          <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div>
+          <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />
         ) : null}
 
         {state === 'ready' && payload.results.length ? (

@@ -308,7 +308,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
   }, [accountOpen])
 
   async function signOut() {
-    if (signingOut || onBeforeNavigate?.() === false) return
+    if (signingOut || await onBeforeNavigate?.() === false) return
     setSigningOut(true)
     setSignOutError('')
     const result = await logoutFromKakshya()
@@ -509,6 +509,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
 }
 
 function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
+  const approvedLink = useRef(null)
   const contentId = onBeforeNavigate ? 'institution-main-content' : 'workspace-main-content'
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const home = mode === 'home'
@@ -542,7 +543,14 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
       if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
       const target = new URL(anchor.href, window.location.href)
       if (target.origin !== window.location.origin || (target.pathname === window.location.pathname && target.search === window.location.search)) return
-      if (onBeforeNavigate() === false) { event.preventDefault(); event.stopPropagation() }
+      if (approvedLink.current === anchor) return
+      event.preventDefault()
+      event.stopPropagation()
+      Promise.resolve(onBeforeNavigate()).then(allowed => {
+        if (allowed === false || !anchor.isConnected || anchor.href !== target.href) return
+        approvedLink.current = anchor
+        try { anchor.click() } finally { approvedLink.current = null }
+      })
     }}>
       <a href={'#' + contentId} onClick={(event) => { event.preventDefault(); document.getElementById(contentId)?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
       {!hideSidebar ? <WorkspaceSidebar home={home} collapsed={home && sidebarHidden} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}

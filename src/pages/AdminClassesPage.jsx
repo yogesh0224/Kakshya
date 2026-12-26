@@ -1,3 +1,5 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useState } from 'react'
 import { Radio, Search, ShieldAlert } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
@@ -41,7 +43,7 @@ function AdminClassesPage() {
   async function applyModeration(event) {
     event.preventDefault()
     if (busy || !moderationTarget || !reason.trim()) return
-    if (!window.confirm(describeAdminImpact('class-moderation', {
+    if (!await confirmAction(describeAdminImpact('class-moderation', {
       subject: moderationTarget.name,
       before: moderationTarget.operational_status,
       after: moderationStatus,
@@ -142,7 +144,7 @@ function AdminClassesPage() {
           </label>
         </div>
 
-        {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
+        {actionError ? <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} /> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
           <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' classes' : state === 'error' ? 'Class count unavailable' : 'Checking classes…'}</p>

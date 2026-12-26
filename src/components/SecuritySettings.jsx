@@ -1,5 +1,7 @@
+import FeedbackToast from './FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useState } from 'react'
-import { Check, CheckCircle2, Eye, EyeOff, KeyRound, LogOut, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { Check, Eye, EyeOff, KeyRound, LogOut, ShieldCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { changeKakshyaPassword, requestKakshya } from '../lib/authenticateApi'
 import { clearAuthenticatedSession, getAuthSession } from '../lib/localAuth'
@@ -117,9 +119,9 @@ export default function SecuritySettings() {
     }
   }
 
-  function clearLocalTeachingData() {
+  async function clearLocalTeachingData() {
     if (!account?.userId || busy || signingOut) return
-    if (!window.confirm(
+    if (!await confirmAction(
       'Remove this account’s locally saved teaching drafts and emergency recovery copies from this browser? ' +
       'This cannot be undone. Download any unsaved lessons you need before continuing.'
     )) return
@@ -191,23 +193,7 @@ export default function SecuritySettings() {
                 </p>
               </div>
 
-              {notice.text ? (
-                <div
-                  role={notice.type === 'error' ? 'alert' : 'status'}
-                  aria-live={notice.type === 'error' ? 'assertive' : 'polite'}
-                  className={
-                    'flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3 text-[13px] leading-5 ' +
-                    (notice.type === 'error'
-                      ? 'border-danger/20 bg-danger-soft text-danger'
-                      : 'border-success/20 bg-success-soft text-success-strong')
-                  }
-                >
-                  {notice.type === 'error'
-                    ? <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
-                    : <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden="true" />}
-                  <span>{notice.text}</span>
-                </div>
-              ) : null}
+              <FeedbackToast message={notice.text} tone={notice.type} onDismiss={() => setNotice({ type: '', text: '' })} />
 
               <div className="border-t border-line pt-5">
                 <button
@@ -270,10 +256,7 @@ export default function SecuritySettings() {
           className="focus-ring mt-4 min-h-10 rounded-lg border border-danger/30 bg-white px-4 text-[13px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50">
           Remove my local teaching copies
         </button>
-        {privacyNotice.text && <p role={privacyNotice.type === 'error' ? 'alert' : 'status'}
-          className={'mt-3 text-[13px] ' + (privacyNotice.type === 'error' ? 'text-danger' : 'text-success-strong')}>
-          {privacyNotice.text}
-        </p>}
+        <FeedbackToast message={privacyNotice.text} tone={privacyNotice.type} onDismiss={() => setPrivacyNotice({ type: '', text: '' })} />
       </section>}
     </div>
   )

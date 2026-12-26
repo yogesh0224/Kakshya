@@ -1,8 +1,10 @@
+import FeedbackToast from '../components/FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { classroomDestination } from '../lib/institutionSection'
 import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
-import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
 import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
@@ -336,14 +338,14 @@ function InstitutionWorkspace({ accountId }) {
   async function unassignMember(classId, user) {
     const person = members.find((item) => item.id === user.id)
     if (peopleWritesDisabled || selectedClass?.id !== classId || !canUnassignPerson(user, person, selectedClass, overview?.role)) return
-    if (!window.confirm('Remove ' + person.name + ' from this class? Their institution account will remain active.')) return
+    if (!await confirmAction('Remove ' + person.name + ' from this class? Their institution account will remain active.')) return
     await run(() => unassignInstitutionMember(selectedId, classId, person.membership_id),
       'Class assignment removed.')
   }
 
   async function removeMember(member) {
     if (working || refreshing || refreshError || member.active !== true) return
-    if (!window.confirm('Remove ' + member.name + ' from this institution? Their access to its classes will be paused. This does not delete their Kakshya account.')) return
+    if (!await confirmAction('Remove ' + member.name + ' from this institution? Their access to its classes will be paused. This does not delete their Kakshya account.')) return
     setMemberAction('')
     await run(() => deactivateInstitutionAccount(selectedId, member.membership_id),
       'Institution access removed.', () => setIssued(null))
@@ -372,10 +374,10 @@ function InstitutionWorkspace({ accountId }) {
   const canCreate = Boolean(list?.can_create)
   const isPlatformStaff = Boolean(getAuthSession()?.isStaff)
 
-  const canLeaveInstitution = () => {
+  const canLeaveInstitution = async () => {
     if (working || scopeRef.current?.writePending()) return false
     if (modal === 'credentials') return false
-    return classroomExitGuardRef.current?.() !== false
+    return await classroomExitGuardRef.current?.() !== false
   }
 
   // POP is intercepted before a URL-driven tab, date or institution can
@@ -388,11 +390,18 @@ function InstitutionWorkspace({ accountId }) {
     ), [accountId, working, modal]))
   useEffect(() => {
     if (historyBlocker.state !== 'blocked') return
-    if (canLeaveInstitution()) historyBlocker.proceed()
-    else {
-      historyBlocker.reset()
-      if (modal === 'credentials') setCopyStatus('Select Done after saving or sharing the credentials securely.')
-    }
+    let current = true
+    Promise.resolve().then(async () => {
+      if (!current) return
+      const allowed = await canLeaveInstitution()
+      if (!current) return
+      if (allowed) historyBlocker.proceed()
+      else {
+        historyBlocker.reset()
+        if (modal === 'credentials') setCopyStatus('Select Done after saving or sharing the credentials securely.')
+      }
+    })
+    return () => { current = false }
   }, [historyBlocker])
 
   const dialogOpen = Boolean(modal)
@@ -441,9 +450,9 @@ function InstitutionWorkspace({ accountId }) {
     }
   }
 
-  function showTab(next) {
-    if (next === activeTab || !canLeaveInstitution()) return
-    setOpenClassroomSetup(false)
+  async function showTab(next, setup = false) {
+    if (next === activeTab || !await canLeaveInstitution()) return
+    setOpenClassroomSetup(setup)
     setModal(null)
     setError('')
     setSearchParams((previous) => {
@@ -458,8 +467,8 @@ function InstitutionWorkspace({ accountId }) {
     })
   }
 
-  function showOrganization(id) {
-    if (id === selectedId || !canLeaveInstitution()) return
+  async function showOrganization(id) {
+    if (id === selectedId || !await canLeaveInstitution()) return
     setModal(null)
     setSearchParams({
       org: id,
@@ -493,8 +502,8 @@ function InstitutionWorkspace({ accountId }) {
     setDelegatingCoordinator(false)
   }
 
-  function openTimetable(id) {
-    if (!canLeaveInstitution() || peopleWritesDisabled) return
+  async function openTimetable(id) {
+    if (!await canLeaveInstitution() || peopleWritesDisabled) return
     chooseClass(id)
     setOpenClassroomSetup(false)
     const next = classroomDestination(searchParams, 'schedule', id)
@@ -579,9 +588,7 @@ function InstitutionWorkspace({ accountId }) {
           <button type="button" className={secondary + ' mt-2'} disabled={working || refreshing}
             onClick={() => refresh()}>Retry institution records</button>
         </div> : null}
-        {notice ? <p role="status" className="mt-3 flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[13px] font-medium text-success-strong">
-          <CheckCircle2 className="shrink-0" size={16}/>{notice}
-          <button type="button" aria-label="Dismiss confirmation" onClick={() => setNotice('')} className="focus-ring ml-auto rounded p-2"><X size={16}/></button></p> : null}
+        <FeedbackToast message={notice} onDismiss={() => setNotice('')} />
         {loading ? <p role="status" className="mt-6 text-[13px] text-muted"><Loader2 size={16} className="mr-2 inline animate-spin"/> Loading your institutions…</p> : null}
 
         {unavailableOrganization ? <section role="alert" className="mt-5 rounded-xl border border-line bg-white p-5">
@@ -870,7 +877,7 @@ function InstitutionWorkspace({ accountId }) {
                         {['owner', 'coordinator'].includes(overview.role) && selectedClass.status === 'active' &&
                           <div className="flex flex-wrap gap-2">
                           <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => openTimetable(selectedClass.id)}>Timetable <ArrowRight size={15}/></button>
-                          <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => { setSelectedClassId(selectedClass.id); showTab('classroom'); setOpenClassroomSetup(true) }}>
+                          <button type="button" className={secondary} disabled={peopleWritesDisabled} onClick={() => { setSelectedClassId(selectedClass.id); showTab('classroom', true) }}>
                             <MonitorUp size={15}/> Prepare classroom
                           </button></div>}
                       </div>
@@ -1052,7 +1059,7 @@ function InstitutionWorkspace({ accountId }) {
                   <p className="mt-1 break-all font-mono text-[13px] font-semibold">{issued.password}</p>
                 </div>
                 <p className="text-[12px] text-muted">Give these details to {issued.name} securely. They must choose a new password when signing in. Select Done only after saving or sharing them securely.</p>
-                {copyStatus && <p role="status" className="text-[12px] text-muted">{copyStatus}</p>}
+                {copyStatus && <FeedbackToast message={copyStatus} tone="info" onDismiss={() => setCopyStatus('')} />}
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" className={secondary} onClick={copyCredentials}>
                     <ClipboardCopy size={14}/> Copy credentials

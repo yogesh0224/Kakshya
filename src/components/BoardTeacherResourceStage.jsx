@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/feedback.js'
 import { useCallback, useEffect, useState } from 'react'
 import { AnnotationLayer, PresenterToolbar } from '../pages/LiveTeachingPage'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
@@ -100,8 +101,8 @@ export default function BoardTeacherResourceStage({
   ), [modifyInk])
   const undo = useCallback(() => modifyInk(undoTemporaryStrokes), [modifyInk])
   const redo = useCallback(() => modifyInk(redoTemporaryStrokes), [modifyInk])
-  const clear = useCallback(() => {
-    if (!strokes.strokes.length || !window.confirm(
+  const clear = useCallback(async () => {
+    if (!strokes.strokes.length || !await confirmAction(
       'Clear annotations on this page? The change will be saved to Class Memory.',
     )) return
     modifyInk((state) => commitTemporaryStrokes(state, []))

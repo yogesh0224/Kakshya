@@ -1,3 +1,5 @@
+import FeedbackToast from './FeedbackToast'
+import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Check, ChevronDown, Plus, RefreshCw, X, Copy, Repeat2 } from 'lucide-react'
 import {
@@ -187,14 +189,14 @@ export default function WeeklyRoutinePanel({
     }))
   }
 
-  function changeRepeatMode(next) {
+  async function changeRepeatMode(next) {
     if (!draft || next === repeatMode) return
     if (next === 'daily') {
       const first = draft.weekdays.includes(selectedWeekday)
         ? selectedWeekday : draft.weekdays[0]
       const chosen = draft.periods.filter((item) => item.weekdays.includes(first))
       if (draft.periods.some((p) => !matchesDays(p.weekdays, draft.weekdays))
-        && !window.confirm(
+        && !await confirmAction(
           'Use one daily timetable for all selected days? Different weekday lessons will be replaced with the selected day.',
         )) return
       setDraft({ ...draft, periods: chosen.map((p) => ({ ...p, weekdays: [...draft.weekdays] })) })
@@ -219,9 +221,9 @@ export default function WeeklyRoutinePanel({
     if (!included.includes(selectedWeekday)) setSelectedWeekday(included[0])
   }
 
-  function copyWeekday() {
+  async function copyWeekday() {
     if (copySourceDay === selectedWeekday || !draft) return
-    if (!window.confirm('Replace ' + dayFullNames[selectedWeekday] +
+    if (!await confirmAction('Replace ' + dayFullNames[selectedWeekday] +
       ' periods with ' + dayFullNames[copySourceDay] + ' periods?')) return
     setDraft((current) => ({
       ...current,
@@ -333,7 +335,7 @@ export default function WeeklyRoutinePanel({
   }
 
   async function restoreOneDate(rule, change) {
-    if (!window.confirm('Restore the normal weekly timetable for ' + change.local_date + '?')) return
+    if (!await confirmAction('Restore the normal weekly timetable for ' + change.local_date + '?')) return
     setSaving(true); setError('')
     const result = await removeWeeklyDateChange(orgId, rule.id, change.local_date, change.revision)
     setSaving(false)
@@ -397,7 +399,7 @@ export default function WeeklyRoutinePanel({
   async function skip(event) {
     event.preventDefault()
     if (!skipId || saving) return
-    if (!window.confirm(
+    if (!await confirmAction(
       'Skip this class on ' + skipDate + '? The weekly timetable will remain unchanged. ' +
       'You can restore the class before its scheduled start.',
     )) return
@@ -430,7 +432,7 @@ export default function WeeklyRoutinePanel({
     </div>
 
     {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger-strong">{error}</p>}
-    {notice && <p role="status" className="mt-3 text-[13px] text-success-strong">{notice}</p>}
+    {notice && <FeedbackToast message={notice} onDismiss={() => setNotice('')} />}
     {loading && <p className="mt-4 text-[13px] text-muted"><RefreshCw className="mr-2 inline" size={14}/> Loading timetable…</p>}
 
     {!loading && !classRoutines.length && editor !== 'new' &&
