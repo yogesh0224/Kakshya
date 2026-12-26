@@ -1,16 +1,14 @@
+import '../styles/LiveTeaching.css'
 import { createPortal } from 'react-dom'
 import { boardPalmEraserRadius, smoothBoardInkPoints } from '../lib/inkStroke'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appendViewportSnapshot, buildViewportUpdates, currentMaterialVisit } from '../lib/viewportHistory'
 import {
-  CheckCircle2,
   BookOpen,
   PanelLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleAlert,
-  Database,
   Eraser,
   FileText,
   Hand,
@@ -19,7 +17,6 @@ import {
   Keyboard,
   Link2,
   Laptop,
-  Loader2,
   Maximize2,
   Minimize2,
   Mic,
@@ -243,7 +240,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
   navigationDisabled = false,
 }) {
   return (
-    <div className="hidden shrink-0 items-center gap-1 rounded-[9px] border border-[#E4E9F1] bg-[#F6F8FC] p-1 lg:flex" aria-label="Teaching workspace">
+    <div className="teaching-switches hidden lg:flex" role="group" aria-label="Teaching workspace">
       <button
         type="button"
         onClick={onToggleMaterials}
@@ -285,7 +282,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
         className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold text-[#475467] hover:bg-white"
       >
         <Keyboard size={15} aria-hidden="true" />
-        <span className="hidden xl:inline">Shortcuts</span>
+        <span className="hidden 2xl:inline">Shortcuts</span>
       </button>
     </div>
   )
@@ -319,11 +316,10 @@ export function ShortcutsHelpModal({ open, onClose }) {
             closeButtonRef.current?.focus()
           }
         }}
-        className="w-full max-w-[500px] rounded-[14px] bg-white p-5 shadow-[0_25px_65px_rgba(0,0,0,0.3)]">
+        className="teaching-help max-h-[90dvh] w-full max-w-[500px] overflow-y-auto rounded-[14px] bg-white p-5 shadow-panel">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 id="classroom-shortcuts-title" className="text-[18px] font-semibold text-ink">Classroom shortcuts</h2>
-            <p className="mt-1 text-[12px] text-muted">Navigate and teach without reaching for the toolbar.</p>
           </div>
           <button type="button" ref={closeButtonRef} onClick={onClose}
             className="focus-ring rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
@@ -338,7 +334,7 @@ export function ShortcutsHelpModal({ open, onClose }) {
           ))}
         </dl>
         <p className="mt-3 text-[11px] leading-5 text-muted">
-          Shortcuts are available only in In classroom mode. They pause while you type, open a modal, or read an image.
+          Shortcuts pause while typing, reading an image or using a dialog.
         </p>
       </div>
     </div>
@@ -377,26 +373,16 @@ export function LiveTopBar({
       }[connectionState]
 
   return (
-    <header className="flex shrink-0 flex-col gap-1 border-b border-[#E4E9F1] bg-white px-4 text-ink py-1.5 sm:h-16 sm:flex-row sm:items-center sm:gap-3 sm:px-5 sm:py-0">
+    <header className="teaching-bar border-b border-[#E4E9F1] bg-white px-4 text-ink">
       <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span
-            className={
-              'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.04em] ' +
-              (classroom ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger')
-            }
-          >
-            {classroom ? 'IN CLASS' : modeMeta.shortLabel.toUpperCase()}
-          </span>
-          <h1 className="truncate text-[14px] font-semibold" title={item.name}>{item.name}</h1>
-          <span className="ml-auto text-xs font-semibold tabular-nums text-muted sm:hidden">{formatDuration(elapsed)}</span>
-        </div>
-        {item.subject && item.subject !== 'No subject selected' ? (
-          <p className="mt-0.5 hidden truncate text-xs text-muted sm:block">{item.subject}</p>
-        ) : null}
+        <h1 className="truncate" title={item.name}>{item.name}</h1>
+        <p className="teaching-subject truncate">
+          {classroom ? 'In class' : modeMeta.shortLabel}
+          {item.subject && item.subject !== 'No subject selected' ? ' · ' + item.subject : ''}
+        </p>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-2 sm:ml-auto sm:gap-3">
+      <div className="teaching-actions">
         {classroom ? (
           <>
             <InPersonStageControls
@@ -411,9 +397,9 @@ export function LiveTopBar({
             />
             <button type="button" ref={focusButtonRef} onClick={onFocus}
               aria-label="Enter presentation focus"
-              className="focus-ring inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control border border-line bg-white px-2.5 text-xs font-semibold text-brand hover:bg-brand-soft sm:h-9"
-              title="Expand slides to full screen; keep annotation tools available (Esc to return)">
-              <Maximize2 size={16} aria-hidden="true" /> <span className="hidden min-[420px]:inline">Full screen</span>
+              className="teaching-full"
+              title="Full screen (Esc to return)">
+              <Maximize2 size={16} aria-hidden="true" /> <span className="hidden xl:inline">Full screen</span>
             </button>
           </>
         ) : null}
@@ -438,7 +424,7 @@ export function LiveTopBar({
           </span>
         ) : null}
 
-        <span className="hidden min-w-[58px] text-center text-xs font-semibold tabular-nums text-ink sm:block">
+        <span className="teaching-time" role="timer" aria-label="Elapsed time">
           {formatDuration(elapsed)}
         </span>
 
@@ -447,7 +433,7 @@ export function LiveTopBar({
           onClick={onEnd}
           disabled={!canEnd}
           title={canEnd ? 'End class' : 'Wait until the classroom recovery finishes'}
-          className="focus-ring h-10 shrink-0 whitespace-nowrap rounded-control bg-danger-strong px-3 text-xs font-semibold text-white transition-colors hover:bg-[#b42318] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9"
+          className="teaching-end bg-danger-strong text-white hover:bg-[#b42318] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {endLabel}
         </button>
@@ -469,7 +455,7 @@ export function DeskRail({
   mode,
   navigationDisabled = false,
   allowAddResources = true,
-  emptyResourceMessage = 'No materials in this lesson. Add a file or start with a whiteboard.',
+  emptyResourceMessage = 'No materials in this lesson.',
 }) {
   const resourceCount = resources.length
   const boardCount = boards.length
@@ -480,13 +466,7 @@ export function DeskRail({
       aria-label="Lesson materials and whiteboards"
       className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] text-ink lg:flex"
     >
-      <div className="shrink-0 border-b border-[#E9EDF4] bg-white px-4 pb-3 pt-4">
-        <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Lesson content</h2>
-        <p className="mt-1 text-[11px] text-muted">
-          {resourceCount} {resourceCount === 1 ? 'material' : 'materials'} · {boardCount} {boardCount === 1 ? 'board' : 'boards'}
-        </p>
-      </div>
-
+      <h2 className="sr-only">Lesson content</h2>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-5 pt-3">
         <section aria-labelledby="teaching-desk-material-heading">
           <div className="mb-2 flex min-w-0 items-center gap-2 px-2">
@@ -511,7 +491,7 @@ export function DeskRail({
           </div>
 
           {resourceCount === 0 ? (
-            <div className="mx-1 rounded-[9px] border border-dashed border-[#D8E2F0] bg-white px-3 py-3">
+            <div className="px-2 pb-3">
               <p className="text-[12px] font-medium leading-5 text-muted">
                 {emptyResourceMessage}
               </p>
@@ -556,11 +536,11 @@ export function DeskRail({
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={'block line-clamp-2 break-words text-[12px] font-semibold leading-[1.4] ' +
+                      <span className={'block line-clamp-2 break-words text-[13px] font-semibold leading-[1.4] ' +
                         (active ? 'text-[#174AB5]' : 'text-[#25344C]')}>
                         {displayName}
                       </span>
-                      <span className="mt-0.5 block text-[11px] leading-4 text-[#66758C]">
+                      <span className="mt-0.5 block text-[12px] leading-4 text-muted">
                         {kindLabel}
                         {resource.visibility === 'present-only' ? ' · Present only' : resource.visibility === 'class-visible' ? ' · Shared with class' : ''}
                         {resource.total > 1 ? ' · ' + position + '/' + resource.total : ''}
@@ -571,7 +551,6 @@ export function DeskRail({
                         </span>
                       ) : null}
                     </span>
-                    {active ? <CheckCircle2 size={15} className="shrink-0 text-brand" aria-hidden="true" /> : null}
                   </button>
                 )
               })}
@@ -635,15 +614,14 @@ export function DeskRail({
                       <Pencil size={15} strokeWidth={1.8} className={dark ? 'text-white' : 'text-[#42516A]'} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={'block truncate text-[12px] font-semibold ' +
+                      <span className={'block truncate text-[13px] font-semibold ' +
                         (active ? 'text-[#174AB5]' : 'text-[#25344C]')}>
                         {name}
                       </span>
-                      <span className="mt-0.5 block text-[11px] leading-4 text-[#66758C]">
+                      <span className="mt-0.5 block text-[12px] leading-4 text-muted">
                         Sheet {boardIndex + 1}
                       </span>
                     </span>
-                    {active ? <CheckCircle2 size={15} className="shrink-0 text-brand" aria-hidden="true" /> : null}
                   </button>
                 )
               })}
@@ -1162,64 +1140,41 @@ export function AnnotationLayer({
 }
 
 function AddResourceModal({ open, available, onClose, onAdd }) {
+  const dialogRef = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const dialog = dialogRef.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [open])
+
   if (!open) return null
-
   return (
-    <div className="live-overlay-enter fixed inset-0 z-[75] grid place-items-center bg-black/60 px-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="live-add-resource-title"
-        className="live-sheet-enter w-full max-w-[520px] rounded-[14px] border border-white/10 bg-[#101828] p-4 text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]"
-      >
-        <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Today’s Desk</p>
-        <h2 id="live-add-resource-title" className="mt-1 text-[18px] font-semibold">Add from Library</h2>
-        <p className="mt-1 text-[12px] leading-4 text-[#98A2B3]">
-          Add material without leaving the live class. Existing desk resources are hidden here.
-        </p>
-
-        <div className="mt-4 max-h-[340px] space-y-2 overflow-y-auto pr-1">
-          {available.length ? (
-            available.map((resource) => (
-              <div key={resource.id} className="flex items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.03] p-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
-                  {resource.type === 'slides' ? (
-                    <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
-                  ) : (
-                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12px] font-semibold text-white">{resource.name}</p>
-                  <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">
-                    {resource.typeLabel || resource.type} · {resource.subject || 'Unassigned'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onAdd(resource)}
-                  className="focus-ring h-8 shrink-0 rounded-[7px] bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong"
-                >
-                  Add
-                </button>
-              </div>
-            ))
-          ) : (
-            <div className="rounded-[10px] border border-dashed border-white/15 px-4 py-8 text-center text-[12px] text-[#98A2B3]">
-              Every Library resource is already on Today’s Desk.
-            </div>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="focus-ring mt-4 h-9 w-full rounded-control border border-white/10 text-[12px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
-        >
-          Close
-        </button>
+    <dialog ref={dialogRef} aria-labelledby="live-add-resource-title"
+      onCancel={onClose} className="teaching-library">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <h2 id="live-add-resource-title" className="text-lg font-semibold">Add from Library</h2>
+        <button type="button" onClick={onClose} className="min-h-10 text-sm font-semibold text-muted">Close</button>
       </div>
-    </div>
+      {available.length ? (
+        <ul className="divide-y divide-line overflow-y-auto">
+          {available.map(resource => (
+            <li key={resource.id} className="flex items-center gap-3 px-5 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-sm font-semibold">{resource.name}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {[resource.typeLabel || resource.type, resource.subject].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <button type="button" aria-label={'Add ' + resource.name} onClick={() => onAdd(resource)}
+                className="min-h-10 rounded-control px-3 text-sm font-semibold text-brand hover:bg-brand-soft">
+                Add
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="p-5 text-sm text-muted">No other materials available</p>}
+    </dialog>
   )
 }
 
@@ -1455,9 +1410,11 @@ export function PresenterToolbar({
             />
           </div>
         ) : null}
-        <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
-          {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
-        </p>
+        {(!memoryEligible || (!paged && !boardPaged && mode !== 'screen')) && (
+          <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
+            {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
+          </p>
+        )}
         {classroom && imageReadingAvailable && mode === 'resource' ? (
           <button
             type="button"
@@ -1477,7 +1434,7 @@ export function PresenterToolbar({
         : 'contents'}>
       <div className={boardDock ? 'board-ink-tools flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap' : focusMode ? 'flex min-w-max shrink-0 items-center gap-1.5' : 'lesson-tools ml-auto flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain whitespace-nowrap'}>
         {focusMode && !boardDock ? focusSurfaceControls : null}
-        <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+        <div role="group" aria-label="Annotation tools" className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
             <button
               key={id}
@@ -1505,7 +1462,7 @@ export function PresenterToolbar({
         {styleTrigger}
 
         {mode === 'resource' ? (
-          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+          <div role="group" aria-label="Document zoom" className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
             <button
               type="button"
               onClick={onZoomOut}
@@ -1549,7 +1506,7 @@ export function PresenterToolbar({
           </div>
         ) : null}
 
-        <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+        <div role="group" aria-label="Edit annotations" className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           <button
             type="button"
             onClick={onUndo}
@@ -1878,6 +1835,9 @@ function ControlDock({
   camOn,
   mode,
   communicationEnabled,
+  hasMaterials,
+  navigationDisabled,
+  onAddMaterial,
   onMic,
   onCam,
   onPresent,
@@ -1890,7 +1850,7 @@ function ControlDock({
 
   return (
     <div className="live-dock-enter pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-      <div className="pointer-events-auto flex items-center gap-1 rounded-[14px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.34)] backdrop-blur">
+      <div data-lesson-dock={communicationEnabled ? undefined : ''} className="pointer-events-auto flex items-center gap-1 rounded-[14px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.34)] backdrop-blur">
         {communicationEnabled ? (
           <>
             <button
@@ -1915,11 +1875,18 @@ function ControlDock({
           </>
         ) : null}
 
+        {onAddMaterial && (
+          <button type="button" aria-label="Add lesson material" onClick={onAddMaterial} disabled={navigationDisabled}>
+            <Plus size={16} aria-hidden="true" /> Add
+          </button>
+        )}
         {modes.map(({ id, label, icon: Icon, active, onClick }) => (
           <button
             key={id}
             type="button"
             onClick={onClick}
+            disabled={navigationDisabled || (id === 'present' && !hasMaterials)}
+            aria-label={label}
             aria-pressed={active}
             className={
               'focus-ring flex h-11 min-w-[58px] flex-col items-center justify-center rounded-[9px] px-2 text-[12px] font-medium transition-all ' +
@@ -3865,7 +3832,7 @@ function LiveTeachingPage() {
     ) : null
 
   return (
-    <div ref={focusRootRef} className="live-room-enter flex h-screen supports-[height:100dvh]:h-dvh w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
+    <div ref={focusRootRef} className="teaching-room live-room-enter flex h-screen supports-[height:100dvh]:h-dvh w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {!(presentationFocus && classroomTeaching) ? <LiveTopBar
           item={item}
@@ -3930,6 +3897,7 @@ function LiveTeachingPage() {
           activeBoardId={activeBoardId}
           onWhiteboard={openWhiteboard}
           onAddWhiteboard={addWhiteboard}
+          allowAddResources={!serverBacked}
           onAddResource={() => setResourceModalOpen(true)}
           mode={mode}
           navigationDisabled={!stageNavigationReady}
@@ -4253,6 +4221,9 @@ function LiveTeachingPage() {
         camOn={camOn}
         mode={mode}
         communicationEnabled={!classroomTeaching}
+        navigationDisabled={!stageNavigationReady}
+        hasMaterials={resources.length > 0}
+        onAddMaterial={classroomTeaching && !serverBacked ? () => setResourceModalOpen(true) : undefined}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => { if (stageNavigationReady) showPresentation() }}
