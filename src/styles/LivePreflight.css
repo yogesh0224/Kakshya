@@ -1,0 +1,164 @@
+.lesson-prep.ui-page {
+  container: lesson / inline-size;
+  --prep-ease: cubic-bezier(.22,.8,.2,1);
+  padding-top: 10px;
+  overflow-wrap: anywhere;
+  color: var(--ui-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.prep-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-muted);
+}
+.prep-back svg { flex: none; }
+.prep-history { margin-top: 6px; color: var(--ui-muted); }
+.prep-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-top: 20px;
+}
+.prep-panel {
+  --gutter: clamp(16px, 3cqi, 20px);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  min-width: 0;
+}
+.prep-panel h2 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+.prep-heading, .prep-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding-inline: var(--gutter);
+  border-bottom: 1px solid var(--ui-line);
+}
+.prep-heading { min-height: 60px; padding-block: 8px; }
+.prep-heading a, .prep-count button, .prep-message button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--ui-brand);
+  font-size: 13px;
+  font-weight: 600;
+}
+.prep-count {
+  background: var(--ui-subtle);
+  color: var(--ui-muted);
+  font-size: 13px;
+  min-height: 42px;
+}
+.prep-message { padding: 20px var(--gutter); }
+.prep-list {
+  max-height: clamp(220px, 46dvh, 510px);
+  overflow-y: auto;
+  border-radius: 0 0 14px 14px;
+}
+.prep-resource {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px var(--gutter);
+  text-align: left;
+}
+.prep-resource + .prep-resource { border-top: 1px solid var(--ui-line); }
+.prep-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 6px;
+  color: white;
+  background: var(--ui-surface);
+}
+.prep-check svg { opacity: 0; transform: scale(.8); }
+.prep-resource[aria-pressed="true"] .prep-check {
+  background: var(--ui-brand);
+  border-color: var(--ui-brand);
+}
+.prep-resource[aria-pressed="true"] .prep-check svg { opacity: 1; transform: scale(1); }
+.lesson-prep details ol { max-height: 38dvh; overflow-y: auto; }
+.lesson-prep details button { width: 40px; height: 40px; }
+.prep-summary {
+  padding: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 6px;
+  font-size: 13px;
+}
+.prep-preview {
+  margin: 2px 0 6px;
+  font-size: 14px;
+  font-weight: 500;
+  max-height: 8em;
+  overflow-y: auto;
+}
+.prep-start {
+  margin-top: 10px;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-brand);
+  color: white;
+  font-weight: 600;
+  font-size: 15px;
+}
+.prep-start:disabled { background: #e4e9f0; color: #48566d; cursor: not-allowed; }
+.prep-start[aria-busy="true"] { background: #174fc4; color: white; cursor: wait; }
+.lesson-prep :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.lesson-prep .prep-resource:focus-visible { outline-offset: -3px; }
+@container lesson (min-width: 50rem) {
+  .prep-layout { grid-template-columns: minmax(0, 1fr) clamp(320px, 32cqi, 360px); gap: 20px; }
+  .prep-summary { position: sticky; top: 88px; }
+}
+@media (hover: hover) {
+  .prep-resource:enabled:hover { background: var(--ui-subtle); }
+  .prep-back:hover { color: var(--ui-brand); }
+  .prep-start:enabled:hover { background: #004eeb; }
+  :is(.prep-count, .prep-heading, .prep-message) :is(a,button:enabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@keyframes prep-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .lesson-prep {
+    animation: prep-enter 180ms var(--prep-ease);
+  }
+  html:not([data-reduced-motion="true"]) .lesson-prep :is(button, a, .prep-check, .prep-check svg, summary svg) {
+    transition: color 180ms var(--prep-ease), background-color 180ms var(--prep-ease),
+      border-color 180ms var(--prep-ease), opacity 110ms var(--prep-ease), transform 110ms var(--prep-ease);
+  }
+  html:not([data-reduced-motion="true"]) .lesson-prep :is(.prep-start,li button):enabled:active {
+    transform: scale(.98);
+  }
+  html:not([data-reduced-motion="true"]) .prep-resource:enabled:active .prep-check {
+    transform: scale(.92);
+  }
+}
