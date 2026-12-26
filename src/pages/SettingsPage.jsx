@@ -1,14 +1,7 @@
 import FeedbackToast from '../components/FeedbackToast'
 import { useMemo, useState } from 'react'
-import {
-  BellRing,
-  Download,
-  ShieldCheck,
-  Video,
-} from 'lucide-react'
 import SettingsShell from '../components/SettingsShell'
 import SecuritySettings from '../components/SecuritySettings'
-import { Link } from 'react-router-dom'
 import { getAuthSession, updateCurrentAccountProfile } from '../lib/localAuth'
 import { updateKakshyaProfile, resendKakshyaEmailVerification } from '../lib/authenticateApi'
 import { useLocale } from '../lib/localization'
@@ -19,45 +12,21 @@ import {
   saveProfile,
 } from '../lib/localSettings'
 
-function Toggle({ checked, onChange, label }) {
+function PreferenceRow({ title, checked, onChange }) {
   return (
-    <button
-      type="button"
-      onClick={() => onChange(!checked)}
-      aria-pressed={checked}
-      aria-label={label}
-      className={'focus-ring relative h-10 w-14 shrink-0 rounded-full transition-colors ' + (checked ? 'bg-success' : 'bg-[#D0D5DD]')}
-    >
-      <span className={'absolute top-2 h-6 w-6 rounded-full bg-white shadow-sm transition-all ' + (checked ? 'left-7' : 'left-1')} />
+    <button type="button" className="settings-toggle text-ink" aria-pressed={checked}
+      onClick={() => onChange(!checked)}>
+      {title}
+      <span className="settings-track" aria-hidden="true" />
     </button>
   )
 }
 
-function PreferenceRow({ title, detail, checked, onChange }) {
+function PreferenceGroup({ title, children }) {
   return (
-    <div className="flex min-h-[70px] items-center gap-4 border-b border-line py-3 last:border-b-0">
-      <div className="min-w-0 flex-1">
-        <p className="ui-label text-ink">{title}</p>
-        <p className="mt-0.5 ui-meta text-muted">{detail}</p>
-      </div>
-      <Toggle checked={checked} onChange={onChange} label={title} />
-    </div>
-  )
-}
-
-function PreferenceGroup({ icon: Icon, title, detail, children }) {
-  return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-      <div className="flex items-start gap-3 border-b border-line px-4 py-3.5">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
-          <Icon size={16.5} strokeWidth={1.8} aria-hidden="true" />
-        </span>
-        <div>
-          <h2 className="ui-panel-title text-ink">{title}</h2>
-          <p className="mt-0.5 ui-meta text-muted">{detail}</p>
-        </div>
-      </div>
-      <div className="px-4">{children}</div>
+    <section className="settings-group">
+      <h2 className="text-ink">{title}</h2>
+      <div className="divide-y divide-line">{children}</div>
     </section>
   )
 }
@@ -73,7 +42,9 @@ function ProfileSettings({ role }) {
   const [error, setError] = useState('')
   const [errorField, setErrorField] = useState('')
 
-  const [busy, setBusy] = useState(false)
+  const [action, setAction] = useState('')
+  const busy = Boolean(action)
+  const [saved, setSaved] = useState(initial)
   const [currentPassword, setCurrentPassword] = useState('')
   const [confirmedEmail, setConfirmedEmail] = useState(() => getAuthSession()?.email || initial.email)
   const [emailVerified, setEmailVerified] = useState(() => Boolean(getAuthSession()?.emailVerified))
@@ -81,19 +52,31 @@ function ProfileSettings({ role }) {
   const isDjango = role === 'account' && getAuthSession()?.authSource === 'django'
   const emailChanged = isDjango && email.trim().toLowerCase() !== String(confirmedEmail || '').toLowerCase()
 
+  const changed = name.trim() !== saved.name || email.trim() !== saved.email ||
+    phone.trim() !== saved.phone || institution.trim() !== saved.institution
+
+  function markSaved({ name, email, phone, institution }) {
+    const profile = { name, email, phone, institution }
+    setSaved(profile)
+    setName(profile.name)
+    setEmail(profile.email)
+    setPhone(profile.phone)
+    setInstitution(profile.institution)
+  }
+
   async function save(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !changed) return
     setMessage('')
     setError('')
     setErrorField('')
     if (!name.trim()) { setErrorField('name'); setError('Enter your name before saving.'); return }
-    setBusy(true)
+    setAction('save')
     try {
       if (isDjango) {
         const result = await updateKakshyaProfile({
           name: name.trim(), email: email.trim(), phone: phone.trim(),
-          institution: institution.trim(), currentPassword,
+          institution: institution.trim(), currentPassword: emailChanged ? currentPassword : '',
         })
         if (!result.ok) {
           setErrorField(result.field || '')
@@ -101,13 +84,13 @@ function ProfileSettings({ role }) {
           return
         }
         setConfirmedEmail(result.session.email || '')
-        setEmail(result.session.email || '')
+        markSaved(result.session)
         setPendingEmail(result.session.pendingEmail || '')
         setEmailVerified(Boolean(result.session.emailVerified))
         setCurrentPassword('')
-        setMessage(result.session.pendingEmail
-          ? 'Profile saved. Check the new email inbox to confirm the address change. Your old sign-in email remains active.'
-          : 'Saved to your Kakshya account. Changes will appear on other devices.')
+        setMessage(emailChanged && result.session.pendingEmail
+          ? 'Profile saved. Check your new inbox for the verification link.'
+          : 'Profile saved.')
         return
       }
       if (role === 'account') {
@@ -117,149 +100,87 @@ function ProfileSettings({ role }) {
       } else {
         saveProfile(role, { name: name.trim(), email: email.trim(), phone: phone.trim(), institution: institution.trim() })
       }
+      markSaved({ name: name.trim(), email: email.trim(), phone: phone.trim(), institution: institution.trim() })
       setMessage('Profile saved on this device.')
-    } finally { setBusy(false) }
+    } catch {
+      setError('Could not save all changes on this device.')
+    } finally { setAction('') }
   }
 
   async function resendVerification() {
     if (busy) return
     setError('')
     setMessage('')
-    setBusy(true)
+    setErrorField('')
+    setAction('verify')
     const result = await resendKakshyaEmailVerification({ email: pendingEmail || confirmedEmail })
-    setBusy(false)
+    setAction('')
     if (!result.ok) { setError(result.error); return }
-    setMessage('If verification is still required, check your inbox for a link (resend limits apply).')
+    setMessage('Check your inbox for a verification link.')
   }
 
   return (
-    <form onSubmit={save}>
+    <form onSubmit={save} className="settings-panel settings-view">
       <FeedbackToast message={error || message} tone={error ? 'error' : 'success'}
         onDismiss={() => { setErrorField(''); setError(''); setMessage('') }} />
-
-      <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+      <h2 className="ui-section-title text-ink">Personal details</h2>
+      <fieldset className="settings-fields" disabled={busy}>
+        <label>
+          <span className="ui-field-label">Full name</span>
+          <input required autoComplete="name" value={name} aria-invalid={errorField === 'name'}
+            onChange={event => { setName(event.target.value); setError(''); setErrorField('') }} />
+        </label>
         <div>
-          <h2 className="ui-panel-title text-ink">{t('settings.profile')}</h2>
-          <p className="mt-1 ui-body-sm text-muted">
-            The name and contact details connected to your Kakshya account.
-          </p>
-        </div>
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label className="block sm:col-span-2">
-            <span className="ui-field-label">Name *</span>
-            <input
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value)
-                if (error) setError('')
-                setErrorField('')
-              }}
-              aria-invalid={errorField === 'name'}
-              className="ui-control ui-control-md focus-ring w-full"
-              required
-            />
-          </label>
-
-          <label className="block sm:col-span-2">
+          <label>
             <span className="ui-field-label">Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => {
+            <input type="email" autoComplete="email" value={email} aria-invalid={errorField === 'email'}
+              onChange={event => {
                 setEmail(event.target.value)
-                if (error) setError('')
+                setCurrentPassword('')
+                setError('')
                 setErrorField('')
-              }}
-              aria-invalid={errorField === 'email'}
-              placeholder="Optional for managed learner accounts"
-              className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
-            />
-            <span className="ui-field-help">Your current sign-in email is unchanged until a new address is verified.</span>
-            {isDjango && confirmedEmail ? (
-              <span className="mt-2 block text-[12px] text-muted">
-                {emailVerified ? 'Email ownership verified.' : 'Email ownership is not yet verified for this account.'}
-              </span>
-            ) : null}
-            {isDjango && pendingEmail ? (
-              <span role="status" className="mt-2 block text-[12px] text-brand">
-                Verification pending for {pendingEmail}. Your existing sign-in address remains active.
-              </span>
-            ) : null}
+              }} />
           </label>
-
-          <label className="block">
-            <span className="ui-field-label">Phone</span>
-            <input
-              value={phone}
-              onChange={(event) => { setPhone(event.target.value); setErrorField(''); setError('') }}
-              aria-invalid={errorField === 'phone'}
-              placeholder="Optional"
-              className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
-            />
-          </label>
-
-          <label className="block">
-            <span className="ui-field-label">Institution</span>
-            <input
-              value={institution}
-              onChange={(event) => { setInstitution(event.target.value); setErrorField(''); setError('') }}
-              aria-invalid={errorField === 'institution'}
-              placeholder="Optional"
-              className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
-            />
-          </label>
+          {isDjango && !emailChanged && (pendingEmail || confirmedEmail) && (
+            <div className="settings-verification text-muted">
+              <span role="status">{pendingEmail ? 'Pending verification · ' + pendingEmail :
+                emailVerified ? 'Verified' : 'Unverified'}</span>
+              {(pendingEmail || !emailVerified) && (
+                <button type="button" onClick={resendVerification} className="font-semibold text-brand">
+                  {action === 'verify' ? 'Sending…' : pendingEmail ? 'Resend link' : 'Verify email'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
-
-        {emailChanged ? (
-          <label className="mt-4 block max-w-[420px]">
-            <span className="ui-field-label">Current password to change email *</span>
-            <input type="password" autoComplete="current-password" value={currentPassword}
-              onChange={(event) => { setCurrentPassword(event.target.value); setErrorField(''); setError('') }}
-              aria-invalid={errorField === 'current_password'}
-              className="ui-control ui-control-md focus-ring w-full" required />
-            <span className="ui-field-help">Changing the sign-in email requires your current password.</span>
+        {emailChanged && (
+          <label className="settings-wide">
+            <span className="ui-field-label">Current password</span>
+            <input type="password" autoComplete="current-password" value={currentPassword} required
+              onChange={event => { setCurrentPassword(event.target.value); setErrorField(''); setError('') }}
+              aria-invalid={errorField === 'current_password'} aria-describedby="email-change-note" />
+            <span id="email-change-note" className="ui-field-help">Your sign-in email stays the same until you verify the new address.</span>
           </label>
-        ) : null}
-        {isDjango && (pendingEmail || (confirmedEmail && !emailVerified)) ? (
-          <button
-            type="button"
-            onClick={resendVerification}
-            disabled={busy}
-            className="focus-ring mt-3 min-h-10 rounded-[9px] border border-brand/30 px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-50"
-          >
-            {busy ? 'Requesting…' : pendingEmail ? 'Resend new-email verification' : 'Verify my current email'}
-          </button>
-        ) : null}
-        {isDjango ? <p className="mt-3 text-[12px] text-muted">Name, email, phone and institution are synced to your Kakshya account. Notification, live-class, and accessibility preferences remain device-specific.</p> : null}
-        <div className="mt-5 flex justify-end border-t border-line pt-4">
-          <button
-            type="submit"
-            disabled={!name.trim() || busy || (emailChanged && !currentPassword)}
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-[#E4E7EC] disabled:bg-[#E4E7EC] disabled:text-muted"
-          >
-            {busy ? 'Saving…' : t('settings.saveChanges')}
-          </button>
-        </div>
-      </section>
-
-      <section className="mt-4 rounded-panel border border-line bg-surface p-4 shadow-panel">
-        <div className="flex items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-success-soft text-success">
-            <ShieldCheck size={16.5} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="ui-panel-title text-ink">Sign-in & security</h2>
-            <p className="mt-1 ui-body-sm text-muted">
-              Manage your password and sign out when using a shared device.
-            </p>
-            <Link to="/settings/security"
-              className="focus-ring mt-3 inline-flex min-h-10 items-center rounded-control border border-line bg-white px-3 ui-label font-semibold text-brand hover:bg-brand-soft">
-              Open security settings
-            </Link>
-          </div>
-        </div>
-      </section>
+        )}
+        <label>
+          <span className="ui-field-label">Phone</span>
+          <input type="tel" autoComplete="tel" value={phone} placeholder="Optional"
+            aria-invalid={errorField === 'phone'}
+            onChange={event => { setPhone(event.target.value); setErrorField(''); setError('') }} />
+        </label>
+        <label>
+          <span className="ui-field-label">Institution</span>
+          <input autoComplete="organization" value={institution} placeholder="Optional"
+            aria-invalid={errorField === 'institution'}
+            onChange={event => { setInstitution(event.target.value); setErrorField(''); setError('') }} />
+        </label>
+      </fieldset>
+      <div className="settings-actions border-line">
+        <button type="submit" className="settings-primary bg-brand text-white hover:bg-brand-strong"
+          disabled={!changed || !name.trim() || busy || (emailChanged && !currentPassword)}>
+          {action === 'save' ? 'Saving…' : t('settings.saveChanges')}
+        </button>
+      </div>
     </form>
   )
 }
@@ -267,6 +188,7 @@ function ProfileSettings({ role }) {
 function PreferencesSettings({ role }) {
   const initial = useMemo(() => getPreferences(role), [role])
   const [preferences, setPreferences] = useState(initial)
+  const [error, setError] = useState('')
 
   function patch(group, key, value) {
     const next = {
@@ -276,85 +198,68 @@ function PreferencesSettings({ role }) {
         [key]: value,
       },
     }
-    setPreferences(next)
-    savePreferences(role, next)
+    try {
+      setPreferences(savePreferences(role, next))
+      setError('')
+    } catch {
+      setError('Could not save preferences in this browser.')
+    }
   }
 
   return (
-    <div>
-      <p className="mb-3 ui-meta text-muted">Preferences save in this browser for this account. They are not synced to another device.</p>
-
-      <div className="space-y-4">
-      <PreferenceGroup
-        icon={BellRing}
-        title="Notifications"
-        detail="Choose which class updates should reach your account."
-      >
+    <div className="settings-panel settings-view settings-preferences">
+      <FeedbackToast tone="error" message={error} onDismiss={() => setError('')} />
+      <PreferenceGroup title="Notifications">
         <PreferenceRow
           title="Class reminders"
-          detail="Upcoming classes and live-session reminders."
           checked={preferences.notifications.classReminders}
           onChange={(value) => patch('notifications', 'classReminders', value)}
         />
         <PreferenceRow
           title="Resource updates"
-          detail="New or updated material shared by your classes."
           checked={preferences.notifications.resourceUpdates}
           onChange={(value) => patch('notifications', 'resourceUpdates', value)}
         />
       </PreferenceGroup>
 
-      <PreferenceGroup
-        icon={Video}
-        title="Live class defaults"
-        detail="Starting choices for preflight. You can still change them before joining."
-      >
+      <PreferenceGroup title="Live class defaults">
         <PreferenceRow
-          title="Microphone on"
-          detail="Begin preflight with your microphone enabled."
+          title="Start with microphone on"
           checked={preferences.live.microphoneOn}
           onChange={(value) => patch('live', 'microphoneOn', value)}
         />
         <PreferenceRow
-          title="Camera on"
-          detail="Begin preflight with camera enabled. Camera remains optional."
+          title="Start with camera on"
           checked={preferences.live.cameraOn}
           onChange={(value) => patch('live', 'cameraOn', value)}
         />
         <PreferenceRow
           title="Automatic low-bandwidth mode"
-          detail="Reduce video quality before audio or teaching material."
           checked={preferences.live.lowBandwidthAuto}
           onChange={(value) => patch('live', 'lowBandwidthAuto', value)}
         />
       </PreferenceGroup>
 
-      <PreferenceGroup
-        icon={Download}
-        title="Data & accessibility"
-        detail="Control offline updates and interface movement."
-      >
+      <PreferenceGroup title="Data & accessibility">
         <PreferenceRow
           title="Ask before updating offline files"
-          detail="Avoid unexpected data use when a newer resource is available."
           checked={preferences.downloads.askBeforeUpdates}
           onChange={(value) => patch('downloads', 'askBeforeUpdates', value)}
         />
         <PreferenceRow
           title="Reduce motion"
-          detail="Keep state changes immediate and remove most interface movement."
           checked={preferences.accessibility.reducedMotion}
           onChange={(value) => patch('accessibility', 'reducedMotion', value)}
         />
       </PreferenceGroup>
-      </div>
+      <p className="ui-meta text-muted">Preferences save in this browser for this account and are not synced to another device.</p>
     </div>
   )
 }
 
 function SettingsPage({ role = 'account', section = 'profile' }) {
   return (
-    <SettingsShell role={role}>
+    <SettingsShell>
       {section === 'security' ? (
         <SecuritySettings />
       ) : section === 'preferences' ? (

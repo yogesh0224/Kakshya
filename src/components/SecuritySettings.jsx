@@ -1,7 +1,7 @@
 import FeedbackToast from './FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import { useState } from 'react'
-import { Check, Eye, EyeOff, KeyRound, LogOut, ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { changeKakshyaPassword, requestKakshya } from '../lib/authenticateApi'
 import { clearAuthenticatedSession, getAuthSession } from '../lib/localAuth'
@@ -13,9 +13,9 @@ function PasswordField({ id, label, value, onChange, autoComplete, describedBy }
   const [visible, setVisible] = useState(false)
 
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-[14px] font-semibold text-ink">{label}</label>
-      <div className="relative">
+    <div className="min-w-0">
+      <label htmlFor={id} className="ui-field-label">{label}</label>
+      <div className="settings-password">
         <input
           id={id}
           name={id}
@@ -26,14 +26,14 @@ function PasswordField({ id, label, value, onChange, autoComplete, describedBy }
           aria-describedby={describedBy}
           spellCheck={false}
           required
-          className="focus-ring block min-h-12 w-full rounded-[10px] border border-line-strong bg-white px-3.5 pr-12 text-[15px] text-ink outline-none transition-colors focus:border-brand"
+          className="min-w-0"
         />
         <button
           type="button"
           aria-label={visible ? 'Hide ' + label.toLowerCase() : 'Show ' + label.toLowerCase()}
           aria-pressed={visible}
           onClick={() => setVisible((current) => !current)}
-          className="focus-ring absolute inset-y-1 right-1 grid w-10 place-items-center rounded-[8px] text-muted hover:bg-subtle hover:text-ink"
+          className="grid h-11 w-11 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-ink"
         >
           {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </button>
@@ -89,7 +89,7 @@ export default function SecuritySettings() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      setNotice({ type: 'success', text: 'Password changed successfully. You are still signed in on this device.' })
+      setNotice({ type: 'success', text: 'Password changed. You’re still signed in.' })
     } catch {
       setNotice({ type: 'error', text: 'Could not reach Kakshya. No password change was confirmed.' })
     } finally {
@@ -133,131 +133,80 @@ export default function SecuritySettings() {
       : { type: 'error', text: 'Some browser copies could not be cleared. Check your browser storage permissions.' })
   }
 
-  const hasEnoughCharacters = newPassword.length >= 8
-  const differsFromCurrent = Boolean(newPassword && currentPassword && newPassword !== currentPassword)
-  const passwordsMatch = Boolean(confirmPassword && newPassword === confirmPassword)
+  const mismatch = Boolean(confirmPassword && newPassword !== confirmPassword)
+  const reused = Boolean(newPassword && currentPassword === newPassword)
 
   return (
-    <div className="mx-auto w-full max-w-[680px] space-y-5">
-      <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-        <div className="border-b border-line px-5 py-5 sm:px-7">
-          <div className="flex items-start gap-3.5">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
-              <KeyRound size={20} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-ink">Change password</h2>
-              <p className="mt-1 text-[13px] leading-5 text-muted">
-                Secure your account with a password you don't use anywhere else.
-              </p>
-            </div>
-          </div>
-        </div>
-
+    <div className="settings-view space-y-4">
+      <section className="settings-panel">
+        <h2 className="ui-section-title text-ink">Change password</h2>
         {serverAccount ? (
-          <form onSubmit={changePassword} className="px-5 py-6 sm:px-7">
-            <div className="max-w-[500px] space-y-5">
-              <PasswordField id="current-password" label="Current password"
-                value={currentPassword} onChange={(value) => updatePassword(setCurrentPassword, value)}
-                autoComplete="current-password" />
-
-              <div className="border-t border-line pt-5">
-                <PasswordField id="new-password" label="New password"
-                  value={newPassword} onChange={(value) => updatePassword(setNewPassword, value)}
-                  autoComplete="new-password" describedBy="new-password-guidance" />
-                <div id="new-password-guidance" className="mt-3 space-y-1.5 text-[12px] leading-5 text-muted">
-                  <p className="font-medium text-[#526077]">Your new password should be:</p>
-                  <p className="flex items-center gap-2">
-                    <Check size={14} className={hasEnoughCharacters ? 'text-success' : 'text-muted'} aria-hidden="true" />
-                    <span>At least 8 characters{hasEnoughCharacters ? ' — met' : ''}</span>
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <Check size={14} className={differsFromCurrent ? 'text-success' : 'text-muted'} aria-hidden="true" />
-                    <span>Different from your current password{differsFromCurrent ? ' — met' : ''}</span>
-                  </p>
-                  <p>Additional server password rules may apply.</p>
-                </div>
+          <form onSubmit={changePassword}>
+            <fieldset className="settings-fields" disabled={busy || signingOut}>
+              <div className="settings-wide">
+                <PasswordField id="current-password" label="Current password"
+                  value={currentPassword} onChange={value => updatePassword(setCurrentPassword, value)}
+                  autoComplete="current-password" />
               </div>
-
               <div>
-                <PasswordField id="confirm-password" label="Confirm new password"
-                  value={confirmPassword} onChange={(value) => updatePassword(setConfirmPassword, value)}
-                  autoComplete="new-password" describedBy="confirm-password-guidance" />
-                <p id="confirm-password-guidance" className={
-                  'mt-2 text-[12px] leading-5 ' +
-                  (confirmPassword && !passwordsMatch ? 'text-danger' : 'text-muted')
-                }>
-                  {confirmPassword
-                    ? passwordsMatch ? 'Passwords match.' : 'Your confirmation does not match yet.'
-                    : 'Re-enter your new password to confirm it.'}
+                <PasswordField id="new-password" label="New password"
+                  value={newPassword} onChange={value => updatePassword(setNewPassword, value)}
+                  autoComplete="new-password" describedBy="new-password-guidance" />
+                <p id="new-password-guidance" className={'mt-1 ui-meta ' + (reused ? 'text-danger' : 'text-muted')}>
+                  {reused ? 'Choose a different password.' : 'At least 8 characters'}
                 </p>
               </div>
-
-              <FeedbackToast message={notice.text} tone={notice.type} onDismiss={() => setNotice({ type: '', text: '' })} />
-
-              <div className="border-t border-line pt-5">
-                <button
-                  type="submit"
-                  disabled={busy || signingOut || !currentPassword || !newPassword || !confirmPassword}
-                  className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[9px] border border-brand bg-brand px-5 text-[14px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-muted sm:w-auto"
-                >
-                  <ShieldCheck size={17} aria-hidden="true" />
-                  {busy ? 'Saving new password…' : 'Save new password'}
-                </button>
-                <p className="mt-2.5 text-[12px] text-muted">You'll remain signed in after updating your password.</p>
+              <div>
+                <PasswordField id="confirm-password" label="Confirm new password"
+                  value={confirmPassword} onChange={value => updatePassword(setConfirmPassword, value)}
+                  autoComplete="new-password" describedBy="confirm-password-guidance" />
+                <p id="confirm-password-guidance" aria-live="polite"
+                  className={'mt-1 ui-meta ' + (mismatch ? 'text-danger' : 'text-success-strong')}>
+                  {confirmPassword && (mismatch ? 'Passwords don’t match.' : 'Passwords match.')}
+                </p>
               </div>
+            </fieldset>
+            <FeedbackToast message={notice.text} tone={notice.type} onDismiss={() => setNotice({ type: '', text: '' })} />
+            <div className="settings-actions border-line">
+              <button type="submit" className="settings-primary bg-brand text-white hover:bg-brand-strong"
+                disabled={busy || signingOut || !currentPassword || newPassword.length < 8 || !confirmPassword || reused || mismatch}>
+                {busy ? 'Saving…' : 'Save new password'}
+              </button>
             </div>
           </form>
         ) : (
-          <div role="note" className="px-5 py-6 text-[13px] leading-6 text-muted sm:px-7">
-            Password changes are only available for verified Kakshya server accounts.
-            This local/demo session does not offer a secure server-backed password change.
-          </div>
+          <p className="mt-3 ui-body-sm text-muted">Password changes are unavailable for local accounts.</p>
         )}
       </section>
 
-      <section className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-7">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-subtle text-[#526077]">
-              <LogOut size={18} aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-[15px] font-semibold text-ink">Sign out of this device</h2>
-              <p className="mt-1 max-w-[360px] text-[13px] leading-5 text-muted">
-                Signing out clears account access and cached server materials, but intentionally preserves unsaved local teaching recovery copies.
-              </p>
-            </div>
+      <div className="settings-panel settings-device divide-y divide-line">
+        <section>
+          <div>
+            <h2 className="text-ink">Sign out of this device</h2>
+            <p className="mt-1 ui-meta text-muted">Cached materials are cleared. Local teaching drafts stay on this device.</p>
           </div>
-          <button
-            type="button"
-            onClick={signOut}
-            disabled={signingOut || busy}
-            className="focus-ring inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-2 self-start rounded-[9px] border border-line-strong bg-white px-4 text-[13px] font-semibold text-[#42516A] hover:bg-subtle disabled:cursor-wait disabled:opacity-60 sm:w-auto sm:self-center"
-          >
-            <LogOut size={16} aria-hidden="true" />
+          <button type="button" onClick={signOut} disabled={signingOut || busy}
+            className="border border-line-strong text-ink hover:bg-subtle">
             {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
-        </div>
-        {signOutError ? (
-          <p role="alert" className="mt-4 rounded-[9px] border border-danger/20 bg-danger-soft p-3 text-[13px] text-danger">
-            {signOutError}
-          </p>
-        ) : null}
-      </section>
-
-      {serverAccount && <section className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-7">
-        <h2 className="text-[15px] font-semibold text-ink">Shared-device privacy</h2>
-        <p className="mt-2 text-[13px] leading-5 text-muted">
-          Local teaching drafts and emergency recovery copies can contain unsaved handwriting or private lesson pages.
-          Signing out does not delete these copies. Download anything you need before clearing them on a shared computer.
-        </p>
-        <button type="button" onClick={clearLocalTeachingData} disabled={signingOut || busy}
-          className="focus-ring mt-4 min-h-10 rounded-lg border border-danger/30 bg-white px-4 text-[13px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50">
-          Remove my local teaching copies
-        </button>
-        <FeedbackToast message={privacyNotice.text} tone={privacyNotice.type} onDismiss={() => setPrivacyNotice({ type: '', text: '' })} />
-      </section>}
+        </section>
+        {serverAccount && (
+          <section>
+            <div>
+              <h2 className="text-ink">Local teaching copies</h2>
+              <p className="mt-1 ui-meta text-muted">
+                Drafts and recovery copies may contain unsaved work. Download anything you need before clearing them.
+              </p>
+            </div>
+            <button type="button" onClick={clearLocalTeachingData} disabled={signingOut || busy}
+              className="border border-danger/30 text-danger hover:bg-danger-soft">
+              Remove local copies
+            </button>
+          </section>
+        )}
+      </div>
+      <FeedbackToast message={signOutError} tone="error" onDismiss={() => setSignOutError('')} />
+      <FeedbackToast message={privacyNotice.text} tone={privacyNotice.type} onDismiss={() => setPrivacyNotice({ type: '', text: '' })} />
     </div>
   )
 }
