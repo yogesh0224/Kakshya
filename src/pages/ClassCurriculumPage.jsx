@@ -66,14 +66,14 @@ export default function ClassCurriculumPage() {
   const [params, setParams] = useSearchParams()
   const item = resolveClassWorkspace(classId)
   const course = getNebCourse(params.get('grade'))
-  if (!item) return <WorkspaceShell><div className="ui-container-wide ui-page">
+  if (!item) return <WorkspaceShell mode="home" hideClassShortcuts><div className="ui-container-wide ui-page">
     <p role="alert" className="text-[14px] text-muted">Class unavailable.</p>
     <Link to="/classes" className="focus-ring text-brand">Back to classes</Link>
   </div></WorkspaceShell>
 
-  return <WorkspaceShell>
+  return <WorkspaceShell mode="home" hideClassShortcuts>
     <ClassWorkspaceHeader item={item} />
-    <div className="app-page-enter ui-container-wide ui-page pb-8">
+    <div className="class-view ui-container-standard ui-page pb-8">
       <h2 className="ui-section-title text-ink">Curriculum</h2>
       <section className="mt-5 rounded-xl border border-line bg-white p-4 sm:p-5" aria-labelledby="choose-curriculum">
         <h3 id="choose-curriculum" className="text-[16px] font-semibold text-ink">Choose a reference course</h3>

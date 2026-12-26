@@ -1,13 +1,9 @@
-import FeedbackToast from './FeedbackToast'
 import { useState } from 'react'
-import {
-  Check,
-  Copy,
-  BookOpenText,
-  UsersRound,
-  Presentation,
-} from 'lucide-react'
+import { Check, ChevronLeft, Copy, Presentation, UsersRound } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
+import FeedbackToast from './FeedbackToast'
+import '../pages/WorkspaceHome.css'
+import '../styles/ClassWorkspace.css'
 
 const tabs = [
   { label: 'Overview', suffix: '' },
@@ -15,10 +11,23 @@ const tabs = [
   { label: 'Past lessons', suffix: '/memories' },
 ]
 
-function ClassWorkspaceHeader({ item, showActions = true }) {
+export function TeachingLink({ item, label }) {
+  const managed = item.serverBacked && item.organizationId
+  return (
+    <Link className="class-button bg-brand text-white hover:bg-brand-strong"
+      to={managed ? '/institution-workspace/' + encodeURIComponent(item.organizationId) : '/classes/' + item.id + '/start'}>
+      <Presentation size={17} aria-hidden="true" />
+      {label || (managed ? 'Board access & PIN' : 'Start teaching')}
+    </Link>
+  )
+}
+
+function ClassWorkspaceHeader({ item, showActions = true, children }) {
   const basePath = '/classes/' + item.id
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState('')
+  const subject = item.subject !== 'No subject selected' && item.subject
+  const institution = item.institution !== 'Kakshya class' && item.institution
 
   async function copyClassCode() {
     if (!item.classCode) return
@@ -33,92 +42,48 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
   }
 
   return (
-    <section className="border-b border-line bg-white">
-      <div className="ui-container-wide pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-[48px] w-[48px] shrink-0 place-items-center rounded-[13px] bg-[#E8EEFF] text-brand shadow-[inset_0_0_0_1px_rgba(21,94,239,0.1)]">
-              <BookOpenText size={22} strokeWidth={1.7} aria-hidden="true" />
-            </span>
-
-            <div className="min-w-0">
-              <nav aria-label="Class breadcrumb">
-                <Link to="/classes" className="focus-ring text-xs font-medium text-muted hover:text-brand">‹ Classes</Link>
-                <h1 aria-current="page" className="break-words text-[21px] font-semibold leading-[30px] tracking-[-0.035em] text-ink">
-                  {item.name}
-                </h1>
-              </nav>
-
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 break-words text-[12px] text-muted">
-                {item.subject && item.subject !== 'No subject selected' && <span>{item.subject}</span>}
-                {item.institution && item.institution !== 'Kakshya class' && <span>{item.institution}</span>}
-                {item.operationalStatus && item.operationalStatus !== 'active' ? (
-                  <span role="status" className="rounded-full bg-attention-soft px-2 py-0.5 font-semibold text-attention-strong">
-                    {item.operationalStatus === 'archived' ? 'Archived' : 'Teaching paused'}
-                  </span>
-                ) : null}
-                <span className="inline-flex items-center gap-1.5">
-                  <UsersRound size={13.5} strokeWidth={1.8} aria-hidden="true" />
-                  {item.students} {Number(item.students) === 1 ? 'student' : 'students'}
-                </span>
-                {!item.organizationId && (item.classCode ? <button
-                  type="button"
-                  onClick={copyClassCode}
-                  className="focus-ring inline-flex items-center gap-1.5 rounded-[6px] hover:text-brand"
-                  aria-label={'Copy class code ' + item.classCode}
-                >
-                  Join code <span className="font-semibold tracking-[0.05em] text-[#46546D]">{item.classCode}</span>
-                  {copied
-                    ? <Check size={13} strokeWidth={2} className="text-success" aria-hidden="true" />
-                    : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
-                </button> : <span>Class code unavailable</span>)}
-                {copied ? <FeedbackToast message="Class code copied" onDismiss={() => setCopied(false)} /> : null}
-                {copyError ? <FeedbackToast message={copyError} tone="error" onDismiss={() => setCopyError('')} /> : null}
-              </div>
-            </div>
-          </div>
-
-          {showActions && (!item.operationalStatus || item.operationalStatus === 'active') ? (
-            <div className="flex flex-wrap items-center gap-2 max-[369px]:w-full max-[369px]:flex-col max-[369px]:items-stretch">
-              <Link
-                to={item.serverBacked && item.organizationId
-                  ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
-                  : basePath + '/start'}
-                className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong"
-              >
-                <Presentation size={16.5} strokeWidth={2} aria-hidden="true" />
-                {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Start teaching'}
-              </Link>
-            </div>
-          ) : null}
-        </div>
-
-        <nav aria-label="Class sections" className="flex flex-wrap items-end justify-between gap-x-1.5 sm:justify-start sm:gap-x-6 max-[369px]:grid max-[369px]:grid-cols-3">
-          {tabs.map((tab) => (
-            <NavLink
-              key={tab.label}
-              to={basePath + tab.suffix}
-              end={tab.suffix === ''}
-              className={({ isActive }) =>
-                [
-                  'focus-ring relative flex h-10 shrink-0 items-center justify-center text-[11.5px] min-[420px]:text-[13px] font-semibold',
-                  isActive ? 'text-brand' : 'text-[#536078] hover:text-ink',
-                ].join(' ')
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {tab.label}
-                  {isActive ? (
-                    <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-brand" aria-hidden="true" />
-                  ) : null}
-                </>
-              )}
+    <header className="class-heading ui-container-standard">
+      <nav aria-label="Class breadcrumb" className="class-back">
+        <Link to="/classes" className="text-muted hover:text-brand">
+          <ChevronLeft size={16} aria-hidden="true" /> Classes
+        </Link>
+      </nav>
+      <div className="class-title-row">
+        <div className="min-w-0">
+          <h1 aria-current="page" className="ui-page-title text-ink">{item.name}</h1>
+          <div className="class-meta text-muted">
+            {(subject || institution) && <span>{[subject, institution].filter(Boolean).join(' · ')}</span>}
+            {item.operationalStatus && item.operationalStatus !== 'active' && (
+              <span role="status" className="font-semibold text-attention-strong">
+                {item.operationalStatus === 'archived' ? 'Archived' : 'Teaching paused'}
+              </span>
+            )}
+            <NavLink to={basePath + '/students'} className="hover:text-brand">
+              <UsersRound size={15} aria-hidden="true" />
+              {item.students ?? 0} {Number(item.students) === 1 ? 'student' : 'students'}
             </NavLink>
-          ))}
-        </nav>
+            {!item.organizationId && (item.classCode ? (
+              <button type="button" onClick={copyClassCode} className="hover:text-brand"
+                aria-label={'Copy class code ' + item.classCode}>
+                Code <span className="select-all font-semibold tracking-wide text-ink">{item.classCode}</span>
+                {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              </button>
+            ) : <span>Class code unavailable</span>)}
+            {copied && <FeedbackToast message="Class code copied" onDismiss={() => setCopied(false)} />}
+            {copyError && <FeedbackToast message={copyError} tone="error" onDismiss={() => setCopyError('')} />}
+          </div>
+        </div>
+        {children}
+        {showActions && (!item.operationalStatus || item.operationalStatus === 'active') && <TeachingLink item={item} />}
       </div>
-    </section>
+      <nav aria-label="Class sections" className="class-tabs">
+        {tabs.map(tab => (
+          <NavLink key={tab.label} to={basePath + tab.suffix} end={tab.suffix === ''} className="text-muted">
+            {tab.label}
+          </NavLink>
+        ))}
+      </nav>
+    </header>
   )
 }
 
