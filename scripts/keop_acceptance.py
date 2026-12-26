@@ -57,6 +57,7 @@ TEST_PATTERNS = (
     "test_keop_attempt_budget.py",
     "test_keop_cost_model.py",
     "test_keop_operational_signals.py",
+    "test_keop_security_monitor.py",
     "test_keop_backup_verify.py",
     "test_keop_backup_media_inspect.py",
     "test_keop_backup_completion.py",

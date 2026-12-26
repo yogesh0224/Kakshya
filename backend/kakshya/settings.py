@@ -62,6 +62,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "authenticate.middleware.AuthNoStoreMiddleware",
+    "kakshya.security_events.SecurityEventMiddleware",
     "kakshya.api_timing.ApiTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "authenticate.middleware.TrustedEdgeIdentityMiddleware",
@@ -77,6 +78,9 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
+# Security event logging is opt-in until log retention and alerts are configured.
+KAKSHYA_SECURITY_LOG_ENABLED = os.environ.get("KAKSHYA_SECURITY_LOG_ENABLED", "0") == "1"
+
 # Opt-in low-cardinality API telemetry: timings/status only, no user identifiers.
 KAKSHYA_API_TIMING_LOG_ENABLED = os.environ.get("KAKSHYA_API_TIMING_LOG", "0") == "1"
 # Additional per-request SQL execution accounting is separately opt-in.
@@ -85,15 +89,18 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
+        "security_json": {"format": "%(message)s"},
         "api_timing": {"format": "%(asctime)s %(levelname)s %(message)s"},
     },
     "handlers": {
+        "security_console": {"class": "logging.StreamHandler", "formatter": "security_json"},
         "api_timing_console": {
             "class": "logging.StreamHandler",
             "formatter": "api_timing",
         },
     },
     "loggers": {
+        "kakshya.security": {"handlers": ["security_console"], "level": "INFO", "propagate": False},
         "kakshya.api_timing": {
             "handlers": ["api_timing_console"],
             "level": "INFO",
