@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
+import './WorkspaceHome.css'
 import DailyBoardPin from '../components/DailyBoardPin'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
@@ -61,7 +62,7 @@ function ClassIcon({ item, mode, compact = false }) {
             : 'bg-brand-soft text-brand'
 
   return (
-    <span className={'grid shrink-0 place-items-center rounded-[11px] ' + box + ' ' + tone}>
+    <span className={'home-class-icon grid shrink-0 place-items-center rounded-[11px] ' + box + ' ' + tone}>
       <Icon size={iconSize} strokeWidth={1.8} aria-hidden="true" />
     </span>
   )
@@ -97,7 +98,7 @@ function StatusPill({ item }) {
 
   return (
     <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold ' + tone}>
-      <span className={'h-1.5 w-1.5 rounded-full ' + dot} />
+      <span data-live={label === 'Live now' || undefined} className={'h-1.5 w-1.5 rounded-full ' + dot} />
       {label}
     </span>
   )
@@ -137,6 +138,25 @@ function collectMaterials(learning) {
   return resources.slice(0, 4)
 }
 
+function LearningBook() {
+  return (
+    <svg className="home-book" viewBox="0 0 168 94" aria-hidden="true">
+      <ellipse cx="84" cy="82" rx="51" ry="5" fill="#dbeafe" />
+      <circle cx="84" cy="44" r="42" fill="#e5efff" />
+      <path fill="#1859dc" d="M29 29q28-4 55 9 27-13 55-9v47q-28-4-55 6-27-10-55-6z" />
+      <g className="home-pages" strokeLinejoin="round">
+        <path fill="white" stroke="#8fbaff" d="M34 21q26-5 50 12 24-17 50-12v48q-26-5-50 9-24-14-50-9z" />
+        <path fill="#edf5ff" d="M84 33q24-17 50-12v48q-26-5-50 9z" />
+        <path fill="none" stroke="#aacafa" strokeWidth="2.5" strokeLinecap="round"
+          d="M45 35q13 0 27 7m-27 3q13 0 27 7m-27 3q10 0 18 4m33-7q14-7 27-7m-27 17q14-7 27-7" />
+        <path fill="#0ca77d" d="M103 23l11-3v23l-6-4-5 6z" />
+      </g>
+      <path fill="#428aff" d="M21 5l3 8 8 3-8 3-3 8-3 8-3-8-8-3 8-3zM148 44l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
+      <circle cx="143" cy="14" r="4" fill="#32c69a" />
+    </svg>
+  )
+}
+
 function FirstClass({ name, creationAvailable, status }) {
   const pending = status === 'requested'
   const review = status === 'declined' || status === 'suspended' || status === 'approved' || status === 'trial'
@@ -147,14 +167,12 @@ function FirstClass({ name, creationAvailable, status }) {
     : review ? 'Check your teaching status and see what you can do next.'
     : 'Request teaching access to create classes and lead live lessons.'
   return (
-    <div className="mx-auto max-w-[840px] py-4 sm:py-10">
+    <div className="home-start mx-auto max-w-[840px] py-4 sm:py-10">
       <h1 className="ui-page-title break-words text-ink">{greetingForNow()}, {name}.</h1>
       <p className="mt-2 ui-body text-muted">Your classes and lesson materials will appear here.</p>
       <div className="mt-6 grid overflow-hidden rounded-[20px] border border-line bg-surface shadow-panel md:grid-cols-2">
         <section className="flex flex-col items-start bg-gradient-to-br from-brand-soft to-white p-6 sm:p-8">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-brand shadow-sm">
-            <BookOpen size={24} aria-hidden="true" />
-          </span>
+          <LearningBook />
           <h2 className="mt-5 ui-section-title text-ink">Join your first class</h2>
           <p className="mt-2 mb-6 ui-body-sm text-muted">Use the class code or invitation link from your teacher.</p>
           <Link to="/join" className="focus-ring mt-auto inline-flex min-h-11 items-center gap-3 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong">
@@ -264,10 +282,10 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
 }
 
 function WorkspaceSummary({ teaching, learning }) {
-  const live = [...teaching, ...learning].filter((item) => item.state === 'live').length
+  const live = [...teaching, ...learning].filter((item) => statusLabel(item) === 'Live now').length
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium text-muted">
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium text-muted">
       {teaching.length > 0 && <span>Teaching <strong className="ml-1 text-ink">{teaching.length}</strong></span>}
       {learning.length > 0 && <span>Learning <strong className="ml-1 text-ink">{learning.length}</strong></span>}
       {live > 0 && <span className="rounded-full bg-success-soft px-2 py-1 font-semibold text-success-strong">{live} live now</span>}
@@ -283,7 +301,7 @@ function ContextRow({ item, mode }) {
   const detail = activityDetail(item, mode)
 
   return (
-    <div className="grid min-h-[76px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1.5fr)_minmax(110px,.75fr)_auto_auto]">
+    <div className="home-row grid min-h-[76px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1.5fr)_minmax(110px,.75fr)_auto_auto]">
       <Link to={classHref} className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]">
         <ClassIcon item={item} mode={mode} compact />
         <div className="min-w-0">
@@ -333,7 +351,7 @@ function PrimaryContextPanel({ mode, items }) {
   const Icon = learning ? BookOpen : Layers3
 
   return (
-    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="home-panel overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
         <div className="flex items-center gap-2.5">
           <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
@@ -364,7 +382,7 @@ function MaterialsPanel({ learning }) {
   if (!materials.length) return null
 
   return (
-    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="home-panel overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4">
         <div className="flex items-center gap-2.5">
           <FileText size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
@@ -383,7 +401,7 @@ function MaterialsPanel({ learning }) {
             <Link
               key={resource.classId + ':' + resource.id}
               to={'/student/resources/' + resource.id}
-              className="focus-ring group flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-subtle"
+              className="home-row focus-ring group flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-subtle"
             >
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
                 <FileText size={16} strokeWidth={1.8} />
@@ -423,7 +441,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
           : 'Request access'
 
   return (
-    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="home-panel overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-4">
         <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
         <div>
@@ -438,7 +456,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
             <Link
               key={item.id}
               to={(learning ? '/student/classes/' : '/classes/') + item.id}
-              className="focus-ring group flex min-h-[66px] items-center gap-3 px-4 py-3 hover:bg-subtle"
+              className="home-row focus-ring group flex min-h-[66px] items-center gap-3 px-4 py-3 hover:bg-subtle"
             >
               <ClassIcon item={item} mode={mode} compact />
               <div className="min-w-0 flex-1">
@@ -450,10 +468,11 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
           ))}
         </div>
       ) : (
-        <div className="p-4">
+        <div className={learning ? 'home-invite' : 'p-4'}>
+          {learning && <><LearningBook /><h3 className="font-semibold text-ink">Join your first class</h3></>}
           <p className="mt-1 text-[12px] leading-4 text-muted">
             {learning
-              ? 'Use a class code or invitation link.'
+              ? 'Use your teacher’s class code or invitation link to access lessons and materials.'
               : teachingEnabled
                 ? 'Your teaching access is active.'
                 : teachingStatus === 'requested'
@@ -490,7 +509,12 @@ function WorkspaceHome() {
     ? getTeachingClassIds(session?.userId).map(resolveClass).filter(Boolean)
     : []
   const learning = getLearningClassIds(session?.userId).map(resolveClass).filter(Boolean)
-  const candidateFocus = chooseFocus(teaching, learning)
+  const [view, setView] = useState(null)
+  const canSwitch = teaching.length > 0 && learning.length > 0
+  const selected = canSwitch ? view : null
+  const candidateFocus = selected === 'learning' ? chooseFocus([], learning)
+    : selected === 'teaching' ? chooseFocus(teaching, [])
+    : chooseFocus(teaching, learning)
   const focus = teaching.length > 1 && candidateFocus?.mode === 'teaching' && candidateFocus.item.state !== 'live' ? null : candidateFocus
   const creationAvailable = canCreateClass(session?.userId)
   const [memoryRevision, setMemoryRevision] = useState(0)
@@ -533,7 +557,7 @@ function WorkspaceHome() {
     : getLatestClassMemory(focusedClassId)
   void memoryRevision
 
-  const primaryMode = focus?.mode || (teaching.length ? 'teaching' : 'learning')
+  const primaryMode = selected || focus?.mode || (teaching.length ? 'teaching' : 'learning')
   const primarySource = primaryMode === 'teaching' ? teaching : learning
   const primaryItems = focus?.item
     ? [
@@ -549,7 +573,7 @@ function WorkspaceHome() {
   if (empty) {
     return (
       <WorkspaceShell label="Home" hideClassShortcuts>
-        <div className="app-page-enter ui-container-workspace ui-page">
+        <div className="kakshya-home ui-container-workspace ui-page">
           {checking ? (
             <>
               <h1 className="mb-3 ui-section-title text-ink">
@@ -566,27 +590,48 @@ function WorkspaceHome() {
 
   return (
     <WorkspaceShell label="Home">
-      <div className="app-page-enter ui-container-workspace ui-page">
+      <div className="kakshya-home ui-container-workspace ui-page">
         <ClassroomLoadNotice directory={directory} compact />
         <header className="workspace-greeting relative mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="ui-page-title min-w-0 break-words text-ink">
-            {greetingForNow()}, {session?.name?.split(' ')[0] || 'there'}.
-          </h1>
-          <div className="flex flex-wrap items-center gap-2">{teachingEnabled && <><Link to="/my-routine" className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-sm font-semibold text-brand"><CalendarDays size={16}/> My routine</Link><DailyBoardPin/></>}</div>
+          <div className="min-w-0">
+            <h1 className="ui-page-title min-w-0 break-words text-ink">
+              {greetingForNow()}, {session?.name?.split(' ')[0] || 'there'}.
+            </h1>
+            <WorkspaceSummary teaching={teaching} learning={learning} />
+          </div>
+          {teachingEnabled && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to="/my-routine" className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-sm font-semibold text-brand">
+                <CalendarDays size={16} /> My routine
+              </Link>
+              <DailyBoardPin />
+            </div>
+          )}
         </header>
 
-        {focus && <div className="app-stagger">
+        {canSwitch && (
+          <div className="home-views" role="group" aria-label="Primary classes">
+            {['learning', 'teaching'].map((mode) => (
+              <button key={mode} type="button" className="focus-ring"
+                aria-pressed={primaryMode === mode} onClick={() => setView(mode)}>
+                {mode === 'learning' ? 'Learning' : 'Teaching'}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {focus && <div className="home-focus">
           <FocusPanel focus={focus}
             latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError}
             onRetryMemory={() => setMemoryRetry((value) => value + 1)} />
         </div>}
 
         {primaryItems.length ? (
-          <div className="app-stagger mt-3.5 grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(240px,30%)] lg:items-start">
+          <div className="home-grid mt-3.5 grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(240px,30%)] lg:items-start">
             <PrimaryContextPanel mode={primaryMode} items={primaryItems} />
 
-            <div className="space-y-3.5">
-              {learning.length && primaryMode === 'teaching' ? <MaterialsPanel learning={learning} /> : null}
+            <div className="min-w-0 space-y-3.5">
+              {learning.length > 0 ? <MaterialsPanel learning={learning} /> : null}
               <SecondaryContextPanel
                 mode={secondaryMode}
                 items={secondaryItems}
