@@ -245,6 +245,18 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         org_name = "Browser Institute " + uuid.uuid4().hex[:8]
         org = self.require(owner, "POST", "/api/institutions/", 201, {"name": org_name})
         org_id = org["id"]
+        # Empty institution has one useful primary action on each landing view.
+        owner.goto(BASE + f"/institutions?org={org_id}")
+        first_class = owner.get_by_role("button", name="Create first class", exact=True)
+        expect(first_class).to_be_enabled(timeout=20000)
+        expect(owner.get_by_role("heading", name="Class overview")).to_have_count(0)
+        owner.get_by_role("navigation", name="Institution sections").get_by_role(
+            "button", name="Classrooms", exact=True).click()
+        today = owner.get_by_role("region", name="Coordinator daily classroom dashboard")
+        expect(today.get_by_role("button", name="Create first class")).to_be_enabled()
+        expect(today.get_by_role("button", name="Start class now")).to_have_count(0)
+        expect(today.get_by_text("View weekly timetable")).to_have_count(0)
+
         email = "managed-" + uuid.uuid4().hex[:12] + "@example.test"
         member = self.require(owner, "POST", f"/api/institutions/{org_id}/members/", 201, {
             "name": "Browser Managed Teacher", "email": email, "role": "teacher",
@@ -265,6 +277,18 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         sections = owner.get_by_role("navigation", name="Institution sections")
         sections.get_by_role("button", name="People", exact=True).click()
         expect(owner.get_by_role("heading", name="People", exact=True)).to_be_visible()
+        search = owner.get_by_role("searchbox", name="Search members")
+        for width in (390, 1280):
+            owner.set_viewport_size({"width": width, "height": 820})
+            expect(search).to_be_visible()
+            self.assertTrue(search.evaluate("""input => {
+                const icon = input.closest('label').querySelector('svg').getBoundingClientRect()
+                const field = input.getBoundingClientRect()
+                return field.width > 100 && field.left >= icon.right + 6 && field.right <= window.innerWidth
+            }"""))
+        search.fill("Browser Managed Teacher")
+        expect(owner.get_by_text("Browser Managed Teacher", exact=True).first).to_be_visible()
+        search.clear()
         owner.get_by_role("button", name="Create account", exact=True).click()
         add = owner.get_by_role("dialog", name="Add a person")
         expect(add).to_be_visible()
