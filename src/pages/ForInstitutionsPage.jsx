@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCheck, NotebookTabs, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Monitor, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
@@ -10,19 +10,22 @@ import '../styles/ForInstitutionsPage.css'
 
 const highlights = [
   {
-    title: 'People & classes',
-    note: 'Keep educators and daily classrooms organized.',
+    title: 'People',
+    tab: 'people',
+    note: 'Manage teachers, students and invitations.',
     icon: UsersRound,
   },
   {
-    title: 'Teaching workspace',
-    note: 'Present PDFs, slides, and live annotations.',
+    title: 'Classes',
+    tab: 'classes',
+    note: 'Organize classes and assign teachers.',
     icon: BookOpen,
   },
   {
-    title: 'Class Memory',
-    note: 'Help students revisit what was taught.',
-    icon: NotebookTabs,
+    title: 'Classrooms',
+    tab: 'classroom',
+    note: 'Review schedules, rooms and boards.',
+    icon: Monitor,
   },
 ]
 
@@ -59,6 +62,25 @@ export default function ForInstitutionsPage() {
           ? 'Continue'
           : 'Request institution access'
 
+  const newApplicant = !navigation.staff && !navigation.invitations && !navigation.activeRequest
+    && (!signedIn || navigation.verified)
+  const showShortcuts = navigation.staff && !navigation.multipleManaged
+  const tools = (
+    <section className="institution-public-tools" aria-label="Institution tools">
+      {highlights.map(({ title, note, icon: Icon, tab }) => {
+        const content = <>
+          <Icon size={22} aria-hidden="true" />
+          <div><h2>{title}</h2><p>{note}</p></div>
+        </>
+        return showShortcuts ? (
+          <Link key={tab} to={'/institutions?tab=' + tab}>
+            {content}<ArrowRight size={18} aria-hidden="true" />
+          </Link>
+        ) : <article key={tab}>{content}</article>
+      })}
+    </section>
+  )
+
   return (
     <div className="landing-v6 institution-public">
       <header className="institution-public-header">
@@ -68,7 +90,7 @@ export default function ForInstitutionsPage() {
           </Link>
           <nav className="institution-public-header-nav" aria-label="For Institutions navigation">
             <Link to="/" className="institution-public-home focus-ring">
-              <ArrowLeft size={16} aria-hidden="true" /> Explore Kakshya
+              <ArrowLeft size={16} aria-hidden="true" /> Home
             </Link>
             <Link to={signedIn ? '/app' : '/auth/login'} className="institution-public-signin focus-ring">
               {signedIn ? 'My workspace' : 'Sign in'}
@@ -80,63 +102,40 @@ export default function ForInstitutionsPage() {
       <main>
         <section className="institution-public-hero institution-public-container">
           <div className="institution-public-hero-copy">
-            <p className="institution-public-kicker"><Building2 size={17} aria-hidden="true" /> For Institutions</p>
-            <h1>Your institution. One connected teaching day.</h1>
+            <h1>{navigation.staff ? 'Institution workspace'
+              : navigation.invitations ? 'Institution invitation'
+              : navigation.activeRequest ? 'Institution access request'
+              : 'Kakshya for institutions'}</h1>
             <p className="institution-public-lede">
-              Bring classes, educators, and lesson materials into one everyday workspace.
+              {navigation.invitations && !navigation.staff ? 'You’ve been invited to join an institution on Kakshya.'
+                : navigation.activeRequest && !navigation.staff ? 'View your request details and review status.'
+                : 'Manage classes, teachers and classroom schedules in one workspace.'}
             </p>
             <div className="institution-public-actions">
-              <Link to="/institutions" className="institution-public-primary focus-ring">
-                {destinationLabel} <ArrowRight size={17} aria-hidden="true" />
+              <Link to="/institutions" className="institution-public-primary">
+                {destinationLabel} <ArrowRight size={18} aria-hidden="true" />
               </Link>
+              {!signedIn && <Link to="/auth/register" state={{ from: '/institutions' }}>Create an account</Link>}
             </div>
-            <p className="institution-public-micro">
-              {navigation.staff
-                ? 'Your institution workspace is ready for everyday work.'
-                : navigation.invitations
-                  ? 'Your institution has invited you to join.'
-                  : navigation.activeRequest
-                    ? 'Check your latest request and its current status.'
-                    : signedIn
-                      ? 'New institution requests are reviewed before access is granted.'
-                      : 'For institution leaders and authorized representatives. Sign in to request access.'}
-              {!signedIn ? (<> <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring font-semibold text-brand hover:underline">Create an account</Link></>) : null}
-            </p>
           </div>
 
-          <aside className="institution-public-process" aria-labelledby="institution-process-heading">
-            <div className="institution-public-process-top">
-              <span className="institution-public-process-icon"><ClipboardCheck size={20} aria-hidden="true" /></span>
-              <div>
-                <p className="institution-public-process-eyebrow">GETTING STARTED</p>
-                <h2 id="institution-process-heading">A clear way to begin.</h2>
-              </div>
-            </div>
-            <ol className="institution-public-process-steps">
-              <li><span className="institution-public-step-number">01</span><span><strong>Tell us about your institution</strong><small>Name, contact details, and estimated teachers.</small></span></li>
-              <li><span className="institution-public-step-number">02</span><span><strong>We verify your request</strong><small>Our team checks the institution and your authority.</small></span></li>
-              <li><span className="institution-public-step-number">03</span><span><strong>Start with your team</strong><small>After approval, set up classes and invite educators.</small></span></li>
-            </ol>
-            <p className="institution-public-process-foot"><CheckCircle2 size={16} aria-hidden="true" /> Requesting access does not activate a plan or take payment.</p>
-          </aside>
+          {newApplicant ? (
+            <aside className="institution-public-process" aria-labelledby="institution-process-heading">
+              <h2 id="institution-process-heading">A clear way to begin</h2>
+              <ol className="institution-public-process-steps">
+                <li><strong>Institution details</strong><p>Name, contact details and estimated teacher count.</p></li>
+                <li><strong>We verify your request</strong><p>We confirm your authority to represent the institution.</p></li>
+                <li><strong>Workspace setup</strong><p>After approval, set up classes and invite educators.</p></li>
+              </ol>
+              <p className="institution-public-process-foot">Requesting access does not activate a plan or take payment.</p>
+            </aside>
+          ) : tools}
         </section>
-
-        <section className="institution-public-benefits institution-public-container" aria-label="Everyday institution tools">
-          {highlights.map(({ title, note, icon: Icon }) => (
-            <article key={title} className="institution-public-benefit">
-              <span className="institution-public-benefit-icon"><Icon size={20} aria-hidden="true" /></span>
-              <h2>{title}</h2>
-              <p>{note}</p>
-            </article>
-          ))}
-        </section>
-
-
+        {newApplicant && <div className="institution-public-container">{tools}</div>}
       </main>
 
       <footer className="institution-public-footer">
         <div className="institution-public-container institution-public-footer-inner">
-          <span>Kakshya · Everyday teaching, connected.</span>
           <span>© 2026 Kakshya</span>
         </div>
       </footer>
