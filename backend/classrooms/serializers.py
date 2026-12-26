@@ -5,9 +5,7 @@ from rest_framework import serializers
 
 from authenticate.presentation import teacher_label
 from authenticate.models import User
-from authenticate.access import has_teaching_entitlement
-from operations.models import InstitutionMembership
-from .access import institution_role_allows_class_role
+from .access import visible_roster_entries
 from .file_safety import safe_upload_filename, validate_uploaded_asset
 from .external_links import safe_external_http_url
 from .memory_references import resource_identity_is_protected
@@ -69,20 +67,11 @@ class ClassroomSerializer(serializers.ModelSerializer):
             return self.context["institution_teacher_names"].get(
                 obj.id, "Teacher not assigned",
             )
-        assigned = list(obj.memberships.filter(
+        assigned = visible_roster_entries(obj.memberships.filter(
             role=ClassMembership.Role.TEACHER,
             status=ClassMembership.Status.ACTIVE,
-        ).select_related("user"))
-        org_roles = dict(InstitutionMembership.objects.filter(
-            institution_id=obj.organization_id,
-            user_id__in=[item.user_id for item in assigned],
-            active=True,
-        ).values_list("user_id", "role"))
-        names = [
-            teacher_label(item.user.display_name) for item in assigned
-            if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
-            and has_teaching_entitlement(item.user)
-        ]
+        )).order_by("joined_at", "pk").values_list("user__display_name", flat=True)
+        names = [teacher_label(name) for name in assigned]
         return ", ".join(names) if names else "Teacher not assigned"
 
     def get_membership_role(self, obj):
@@ -108,10 +97,10 @@ class ClassroomSerializer(serializers.ModelSerializer):
     def get_student_count(self, obj):
         if hasattr(obj, "_active_student_count"):
             return obj._active_student_count
-        return obj.memberships.filter(
+        return visible_roster_entries(obj.memberships.filter(
             role=ClassMembership.Role.STUDENT,
             status=ClassMembership.Status.ACTIVE,
-        ).count()
+        )).count()
 
 
 class MembershipSerializer(serializers.ModelSerializer):

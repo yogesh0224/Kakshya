@@ -3,10 +3,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from authenticate.access import has_teaching_entitlement
-from operations.models import InstitutionMembership
 from teaching.models import TeachingSession
-from .access import institution_role_allows_class_role
+from .access import visible_roster_entries, valid_resource_asset_provenance_q
 from .models import (
     ClassAnnouncement, ClassJoinRequest, ClassMembership,
     ClassNotificationRead, Classroom, Resource,
@@ -15,61 +13,15 @@ from .models import (
 
 def real_classroom_events(user):
     """Only events from currently accessible classes; never seeded or guessed."""
-    members = list(
+    members = list(visible_roster_entries(
         ClassMembership.objects.filter(
-            user=user, status=ClassMembership.Status.ACTIVE,
-        )
-        .exclude(classroom__operational_status=Classroom.OperationalStatus.ARCHIVED)
-        .select_related("classroom")
-    )
-
-    # Notifications are a separate read surface: do not let a stale class
-    # assignment disclose activity after institution permissions are revoked.
-    # Match the checks used by the classroom directory without a per-class
-    # institution query.
-    institution_ids = {
-        member.classroom.organization_id
-        for member in members if member.classroom.organization_id
-    }
-    institution_roles = (
-        dict(
-            InstitutionMembership.objects.filter(
-                user=user, institution_id__in=institution_ids,
-                active=True, institution__active=True,
-            ).values_list("institution_id", "role")
-        )
-        if institution_ids else {}
-    )
-    entitled_teacher = (
-        has_teaching_entitlement(user)
-        if any(
-            member.classroom.organization_id
-            and member.role == ClassMembership.Role.TEACHER
-            for member in members
-        )
-        else False
-    )
-
-    def permitted(member):
-        institution_id = member.classroom.organization_id
-        return not institution_id or (
-            institution_role_allows_class_role(
-                institution_roles.get(institution_id), member.role,
-            )
-            and (
-                member.role != ClassMembership.Role.TEACHER
-                or entitled_teacher
-            )
-        )
-
-    teacher_ids = [
-        member.classroom_id for member in members
-        if member.role == ClassMembership.Role.TEACHER and permitted(member)
-    ]
-    student_ids = [
-        member.classroom_id for member in members
-        if member.role == ClassMembership.Role.STUDENT and permitted(member)
-    ]
+            user=user, user__is_active=True, status=ClassMembership.Status.ACTIVE,
+        ).exclude(classroom__operational_status=Classroom.OperationalStatus.ARCHIVED)
+    ).values_list("classroom_id", "role"))
+    teacher_ids = [classroom_id for classroom_id, role in members
+                   if role == ClassMembership.Role.TEACHER]
+    student_ids = [classroom_id for classroom_id, role in members
+                   if role == ClassMembership.Role.STUDENT]
     all_ids = list(set(teacher_ids + student_ids))
     events = []
 
@@ -86,6 +38,7 @@ def real_classroom_events(user):
             })
 
     for request in ClassJoinRequest.objects.filter(
+        classroom__organization__isnull=True,
         classroom_id__in=teacher_ids, status=ClassJoinRequest.Status.PENDING,
     ).select_related("classroom", "user").order_by("-requested_at")[:60]:
         name = request.user.display_name or request.user.username
@@ -94,6 +47,7 @@ def real_classroom_events(user):
             f"/classes/{request.classroom_id}/students", request.requested_at)
 
     for request in ClassJoinRequest.objects.filter(
+        classroom__organization__isnull=True,
         user=user, classroom_id__in=student_ids, status=ClassJoinRequest.Status.APPROVED,
     ).select_related("classroom").order_by("-resolved_at")[:60]:
         add("class", "approved:", request, "You joined " + request.classroom.name,
@@ -112,6 +66,7 @@ def real_classroom_events(user):
             announcement.created_at)
 
     for resource in Resource.objects.filter(
+        valid_resource_asset_provenance_q(),
         classroom_id__in=student_ids,
         visibility=Resource.Visibility.CLASS_VISIBLE,
         shared_at__isnull=False,
@@ -149,7 +104,7 @@ class RealNotificationsView(APIView):
 
     @transaction.atomic
     def patch(self, request):
-        ids = request.data.get("ids")
+        ids = request.data.get("ids") if isinstance(request.data, dict) else None
         if not isinstance(ids, list) or len(ids) > 50 or any(
             not isinstance(value, str) or not value or len(value) > 160 for value in ids
         ):

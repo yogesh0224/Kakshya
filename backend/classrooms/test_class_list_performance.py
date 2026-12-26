@@ -131,3 +131,67 @@ class InstitutionClassListQueryTests(APITestCase):
         ).update(active=False)
         listing, _ = self.list_with_query_count()
         self.assertEqual(listing[0]["teacher_name"], "Allowed Teacher")
+
+
+    def test_managed_roster_counts_and_names_exclude_stale_assignments(self):
+        room = self.add_class(0)
+        # Wrong role at this institution, even if the same user is a
+        # student in a different school, cannot authorize this assignment.
+        wrong_student = User.objects.create_user(username="wrong-student", email="wrong-student@example.test", display_name="Hidden wrong student")
+        inactive_student = User.objects.create_user(username="inactive-student", email="inactive-student@example.test", is_active=False)
+        revoked_student = User.objects.create_user(username="revoked-student", email="revoked-student@example.test")
+        paused_student = User.objects.create_user(username="paused-student", email="paused-student@example.test")
+        for user, role, active in (
+            (wrong_student, "teacher", True),
+            (inactive_student, "student", True),
+            (revoked_student, "student", False),
+            (paused_student, "student", True),
+        ):
+            InstitutionMembership.objects.create(institution=self.institution, user=user, role=role, active=active)
+            ClassMembership.objects.create(classroom=room, user=user, role="student",
+                status="paused" if user == paused_student else "active")
+        another = Institution.objects.get(code="UNRELATED-COLLEGE")
+        InstitutionMembership.objects.create(institution=another, user=wrong_student, role="student")
+        TeachingEntitlement.objects.filter(user=self.disabled).update(enabled=True)
+        User.objects.filter(pk=self.disabled.pk).update(is_active=False)
+        listing, queries = self.list_with_query_count()
+        detail = self.client.get(f"/api/classes/{room.pk}/")
+        roster = self.client.get(f"/api/classes/{room.pk}/memberships/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(roster.status_code, 200)
+        self.assertEqual(listing[0]["student_count"], 1)
+        self.assertEqual(detail.data["student_count"], 1)
+        self.assertEqual(listing[0]["teacher_name"], "Allowed Teacher")
+        self.assertEqual(detail.data["teacher_name"], "Allowed Teacher")
+        self.assertEqual({item["user_id"] for item in roster.data},
+                         {str(self.teacher.pk), str(self.student.pk)})
+        self.assertLessEqual(queries, 9)
+
+        # A former student cannot even query their old managed join state.
+        url = f"/api/classes/{room.pk}/join-requests/mine/"
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(url).data["membership_role"], "student")
+        InstitutionMembership.objects.filter(institution=self.institution, user=self.student).update(active=False)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get("/api/classes/").data, [])
+
+    def test_personal_roster_still_shows_paused_students_for_management(self):
+        room = Classroom.objects.create(name="Personal tuition", created_by=self.teacher)
+        ClassMembership.objects.create(classroom=room, user=self.teacher, role="teacher")
+        ClassMembership.objects.create(classroom=room, user=self.student, role="student", status="paused")
+        response = self.client.get(f"/api/classes/{room.pk}/memberships/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual({item["user_id"]: item["status"] for item in response.data},
+                         {str(self.teacher.pk): "active", str(self.student.pk): "paused"})
+        self.assertEqual(self.client.get(f"/api/classes/{room.pk}/").data["student_count"], 0)
+
+    def test_stale_in_memory_authenticated_user_cannot_keep_class_access(self):
+        from rest_framework.test import APIClient
+        room = self.add_class(0)
+        client = APIClient()
+        client.force_authenticate(user=self.teacher)
+        User.objects.filter(pk=self.teacher.pk).update(is_active=False)
+        self.assertTrue(self.teacher.is_active)
+        self.assertEqual(client.get("/api/classes/").data, [])
+        self.assertEqual(client.get(f"/api/classes/{room.pk}/").status_code, 403)
+        self.assertEqual(client.get(f"/api/classes/{room.pk}/memberships/").status_code, 403)

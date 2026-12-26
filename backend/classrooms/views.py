@@ -5,6 +5,7 @@ import zipfile
 from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 from django.db.models.deletion import ProtectedError
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -17,9 +18,8 @@ from rest_framework.views import APIView
 
 from authenticate.presentation import teacher_label
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
-from authenticate.models import TeachingEntitlement, User
-from operations.models import InstitutionMembership
-from .access import active_membership, active_teacher_membership, accessible_teacher_classroom_ids, classroom_accepts_changes, valid_resource_asset_provenance, valid_resource_asset_provenance_q, institution_member_allowed, institution_role_allows_class_role
+from authenticate.models import User
+from .access import active_membership, active_teacher_membership, accessible_teacher_classroom_ids, classroom_accepts_changes, valid_resource_asset_provenance, valid_resource_asset_provenance_q, institution_member_allowed, visible_roster_entries
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .external_links import safe_external_http_url
 from .memory_references import resource_in_committed_snapshot
@@ -101,82 +101,37 @@ class ClassListCreateView(PrivateClassroomResponseMixin, APIView):
         # The dashboard is loaded on every refresh. Use one database query
         # rather than extra role/count queries for every teaching or joined
         # class in ClassroomSerializer (2N+1, even on small class lists).
-        membership_role = ClassMembership.objects.filter(
+        membership_role = visible_roster_entries(ClassMembership.objects.filter(
             classroom_id=OuterRef("pk"),
-            user=request.user,
+            user=request.user, user__is_active=True,
             status=ClassMembership.Status.ACTIVE,
-        ).values("role")[:1]
-        classrooms = (
+        )).order_by().values("role")[:1]
+        student_counts = visible_roster_entries(ClassMembership.objects.filter(
+            classroom_id=OuterRef("pk"),
+            role=ClassMembership.Role.STUDENT,
+            status=ClassMembership.Status.ACTIVE,
+        )).order_by().values("classroom_id").annotate(total=Count("pk")).values("total")
+        visible_classes = list(
             Classroom.objects
             .annotate(_current_membership_role=Subquery(membership_role))
             .filter(_current_membership_role__isnull=False)
             .exclude(operational_status=Classroom.OperationalStatus.ARCHIVED)
             .select_related("created_by", "organization")
-            .annotate(_active_student_count=Count(
-                "memberships",
-                filter=Q(
-                    memberships__role=ClassMembership.Role.STUDENT,
-                    memberships__status=ClassMembership.Status.ACTIVE,
-                ),
-                distinct=True,
-            ))
+            .annotate(_active_student_count=Coalesce(Subquery(student_counts), 0))
         )
-        # Class membership by itself is insufficient for institution classes:
-        # the person must still be active in the matching institution role.
-        org_roles = dict(InstitutionMembership.objects.filter(
-            user=request.user, active=True, institution__active=True,
-        ).values_list("institution_id", "role"))
-        teaching_enabled = has_teaching_entitlement(request.user)
-        visible_classes = [
-            item for item in classrooms
-            if not item.organization_id or (
-                institution_role_allows_class_role(
-                    org_roles.get(item.organization_id), item._current_membership_role,
-                )
-                and (item._current_membership_role != ClassMembership.Role.TEACHER or teaching_enabled)
-            )
-        ]
-        # Fetch only the teacher columns needed for the response: instantiating
-        # full membership/user models per class wastes memory on large lists.
-        # Scope the three bulk lookups to institution classes already visible.
-        organization_classes = [item for item in visible_classes if item.organization_id]
+        # Reuse the same roster policy for names and counts without per-class
+        # queries or a role from another institution authorizing an assignment.
+        org_class_ids = [item.pk for item in visible_classes if item.organization_id]
         teacher_names = {}
-        if organization_classes:
-            class_organizations = {
-                classroom.id: classroom.organization_id
-                for classroom in organization_classes
-            }
-            assignments = list(ClassMembership.objects.filter(
-                classroom_id__in=class_organizations,
+        if org_class_ids:
+            assignments = visible_roster_entries(ClassMembership.objects.filter(
+                classroom_id__in=org_class_ids,
                 role=ClassMembership.Role.TEACHER,
                 status=ClassMembership.Status.ACTIVE,
-            ).order_by("joined_at").values_list(
-                "classroom_id", "user_id", "user__display_name",
-            ))
-            teacher_ids = {user_id for _, user_id, _ in assignments}
-            if teacher_ids:
-                assigned_roles = {
-                    (organization_id, user_id): role
-                    for organization_id, user_id, role in InstitutionMembership.objects.filter(
-                        institution_id__in=set(class_organizations.values()),
-                        user_id__in=teacher_ids, active=True,
-                    ).values_list("institution_id", "user_id", "role")
-                }
-                entitled_ids = set(TeachingEntitlement.objects.filter(
-                    user_id__in=teacher_ids, enabled=True,
-                ).values_list("user_id", flat=True))
-                for classroom_id, user_id, display_name in assignments:
-                    if (user_id in entitled_ids and institution_role_allows_class_role(
-                        assigned_roles.get((class_organizations[classroom_id], user_id)),
-                        ClassMembership.Role.TEACHER,
-                    )):
-                        teacher_names.setdefault(classroom_id, []).append(
-                            teacher_label(display_name)
-                        )
-            teacher_names = {
-                classroom_id: ", ".join(names)
-                for classroom_id, names in teacher_names.items()
-            }
+            )).order_by("joined_at", "pk").values_list("classroom_id", "user__display_name")
+            for classroom_id, display_name in assignments:
+                teacher_names.setdefault(classroom_id, []).append(teacher_label(display_name))
+        teacher_names = {classroom_id: ", ".join(names) for classroom_id, names in teacher_names.items()}
         return Response(
             ClassroomSerializer(
                 visible_classes, many=True, context={
@@ -310,7 +265,7 @@ class MembershipListCreateView(PrivateClassroomResponseMixin, APIView):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
-        memberships = classroom.memberships.select_related("user").all()
+        memberships = visible_roster_entries(classroom.memberships.select_related("user"))
         return Response(MembershipSerializer(memberships, many=True).data)
 
     @transaction.atomic
@@ -433,6 +388,8 @@ class ClassJoinRequestListCreateView(PrivateClassroomResponseMixin, APIView):
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
+        if classroom.organization_id:
+            return Response([])
         requests = classroom.join_requests.filter(
             status=ClassJoinRequest.Status.PENDING,
         ).select_related("user")
@@ -568,6 +525,11 @@ class MyClassJoinRequestView(PrivateClassroomResponseMixin, APIView):
 
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
+        if classroom.organization_id:
+            current = active_membership(request.user, classroom)
+            if not current:
+                raise NotFound()
+            return Response({"status": "approved", "membership_role": current.role})
         membership = ClassMembership.objects.filter(
             classroom=classroom, user=request.user,
         ).only("role", "status").first()

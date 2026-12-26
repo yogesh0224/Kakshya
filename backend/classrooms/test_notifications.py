@@ -6,7 +6,7 @@ from operations.models import Institution, InstitutionMembership
 from teaching.models import TeachingSession
 from .models import (
     ClassAnnouncement, ClassJoinRequest, ClassMembership,
-    ClassNotificationRead, Classroom, Resource,
+    ClassNotificationRead, Classroom, Resource, ResourceAsset,
 )
 
 
@@ -167,10 +167,10 @@ class RealNotificationsApiTests(APITestCase):
         entitlement = TeachingEntitlement.objects.create(
             user=self.teacher, enabled=True,
         )
-        waiting = ClassJoinRequest.objects.create(
-            classroom=self.classroom, user=self.outsider,
+        post = ClassAnnouncement.objects.create(
+            classroom=self.classroom, posted_by=self.student, text="Institution notice",
         )
-        event_id = "join:" + str(waiting.id)
+        event_id = "announcement:" + str(post.id)
         self.assertIn(event_id, [item["id"] for item in self.items(self.teacher)])
 
         entitlement.enabled = False
@@ -273,3 +273,55 @@ class RealNotificationsApiTests(APITestCase):
                 self.assertIn(client.patch(self.url, payload, format="json").status_code, (400, 403))
         self.assertEqual(ClassNotificationRead.objects.count(), 0)
         self.assertIn(APIClient().get(self.url).status_code, (401, 403))
+
+
+    def test_managed_legacy_join_requests_do_not_disclose_applicant_or_state(self):
+        org = Institution.objects.create(name="Managed notification school", code="MANAGED-NOTIFY")
+        self.classroom.organization = org
+        self.classroom.save(update_fields=["organization"])
+        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
+        for user, role in ((self.teacher, "teacher"), (self.student, "student")):
+            InstitutionMembership.objects.create(institution=org, user=user, role=role)
+        waiting = ClassJoinRequest.objects.create(classroom=self.classroom, user=self.outsider)
+        approved = ClassJoinRequest.objects.create(classroom=self.classroom, user=self.student,
+            status="approved", resolved_at=timezone.now())
+        queue = f"/api/classes/{self.classroom.pk}/join-requests/"
+        teacher = self.client_as(self.teacher)
+        self.assertEqual(teacher.get(queue).status_code, 200)
+        self.assertEqual(teacher.get(queue).data, [])
+        self.assertNotIn("join:" + str(waiting.pk), {item["id"] for item in self.items(self.teacher)})
+        self.assertNotIn("approved:" + str(approved.pk), {item["id"] for item in self.items(self.student)})
+        self.assertEqual(teacher.patch(self.url, {"ids": ["join:" + str(waiting.pk)]}, format="json").status_code, 403)
+        mine = queue + "mine/"
+        self.assertEqual(self.client_as(self.outsider).get(mine).status_code, 404)
+        self.assertEqual(self.client_as(self.student).get(mine).data, {"status": "approved", "membership_role": "student"})
+
+    def test_invalid_asset_provenance_never_emits_notification_metadata(self):
+        other_asset = ResourceAsset.objects.create(uploaded_by=self.outsider, kind="pdf",
+            original_name="synthetic.pdf", file="synthetic/no-real-file.pdf", size_bytes=5)
+        forged = Resource.objects.create(classroom=self.classroom, uploaded_by=self.teacher,
+            kind="pdf", name="Hidden foreign document", asset=other_asset, visibility="class-visible")
+        own_asset = ResourceAsset.objects.create(uploaded_by=self.teacher, kind="pdf",
+            original_name="own.pdf", file="synthetic/no-real-file-2.pdf", size_bytes=5)
+        invalid_link = Resource.objects.create(classroom=self.classroom, uploaded_by=self.teacher,
+            kind="link", name="Hidden invalid link asset", asset=own_asset,
+            source_url="https://example.test", visibility="class-visible")
+        valid_asset = ResourceAsset.objects.create(uploaded_by=self.teacher, kind="pdf",
+            original_name="valid.pdf", file="synthetic/no-real-file-3.pdf", size_bytes=5)
+        allowed = Resource.objects.create(classroom=self.classroom, uploaded_by=self.teacher,
+            kind="pdf", name="Valid shared document", asset=valid_asset, visibility="class-visible")
+        events = self.items(self.student)
+        ids = [item["id"] for item in events]
+        self.assertFalse(any(str(forged.pk) in item or str(invalid_link.pk) in item for item in ids))
+        self.assertTrue(any(str(allowed.pk) in item for item in ids))
+        forged_event = f"resource:{forged.pk}:{forged.shared_at.isoformat()}"
+        self.assertEqual(self.client_as(self.student).patch(self.url, {"ids": [forged_event]}, format="json").status_code, 403)
+        self.assertFalse(ClassNotificationRead.objects.exists())
+
+    def test_disabled_account_and_non_object_receipt_are_denied(self):
+        ClassAnnouncement.objects.create(classroom=self.classroom, posted_by=self.teacher, text="Private notice")
+        client = self.client_as(self.student)
+        self.assertEqual(client.patch(self.url, [], format="json").status_code, 400)
+        User.objects.filter(pk=self.student.pk).update(is_active=False)
+        self.assertEqual(client.get(self.url).data["notifications"], [])
+        self.assertFalse(ClassNotificationRead.objects.exists())
