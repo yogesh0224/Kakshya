@@ -41,7 +41,7 @@ function initialsFromName(name) {
 }
 
 function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
-  drawerRef, closeButtonRef, home = false, collapsed = false }) {
+  drawerRef, closeButtonRef, home = false, collapsed = false, managedCount = 0 }) {
   const location = useLocation()
   const [session, setSession] = useState(() => getAuthSession())
   const teachingEnabled = hasTeachingAccess(session?.userId)
@@ -75,6 +75,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   }, [session?.userId, session?.authSource])
 
   const settings = { label: 'Settings', icon: Settings, to: '/settings/profile' }
+  const hasManagement = currentInstitutionNavigation.staff || managedCount > 0
   const navItems = [
     { label: WORKSPACE_TERMS.home, icon: Home, to: '/app', end: true },
     { label: WORKSPACE_TERMS.classes, icon: BookOpen, to: '/classes' },
@@ -83,17 +84,17 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
-    ...(currentInstitutionNavigation.staff
-      ? [{ label: currentInstitutionNavigation.multipleManaged
+    ...(hasManagement
+      ? [{ label: currentInstitutionNavigation.multipleManaged || managedCount > 1
           ? (home ? 'My Institutions' : 'My institutions')
           : (home ? 'My Institution' : 'My institution'),
            icon: Building2, to: '/institutions' }]
       : []),
     ...(!home ? [settings] : []),
-    ...(currentInstitutionNavigation.invitations && !currentInstitutionNavigation.staff
+    ...(currentInstitutionNavigation.invitations && !hasManagement
       ? [{ label: 'Institution invitation', icon: Building2, to: '/institutions' }]
       : []),
-    ...(currentInstitutionNavigation.activeRequest && !currentInstitutionNavigation.staff &&
+    ...(currentInstitutionNavigation.activeRequest && !hasManagement &&
       !currentInstitutionNavigation.invitations
       ? [{ label: 'Institution request', icon: Building2, to: '/institutions' }]
       : []),
@@ -508,11 +509,11 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
   )
 }
 
-function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
+function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate, managedCount = null }) {
   const approvedLink = useRef(null)
   const contentId = onBeforeNavigate ? 'institution-main-content' : 'workspace-main-content'
   const [sidebarHidden, setSidebarHidden] = useState(false)
-  const home = mode === 'home'
+  const home = mode === 'home' || managedCount !== null
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileMenuButtonRef = useRef(null)
   const drawerRef = useRef(null)
@@ -553,7 +554,7 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
       })
     }}>
       <a href={'#' + contentId} onClick={(event) => { event.preventDefault(); document.getElementById(contentId)?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
-      {!hideSidebar ? <WorkspaceSidebar home={home} collapsed={home && sidebarHidden} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
+      {!hideSidebar ? <WorkspaceSidebar home={home} managedCount={managedCount} collapsed={home && sidebarHidden} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
         drawerRef={drawerRef} closeButtonRef={closeButtonRef} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         {!hideTopbar ? (
@@ -561,7 +562,7 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
             collapsed={sidebarHidden}
             onToggleSidebar={() => setSidebarHidden((hidden) => !hidden)}
             hideClassShortcuts={hideClassShortcuts}
-            mode={mode}
+            mode={home ? 'home' : mode}
             label={label}
             mobileNavOpen={mobileOpen}
             onToggleMobileNav={() => setMobileOpen((open) => !open)}

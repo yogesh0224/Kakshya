@@ -1,3 +1,4 @@
+import './WorkspaceHome.css'
 import '../styles/InstitutionPage.css'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
@@ -528,7 +529,7 @@ function InstitutionWorkspace({ accountId }) {
   }
 
   return (
-    <WorkspaceShell label="Institutions" mode="study" onBeforeNavigate={canLeaveInstitution}>
+    <WorkspaceShell label="Institutions" mode="study" managedCount={organizations.length} hideClassShortcuts onBeforeNavigate={canLeaveInstitution}>
       <div className="institution-page app-page-enter ui-container-standard ui-page pb-14">
         {(!list || loading || organizations.length > 0) ? (
         <header className="flex flex-wrap items-center justify-between gap-3">
@@ -673,10 +674,12 @@ function InstitutionWorkspace({ accountId }) {
           <>
             {activeTab === 'overview' ? (
               <section className="institution-section" aria-label="Institution overview">
-                <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
-                  onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
-                  onCreateClass={() => openModal('create-class')}/>
                 <InstitutionLeadershipPanel
+                  setupGuide={
+                    <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
+                      onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
+                      onCreateClass={() => openModal('create-class')}/>
+                  }
                   role={overview.role}
                   members={members}
                   pendingInvitations={overview.pending_coordinator_invitations || []}
@@ -689,7 +692,6 @@ function InstitutionWorkspace({ accountId }) {
                   onOpenPeople={() => showTab('people')}
                   onOpenClasses={() => showTab('classes')}
                   onOpenClassrooms={() => showTab('classroom')}
-                  onCreateClass={() => openModal('create-class')}
                 />
 
                 {activeSessions.length ? (
@@ -754,11 +756,11 @@ function InstitutionWorkspace({ accountId }) {
                           {label} ({directory.counts[id]})
                         </button>)}
                     </div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <label className="relative min-w-0 flex-[1_1_14rem]">
+                    <div className="institution-search-tools">
+                      <label className="institution-search">
                         <span className="sr-only">Search members</span>
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"/>
-                        <input className={field + ' !pl-9'} type="search" placeholder="Search people" value={personQuery}
+                        <Search aria-hidden="true" size={16} className="text-muted"/>
+                        <input className="text-sm text-ink placeholder:text-muted" type="search" placeholder="Search people" value={personQuery}
                           onChange={(event) => { setPersonQuery(event.target.value); setPersonPage(1); setMemberAction('') }}/>
                       </label>
                       {(directory.counts.inactive > 0 || personStatus !== 'all') && <label className="min-w-0 max-sm:w-full"><span className="sr-only">Account status</span>
@@ -801,13 +803,13 @@ function InstitutionWorkspace({ accountId }) {
                     <p className="mt-1 text-[12px] text-muted">{directory.counts.all ? 'Try a different name, role or account status.' : 'Create a managed account or invite someone with an existing account.'}</p>
                     {directory.counts.all > 0 && <button type="button" className={secondary + ' mt-3'} onClick={resetPeopleFilters}>Clear filters</button>}
                   </div>}
-                  {directory.total > 0 && <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
+                  {directory.pageCount > 1 && <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
                     <p role="status" className="text-[12px] text-muted">{directory.first}–{directory.last} of {directory.total}</p>
-                    {directory.pageCount > 1 && <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                       <button type="button" className={secondary} disabled={directory.page <= 1} onClick={() => { setPersonPage(directory.page-1); setMemberAction('') }}>Previous</button>
                       <span className="text-[12px] text-muted">Page {directory.page} of {directory.pageCount}</span>
                       <button type="button" className={secondary} disabled={directory.page >= directory.pageCount} onClick={() => { setPersonPage(directory.page+1); setMemberAction('') }}>Next</button>
-                    </div>}
+                    </div>
                   </footer>}
                 </section>
               </section>
@@ -816,10 +818,11 @@ function InstitutionWorkspace({ accountId }) {
             {activeTab === 'classroom' ? (
               ['owner', 'coordinator'].includes(overview.role) ?
                 <>
-                  {overview.role === 'coordinator' && <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
+                  {overview.role === 'coordinator' && classes.length > 0 && <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
                     onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
                     onCreateClass={() => openModal('create-class')}/>}
                   <InstitutionClassroomAccess key={selectedId} orgId={selectedId} classes={classes}
+                    onCreateClass={() => openModal('create-class')} createDisabled={peopleWritesDisabled}
                     teacherAssignment={{
                       members, busy: working || refreshing, error: refreshError,
                       refresh: () => refresh(),
@@ -846,7 +849,7 @@ function InstitutionWorkspace({ accountId }) {
                 <div className={showClassDirectory ? 'institution-classes' : 'grid grid-cols-1'}>
                   {showClassDirectory && <section aria-label="Class directory" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
                     {(classes.length > 1 || classQuery) && <div className="border-b border-line p-3">
-                      <label className="relative block"><span className="sr-only">Find a class</span><Search aria-hidden="true" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><input type="search" className={field + ' !pl-9'} value={classQuery} placeholder="Class name or subject" onChange={event => { setClassQuery(event.target.value); setClassPage(1) }}/></label>
+                      <label className="institution-search"><span className="sr-only">Find a class</span><Search aria-hidden="true" size={16} className="text-muted"/><input type="search" className="text-sm text-ink placeholder:text-muted" value={classQuery} placeholder="Class name or subject" onChange={event => { setClassQuery(event.target.value); setClassPage(1) }}/></label>
                     </div>}
                     {classList.rows.length ? <div className="institution-directory divide-y divide-line">
                       {classList.rows.map(item => <button key={item.id} type="button" disabled={working} onClick={() => chooseClass(item.id)}

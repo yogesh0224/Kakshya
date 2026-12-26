@@ -10,18 +10,17 @@ export default function InstitutionFirstClassGuide({ overview, disabled, onOpenP
   const steps = setup ? [
     { label: 'Create a class', done: setup.hasClass },
     { label: 'Add an eligible teacher', done: setup.hasTeacher },
-    { label: 'Assign the teacher to the class', done: setup.hasAssignedTeacher },
+    { label: 'Assign a teacher', done: setup.hasAssignedTeacher },
   ] : []
   const actions = {
     'create-class': ['Create first class', onCreateClass],
-    people: ['Review teacher access in People', onOpenPeople],
-    'assign-teacher': ['Assign teacher in Classes', () => onOpenClasses?.(setup.targetClassId)],
+    people: ['Review teachers', onOpenPeople],
+    'assign-teacher': ['Assign teacher', () => onOpenClasses?.(setup.targetClassId)],
   }
   const next = setup && actions[setup.next]
-  return <section aria-label="First classroom setup" className="mt-5 rounded-xl border border-line bg-white p-4 sm:p-5">
-    <details open>
-      <summary className="focus-ring cursor-pointer text-[16px] font-semibold text-ink">First classroom setup</summary>
-      {!setup ? <p role="status" className="mt-3 text-[13px] text-muted">Setup records are being checked or could not be verified. Refresh institution records before proceeding.</p> : <>
+  return <section aria-label="First classroom setup" className="institution-guide rounded-xl border border-line bg-white p-4 sm:p-5">
+    <h2 className="ui-section-title text-ink">First classroom setup</h2>
+      {!setup ? <p role="status" className="mt-3 text-[13px] text-muted">{disabled ? 'Checking classroom setup…' : 'Setup unavailable. Refresh institution records.'}</p> : <>
         <ol className="institution-setup mt-4">
           {steps.map(step => <li key={step.label} className="flex items-center gap-2 text-sm text-ink">
             {step.done ? <CheckCircle2 size={17} className="shrink-0 text-success-strong" aria-hidden="true"/> : <Circle size={17} className="shrink-0 text-muted" aria-hidden="true"/>}
@@ -32,12 +31,7 @@ export default function InstitutionFirstClassGuide({ overview, disabled, onOpenP
           className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white disabled:opacity-50">
           {next[0]} <ArrowRight size={15}/>
         </button>}
-        <details className="mt-4 border-t border-line pt-3 text-[13px] text-muted">
-          <summary className="cursor-pointer font-semibold text-ink">Before the first lesson</summary>
-          <p className="mt-1">Assign a room, pair its board and check the timetable and teacher access in Classrooms.</p>
-          <p className="mt-2">Room connection, schedule, PIN and saved lesson are not verified by this checklist.</p>
-        </details>
+        <p className="sr-only">Room connection, schedule, PIN and saved lesson are not verified by this checklist.</p>
       </>}
-    </details>
   </section>
 }

@@ -8,6 +8,7 @@
 .institution-page :is(button,summary,a):focus-visible {
   outline: 2px solid #155eef;
   outline-offset: -2px;
+  box-shadow: none;
 }
 .institution-page :is(input,select,textarea):focus {
   border-color: #155eef;
@@ -25,7 +26,7 @@
 .institution-person { flex: 1; min-width: 0; }
 .institution-status { margin-top: .25rem; }
 .institution-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
-.institution-filters > div + div { flex: 1 1 16rem; }
+
 .institution-filters > p { flex-basis: 100%; }
 .institution-segments {
   display: flex;
@@ -61,7 +62,7 @@
     gap: 2px 1rem;
   }
   .institution-status { grid-column: 2; grid-row: 1 / 3; margin: 0; }
-  .institution-shortcuts, .institution-setup { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .institution-shortcuts { grid-template-columns: repeat(auto-fit,minmax(13rem,1fr)); }
   .institution-shortcuts { align-items: stretch; }
 }
 @container institution (min-width: 52rem) {
@@ -105,4 +106,93 @@
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: none; }
   }
+}
+
+.institution-page > header { scroll-margin-top: 5rem; }
+.institution-page .institution-tabs button:focus-visible { border-radius: 6px; }
+.institution-page .institution-tabs button { min-height: 44px; }
+.institution-guide { margin-top: 1.25rem; }
+.institution-home > .institution-guide { margin-top: 0; }
+.institution-home:has(> .institution-guide) { align-items: stretch; }
+.institution-home > .institution-guide + div { display: flex; flex-direction: column; }
+.institution-home > .institution-guide + div > details { margin-top: auto; }
+.institution-search-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  flex: 1 1 16rem;
+}
+.institution-search {
+  display: grid;
+  grid-template-columns: 16px minmax(0,1fr);
+  align-items: center;
+  gap: .625rem;
+  padding-inline: .875rem;
+  background: white;
+  border: 1px solid #d7dde6;
+  border-radius: 8px;
+  flex: 1 1 14rem;
+  min-width: 0;
+  cursor: text;
+}
+.institution-search:focus-within {
+  border-color: #155eef;
+  box-shadow: 0 0 0 3px rgb(21 94 239 / 12%);
+}
+.institution-page .institution-search input[type=search] {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: none;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  padding: 0;
+}
+.teacher-layout { display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr); align-items: start; }
+.teacher-list li {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .75rem 1rem;
+}
+.teacher-list li > a:first-child { min-height: 44px; }
+.teacher-board > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: fit-content;
+  list-style: none;
+}
+.teacher-board > summary::-webkit-details-marker { display: none; }
+.teacher-board[open] { background: white; border: 1px solid #dee4ec; border-radius: 12px; }
+.teacher-board[open] > summary { padding-inline: 1rem; }
+.teacher-board[open] > summary svg { transform: rotate(90deg); }
+@container institution (min-width: 38rem) {
+  .teacher-free-day .teacher-agenda {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .teacher-free-day .teacher-agenda > div { border-bottom: 0; }
+}
+@container institution (min-width: 52rem) {
+  .institution-home:has(> .institution-guide) { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); }
+  .institution-section > .institution-guide .institution-setup { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .teacher-layout:not(.teacher-free-day) { grid-template-columns: minmax(0,1.55fr) minmax(20rem,1fr); }
+  .institution-search-tools { justify-content: flex-end; }
+  .institution-search-tools .institution-search { max-width: 22rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .institution-search { transition: border-color 180ms, box-shadow 180ms; }
+  .teacher-board > summary svg { transition: transform 160ms var(--institution-ease); }
+  .teacher-list li > a:first-child svg { transition: transform 150ms var(--institution-ease); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .teacher-list li > a:first-child:hover svg { transform: translateX(2px); }
+}
+@media (forced-colors: active) {
+  .institution-search:focus-within { outline: 2px solid Highlight; }
 }

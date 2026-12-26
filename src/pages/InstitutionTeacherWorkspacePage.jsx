@@ -1,10 +1,12 @@
+import './WorkspaceHome.css'
+import '../styles/InstitutionPage.css'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import DailyBoardPin from '../components/DailyBoardPin'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowRight, Camera, CalendarDays, ChevronRight, BookOpen,
+  ArrowRight, Camera, ChevronRight,
   FolderOpen, Loader2, RefreshCw, X,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -94,14 +96,20 @@ function ScanQr() {
 
 function TeacherClassList({ classes, preparation = false, compact = false }) {
   if (!classes.length) return <p className="px-4 py-5 text-[13px] text-muted">No classes assigned yet.</p>
-  if (compact) return <ul className="divide-y divide-line">
-    {classes.map(entry => <li key={entry.id} className="px-4 py-3">
-      <Link to={'/classes/' + encodeURIComponent(entry.id)} className="focus-ring flex items-center gap-3 text-ink hover:text-brand">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><BookOpen size={17} aria-hidden="true"/></span>
-        <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{entry.name}</p>{entry.subject && <p className="mt-0.5 text-xs text-muted">{entry.subject}</p>}</div>
-        <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden="true"/>
+  if (compact) return <ul className="teacher-list divide-y divide-line">
+    {classes.map(entry => <li key={entry.id}>
+      <Link to={'/classes/' + encodeURIComponent(entry.id)} className="focus-ring flex min-w-0 items-center gap-2 rounded text-ink hover:text-brand">
+        <div className="min-w-0">
+          <p className="break-words text-sm font-semibold">{entry.name}</p>
+          {entry.subject && <p className="mt-0.5 break-words text-[13px] text-muted">{entry.subject}</p>}
+        </div>
+        <ChevronRight size={15} className="shrink-0 text-muted" aria-hidden="true"/>
       </Link>
-      <Link to={'/classes/' + encodeURIComponent(entry.id) + '/resources'} className="focus-ring ml-12 mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"><FolderOpen size={14} aria-hidden="true"/> Prepare materials</Link>
+      <Link to={'/classes/' + encodeURIComponent(entry.id) + '/resources'}
+        aria-label={'Prepare materials for ' + entry.name}
+        className="focus-ring inline-flex min-h-10 items-center rounded-lg px-2 text-[13px] font-semibold text-brand hover:bg-brand-soft">
+        Materials
+      </Link>
     </li>)}
   </ul>
   return <div className="divide-y divide-line">
@@ -304,11 +312,11 @@ function TeacherWorkspace({ orgId }) {
   }
 
   const homeVisible = data && data.local_date === localDate && localDate === nepalDate() && activeTab === 'home'
-  return <WorkspaceShell mode="study" label="Teaching workspace">
-    <div className="app-page-enter ui-container-standard ui-page pb-10">
+  return <WorkspaceShell mode="home" hideClassShortcuts label="Teaching workspace">
+    <div className="institution-page app-page-enter ui-container-standard ui-page pb-10">
       <header className="flex flex-wrap items-center justify-between gap-3" aria-label="Institution workspace header">
-        <h1 className="min-w-0 flex-[1_1_280px] break-words text-[24px] font-semibold tracking-tight text-ink sm:text-[28px]">{data?.display_name || 'My institution'}</h1>
-        <div className="flex shrink-0 flex-wrap items-center gap-2" aria-label="Classroom actions">
+        <h1 className="min-w-0 flex-[1_1_280px] break-words ui-page-title text-ink">{data?.display_name || 'My institution'}</h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Classroom actions">
           {homeVisible && <>
             <DailyBoardPin label="Daily PIN" compact/>
             <button ref={approvalTrigger} type="button" aria-haspopup="dialog" disabled={manualBusy || Boolean(recoveryBusy)} onClick={openApproval}
@@ -333,19 +341,18 @@ function TeacherWorkspace({ orgId }) {
       {error && <div role="alert" className="mt-6 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">{error}</div>}
 
       {homeVisible && <div className="mt-4 space-y-4">
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
-          <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="teacher-daily-agenda">
+        <div className={data.agenda.length ? 'teacher-layout' : 'teacher-layout teacher-free-day'}>
+          <section className="teacher-agenda min-w-0 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="teacher-daily-agenda">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
               <div>
-                <h2 id="teacher-daily-agenda" className="text-[17px] font-semibold text-ink">Today’s lessons</h2>
+                <h2 id="teacher-daily-agenda" className="ui-section-title text-ink">Today’s lessons</h2>
                 <p className="mt-1 text-xs text-muted">{new Date(localDate + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kathmandu' })} · Nepal time</p>
               </div>
 
             </div>
-            {!data.agenda.length ? <div className="flex items-center gap-3 px-5 py-8">
-              <CalendarDays size={22} className="shrink-0 text-muted" aria-hidden="true"/>
-              <p className="text-sm font-medium text-muted">No lessons scheduled today</p>
-            </div> : <>
+            {!data.agenda.length ? (
+              <p className="px-5 py-3 text-sm text-muted">No lessons scheduled today</p>
+            ) : <>
               <div className="hidden grid-cols-[100px_minmax(0,1fr)_minmax(100px,auto)] gap-4 border-b border-line bg-subtle/60 px-5 py-2 text-xs font-medium text-muted sm:grid">
                 <span>Time</span><span>Lesson & room</span><span className="text-right">Status</span>
               </div>
@@ -383,11 +390,13 @@ function TeacherWorkspace({ orgId }) {
 
           <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="teacher-home-classes">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3.5">
-              <h2 id="teacher-home-classes" className="text-[17px] font-semibold text-ink">My classes <span className="ml-1 text-xs font-normal text-muted">{data.classes.length}</span></h2>
-              {data.classes.length > 4 && <button type="button" onClick={() => showTab('classes')} className="focus-ring rounded px-2 py-1 text-xs font-semibold text-brand">View all</button>}
+              <h2 id="teacher-home-classes" className="ui-section-title text-ink">My classes <span className="ml-1 text-xs font-normal text-muted">{data.classes.length}</span></h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link to="/library" className="focus-ring inline-flex min-h-10 items-center gap-2 rounded text-[13px] font-semibold text-brand"><FolderOpen size={15} aria-hidden="true"/> My Library</Link>
+                {data.classes.length > 4 && <button type="button" onClick={() => showTab('classes')} className="focus-ring rounded px-2 py-1 text-xs font-semibold text-brand">View all</button>}
+              </div>
             </div>
             <TeacherClassList classes={data.classes.slice(0, 4)} compact/>
-            <div className="border-t border-line px-4 py-3"><Link to="/library" className="focus-ring inline-flex items-center gap-2 text-xs font-semibold text-brand"><FolderOpen size={15} aria-hidden="true"/> My Library <ArrowRight size={14} aria-hidden="true"/></Link></div>
           </section>
         </div>
 
@@ -414,21 +423,21 @@ function TeacherWorkspace({ orgId }) {
           </section>}
 
 
-        <details className="overflow-hidden rounded-xl border border-line bg-white">
-          <summary className="focus-ring cursor-pointer px-4 py-3 text-sm font-medium text-muted">Board details</summary>
-          <details className="border-t border-line px-4 py-3">
-            <summary className="focus-ring cursor-pointer text-sm font-medium text-muted">Classroom opening records{data.shifts?.length > 0 ? ' (' + data.shifts.length + ')' : ''}</summary>
+        <details className="teacher-board">
+          <summary className="focus-ring cursor-pointer rounded-lg py-3 text-sm font-semibold text-muted"><ChevronRight size={16} aria-hidden="true"/> Board details</summary>
+          <section className="border-t border-line px-4 py-3">
+            <h3 className="text-sm font-semibold text-ink">Classroom opening records{data.shifts?.length > 0 ? ' (' + data.shifts.length + ')' : ''}</h3>
             {data.shifts?.length > 0 ? <div className="mt-3 divide-y divide-line">
               {data.shifts.map(window => <div key={window.id} className="flex flex-wrap justify-between gap-2 py-2.5">
                 <div className="min-w-0"><p className="text-sm font-medium text-ink">{data.classes.find(item => item.id === window.classroom_id)?.name || 'Class'}</p><p className="text-xs text-muted">{window.label}</p></div>
                 <div className="text-right text-xs text-muted"><p>{nepalTime(window.opens_at)} – {nepalTime(window.closes_at)}</p><p>{teachingWindowLabel(window.status)}</p></div>
               </div>)}
             </div> : <p className="mt-2 text-xs text-muted">No opening records today. Scheduled lessons may still be awaiting preparation.</p>}
-          </details>
-          <details className="border-t border-line px-4 py-3 text-sm text-muted">
-            <summary className="focus-ring cursor-pointer font-medium hover:text-ink">What can the board access?</summary>
+          </section>
+          <section className="border-t border-line px-4 py-3 text-sm text-muted">
+            <h3 className="font-semibold text-ink">What can the board access?</h3>
             <p className="mt-2">Only class-shared materials are available on the board. Present-only files are available during your authorized lesson; shared files are also available to students. Your personal Library and teacher-private files stay locked.</p>
-          </details>
+          </section>
         </details>
 
         <dialog ref={approvalDialog} aria-label="Classroom approval" onCancel={clearApproval} onClose={() => { clearApproval(); approvalTrigger.current?.focus() }}
@@ -460,7 +469,7 @@ function TeacherWorkspace({ orgId }) {
       </div>}
 
       {data && activeTab === 'classes' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
-        <h2 className="text-[17px] font-semibold text-ink">My classes</h2>
+        <h2 className="ui-section-title text-ink">My classes</h2>
         <div className="mt-2"><TeacherClassList classes={data.classes}/></div>
       </section>}
 

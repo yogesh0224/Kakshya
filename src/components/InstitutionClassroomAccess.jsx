@@ -167,7 +167,7 @@ function SecretDialog({ secret, onClose }) {
   </dialog>
 }
 
-export default function InstitutionClassroomAccess({ orgId, classes = [], teacherAssignment, firstSetup = null, initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
+export default function InstitutionClassroomAccess({ orgId, classes = [], teacherAssignment, firstSetup = null, initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard, onCreateClass, createDisabled }) {
   const [scheduleParams, setScheduleParams] = useSearchParams()
   // Restore the class encoded in a direct timetable link on the first render,
   // instead of fetching an unrelated class and resetting the loading gate.
@@ -992,10 +992,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
               {new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeZone: 'Asia/Kathmandu' }).format(new Date())} · Nepal time
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {classes.length > 0 ? <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={outline} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
             <button type="button" className={button} disabled={Boolean(busy) || !classes.length || !roomDirectoryVerified} onClick={() => openQuickClass()}><Plus size={17}/> Start class now</button>
-          </div>
+          </div> : <button type="button" disabled={createDisabled} className={button} onClick={onCreateClass}>
+            <Plus size={16} aria-hidden="true"/> Create first class
+          </button>}
         </div>
         {quickReceipt && quickReceipt.local_date === nepalDate() && <div role="status" className="mt-4 rounded-xl border border-line bg-brand-soft p-3 text-sm">
           <p className="font-semibold text-ink">Opening prepared on {quickReceipt.room_name}</p>
@@ -1033,7 +1035,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
           <button type="button" className={button} disabled={Boolean(busy) || (firstRoomStep.next === 'unknown' && roomsLoading)}
             onClick={continueRoomGuide}>{firstRoomStep.next === 'unknown' ? 'Retry rooms' : 'Open rooms'} <ArrowRight size={15}/></button>
         </section>}
-        {<section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
+        {classes.length > 0 && <section className="mt-5 border-t border-line pt-4" aria-label="Launch all institution classes today">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <h4 className="text-[16px] font-bold text-ink">Upcoming class openings</h4>
@@ -1101,13 +1103,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
             {(dayLaunchReceipt.skipped || []).map((item, index) => <p key={item.shift_id || index} className="mt-1">{item.class_name || 'Class'}: {item.reason || 'Check classroom setup'}</p>)}
           </div>}
         </section>}
-        {selected ? <div className="mt-4 border-t border-line pt-4">
+        {selected && <div className="mt-4 border-t border-line pt-4">
           <button type="button" className={outline} aria-expanded={classToolsOpen}
             onClick={() => setClassToolsOpen((open) => !open)}>
             {classToolsOpen ? 'Hide class setup' : 'Manage one class'}
             <ArrowRight size={15}/>
           </button>
-        </div> : <p className="mt-4 text-[13px] text-muted">Create a class to configure teaching hours. <button type="button" className="font-semibold text-brand underline" onClick={onOpenClasses}>Go to Classes</button></p>}
+        </div>}
         {classToolsOpen && selected && <section aria-label="Single class actions" className="mt-4">
           <label className="block text-[12px] font-semibold text-muted">Class
             <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px]'}
