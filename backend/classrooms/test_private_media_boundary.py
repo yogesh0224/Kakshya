@@ -106,3 +106,75 @@ class PrivateMediaBoundaryUnitTests(SimpleTestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected, result.stderr)
+
+
+    def test_private_file_helper_requires_explicit_safe_mime(self):
+        from .private_storage import open_file_response
+        field = SimpleNamespace(open=lambda mode: io.BytesIO(b"synthetic content"))
+        for kwargs in (
+            {"filename": "legacy.html"},
+            {"filename": "legacy.html", "content_type": "text/html"},
+            {"filename": "legacy.svg", "content_type": "image/svg+xml"},
+        ):
+            with self.subTest(kwargs=kwargs):
+                response = open_file_response(field, **kwargs)
+                try:
+                    self.assertEqual(response["Content-Type"], "application/octet-stream")
+                    self.assertTrue(response["Content-Disposition"].startswith("attachment"))
+                    self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+                    self.assertEqual(response["Cache-Control"], "private, no-store")
+                finally:
+                    response.close()
+        response = open_file_response(field, content_type="application/pdf", filename="lesson.pdf")
+        try:
+            self.assertEqual(response["Content-Type"], "application/pdf")
+            self.assertTrue(response["Content-Disposition"].startswith("inline"))
+        finally:
+            response.close()
+
+    def test_upload_length_boundary_does_not_parse_unbounded_decimal(self):
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+        from .upload_boundary import LibraryUploadBoundaryMiddleware
+        middleware = LibraryUploadBoundaryMiddleware(lambda request: HttpResponse(status=200))
+        for length, expected in (("9" * 5000, 413), ("not-a-length", 400), ("00012", 200)):
+            request = RequestFactory().post("/api/library/assets/", {})
+            request.META["CONTENT_LENGTH"] = length
+            self.assertEqual(middleware(request).status_code, expected)
+
+    def test_local_new_private_files_have_restrictive_permissions(self):
+        import stat
+        import tempfile
+        from pathlib import Path
+        from django.conf import settings
+        from django.core.files.base import ContentFile
+        from django.core.files.storage import FileSystemStorage
+        if os.name != "posix":
+            self.skipTest("POSIX permission bits are not Windows ACLs")
+        with tempfile.TemporaryDirectory() as directory:
+            options = settings.STORAGES["default"]["OPTIONS"]
+            storage = FileSystemStorage(location=directory, **options)
+            name = storage.save("private/lesson.pdf", ContentFile(b"synthetic"))
+            file_path = Path(directory) / name
+            self.assertEqual(stat.S_IMODE(file_path.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(file_path.parent.stat().st_mode), 0o700)
+
+
+    def test_storage_configures_private_s3_cache_and_rejects_zero_upload_budget(self):
+        env = dict(os.environ, DJANGO_DEBUG="1", KAKSHYA_STORAGE_BACKEND="s3",
+                   AWS_STORAGE_BUCKET_NAME="synthetic-test-bucket",
+                   KAKSHYA_CLASSROOM_ACCESS_ENABLED="0", KAKSHYA_CLASSROOM_LOBBY_ENABLED="0",
+                   KAKSHYA_MAX_UPLOAD_BYTES="1024")
+        cwd = Path(__file__).resolve().parents[1]
+        result = subprocess.run(
+            [sys.executable, "-c", "from kakshya.settings import STORAGES; "
+             "assert STORAGES['default']['OPTIONS']['object_parameters']['CacheControl'] == 'private, no-store'; "
+             "assert STORAGES['default']['OPTIONS']['default_acl'] is None"],
+            cwd=cwd, env=env, text=True, capture_output=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        env["KAKSHYA_MAX_UPLOAD_BYTES"] = "0"
+        result = subprocess.run([sys.executable, "-c", "import kakshya.settings"],
+                                cwd=cwd, env=env, text=True, capture_output=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("KAKSHYA_MAX_UPLOAD_BYTES must be positive", result.stderr)

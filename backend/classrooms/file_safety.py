@@ -5,6 +5,8 @@ for malware scanning, worker isolation or an upload size limit at the proxy.
 """
 import posixpath
 import re
+import stat
+import unicodedata
 import zipfile
 from pathlib import PurePosixPath
 from xml.etree import ElementTree as ET
@@ -99,6 +101,48 @@ def image_signature_matches(magic, suffix):
     return False
 
 
+def safe_upload_filename(name):
+    """Do not allow a stored filename to disguise its extension or path."""
+    return bool(name) and not any(
+        unicodedata.category(char) == "Cc" or char in "\\/:"
+        or char in "\u061c\u200e\u200f" or "\u202a" <= char <= "\u202e"
+        or "\u2066" <= char <= "\u2069"
+        for char in name
+    )
+
+
+def _reject_active_pptx_parts(reader, archive_names):
+    """New uploads only: reject macros, controls and embedded object packages.
+
+    Check conventional part names and declarations so simply renaming a
+    prohibited part does not bypass this policy. No relationships are fetched.
+    """
+    message = "Remove macros, ActiveX and embedded objects from the presentation."
+    relationship_types = {
+        "oleobject", "package", "control", "activexcontrol", "activexcontrolbinary",
+        "vbaproject", "vbadata",
+    }
+    for name in archive_names:
+        part = name.casefold()
+        if (part.startswith(("ppt/activex/", "ppt/embeddings/"))
+                or part.rsplit("/", 1)[-1] in {"vbaproject.bin", "vbadata.xml"}):
+            raise ValueError(message)
+        if part == "[content_types].xml":
+            tree = parse_pptx_xml(reader.read(name))
+            for node in tree:
+                kind = node.get("ContentType", "").casefold()
+                if any(marker in kind for marker in (
+                    "macroenabled", "vbaproject", "vbadata", "activex", "oleobject",
+                )):
+                    raise ValueError(message)
+        elif part.endswith(".rels"):
+            tree = parse_pptx_xml(reader.read(name))
+            for node in tree:
+                kind = node.get("Type", "").casefold().rstrip("/").rsplit("/", 1)[-1]
+                if kind in relationship_types:
+                    raise ValueError(message)
+
+
 def validate_pptx_archive(archive):
     """Inspect ZIP metadata BEFORE parsing XML or extracting any member."""
     infos = archive.infolist()
@@ -113,18 +157,24 @@ def validate_pptx_archive(archive):
     max_slides = getattr(settings, "KAKSHYA_PPTX_MAX_SLIDES", 300)
 
     names = set()
+    normalized_names = set()
     total = 0
     slides = 0
     for item in infos:
         name = item.filename
-        parts = PurePosixPath(name).parts
+        parts = name.removesuffix("/").split("/")
+        normalized = name.removesuffix("/").casefold()
+        unix_type = stat.S_IFMT(item.external_attr >> 16)
         if (
             not name or name.startswith("/") or "\\" in name
-            or ".." in parts or any(":" in part for part in parts)
-            or name in names
+            or any(part in ("", ".", "..") or ":" in part for part in parts)
+            or normalized in normalized_names or item.orig_filename != name
+            or any(unicodedata.category(char) == "Cc" for char in name)
+            or unix_type not in (0, stat.S_IFREG, stat.S_IFDIR)
         ):
             raise ValueError("PowerPoint contains an unsafe archive path.")
         names.add(name)
+        normalized_names.add(normalized)
         if item.flag_bits & 1:
             raise ValueError("Encrypted PowerPoint entries are unsupported.")
         if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
@@ -200,6 +250,7 @@ def validate_uploaded_asset(upload, suffix):
             if valid:
                 with zipfile.ZipFile(upload) as archive:
                     reader = ValidatedPptxReader(archive)
+                    _reject_active_pptx_parts(reader, archive.namelist())
                     # Validate the bounded OOXML root before persisting.
                     xml = reader.read("ppt/presentation.xml")
                     root = parse_pptx_xml(xml)

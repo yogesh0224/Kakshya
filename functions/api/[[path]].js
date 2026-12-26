@@ -1,8 +1,16 @@
-function setPrivateHeaders(headers) {
+const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+const inlinePdfRoute = new RegExp(
+  '^/api/(?:resources/' + uuid +
+  '|institutions/' + uuid + '/memories/' + uuid + '/resources/' + uuid +
+  '|classroom-access/(?:shifts|independent)/' + uuid + '/teaching/materials/' + uuid +
+  ')/(?:file|rendered)/$',
+)
+
+function setPrivateHeaders(headers, allowInlinePdf = false) {
   headers.set('Cache-Control', 'private, no-store')
   headers.set('Pragma', 'no-cache')
   headers.set('X-Content-Type-Options', 'nosniff')
-  headers.set('X-Frame-Options', 'DENY')
+  headers.set('X-Frame-Options', allowInlinePdf ? 'SAMEORIGIN' : 'DENY')
 }
 
 function apiResponse(body, status) {
@@ -61,6 +69,14 @@ export async function onRequest({ request, env }) {
     }
     response.headers.set('Location', target.pathname + target.search + target.hash)
   }
-  setPrivateHeaders(response.headers)
+  // Preserve the backend's narrow, authorized inline PDF exception only
+  // on known material routes; downloads, redirects and errors always deny.
+  const allowInlinePdf = request.method === 'GET' &&
+    inlinePdfRoute.test(incomingUrl.pathname) &&
+    (upstream.status === 200 || upstream.status === 206) &&
+    upstream.headers.get('X-Frame-Options') === 'SAMEORIGIN' &&
+    upstream.headers.get('Content-Type') === 'application/pdf' &&
+    (upstream.headers.get('Content-Disposition') || '').startsWith('inline;')
+  setPrivateHeaders(response.headers, allowInlinePdf)
   return response
 }

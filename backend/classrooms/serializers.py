@@ -8,7 +8,7 @@ from authenticate.models import User
 from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
-from .file_safety import validate_uploaded_asset
+from .file_safety import safe_upload_filename, validate_uploaded_asset
 from .external_links import safe_external_http_url
 from .memory_references import resource_identity_is_protected
 from .material_identity import material_identity_changes
@@ -186,7 +186,10 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
         ]
 
     def validate_file(self, value):
-        suffix = Path(value.name or "").suffix.lower()
+        name = value.name or ""
+        if not safe_upload_filename(name):
+            raise serializers.ValidationError("Rename the file without control or path characters.")
+        suffix = Path(name).suffix.lower()
         kind_by_suffix = {
             ".pdf": ResourceAsset.Kind.PDF,
             ".pptx": ResourceAsset.Kind.PPTX,

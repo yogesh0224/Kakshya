@@ -4,9 +4,15 @@ from pathlib import PurePosixPath
 from botocore.exceptions import BotoCoreError, ClientError
 from django.http import FileResponse
 
+from .file_safety import safe_upload_filename
+
 # Provider failures are not generally OSError (e.g. AccessDenied, SlowDown,
 # endpoint/connect/read timeouts). Do not treat them as invalid documents.
 STORAGE_READ_ERRORS = (OSError, BotoCoreError, ClientError)
+
+
+PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+SAFE_FILE_TYPES = {"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", PPTX_MIME}
 
 
 def storage_read_failure(exc):
@@ -37,13 +43,34 @@ def open_file_response(field, *, verify=None, **kwargs):
     handle without emitting request_finished for a discarded response.
     Errors after streaming starts cannot be converted to another HTTP status.
     """
+    # Callers authorize the registered kind and explicitly select the MIME.
+    # Never infer an active content type from the storage key or filename.
+    mime = kwargs.get("content_type")
+    if mime not in SAFE_FILE_TYPES:
+        kwargs["content_type"] = "application/octet-stream"
+        kwargs["as_attachment"] = True
+    elif mime == PPTX_MIME:
+        kwargs["as_attachment"] = True
+    filename = kwargs.get("filename")
+    if filename and not safe_upload_filename(filename):
+        kwargs["filename"] = "material"
+        kwargs["as_attachment"] = True
     handle = field.open("rb")
     try:
         response = FileResponse(handle, **kwargs)
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
         if verify is not None:
             # Before handing the response to Django, allow a second access
             # check after potentially slow storage/header preparation.
             verify()
+            # Only an explicitly authorized inline PDF is eligible for the
+            # same-origin framing exception; the outer API middleware checks
+            # the final response headers as well.
+            response.kakshya_verified_inline_pdf = (
+                kwargs.get("content_type") == "application/pdf"
+                and not kwargs.get("as_attachment", False)
+            )
         return response
     except Exception:
         try:
@@ -71,7 +98,7 @@ def safe_asset_delivery(asset, resource_kind, *, download=False):
     suffix = PurePosixPath(asset.original_name).suffix.lower()
     mime = {
         "pdf": {".pdf": "application/pdf"},
-        "pptx": {".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+        "pptx": {".pptx": PPTX_MIME},
         "image": {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                   ".gif": "image/gif", ".webp": "image/webp"},
     }.get(resource_kind, {}).get(suffix) if asset.kind == resource_kind else None

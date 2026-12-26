@@ -951,6 +951,11 @@ class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
         rejected = getattr(request._request, "library_upload_rejected", None)
         if rejected:
             return Response({"detail": "Upload exactly one file within the size limit."}, status=rejected)
+        # Reject the whole request even if an alternate parser/handler supplied
+        # a completed part; the serializer's last-value selection is not a
+        # single-file authorization boundary.
+        if list(request.FILES) != ["file"] or len(request.FILES.getlist("file")) != 1:
+            return Response({"file": ["Upload exactly one Library file."]}, status=400)
         serializer = ResourceAssetSerializer(
             data=data,
             context={"request": request},

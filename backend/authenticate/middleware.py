@@ -127,5 +127,12 @@ class AuthNoStoreMiddleware:
             response["Cache-Control"] = "private, no-store"
             response["Pragma"] = "no-cache"
             response["X-Content-Type-Options"] = "nosniff"
-            response["X-Frame-Options"] = "DENY"
+            verified_pdf = (
+                getattr(response, "kakshya_verified_inline_pdf", False) is True
+                and response.status_code in (200, 206)
+                and response.get("Content-Type") == "application/pdf"
+                and response.get("Content-Disposition", "").startswith("inline;")
+                and response.get("X-Frame-Options") == "SAMEORIGIN"
+            )
+            response["X-Frame-Options"] = "SAMEORIGIN" if verified_pdf else "DENY"
         return response

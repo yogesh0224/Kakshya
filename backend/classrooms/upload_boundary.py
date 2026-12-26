@@ -36,9 +36,16 @@ class LibraryUploadBoundaryMiddleware:
     def __call__(self, request):
         if request.method == "POST" and request.path_info.rstrip("/") == "/api/library/assets":
             length = request.META.get("CONTENT_LENGTH")
-            if length and length.isdecimal() and int(length) > settings.KAKSHYA_MAX_UPLOAD_BYTES + 1024 * 1024:
-                response = JsonResponse({"detail": "Library upload exceeds the size limit."}, status=413)
-                response["Cache-Control"] = "private, no-store"
-                return response
+            if length:
+                if not length.isascii() or not length.isdecimal():
+                    return JsonResponse({"detail": "Invalid upload length."}, status=400)
+                # Compare decimal strings before int conversion. An enormous
+                # length header must not cause an integer-conversion exception.
+                digits = length.lstrip("0") or "0"
+                maximum = str(settings.KAKSHYA_MAX_UPLOAD_BYTES + 1024 * 1024)
+                if len(digits) > len(maximum) or (len(digits) == len(maximum) and digits > maximum):
+                    response = JsonResponse({"detail": "Library upload exceeds the size limit."}, status=413)
+                    response["Cache-Control"] = "private, no-store"
+                    return response
             request.upload_handlers.insert(0, LibraryUploadLimitHandler(request))
         return self.get_response(request)

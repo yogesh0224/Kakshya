@@ -120,3 +120,34 @@ test('proxy and static frontend reject framing and private API caching', async (
   assert.match(staticHeaders, /X-Frame-Options: DENY/)
   assert.match(staticHeaders, /Referrer-Policy: same-origin/)
 })
+
+
+test('proxy preserves only verified inline PDF framing on material paths', async () => {
+  const originalFetch = globalThis.fetch
+  const id = '12345678-1234-1234-1234-123456789abc'
+  const inlineHeaders = {
+    'X-Frame-Options': 'SAMEORIGIN', 'Content-Type': 'application/pdf',
+    'Content-Disposition': 'inline; filename="lesson.pdf"',
+  }
+  try {
+    for (const [path, status, headers, expected] of [
+      ['/api/resources/' + id + '/file/', 200, inlineHeaders, 'SAMEORIGIN'],
+      ['/api/institutions/' + id + '/memories/' + id + '/resources/' + id + '/rendered/', 200, inlineHeaders, 'SAMEORIGIN'],
+      ['/api/classroom-access/independent/' + id + '/teaching/materials/' + id + '/file/', 200, inlineHeaders, 'SAMEORIGIN'],
+      ['/api/classroom-access/shifts/' + id + '/teaching/materials/' + id + '/rendered/', 206, inlineHeaders, 'SAMEORIGIN'],
+      ['/api/auth/me/', 200, inlineHeaders, 'DENY'],
+      ['/api/resources/' + id + '/file/', 403, inlineHeaders, 'DENY'],
+      ['/api/resources/' + id + '/file/', 200, {...inlineHeaders, 'Content-Type': 'text/html'}, 'DENY'],
+      ['/api/resources/' + id + '/file/', 200, {...inlineHeaders, 'Content-Disposition': 'attachment; filename="lesson.pdf"'}, 'DENY'],
+      ['/api/resources/' + id + '/file/', 200, {...inlineHeaders, 'X-Frame-Options': 'DENY'}, 'DENY'],
+    ]) {
+      globalThis.fetch = async () => new Response('synthetic', {status, headers})
+      const response = await onRequest({
+        request: new Request('https://app.example.test' + path),
+        env: {API_ORIGIN: 'https://api.example.test'},
+      })
+      assert.equal(response.headers.get('x-frame-options'), expected, path)
+      assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    }
+  } finally { globalThis.fetch = originalFetch }
+})

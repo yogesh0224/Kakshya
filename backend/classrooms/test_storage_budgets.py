@@ -460,3 +460,13 @@ class LibraryStorageBudgetTests(APITestCase):
         self.assertTrue(response["Content-Disposition"].startswith("attachment"))
         self.assertNotEqual(response.get("X-Frame-Options"), "SAMEORIGIN")
         self.assertTrue(b"".join(response.streaming_content).startswith(b"%PDF-"))
+
+
+    def test_missing_or_unexpected_file_part_rejected_without_storage(self):
+        from pathlib import Path
+        from django.conf import settings
+        for payload in ({}, {"unexpected": SimpleUploadedFile("note.pdf", b"%PDF-1.4 test")}):
+            response = self.client.post(self.upload_url, payload, format="multipart")
+            self.assertEqual(response.status_code, 400)
+        self.assertFalse(ResourceAsset.objects.filter(uploaded_by=self.teacher).exists())
+        self.assertFalse(any(path.is_file() for path in Path(settings.MEDIA_ROOT).rglob("*")))

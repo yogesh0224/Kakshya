@@ -225,3 +225,59 @@ class AdditionalUploadBoundaryTests(SimpleTestCase):
         with patch("classrooms.previews.PdfReader", side_effect=assert_budget):
             self.assertEqual(pdf_manifest(output)["page_count"], 1)
         self.assertEqual(get_configuration().page_tree_maximum_entries, original)
+
+
+class PassiveUploadPolicyTests(SimpleTestCase):
+    def test_archive_aliases_control_names_and_special_files_are_rejected(self):
+        import stat
+        for extras in (
+            {"ppt/media/x.png": b"one", "PPT/MEDIA/X.PNG": b"two"},
+            {"ppt//media/x.png": b"x"},
+            {"ppt/./media/x.png": b"x"},
+            {"ppt/media/x\x7f.png": b"x"},
+        ):
+            with self.subTest(names=list(extras)):
+                self.assertFalse(upload("unsafe.pptx", small_pptx(extra=extras)).is_valid())
+        data = small_pptx(extra={"ppt/media/xX.png": b"x"})
+        data = data.replace(b"ppt/media/xX.png", b"ppt/media/x\x00.png")
+        self.assertFalse(upload("nul.pptx", data).is_valid())
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("ppt/presentation.xml", '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>')
+            entry = zipfile.ZipInfo("ppt/media/symlink.png")
+            entry.create_system = 3
+            entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(entry, "elsewhere")
+        self.assertFalse(upload("symlink.pptx", output.getvalue()).is_valid())
+
+    def test_new_upload_rejects_active_parts_and_renamed_declarations(self):
+        for extra in (
+            {"ppt/ActiveX/control.xml": b"<control/>"},
+            {"ppt/embeddings/book.xlsx": b"embedded"},
+            {"ppt/vbaProject.bin": b"macro"},
+            {"[Content_Types].xml": b'<Types><Override PartName="/custom/renamed.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>'},
+            {"ppt/slides/_rels/slide1.xml.rels": b'<Relationships><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject" Target="../custom/renamed.bin"/></Relationships>'},
+        ):
+            with self.subTest(extra=list(extra)):
+                serializer = upload("unsafe.pptx", small_pptx(extra=extra))
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("Remove macros", str(serializer.errors))
+
+    def test_legacy_passive_media_remains_readable_without_loading_embedded_objects(self):
+        legacy = small_pptx(extra={
+            "ppt/embeddings/book.xlsx": b"old embedded resource",
+            "ppt/media/photo.png": b"\x89PNG\r\n\x1a\n" + b"x",
+        })
+        resource = SimpleNamespace(asset_id="test", asset=SimpleNamespace(
+            file=SimpleNamespace(open=lambda mode: io.BytesIO(legacy))))
+        self.assertEqual(pptx_media_bytes(resource, "ppt/media/photo.png")[1], "image/png")
+        with self.assertRaises(FileNotFoundError):
+            pptx_media_bytes(resource, "ppt/embeddings/book.xlsx")
+
+    def test_passive_relationships_and_international_filenames_are_allowed(self):
+        data = small_pptx(extra={"ppt/slides/_rels/slide1.xml.rels":
+            b'<Relationships><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.test" TargetMode="External"/></Relationships>'})
+        self.assertTrue(upload("पाठ १.pptx", data).is_valid())
+        for filename in ("bad\x7f.pdf", "bad\u202e.pdf", "bad\u2066.pdf", "bad:name.pdf"):
+            with self.subTest(filename=filename):
+                self.assertFalse(upload(filename, b"%PDF-1.4 test").is_valid())
