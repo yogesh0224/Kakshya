@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowRight, CheckCircle2, Clock3, FileText, NotebookTabs } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle2, ChevronDown } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import './WorkspaceHome.css'
+import '../styles/SessionSummary.css'
+import { lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getLatestClassMemory, getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { fetchServerMemory, fetchTeacherMemorySummaryPage } from '../lib/teachingApi'
 
 function formatDuration(seconds) {
-  const total = Math.max(0, Number(seconds || 0))
-  const minutes = Math.floor(total / 60)
-  const remaining = Math.floor(total % 60)
-  return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
+  const total = Math.floor(Math.max(0, Number(seconds) || 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor(total / 60) % 60
+  const remaining = total % 60
+  if (hours) return hours + ' hr ' + minutes + ' min ' + remaining + ' sec'
+  return minutes ? minutes + ' min ' + remaining + ' sec' : remaining + ' sec'
 }
 
 export default function SessionSummaryPage() {
@@ -23,6 +28,7 @@ export default function SessionSummaryPage() {
   // Revalidate the exact memory ID from a successful end-session response.
   const routeMemory = location.state?.classId === classId &&
     location.state?.memoryVersion && location.state?.id ? location.state : null
+  const requestedId = routeMemory?.id
   const [verification, setVerification] = useState({
     classId: '', status: item.serverBacked ? 'loading' : 'ready', memory: null, error: '',
   })
@@ -31,144 +37,113 @@ export default function SessionSummaryPage() {
   useEffect(() => {
     if (!item.serverBacked) return undefined
     let active = true
-    setVerification({ classId, status: 'loading', memory: null, error: '' })
+    setVerification({ requestedId, classId, status: 'loading', memory: null, error: '' })
     async function verify() {
-      let memoryId = routeMemory?.id
+      let memoryId = requestedId
       if (!memoryId) {
         const index = await fetchTeacherMemorySummaryPage(classId, 1, 1)
         if (!active) return
-        if (!index.ok) { setVerification({ classId, status: 'error', memory: null, error: index.error }); return }
+        if (!index.ok) { setVerification({ requestedId, classId, status: 'error', memory: null, error: index.error }); return }
         memoryId = index.memories[0]?.id
       }
       const result = memoryId ? await fetchServerMemory(memoryId) : { ok: true, memory: null }
       if (!active) return
       if (!result.ok) {
         setVerification({
-          classId, status: 'error', memory: null,
-          error: result.error || 'Could not verify this lesson with Django.',
+          requestedId, classId, status: 'error', memory: null,
+          error: result.error || 'Could not check the lesson history.',
         })
         return
       }
       const candidate = result.memory?.id === memoryId && result.memory?.classId === classId
         ? result.memory : null
       setVerification({
-        classId, status: candidate ? 'ready' : 'missing', memory: candidate || null,
-        error: candidate ? '' : routeMemory
-          ? 'This lesson was not found in the class history. Retry or return to class.'
-          : 'There is no server-confirmed saved lesson for this class yet.',
+        requestedId, classId, status: candidate ? 'ready' : 'missing', memory: candidate || null,
+        error: candidate ? '' : requestedId
+          ? 'This lesson isn’t in the class history.'
+          : 'No saved lessons found for this class.',
       })
     }
     void verify()
     return () => { active = false }
-  }, [classId, item.serverBacked, routeMemory?.id, retryCount])
+  }, [classId, item.serverBacked, requestedId, retryCount])
 
-  const verifiedServer = verification.classId === classId && verification.status === 'ready'
+  const current = verification.classId === classId && verification.requestedId === requestedId
+  const verifiedServer = current && verification.status === 'ready'
   const source = item.serverBacked
     ? verifiedServer ? verification.memory : null
     : routeMemory || getLatestClassMemory(classId) || getLatestClassSession(classId)
   const saved = Boolean(source?.memoryVersion && (!item.serverBacked || verifiedServer))
-  const pending = item.serverBacked && !saved && (verification.status === 'loading' || verification.classId !== classId)
+  const pending = item.serverBacked && !saved && (verification.status === 'loading' || !current)
   const artifactCount = saved ? getMemoryArtifactCount(source) : 0
   const resourceCount = Number(source?.resourcesUsed || 0)
   const savedAt = source?.endedAt || source?.createdAt || ''
-  const savedDate = savedAt && Number.isFinite(new Date(savedAt).getTime())
-    ? new Date(savedAt).toLocaleString() : ''
+  const date = savedAt ? new Date(savedAt) : null
+  const lastName = source?.lastResourceName
+  const position = source?.lastPosition ? (/\.pptx?$/i.test(lastName) ? 'Slide ' : 'Page ') + source.lastPosition : ''
+  const lastTaught = saved && (lastTeachingPositionLabel(source.teachingTrace) ||
+    (lastName && lastName !== 'Class session' && [lastName, position].filter(Boolean).join(' · ')))
 
   return (
-    <WorkspaceShell>
-      <div className="app-page-enter ui-container-reading ui-page">
-        <section aria-label="Lesson summary" className="mx-auto w-full max-w-[820px] rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-7">
-          <div className="flex items-start gap-3.5">
-            <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-full ' +
-              (saved ? 'bg-success-soft text-success' : 'bg-attention-soft text-attention')}>
-              {saved ? <CheckCircle2 size={24} aria-hidden="true" /> : <AlertCircle size={24} aria-hidden="true" />}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p role="status" className={'text-[14px] font-semibold ' + (saved ? 'text-success-strong' : 'text-attention-strong')}>
-                {saved
-                  ? item.serverBacked ? 'Lesson saved' : 'Demo saved on this device'
-                  : pending ? 'Checking lesson save…' : 'Save not verified'}
-              </p>
-              <h1 className="mt-1 break-words text-[25px] font-semibold leading-tight text-ink sm:text-[30px]">
-                {item.name}
-              </h1>
-              {saved ? (
-                <p className="mt-1 text-[12px] text-muted">
-                  {item.serverBacked ? 'Saved to Class Memory' : 'Local demo only'}
-                  {savedDate ? ' · ' + savedDate : ''}
-                </p>
-              ) : null}
-            </div>
-          </div>
-
-          {!saved && item.serverBacked ? (
-            <div role={pending ? 'status' : 'alert'}
-              className="mt-5 rounded-row border border-attention/25 bg-attention-soft px-4 py-3 text-[13px] text-attention-strong">
-              <span>{pending ? 'Checking your class history…' :
-                verification.error || 'Unable to verify the saved Class Memory.'}</span>
-              {!pending ? (
-                <button type="button" onClick={() => setRetryCount((count) => count + 1)}
-                  className="focus-ring ml-3 font-semibold underline">Retry checking the save</button>
-              ) : null}
-            </div>
-          ) : null}
+    <WorkspaceShell mode="home" hideClassShortcuts>
+      <div className="ui-container-reading ui-page session-summary">
+        <section aria-label="Lesson summary" className="summary-panel">
+          <header className="summary-header">
+            <p role="status" className={'summary-status ' + (saved ? 'text-success-strong' : pending ? 'text-muted' : 'text-attention-strong')}>
+              {saved ? <CheckCircle2 size={17} aria-hidden="true" /> : !pending && <AlertCircle size={17} aria-hidden="true" />}
+              {saved
+                ? item.serverBacked ? 'Lesson saved' : 'Demo saved on this device'
+                : pending ? 'Checking lesson save…' : 'Save not verified'}
+            </p>
+            {saved && date && Number.isFinite(date.getTime()) && (
+              <time dateTime={date.toISOString()}>
+                {date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+              </time>
+            )}
+          </header>
+          <h1 className="ui-page-title">{item.name}</h1>
 
           {saved ? (
             <>
-              <div aria-label="Lesson facts"
-                className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-line py-4 text-[13px] text-[#42516A]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock3 size={16} className="text-brand" aria-hidden="true" />
-                  <strong className="font-semibold text-ink">{formatDuration(source?.durationSeconds || source?.elapsed || 0)}</strong> duration
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <FileText size={16} className="text-brand" aria-hidden="true" />
-                  <strong className="font-semibold text-ink">{resourceCount}</strong> {resourceCount === 1 ? 'material' : 'materials'}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <NotebookTabs size={16} className="text-brand" aria-hidden="true" />
-                  <strong className="font-semibold text-ink">{artifactCount}</strong> saved {artifactCount === 1 ? 'item' : 'items'}
-                </span>
-              </div>
-
-              {source?.lastResourceName ? (
-                <p className="mt-4 text-[13px] text-[#526077]">
-                  Last taught: <span className="font-semibold text-ink">{source.lastResourceName}</span>
-                  {source.lastPosition ? ' · Page / slide ' + source.lastPosition : ''}
-                </p>
-              ) : null}
-
-              {item.serverBacked ? (
-                <p className="mt-3 text-[12px] text-muted">
-                  Students with class access can review the saved lesson.
-                </p>
-              ) : (
-                <p className="mt-3 text-[12px] text-muted">
-                  This local demonstration is not a server-confirmed lesson for other accounts.
-                </p>
+              <dl aria-label="Lesson facts" className="summary-facts">
+                <div><dt>Duration</dt><dd>{formatDuration(source.durationSeconds ?? source.elapsed)}</dd></div>
+                <div><dt>Materials used</dt><dd>{resourceCount}</dd></div>
+                <div><dt>Saved items</dt><dd>{artifactCount}</dd></div>
+              </dl>
+              {lastTaught && (
+                <p className="summary-position">Last taught <span>{lastTaught}</span></p>
               )}
             </>
+          ) : !pending && item.serverBacked ? (
+            <p role="alert" className="summary-error">
+              {verification.error || 'Could not check the lesson history.'}
+            </p>
           ) : null}
 
-          <div className="mt-6 flex flex-wrap gap-2">
+          <div className="summary-actions">
             {saved && source.id ? (
               <button type="button" onClick={() => navigate('/classes/' + item.id + '/memory/' + source.id)}
-                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
-                <NotebookTabs size={17} strokeWidth={1.8} aria-hidden="true" />
-                Review Class Memory
-                <ArrowRight size={16} aria-hidden="true" />
+                className="summary-primary">
+                Review Class Memory <ArrowRight size={16} aria-hidden="true" />
               </button>
+            ) : !pending && item.serverBacked ? (
+              <button type="button" onClick={() => setRetryCount(count => count + 1)}
+                className="summary-primary">Retry checking the save</button>
             ) : null}
-            <button type="button" onClick={() => navigate('/classes/' + item.id)}
-              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand">
+            <button type="button" onClick={() => navigate('/classes/' + item.id)}>
               Go to class
             </button>
           </div>
 
           {saved && source.id ? (
-            <details className="mt-5 text-[11px] text-muted">
-              <summary className="focus-ring w-fit cursor-pointer">Lesson details</summary>
-              <p className="mt-1 break-all">Lesson ID: {source.id}</p>
+            <details className="mt-5 summary-details">
+              <summary><ChevronDown size={16} aria-hidden="true" /> Lesson details</summary>
+              <div>
+                <p>{item.serverBacked
+                  ? 'Students with class access can review the saved lesson.'
+                  : 'This local demonstration is not a server-confirmed lesson.'}</p>
+                <p>Lesson ID: {source.id}</p>
+              </div>
             </details>
           ) : null}
         </section>
