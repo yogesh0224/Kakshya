@@ -1,3 +1,4 @@
+import EntryLayout from '../components/EntryLayout'
 import { useEffect, useRef, useState } from 'react'
 import { validateEmail, validateLogin, validateRegistration, validatePasswordPair } from '../lib/authFormValidation'
 import {
@@ -9,7 +10,6 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
-  Mail,
   QrCode,
   ShieldCheck,
   UserRound,
@@ -209,38 +209,22 @@ export function AccountLoginPage() {
   }
 
   return (
-    <AuthShell
-      title="Welcome back"
-      backTo="/"
-      backLabel="Back to home"
-    >
+    <EntryLayout title="Sign in">
       <form onSubmit={submit} className="space-y-4">
         <Field
           label="Email or username"
-          icon={UserRound}
           value={identifier}
           onChange={setIdentifier}
           autoComplete="username"
-          placeholder="you@example.com"
         />
         <Field
           label="Password"
-          icon={KeyRound}
           type="password"
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
-          placeholder="Enter your password"
         />
 
-        <div className="flex justify-end">
-          <Link
-            to="/auth/forgot-password"
-            className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand hover:bg-brand-soft"
-          >
-            Forgot password?
-          </Link>
-        </div>
         <ErrorMessage>{error}</ErrorMessage>
 
         <PrimaryButton disabled={busy || !identifier.trim() || !password}>
@@ -248,20 +232,18 @@ export function AccountLoginPage() {
         </PrimaryButton>
       </form>
 
-      <p className="mt-5 text-center text-sm text-muted">
-        New to Kakshya?{' '}
+      <nav className="entry-links" aria-label="Account">
         <Link to="/auth/register"
-          state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}
-          className="focus-ring rounded font-semibold text-brand hover:underline">Create account</Link>
-      </p>
-      <section aria-label="Shared board access" className="mt-6 border-t border-line pt-4">
-        <h2 className="text-center text-[13px] font-semibold text-muted">Using a shared board?</h2>
-        <div className="mt-2 grid gap-2 min-[370px]:grid-cols-2">
-          <Link to="/board" className="ui-control ui-button focus-ring text-brand hover:bg-brand-soft">Use a board PIN</Link>
-          <Link to="/classroom" className="ui-control ui-button focus-ring text-brand hover:bg-brand-soft">Institution board</Link>
-        </div>
-      </section>
-    </AuthShell>
+          state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}>
+          Create account
+        </Link>
+        <Link to="/auth/forgot-password">Forgot password?</Link>
+      </nav>
+      <nav className="entry-links entry-boards" aria-label="Shared board access">
+        <Link to="/board">Personal board</Link>
+        <Link to="/classroom">Institution board</Link>
+      </nav>
+    </EntryLayout>
   )
 }
 
@@ -297,24 +279,16 @@ export function AccountRegisterPage() {
   }
 
   return (
-    <AuthShell
-      title="Create your account"
-      subtitle="One account for the classes you learn in and teach."
-      backTo="/auth/login"
-      backLabel="Back to sign in"
-    >
-      <form onSubmit={submit} className="space-y-5">
-        <Field label="Full name" icon={UserRound} value={name} onChange={setName} autoComplete="name" placeholder="Your full name" />
-        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
+    <EntryLayout title="Create account">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Full name" value={name} onChange={setName} autoComplete="name" />
+        <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
         <Field
-          label="Password"
-          icon={KeyRound}
+          label="Password (8+ characters)"
           type="password"
           value={password}
           onChange={setPassword}
           autoComplete="new-password"
-          placeholder="Create a password"
-          helper="Use at least 8 characters."
         />
 
         <ErrorMessage>{error}</ErrorMessage>
@@ -323,13 +297,12 @@ export function AccountRegisterPage() {
         </PrimaryButton>
       </form>
 
-      <p className="mt-6 text-center text-[13px] text-muted">
-        Already have an account?{' '}
+      <p className="entry-return">
         <Link to="/auth/login" state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined} className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
           Sign in
         </Link>
       </p>
-    </AuthShell>
+    </EntryLayout>
   )
 }
 
@@ -693,34 +666,12 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <AuthShell
-      title={sent ? 'Check your email' : 'Reset password'}
-      subtitle={
-        sent
-          ? 'If this email matches a Kakshya account, we sent a password reset link.'
-          : 'Enter the email connected to your account.'
-      }
-      backTo="/auth/login"
-      backLabel="Back to sign in"
-    >
+    <EntryLayout title={sent ? 'Reset link requested' : 'Reset password'}>
       {sent ? (
-        <div className="auth-state-enter">
-          <div className="rounded-[11px] border border-brand/20 bg-brand-soft/45 p-4">
-            <CheckCircle2 size={20} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
-            <p className="mt-2.5 text-[15px] font-semibold text-ink">Reset link requested</p>
-            <p className="mt-1.5 text-[13px] leading-5 text-muted">
-              For security, Kakshya does not confirm whether an account exists for an email address.
-            </p>
-          </div>
-
-          <Link
-            to="/auth/login"
-            className="auth-primary focus-ring mt-4 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand text-[15px] font-semibold text-white hover:bg-brand-strong"
-          >
-            Back to sign in
-            <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
-          </Link>
-
+        <div className="space-y-4">
+          <p role="status" className="text-sm text-muted">
+            If this email matches a Kakshya account, we sent a password reset link.
+          </p>
           <button
             type="button"
             onClick={() => {
@@ -734,28 +685,22 @@ export function ForgotPasswordPage() {
           </button>
         </div>
       ) : (
-        <form onSubmit={submit} className="space-y-5">
+        <form onSubmit={submit} className="space-y-4">
           <Field
             label="Email address"
-            icon={Mail}
             type="email"
             value={email}
             onChange={setEmail}
             autoComplete="email"
-            placeholder="you@example.com"
           />
-
-          <div className="rounded-[10px] bg-[#F8FAFD] px-3.5 py-3 text-[12.5px] leading-5 text-muted">
-            If your account was created by an administrator and has no email, ask an administrator to reset your temporary password.
-          </div>
-
           <ErrorMessage>{error}</ErrorMessage>
           <PrimaryButton disabled={busy || !email.trim()}>
             {busy ? 'Sending reset link…' : 'Send reset link'}
           </PrimaryButton>
         </form>
       )}
-    </AuthShell>
+      <p className="entry-return"><Link to="/auth/login">Back to sign in</Link></p>
+    </EntryLayout>
   )
 }
 

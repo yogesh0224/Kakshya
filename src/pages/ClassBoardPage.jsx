@@ -1,7 +1,8 @@
+import EntryLayout from '../components/EntryLayout'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  ArrowRight, Loader2, LogOut, Monitor, RefreshCw, WifiOff, X,
+  Loader2, LogOut, RefreshCw, WifiOff, X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import Shell from '../components/BoardShell'
@@ -529,45 +530,32 @@ export default function ClassBoardPage() {
     </div>
   </Shell>
 
-  if (!lobby) return <Shell compact>
-    <div className="rounded-panel border border-line bg-surface p-5 shadow-app sm:p-8">
-      <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23}/></span>
-        <div>
-          <h1 className="ui-section-title text-ink">Set up this room board</h1>
-          <p className="text-[13px] text-muted">Connect the board to its classroom once.</p>
-        </div>
-      </div>
-      <BoardConnection disabled={Boolean(busy)} onBusy={setConnectionBusy} onRecoveryChange={setConnectionRecovery} onPaired={async (expectedRoomId) => {
+  if (!lobby) return <EntryLayout board title="Set up this room board">
+      <BoardConnection compact disabled={Boolean(busy)} onBusy={setConnectionBusy} onRecoveryChange={setConnectionRecovery} onPaired={async (expectedRoomId) => {
         nextRenewalAtRef.current = 0
         return refresh({ expectedRoomId })
       }}/>
-      <details className="mt-5 border-t border-line pt-4">
-      <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a room setup code</summary>
-      <form onSubmit={pairBoard} className="mt-4 space-y-4">
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room setup code</span>
-          <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
-            className={field + ' font-mono'} placeholder="Paste the long setup code"
-            value={pairingCode} onChange={(event) => {
-              setPairingCode(event.target.value); if (error) setError('')
-            }}/>
-          <span className="mt-2 block text-[12px] text-muted">From Institutions → Classrooms → Rooms & boards. Not your daily teaching PIN.</span>
-        </label>
-        {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
-        <button type="submit" disabled={Boolean(busy) || connectionBusy || connectionRecovery} className={button + ' w-full'}>
-          {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
-          {busy === 'pair' ? 'Connecting…' : 'Connect room board'} <ArrowRight size={17}/>
-        </button>
-      </form>
+      <details className="entry-alternate">
+        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a room setup code</summary>
+        <form onSubmit={pairBoard} className="mt-4 space-y-4">
+          <label className="block">
+            <span className="sr-only">Room setup code</span>
+            <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
+              className={field + ' font-mono'}
+              value={pairingCode} onChange={(event) => {
+                setPairingCode(event.target.value); if (error) setError('')
+              }}/>
+          </label>
+          {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
+          <button type="submit" disabled={Boolean(busy) || connectionBusy || connectionRecovery} className={button + ' w-full'}>
+            {busy === 'pair' ? 'Connecting…' : 'Connect board'}
+          </button>
+        </form>
       </details>
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
-    </div>
-    {!connectionBusy && !connectionRecovery && !busy &&
-      <Link to="/board" className="focus-ring mx-auto mt-4 block w-fit rounded-lg px-3 py-2 text-sm font-semibold text-brand hover:underline">
-        Open a personal teaching board
-      </Link>}
-  </Shell>
+      {!connectionBusy && !connectionRecovery && !busy &&
+        <p className="entry-return"><Link to="/board">Personal board</Link></p>}
+  </EntryLayout>
 
   return <Shell teaching={boardView.mode === 'teaching'}>
     <header className={'mx-auto mb-5 flex flex-wrap items-center justify-between gap-3 ' + (boardView.mode === 'handoff' ? 'max-w-[820px]' : '')}>

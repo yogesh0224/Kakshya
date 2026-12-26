@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Monitor } from 'lucide-react'
-import BoardShell from '../components/BoardShell'
+import EntryLayout from '../components/EntryLayout'
 import SharedBoardTeachingDesk from '../components/SharedBoardTeachingDesk'
 import { independentBoard } from '../lib/classroomAccessApi'
 
@@ -71,35 +70,29 @@ export default function IndependentBoardPage() {
   if (turn) return <SharedBoardTeachingDesk key={turn.id} shift={turn} busy={false}
     onFinish={() => close('Lesson saved to Class Memory. This board is disconnected.')} />
 
-  return <BoardShell compact>
-    <form onSubmit={claim} className="rounded-panel border border-line bg-surface p-5 shadow-app sm:p-8">
-      <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23} aria-hidden="true" /></span>
-        <h1 className="ui-section-title text-ink">Open a teaching board</h1>
-      </div>
+  return <EntryLayout board title={choices ? 'Choose a class' : 'Personal board'}>
+    <form onSubmit={claim}>
       {choices ? <>
-        <h2 className="mt-6 text-lg font-semibold text-ink">Choose your class</h2>
         <div className="mt-3 grid gap-2">
           {choices.map(item => <button key={item.id} type="button" disabled={busy} onClick={() => claim(null, item.id)}
             className="focus-ring flex items-center justify-between gap-4 rounded-lg border border-line p-4 text-left hover:border-brand hover:bg-brand-soft disabled:opacity-50">
             <span><strong className="block">{item.name}</strong>{item.institution && <span className="text-sm text-muted">{item.institution}</span>}</span><span className="text-sm font-semibold text-brand">Open →</span>
           </button>)}
-          {!choices.length && <p className="text-sm text-muted">No active personal classes. Create a class from your own device.</p>}
+          {!choices.length && <p className="text-sm text-muted">No active personal classes.</p>}
         </div>
         <button type="button" className="focus-ring mt-5 text-sm font-semibold text-brand" onClick={() => { setChoices(null); setPin('') }}>Use another PIN</button>
       </> : <>
-        <p id="board-pin-help" className="mt-4 text-sm leading-6 text-muted">Enter the daily PIN from your personal Kakshya account.</p>
-        <label htmlFor="board-pin" className="mt-5 block text-sm font-semibold">Daily PIN</label>
-        <input id="board-pin" inputMode="numeric" type="password" autoComplete="off" value={pin} aria-describedby="board-pin-help board-pin-effect"
+        <label htmlFor="board-pin" className="block text-sm font-semibold">Daily PIN (12 digits)</label>
+        <input id="board-pin" inputMode="numeric" type="password" autoComplete="off" value={pin} aria-describedby="board-pin-effect"
           onChange={event => setPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 12))}
-          className="focus-ring mt-2 w-full rounded-lg border border-line px-3 py-3 text-center text-xl tracking-widest" />
-        <button disabled={busy || !/^[0-9]{12}$/.test(pin)} className="focus-ring mt-5 w-full rounded-lg bg-brand p-3 font-semibold text-white disabled:opacity-50">
+          className="focus-ring w-full rounded-lg border border-line px-3 py-3 text-center text-xl tracking-widest" />
+        <button disabled={busy || !/^[0-9]{12}$/.test(pin)} className="entry-primary focus-ring mt-5 w-full rounded-lg bg-brand p-3 font-semibold text-white disabled:opacity-50">
           {busy ? 'Checking…' : 'Continue'}
         </button>
-        <p id="board-pin-effect" className="mt-3 text-xs leading-5 text-muted">You’ll open only your selected class. Personal logins on this board will end when teaching starts.</p>
+        <p id="board-pin-effect" className="mt-3 text-xs leading-5 text-muted">Starting a class signs out personal accounts on this board.</p>
       </>}
       {message && <p role="status" className="mt-3 rounded-lg bg-subtle p-3 text-sm">{message}</p>}
     </form>
-    {!busy && <Link to="/classroom" className="focus-ring mx-auto mt-4 block w-fit rounded-lg px-3 py-2 text-sm font-semibold text-brand hover:underline">Open an institution board</Link>}
-  </BoardShell>
+    {!busy && <p className="entry-return"><Link to="/classroom">Institution board</Link></p>}
+  </EntryLayout>
 }
