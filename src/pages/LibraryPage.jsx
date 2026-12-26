@@ -7,11 +7,11 @@ import {
   Presentation,
   Search,
   Settings2,
-  Share2,
   Trash2,
   X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import './LibraryPage.css'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
@@ -66,17 +66,8 @@ function ResourceIcon({ type }) {
     link: Link2,
   }
   const Icon = map[type] || FileText
-  const tone =
-    type === 'slides'
-      ? 'bg-[#FFF0E6] text-[#E0561B]'
-      : type === 'image'
-        ? 'bg-success-soft text-success-strong'
-        : type === 'link'
-          ? 'bg-secondary-soft text-secondary'
-          : 'bg-danger-soft text-danger'
-
   return (
-    <span className={'grid h-10 w-10 shrink-0 place-items-center rounded-[10px] ' + tone}>
+    <span className="library-icon grid h-10 w-10 shrink-0 place-items-center rounded-[10px]">
       <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
     </span>
   )
@@ -92,7 +83,7 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
   const selectedClass = available.find((classItem) => String(classItem.id) === classId)
 
   return (
-    <div className="live-overlay-enter fixed inset-0 z-[90] grid place-items-center bg-[#0D1730]/40 px-4 py-6">
+    <div className="library-overlay fixed inset-0 z-[90] grid place-items-center bg-[#0D1730]/40 px-4 py-6">
       <div role="dialog" aria-modal="true" aria-labelledby="library-share-title"
         onKeyDown={(event) => {
           if (event.key === 'Escape' && !sharingClassId) { event.preventDefault(); onClose() }
@@ -105,13 +96,13 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
             event.preventDefault(); controls[0].focus()
           }
         }}
-        className="live-sheet-enter w-full max-w-[480px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
+        className="library-dialog w-full max-w-[480px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 id="library-share-title" className="ui-section-title text-ink">Add to a class</h2>
             <p className="mt-1 truncate ui-body-sm text-muted" title={item.name}>{item.name}</p>
           </div>
-          <button type="button" onClick={onClose} disabled={Boolean(sharingClassId)}
+          <button type="button" onClick={onClose} autoFocus={!available.length} disabled={Boolean(sharingClassId)}
             aria-label="Close add to class"
             className="ui-icon-button focus-ring rounded-control text-muted hover:bg-subtle">
             <X size={18} aria-hidden="true" />
@@ -125,10 +116,10 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
         {available.length ? (
           <>
             <label className="mt-5 block">
-              <span className="ui-field-label">Choose a class</span>
+              <span className="ui-field-label">Class</span>
               <select autoFocus className="ui-control ui-control-md focus-ring mt-1 w-full"
                 value={classId} onChange={(event) => setClassId(event.target.value)}>
-                <option value="">Choose class…</option>
+                <option value="">Choose a class</option>
                 {available.map((classItem) => (
                   <option key={classItem.id} value={String(classItem.id)}>
                     {classItem.title}{classItem.subject ? ' · ' + classItem.subject : ''}
@@ -137,7 +128,7 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
               </select>
             </label>
             <label className="mt-4 block">
-              <span className="ui-field-label">Who can open this file?</span>
+              <span className="ui-field-label">Visibility</span>
               <select className="ui-control ui-control-md focus-ring mt-1 w-full" value={visibility}
                 onChange={(event) => setVisibility(event.target.value)}>
                 {resourceVisibilityOptions.map((option) => (
@@ -152,7 +143,7 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
               disabled={!selectedClass || Boolean(sharingClassId)}
               className="ui-control ui-control-md ui-button focus-ring mt-5 w-full justify-center border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-45">
               <Plus size={16} aria-hidden="true" />
-              {sharingClassId ? 'Adding file…' : 'Add to class'}
+              {sharingClassId ? 'Adding…' : 'Add to class'}
             </button>
           </>
         ) : (
@@ -163,8 +154,8 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
                 : directoryStatus === 'error' && !teachingClasses.length
                   ? 'Class directory unavailable. Retry from Classes.'
                   : teachingClasses.length
-                    ? 'This file is already in every teaching class.'
-                    : 'Create a teaching class first.'}
+                    ? 'Already added to all classes.'
+                    : 'No teaching classes yet.'}
             </p>
             {!teachingClasses.length && directoryStatus !== 'loading' ? (
               <Link to="/classes/new" onClick={onClose}
@@ -180,35 +171,28 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
 }
 
 function ResourceRow({ item, onToggleShare, onManage }) {
+  const names = item.classes.slice(0, 2).join(', ')
+  const extra = item.classes.length - 2
   return (
-    <div className="border-b border-line px-4 py-3 transition-colors hover:bg-subtle/30 last:border-b-0 sm:px-5">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <ResourceIcon type={item.type} />
-          <div className="min-w-0">
-            <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink"
-              title={item.name}>{item.name}</h3>
-            <p className="mt-1 truncate text-[12px] text-muted">
-              {item.size}{item.size ? ' · ' : ''}{item.classes.length
-                ? item.classes.slice(0, 2).join(', ') + (item.classes.length > 2 ? ' +' + (item.classes.length - 2) : '')
-                : 'Not in a class'}
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2 pl-[52px] md:pl-0">
-          <button type="button" onClick={onToggleShare}
-            aria-label={'Add ' + item.name + ' to class'}
-            className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-ink hover:border-brand/50 hover:text-brand">
-            <Share2 size={15} aria-hidden="true" />
-            Add to class
-          </button>
-          <button type="button" onClick={onManage}
-            aria-label={'Manage ' + item.name}
-            className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-muted hover:bg-subtle hover:text-ink">
-            <Settings2 size={15} aria-hidden="true" />
-            Manage
-          </button>
-        </div>
+    <div className="library-row">
+      <ResourceIcon type={item.type} />
+      <div className="library-file">
+        <h3 title={item.name}>{item.name}</h3>
+        <p>{[item.typeLabel, item.size].filter(Boolean).join(' · ')}</p>
+      </div>
+      <div className="library-classes" title={item.classes.join(', ')}>
+        <span>{names || 'Not in class'}</span>
+        {extra > 0 && <span aria-label={extra + ' more classes'}>+{extra}</span>}
+      </div>
+      <div className="library-row-actions">
+        <button type="button" onClick={onToggleShare} aria-haspopup="dialog"
+          aria-label={'Add ' + item.name + ' to class'} className="focus-ring library-share">
+          Add to class
+        </button>
+        <button type="button" onClick={onManage} aria-haspopup="dialog"
+          aria-label={'Manage ' + item.name} title="Manage resource" className="focus-ring library-manage">
+          <Settings2 size={17} aria-hidden="true" />
+        </button>
       </div>
     </div>
   )
@@ -223,7 +207,7 @@ function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete })
   const canDelete = !item.serverAsset || classCount === 0
 
   return (
-    <div className="live-overlay-enter fixed inset-0 z-[90] grid place-items-center bg-[#0D1730]/40 px-4 py-6">
+    <div className="library-overlay fixed inset-0 z-[90] grid place-items-center bg-[#0D1730]/40 px-4 py-6">
       <div role="dialog" aria-modal="true" aria-labelledby="library-manage-title"
         onKeyDown={(event) => {
           if (event.key === 'Escape' && !busy) { event.preventDefault(); onClose() }
@@ -236,7 +220,7 @@ function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete })
             event.preventDefault(); controls[0].focus()
           }
         }}
-        className="live-sheet-enter w-full max-w-[520px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
+        className="library-dialog w-full max-w-[520px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="library-manage-title" className="ui-section-title text-ink">Manage resource</h2>
@@ -320,7 +304,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
   if (!open) return null
 
   return (
-    <div className="live-overlay-enter fixed inset-0 z-[80] grid place-items-center bg-[#0D1730]/25 px-4">
+    <div className="library-overlay fixed inset-0 z-[80] grid place-items-center bg-[#0D1730]/25 px-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -338,7 +322,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
             controls[0].focus()
           }
         }}
-        className="live-sheet-enter w-full max-w-[460px] rounded-panel border border-line bg-surface p-5 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
+        className="library-dialog w-full max-w-[460px] rounded-panel border border-line bg-surface p-5 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
       >
         <h2 id="add-link-title" className="ui-section-title text-ink">Add a link</h2>
         <p className="mt-1 text-[12px] text-muted">Saved on this device. Class attachments are separate.</p>
@@ -350,7 +334,6 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="e.g. SQL Practice Playground"
             className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
             autoFocus
           />
@@ -394,6 +377,8 @@ function LibraryPage() {
   const directory = useClassroomDirectory()
   const fileInputRef = useRef(null)
   const linkButtonRef = useRef(null)
+  const rowTrigger = useRef(null)
+  const searchRef = useRef(null)
   const [session, setSession] = useState(() => getAuthSession())
   const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources, session?.userId))
   const [query, setQuery] = useState('')
@@ -419,9 +404,18 @@ function LibraryPage() {
   const manageLock = useRef(false)
   const authVersion = useRef(0)
 
+  useEffect(() => {
+    if (shareId || manageId || !rowTrigger.current) return
+    const trigger = rowTrigger.current
+    rowTrigger.current = null
+    const target = trigger.isConnected ? trigger : linkButtonRef.current
+    target?.focus({ preventScroll: true })
+  }, [shareId, manageId])
+
   useEffect(() => subscribeToAuthChanges(() => {
     // Clear the previous user's file names and dialogs synchronously with
     // the auth event; every pending network operation must also be fenced.
+    rowTrigger.current = null
     authVersion.current += 1
     storageUsageRequest.current += 1
     setStorageUsageStatus('loading')
@@ -774,17 +768,14 @@ function LibraryPage() {
   }
 
   return (
-    <WorkspaceShell>
-      <div className="app-page-enter ui-container-wide ui-page">
+    <WorkspaceShell mode="home" hideClassShortcuts>
+      <div className="library-page ui-container-standard ui-page">
         <ClassroomLoadNotice directory={directory} compact />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-[27px] font-semibold tracking-tight text-ink">My Library</h1>
-            <p className="mt-1 text-[13px] text-muted">Files and links for your classes</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="library-heading">
+          <h1 className="ui-page-title text-ink">My Library</h1>
+          <div className="library-actions" role="group" aria-label="Upload a file or add a link">
             <button
+              aria-haspopup="dialog"
               ref={linkButtonRef}
               type="button"
               onClick={() => setLinkOpen(true)}
@@ -829,7 +820,7 @@ function LibraryPage() {
                   style={{ width: Math.min(100, 100 * storageUsage.used / Math.max(1, storageUsage.quota)) + '%' }} />
               </div>
               <p className="mt-2 text-[11px] text-muted">{formatLibraryBytes(storageUsage.remaining)} available · Original uploads only</p>
-              <p className="mt-1 text-[11px] text-muted">Excludes generated PDFs, lesson history, backups and bandwidth. Usage is a snapshot; the server checks each upload.</p>
+              <p className="mt-1 text-[11px] text-muted">Excludes generated PDFs, lesson history, backups and bandwidth.</p>
               <button type="button" className="focus-ring mt-2 rounded text-ink underline"
                 disabled={uploading || Boolean(busyResourceId)}
                 onClick={() => { if (!uploadLock.current && !manageLock.current) void refreshOriginalStorageUsage() }}>
@@ -860,32 +851,36 @@ function LibraryPage() {
           </div>
         ) : null}
 
-        <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-          <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:px-5 xl:flex-row xl:items-center xl:justify-between">
+        <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface library-panel">
+          <div className="library-toolbar">
             <div className="flex shrink-0 items-baseline gap-2">
               <h2 className="text-[16px] font-semibold text-ink">Resources</h2>
-              <span className="text-[12px] text-muted">{filtered.length} of {resources.length}</span>
+              <span role="status" aria-atomic="true" className="library-count">
+                {filtered.length === resources.length ? resources.length : filtered.length + ' of ' + resources.length}
+                <span className="sr-only"> resources</span>
+              </span>
             </div>
-            {resources.length > 0 && <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center xl:justify-end">
-              <label className="relative min-w-0 flex-1 sm:max-w-[280px]">
+            {resources.length > 0 && <div className="library-tools">
+              <label className="library-search relative min-w-0">
                 <span className="sr-only">Search your library</span>
                 <Search size={16} aria-hidden="true"
                   className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/>
-                <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+                <input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)}
                   placeholder="Search resources" className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"/>
               </label>
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Library filters">
-                {quickFilters.map(([id, label]) => <button key={id} type="button"
-                  onClick={() => setFilter(id)} aria-pressed={filter === id}
-                  className={'focus-ring min-h-10 shrink-0 rounded-lg px-2.5 text-[12px] font-medium transition-colors ' +
-                    (filter === id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle hover:text-ink')}>
-                  {label}
-                </button>)}
+              <div className="library-filters" role="group" aria-label="Library filters">
+                <div className="library-tabs" data-filter={filter}>
+                  {quickFilters.map(([id, label]) => <button key={id} type="button"
+                    onClick={() => setFilter(id)} aria-pressed={filter === id}
+                    className="focus-ring">
+                    {label}
+                  </button>)}
+                </div>
                 <label>
                   <span className="sr-only">More resource filters</span>
                   <select value={moreFilters.some(([id]) => id === filter) ? filter : ''}
                     onChange={(event) => setFilter(event.target.value)}
-                    className="focus-ring min-h-10 rounded-lg border border-line bg-white px-2 text-[12px] font-medium text-ink">
+                    className="library-more focus-ring">
                     <option value="" disabled>More filters</option>
                     {moreFilters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
@@ -895,7 +890,10 @@ function LibraryPage() {
           </div>
 
           {filtered.length ? (
-            <div>
+            <div onClickCapture={(event) => {
+              const trigger = event.target.closest('button[aria-haspopup="dialog"]')
+              if (trigger) rowTrigger.current = trigger
+            }}>
               {filtered.map((item) => (
                 <ResourceRow key={item.id} item={item}
                   onToggleShare={() => { setManageId(''); setShareError(''); setShareId(item.id) }}
@@ -905,18 +903,15 @@ function LibraryPage() {
             </div>
           ) : (
             <div className="px-5 py-11 text-center">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-[12px] bg-brand-soft text-brand">
-                <FileText size={22} strokeWidth={1.8} />
-              </span>
-              <h2 className="mt-3 ui-panel-title text-ink">
-                {resources.length ? 'No resources match this view' : 'Your Library is empty'}
+              <h2 className="text-[15px] font-semibold text-ink" role="status">
+                {resources.length ? 'No matching resources' : 'Your library is empty'}
               </h2>
-              <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
-                {resources.length
-                  ? 'Try another search or filter.'
-                  : 'Upload a file or add a link.'}
-              </p>
-
+              {resources.length ? (
+                <button type="button" className="focus-ring library-reset"
+                  onClick={() => { setQuery(''); setFilter('all'); searchRef.current?.focus() }}>
+                  Clear search and filters
+                </button>
+              ) : null}
             </div>
           )}
         </section>
