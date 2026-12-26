@@ -31,35 +31,6 @@
   box-shadow: 0 2px 5px rgb(20 53 104 / 10%);
 }
 
-.kakshya-home .home-invite {
-  padding: 1.25rem;
-  text-align: center;
-  background: linear-gradient(#f5f9ff, white 75%);
-}
-
-.kakshya-home .home-book {
-  width: 9rem;
-  max-width: 100%;
-  height: auto;
-}
-
-.kakshya-home .home-invite .home-book {
-  margin: 0 auto 0.75rem;
-}
-
-.kakshya-home .home-invite p {
-  max-width: 32ch;
-  margin: 0.4rem auto 0.25rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.kakshya-home .home-invite a {
-  min-height: 42px;
-  font-size: 0.875rem;
-  border-color: #c8dafc;
-}
-
 .kakshya-home .home-row:focus-within {
   background-color: #f3f7ff;
   outline-offset: -3px;
@@ -73,23 +44,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .kakshya-home :is(.home-start, .workspace-greeting, .home-focus, .home-grid > *) {
-    animation: app-panel-arrive var(--ui-motion-room) var(--ui-ease-out) backwards;
-  }
-
-  .kakshya-home .home-focus { animation-delay: 40ms; }
-  .kakshya-home .home-grid > section { animation-delay: 70ms; }
-  .kakshya-home .home-grid > div { animation-delay: 110ms; }
-
-  .kakshya-home .home-pages {
-    transform-origin: 50% 80%;
-    animation: home-open-book 480ms 120ms var(--ui-ease-out) backwards;
-  }
-
-  .kakshya-home [data-live] {
-    animation: home-live-ring 850ms ease-out 2;
-  }
-
   .kakshya-home .home-row {
     transition: background-color var(--ui-motion-base) ease;
   }
@@ -98,7 +52,7 @@
     transition: transform var(--ui-motion-base) var(--ui-ease-out);
   }
 
-  .kakshya-home :is(.home-focus, .home-invite, .home-start, .workspace-greeting) a {
+  .kakshya-home :is(.home-focus, .home-start, .workspace-greeting) a {
     transition: transform var(--ui-motion-base) var(--ui-ease-out),
       background-color var(--ui-motion-fast) ease;
   }
@@ -106,21 +60,12 @@
   @media (hover: hover) {
     .kakshya-home .home-row:hover .home-class-icon { transform: scale(1.05); }
     .kakshya-home .home-row:hover .lucide-chevron-right { transform: translateX(3px); }
-    .kakshya-home :is(.home-focus, .home-invite, .home-start, .workspace-greeting) a:hover {
+    .kakshya-home :is(.home-focus, .home-start, .workspace-greeting) a:hover {
       transform: translateY(-2px);
     }
   }
 
-  .kakshya-home :is(.home-focus, .home-invite, .home-start, .workspace-greeting) a:active {
+  .kakshya-home :is(.home-focus, .home-start, .workspace-greeting) a:active {
     transform: scale(0.98);
   }
-}
-
-@keyframes home-open-book {
-  from { transform: scaleY(0.45); }
-}
-
-@keyframes home-live-ring {
-  from { box-shadow: 0 0 0 0 rgb(13 161 110 / 35%); }
-  to { box-shadow: 0 0 0 6px rgb(13 161 110 / 0%); }
 }
