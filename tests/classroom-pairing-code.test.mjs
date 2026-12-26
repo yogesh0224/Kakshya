@@ -38,7 +38,7 @@ test('short code identifies a request, not the device credential', () => {
   assert.match(service, /row\.room_generation != room\.generation/)
   assert.match(views, /class BoardConnectionApproveView\(CoordinatorAccessView\)/)
   assert.match(views, /class BoardConnectionClaimView\(ClassOnlyAPIView\)/)
-  assert.match(views, /_set_room_cookie\(response, token\)/)
+  assert.match(views, /_set_room_cookie\(response, token, session=session\)/)
 })
 
 test('QR includes only a public request selector, with no device token or six-digit code', () => {

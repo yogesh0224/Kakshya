@@ -46,12 +46,14 @@ class AbsoluteAccountSessionMiddleware:
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated:
             now = int(time.time())
-            try:
-                started_at = int(request.session.get("kakshya_session_started_at") or 0)
-            except (ValueError, TypeError, OverflowError):
-                started_at = 0
-
-            if started_at and (started_at > now + 60 or now - started_at >= settings.SESSION_COOKIE_AGE):
+            key = "kakshya_session_started_at"
+            if key not in request.session:
+                request.session[key] = now
+            elif (
+                type(started_at := request.session[key]) is not int
+                or started_at <= 0 or started_at > now + 60
+                or now - started_at >= settings.SESSION_COOKIE_AGE
+            ):
                 logout(request)
                 request.kakshya_account_expired = True
                 if request.path.startswith("/api/") and request.path not in SESSION_RECOVERY_PATHS:
@@ -60,8 +62,6 @@ class AbsoluteAccountSessionMiddleware:
                          "code": "session_expired"},
                         status=401,
                     )
-            elif not started_at:
-                request.session["kakshya_session_started_at"] = now
 
         return self.get_response(request)
 

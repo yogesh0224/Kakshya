@@ -53,12 +53,12 @@ _UNRESOLVED_ROOM_SESSION = object()
 
 def serialize_room(room, *, current_session=_UNRESOLVED_ROOM_SESSION):
     from .room_presence import room_presence
+    now = timezone.now()
     if current_session is _UNRESOLVED_ROOM_SESSION:
         current_session = room.device_sessions.filter(
             device_generation=room.generation, revoked_at__isnull=True,
-            expires_at__gt=timezone.now(),
+            expires_at__gt=now, created_at__gt=now - ROOM_SESSION_ABSOLUTE_AGE,
         ).order_by("-created_at").first()
-    now = timezone.now()
     if current_session and not valid_room_session(current_session, now=now):
         current_session = None
     return {
@@ -311,7 +311,6 @@ def issue_pair_code(*, coordinator, room, now=None):
 
 @transaction.atomic
 def pair_room(*, code, now=None):
-    now = now or timezone.now()
     if not isinstance(code, str) or not 32 <= len(code.strip()) <= 128:
         raise PermissionDenied("Pairing code is invalid or expired.")
     digest = _digest(code.strip())
@@ -326,6 +325,7 @@ def pair_room(*, code, now=None):
     entry = RoomPairingCode.objects.select_for_update().filter(
         code_digest=digest, room=room,
     ).first()
+    now = now or timezone.now()
     if entry is None or entry.consumed_at is not None or now >= entry.expires_at:
         raise PermissionDenied("Pairing code is invalid or expired.")
     if (not room.enabled or not room.institution.active or
@@ -346,12 +346,16 @@ def pair_room(*, code, now=None):
     return session, token
 
 
+def room_session_deadline(session):
+    return min(session.expires_at, session.created_at + ROOM_SESSION_ABSOLUTE_AGE)
+
+
 def valid_room_session(session, *, now):
     room = session.room
     return (
         room.enabled and room.institution.active
         and session.device_generation == room.generation
-        and session.revoked_at is None and session.expires_at > now
+        and session.revoked_at is None and room_session_deadline(session) > now
         and room.classrooms.exists()
     )
 
@@ -376,7 +380,6 @@ def renew_room_session(*, token, now=None):
     teaching turns and Class Memory are never rebound to a different board.
     A renewal is NOT a new pairing or an extension of the 180-day trust limit.
     """
-    now = now or timezone.now()
     if not isinstance(token, str) or not 32 <= len(token) <= 256:
         raise PermissionDenied("Room board is not paired.")
     # Obtain the room lock before the session lock, matching coordinator
@@ -390,13 +393,12 @@ def renew_room_session(*, token, now=None):
     session = RoomDeviceSession.objects.select_for_update().filter(
         room=room, token_digest=_digest(token),
     ).first()
+    now = now or timezone.now()
     if not session or not valid_room_session(session, now=now):
         raise PermissionDenied("Room board is no longer paired.")
     absolute_deadline = session.created_at + ROOM_SESSION_ABSOLUTE_AGE
-    if now >= absolute_deadline:
-        raise PermissionDenied("Board pairing must be renewed by a coordinator.")
-    next_expiry = min(now + ROOM_SESSION_AGE, absolute_deadline)
-    if next_expiry > session.expires_at:
+    next_expiry = min(max(session.expires_at, now + ROOM_SESSION_AGE), absolute_deadline)
+    if next_expiry != session.expires_at:
         session.expires_at = next_expiry
         session.save(update_fields=["expires_at"])
     return session

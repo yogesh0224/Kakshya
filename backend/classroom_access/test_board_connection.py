@@ -45,6 +45,29 @@ class BoardConnectionTests(TestCase):
         return (client or self.board).post(self.root + "claim/",
             {"device_token": request["device_token"], "room_id": str((room or self.room).pk)}, format="json")
 
+    def test_non_object_enrollment_payloads_are_rejected(self):
+        for payload in ([], ["request_id"], "request_id", 42):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.manager.post(self.approve_url, payload, format="json").status_code, 400)
+                for endpoint in ("status/", "claim/", "cancel/"):
+                    response = self.board.post(self.root + endpoint, payload, format="json")
+                    self.assertEqual(response.status_code, 400)
+        self.assertFalse(RoomDeviceSession.objects.exists())
+
+    def test_expired_absolute_pairing_does_not_block_new_approval(self):
+        from .room_services import ROOM_SESSION_ABSOLUTE_AGE
+        first = self.start()
+        self.assertEqual(self.approve(first).status_code, 200)
+        self.assertEqual(self.claim(first).status_code, 200)
+        now = timezone.now()
+        RoomDeviceSession.objects.filter(room=self.room).update(
+            created_at=now - ROOM_SESSION_ABSOLUTE_AGE - timedelta(seconds=1),
+            expires_at=now + timedelta(days=5),
+        )
+        replacement = self.start()
+        self.assertEqual(self.approve(replacement).status_code, 200)
+        self.assertEqual(self.claim(replacement).status_code, 200)
+
     def test_happy_path_two_device_proof_cookie_and_replay(self):
         req = self.start()
         row = BoardConnectionRequest.objects.get()

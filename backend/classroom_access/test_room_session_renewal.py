@@ -146,3 +146,28 @@ class RoomSessionRenewalTests(TestCase):
         self.assertEqual(renewed.status_code, 200)
         session.refresh_from_db()
         self.assertGreaterEqual(session.expires_at, previous)
+
+    def test_overlong_stored_expiry_cannot_authorize_after_absolute_limit(self):
+        entry, session = self.paired()
+        now = timezone.now()
+        session.created_at = now - ROOM_SESSION_ABSOLUTE_AGE - timedelta(seconds=1)
+        session.expires_at = now + timedelta(days=10)
+        session.save(update_fields=["created_at", "expires_at"])
+        self.assertEqual(self.board.get("/api/classroom-access/rooms/lobby/").status_code, 403)
+        rooms = self.manager.get(f"/api/institutions/{self.org.pk}/room-devices/").data["rooms"]
+        self.assertFalse(next(room for room in rooms if room["id"] == entry["room"]["id"])["paired"])
+        self.assertEqual(self.board.post(self.url, {}, format="json").status_code, 401)
+
+    def test_overlong_stored_expiry_is_clamped_on_renewal(self):
+        _, session = self.paired()
+        now = timezone.now()
+        deadline = now + timedelta(hours=1)
+        session.created_at = deadline - ROOM_SESSION_ABSOLUTE_AGE
+        session.expires_at = now + timedelta(days=10)
+        session.save(update_fields=["created_at", "expires_at"])
+        response = self.board.post(self.url, {}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        session.refresh_from_db()
+        self.assertEqual(session.expires_at, deadline)
+        self.assertEqual(response.data["expires_at"], deadline)
+        self.assertLessEqual(int(response.cookies["kakshya_room_board"]["max-age"]), 3600)

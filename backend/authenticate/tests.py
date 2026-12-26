@@ -216,6 +216,33 @@ class AuthApiTests(APITestCase):
         self.assertEqual(self.client.get("/api/auth/me/").status_code, status.HTTP_200_OK)
         self.assertGreater(int(self.client.session["kakshya_session_started_at"]), 0)
 
+    def test_repeat_login_rotates_cookie_and_revokes_previous_session(self):
+        from django.conf import settings
+        from rest_framework.test import APIClient
+        user = User.objects.create_user(username="repeat-session", password="Correct-Horse-71!")
+        payload = {"identifier": user.username, "password": "Correct-Horse-71!"}
+        self.assertEqual(self.client.post("/api/auth/login/", payload, format="json").status_code, 200)
+        name = settings.SESSION_COOKIE_NAME
+        previous = self.client.cookies[name].value
+        self.assertEqual(self.client.post("/api/auth/login/", payload, format="json").status_code, 200)
+        self.assertNotEqual(self.client.cookies[name].value, previous)
+        stale = APIClient()
+        stale.cookies[name] = previous
+        self.assertIn(stale.get("/api/auth/me/").status_code, (401, 403))
+        self.assertEqual(self.client.get("/api/auth/me/").status_code, 200)
+
+    def test_invalid_existing_session_timestamps_fail_closed(self):
+        user = User.objects.create_user(username="invalid-session", password="Correct-Horse-71!")
+        for value in (None, False, True, 0, -1, "garbage", str(int(time.time())), 1.5, int(time.time()) + 120):
+            with self.subTest(value=value):
+                self.client.force_login(user)
+                session = self.client.session
+                session["kakshya_session_started_at"] = value
+                session.save()
+                response = self.client.get("/api/auth/me/")
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json()["code"], "session_expired")
+
     def test_login_limits_repeated_requests_from_same_ip(self):
         # Override only this scope to make the throttle deterministic.
         cache.clear()

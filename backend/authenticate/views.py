@@ -4,7 +4,7 @@ import time
 import uuid
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth import SESSION_KEY, authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from .tokens import password_reset_tokens
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -388,6 +388,9 @@ class LoginView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Explicit reauthentication must invalidate the previous cookie.
+        if str(request.session.get(SESSION_KEY)) == str(user.pk):
+            request.session.cycle_key()
         login(request, user)
         request.session["kakshya_session_started_at"] = int(time.time())
         return Response(serialize_user(user))
