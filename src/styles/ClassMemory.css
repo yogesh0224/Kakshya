@@ -154,3 +154,105 @@
     transform: scale(.98);
   }
 }
+
+/* Student lesson reader */
+.memory-reader[data-student-memory] > header {
+  padding-block: 10px;
+  gap: 12px;
+}
+[data-student-memory] > header h1 {
+  font-size: clamp(15px, 1.3vw, 18px);
+  line-height: 1.35;
+  letter-spacing: -.025em;
+}
+[data-student-memory] > header p { margin-top: 2px; }
+[data-student-memory] aside small {
+  margin-left: 5px;
+  color: var(--ui-muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+[data-student-memory] aside [aria-label="Lesson notes"] button {
+  align-items: center;
+  padding: 10px 12px;
+  line-height: 1.4;
+}
+[data-student-memory] aside [aria-current] {
+  background: var(--ui-brand-soft, #edf3ff);
+  color: var(--ui-brand);
+}
+[data-student-memory] aside [aria-current] svg { color: currentColor; }
+[data-student-memory] aside [aria-label="Lesson notes"] svg { margin: 0; }
+[data-student-memory] .memory-playback .memory-options {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+[data-student-memory] .memory-playback .memory-options button {
+  font-size: 13px;
+  border-radius: 8px;
+  padding-inline: 9px;
+}
+[data-student-memory] .memory-zoom {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+[data-student-memory] .memory-zoom button {
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+[data-student-memory] .memory-zoom button:disabled { opacity: .35; }
+[data-student-memory] .memory-zoom button:nth-child(2) { min-width: 58px; }
+[data-student-memory] .memory-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  background: #edf3ff;
+  color: #124cb9;
+}
+[data-student-memory] .memory-history span {
+  color: var(--ui-muted);
+  font-weight: 500;
+}
+[data-student-memory] dialog [aria-current] { font-weight: 600; }
+[data-student-memory] dialog h2 { line-height: 1.35; }
+[data-student-memory] dialog > div:first-child { margin-bottom: 12px; }
+@container memory-view (max-width: 1020px) {
+  [data-student-memory] .memory-zoom { display: none; }
+}
+@container memory-view (max-width: 880px) {
+  [data-student-memory] .memory-playback {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 5px 10px;
+    gap: 2px;
+  }
+  [data-student-memory] .memory-history { margin-right: auto; }
+}
+@container memory-view (max-width: 540px) {
+  [data-student-memory] .memory-playback .memory-options {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  [data-student-memory] .memory-playback .memory-options button {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  [data-student-memory] .memory-options .memory-exit-label { display: none; }
+}
+@media (max-width: 639px) {
+  .memory-reader[data-student-memory] > header { padding: 6px 8px; gap: 6px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) [data-student-memory] aside.fixed {
+    animation: student-contents-in 180ms var(--reader-ease);
+  }
+}
+@keyframes student-contents-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: none; }
+}

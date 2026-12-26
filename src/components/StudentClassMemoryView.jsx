@@ -10,7 +10,7 @@ import { readStudyProgress, resumeMomentIndex, saveStudyProgress } from '../lib/
 export default function StudentClassMemoryView({
   classItem, classId, memory, trace, lessonTitle,
   backTo = null, backLabel = 'Class notebook', previewLoader = undefined,
-  rememberPosition = true, teacherTools = null, readerContext = '',
+  studentReader = false, rememberPosition = true, teacherTools = null, readerContext = '',
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const firstResource = trace.find((moment) => moment.kind === 'resource') || null
@@ -103,6 +103,7 @@ export default function StudentClassMemoryView({
   return (
     <StudentStudyWorkspace
       fullMemoryMode
+      studentReader={studentReader}
       lessonSections={sections}
       teacherTools={teacherTools}
       readerContext={readerContext}

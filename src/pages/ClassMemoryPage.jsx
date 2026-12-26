@@ -354,6 +354,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
     lessonTitle={lessonTitle}
     backTo={memoryIndexPath}
     backLabel={teacherView ? 'Past lessons' : 'Class notebook'}
+    studentReader={!teacherView}
     rememberPosition={!teacherView}
     previewLoader={classItem.serverBacked ? previewLoader : undefined}
     teacherTools={teacherTools}
