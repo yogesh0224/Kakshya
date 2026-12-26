@@ -11,6 +11,7 @@ import {
   Home,
   LogOut,
   Menu,
+  PanelLeft,
   Plus,
   Settings,
   ShieldCheck,
@@ -40,7 +41,7 @@ function initialsFromName(name) {
 }
 
 function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
-  drawerRef, closeButtonRef }) {
+  drawerRef, closeButtonRef, home = false, collapsed = false }) {
   const location = useLocation()
   const [session, setSession] = useState(() => getAuthSession())
   const teachingEnabled = hasTeachingAccess(session?.userId)
@@ -73,6 +74,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     }
   }, [session?.userId, session?.authSource])
 
+  const settings = { label: 'Settings', icon: Settings, to: '/settings/profile' }
   const navItems = [
     { label: WORKSPACE_TERMS.home, icon: Home, to: '/app', end: true },
     { label: WORKSPACE_TERMS.classes, icon: BookOpen, to: '/classes' },
@@ -82,10 +84,12 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
     ...(currentInstitutionNavigation.staff
-      ? [{ label: currentInstitutionNavigation.multipleManaged ? 'My institutions' : 'My institution',
+      ? [{ label: currentInstitutionNavigation.multipleManaged
+          ? (home ? 'My Institutions' : 'My institutions')
+          : (home ? 'My Institution' : 'My institution'),
            icon: Building2, to: '/institutions' }]
       : []),
-    { label: 'Settings', icon: Settings, to: '/settings/profile' },
+    ...(!home ? [settings] : []),
     ...(currentInstitutionNavigation.invitations && !currentInstitutionNavigation.staff
       ? [{ label: 'Institution invitation', icon: Building2, to: '/institutions' }]
       : []),
@@ -99,11 +103,14 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       to: '/institution-workspace/' + encodeURIComponent(org.id),
       institutionWorkspace: true,
     })),
+    ...(home ? [settings] : []),
   ]
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+      <aside id={home ? 'home-sidebar' : undefined}
+        className={'sticky top-0 hidden h-screen shrink-0 border-r border-line bg-surface lg:flex-col ' +
+          (home ? 'w-56 ' : 'w-[240px] ') + (collapsed ? '' : 'lg:flex')}>
         <div className="flex h-[60px] items-center border-b border-line px-5">
           <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
             <BrandMark />
@@ -114,7 +121,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
           {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
             <div key={to}>
               {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
-                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Teaching at</p>}
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">{home ? 'Institution' : 'Teaching at'}</p>}
 
             <NavLink
               to={to}
@@ -187,7 +194,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
               {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
             <div key={to}>
               {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
-                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Teaching at</p>}
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">{home ? 'Institution' : 'Teaching at'}</p>}
 
                 <NavLink
                   to={to}
@@ -218,7 +225,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
 }
 
 function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Workspace', mobileNavOpen = false,
-  onToggleMobileNav = () => {}, mobileMenuButtonRef, onBeforeNavigate }) {
+  onToggleMobileNav = () => {}, mobileMenuButtonRef, onBeforeNavigate, collapsed, onToggleSidebar }) {
   useClassroomDirectory()
   const navigate = useNavigate()
   const location = useLocation()
@@ -334,16 +341,25 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
         </Link>
       </div>
 
-      <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-[13px] font-semibold lg:flex">
-        <Link to="/app" className="focus-ring rounded text-muted hover:text-brand">Workspace</Link>
-        {currentLabel && <>
-          <span aria-hidden="true" className="text-line-strong">/</span>
-          <span className="text-ink">{currentLabel}</span>
-        </>}
-      </nav>
+      {mode === 'home' ? (
+        <button type="button" aria-controls="home-sidebar" aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
+          title={collapsed ? 'Show sidebar' : 'Hide sidebar'} onClick={onToggleSidebar}
+          className="focus-ring hidden h-10 w-10 place-items-center rounded-lg text-muted hover:bg-subtle hover:text-ink lg:grid">
+          <PanelLeft size={18} aria-hidden="true" />
+        </button>
+      ) : (
+        <nav aria-label="Breadcrumb" className="hidden items-center gap-2 text-[13px] font-semibold lg:flex">
+          <Link to="/app" className="focus-ring rounded text-muted hover:text-brand">Workspace</Link>
+          {currentLabel && <>
+            <span aria-hidden="true" className="text-line-strong">/</span>
+            <span className="text-ink">{currentLabel}</span>
+          </>}
+        </nav>
+      )}
 
       <div className="ml-auto flex items-center gap-2">
-        {showClassShortcuts &&
+        {showClassShortcuts && (mode !== 'home' || creationAvailable) &&
           (teachingEnabled || teachingAccess.status === 'requested') ? (
           <Link
             to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
@@ -413,7 +429,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
             </span>
             <div className="hidden text-left md:block">
               <p className="max-w-[140px] truncate text-[12px] font-semibold leading-4 text-ink">{session?.name}</p>
-              <p className="text-[11px] leading-[13px] text-muted">Kakshya account</p>
+              {mode !== 'home' && <p className="text-[11px] leading-[13px] text-muted">Kakshya account</p>}
             </div>
             <ChevronDown size={13} className="hidden text-muted sm:block" aria-hidden="true" />
           </button>
@@ -494,6 +510,8 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
 
 function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
   const contentId = onBeforeNavigate ? 'institution-main-content' : 'workspace-main-content'
+  const [sidebarHidden, setSidebarHidden] = useState(false)
+  const home = mode === 'home'
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileMenuButtonRef = useRef(null)
   const drawerRef = useRef(null)
@@ -518,7 +536,7 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
   }, [mobileOpen])
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFD]" onClickCapture={(event) => {
+    <div className={home ? 'home-shell flex min-h-screen bg-[#F7F8FA]' : 'flex min-h-screen bg-[#F8FAFD]'} onClickCapture={(event) => {
       if (!onBeforeNavigate || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const anchor = event.target.closest?.('a[href]')
       if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
@@ -527,11 +545,13 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
       if (onBeforeNavigate() === false) { event.preventDefault(); event.stopPropagation() }
     }}>
       <a href={'#' + contentId} onClick={(event) => { event.preventDefault(); document.getElementById(contentId)?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
-      {!hideSidebar ? <WorkspaceSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
+      {!hideSidebar ? <WorkspaceSidebar home={home} collapsed={home && sidebarHidden} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
         drawerRef={drawerRef} closeButtonRef={closeButtonRef} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         {!hideTopbar ? (
           <WorkspaceTopbar
+            collapsed={sidebarHidden}
+            onToggleSidebar={() => setSidebarHidden((hidden) => !hidden)}
             hideClassShortcuts={hideClassShortcuts}
             mode={mode}
             label={label}
