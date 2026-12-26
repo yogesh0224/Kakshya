@@ -98,7 +98,7 @@ function StatusPill({ item }) {
 
   return (
     <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold ' + tone}>
-      <span data-live={label === 'Live now' || undefined} className={'h-1.5 w-1.5 rounded-full ' + dot} />
+      <span className={'h-1.5 w-1.5 rounded-full ' + dot} />
       {label}
     </span>
   )
@@ -138,25 +138,6 @@ function collectMaterials(learning) {
   return resources.slice(0, 4)
 }
 
-function LearningBook() {
-  return (
-    <svg className="home-book" viewBox="0 0 168 94" aria-hidden="true">
-      <ellipse cx="84" cy="82" rx="51" ry="5" fill="#dbeafe" />
-      <circle cx="84" cy="44" r="42" fill="#e5efff" />
-      <path fill="#1859dc" d="M29 29q28-4 55 9 27-13 55-9v47q-28-4-55 6-27-10-55-6z" />
-      <g className="home-pages" strokeLinejoin="round">
-        <path fill="white" stroke="#8fbaff" d="M34 21q26-5 50 12 24-17 50-12v48q-26-5-50 9-24-14-50-9z" />
-        <path fill="#edf5ff" d="M84 33q24-17 50-12v48q-26-5-50 9z" />
-        <path fill="none" stroke="#aacafa" strokeWidth="2.5" strokeLinecap="round"
-          d="M45 35q13 0 27 7m-27 3q13 0 27 7m-27 3q10 0 18 4m33-7q14-7 27-7m-27 17q14-7 27-7" />
-        <path fill="#0ca77d" d="M103 23l11-3v23l-6-4-5 6z" />
-      </g>
-      <path fill="#428aff" d="M21 5l3 8 8 3-8 3-3 8-3 8-3-8-8-3 8-3zM148 44l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
-      <circle cx="143" cy="14" r="4" fill="#32c69a" />
-    </svg>
-  )
-}
-
 function FirstClass({ name, creationAvailable, status }) {
   const pending = status === 'requested'
   const review = status === 'declined' || status === 'suspended' || status === 'approved' || status === 'trial'
@@ -171,19 +152,15 @@ function FirstClass({ name, creationAvailable, status }) {
       <h1 className="ui-page-title break-words text-ink">{greetingForNow()}, {name}.</h1>
       <p className="mt-2 ui-body text-muted">Your classes and lesson materials will appear here.</p>
       <div className="mt-6 grid overflow-hidden rounded-[20px] border border-line bg-surface shadow-panel md:grid-cols-2">
-        <section className="flex flex-col items-start bg-gradient-to-br from-brand-soft to-white p-6 sm:p-8">
-          <LearningBook />
-          <h2 className="mt-5 ui-section-title text-ink">Join your first class</h2>
+        <section className="flex flex-col items-start p-6 sm:p-8">
+          <h2 className="ui-section-title text-ink">Join your first class</h2>
           <p className="mt-2 mb-6 ui-body-sm text-muted">Use the class code or invitation link from your teacher.</p>
           <Link to="/join" className="focus-ring mt-auto inline-flex min-h-11 items-center gap-3 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong">
             Join class <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </section>
         <section className="flex flex-col items-start border-t border-line p-6 sm:p-8 md:border-l md:border-t-0">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-subtle text-[#42516A]">
-            <GraduationCap size={25} aria-hidden="true" />
-          </span>
-          <h2 className="mt-5 ui-section-title text-ink">{title}</h2>
+          <h2 className="ui-section-title text-ink">{title}</h2>
           <p className="mt-2 mb-6 ui-body-sm text-muted">{description}</p>
           <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring mt-auto inline-flex min-h-11 items-center gap-3 rounded-control border border-line px-5 ui-label text-brand hover:bg-brand-soft">
             {creationAvailable ? 'Create class' : pending ? 'View request' : review ? 'View status' : 'Request access'}
@@ -278,18 +255,6 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
         </div>
       </div>
     </section>
-  )
-}
-
-function WorkspaceSummary({ teaching, learning }) {
-  const live = [...teaching, ...learning].filter((item) => statusLabel(item) === 'Live now').length
-
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium text-muted">
-      {teaching.length > 0 && <span>Teaching <strong className="ml-1 text-ink">{teaching.length}</strong></span>}
-      {learning.length > 0 && <span>Learning <strong className="ml-1 text-ink">{learning.length}</strong></span>}
-      {live > 0 && <span className="rounded-full bg-success-soft px-2 py-1 font-semibold text-success-strong">{live} live now</span>}
-    </div>
   )
 }
 
@@ -468,11 +433,10 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
           ))}
         </div>
       ) : (
-        <div className={learning ? 'home-invite' : 'p-4'}>
-          {learning && <><LearningBook /><h3 className="font-semibold text-ink">Join your first class</h3></>}
+        <div className="p-4">
           <p className="mt-1 text-[12px] leading-4 text-muted">
             {learning
-              ? 'Use your teacher’s class code or invitation link to access lessons and materials.'
+              ? 'Use a class code or invitation link.'
               : teachingEnabled
                 ? 'Your teaching access is active.'
                 : teachingStatus === 'requested'
@@ -481,9 +445,9 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
           </p>
           <Link
             to={actionTo}
-            className="focus-ring mt-3 inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+            className="focus-ring mt-3 inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft"
           >
-            {learning ? <BookOpen size={14.5} strokeWidth={1.8} /> : <Plus size={14.5} strokeWidth={2} />}
+            {!learning && <Plus size={14.5} strokeWidth={2} aria-hidden="true" />}
             {actionLabel}
           </Link>
         </div>
@@ -593,12 +557,9 @@ function WorkspaceHome() {
       <div className="kakshya-home ui-container-workspace ui-page">
         <ClassroomLoadNotice directory={directory} compact />
         <header className="workspace-greeting relative mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="ui-page-title min-w-0 break-words text-ink">
-              {greetingForNow()}, {session?.name?.split(' ')[0] || 'there'}.
-            </h1>
-            <WorkspaceSummary teaching={teaching} learning={learning} />
-          </div>
+          <h1 className="ui-page-title min-w-0 break-words text-ink">
+            {greetingForNow()}, {session?.name?.split(' ')[0] || 'there'}.
+          </h1>
           {teachingEnabled && (
             <div className="flex flex-wrap items-center gap-2">
               <Link to="/my-routine" className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-sm font-semibold text-brand">
