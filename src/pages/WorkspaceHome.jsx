@@ -16,7 +16,7 @@ import {
   UsersRound,
   Video,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import './WorkspaceHome.css'
 import DailyBoardPin from '../components/DailyBoardPin'
@@ -62,7 +62,7 @@ function ClassIcon({ item, mode, compact = false }) {
             : 'bg-brand-soft text-brand'
 
   return (
-    <span className={'home-class-icon grid shrink-0 place-items-center rounded-[11px] ' + box + ' ' + tone}>
+    <span className={'grid shrink-0 place-items-center rounded-[11px] ' + box + ' ' + tone}>
       <Icon size={iconSize} strokeWidth={1.8} aria-hidden="true" />
     </span>
   )
@@ -258,6 +258,82 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
   )
 }
 
+// The existing list or switch owns one background. CSS retargets its
+// transition from the current frame, including during rapid reversals.
+function HomeTrack({ children, className = '', selected, ...props }) {
+  const track = useRef(null)
+
+  useLayoutEffect(() => {
+    const root = track.current
+    const isSwitch = Boolean(selected)
+    let hovered = null
+    let focused = null
+
+    function place() {
+      const target = isSwitch ? root.querySelector('[aria-pressed="true"]') : focused || hovered
+      if (!target || !root.contains(target)) {
+        delete root.dataset.tracking
+        delete root.dataset.moving
+        return
+      }
+      if (root.dataset.tracking) root.dataset.moving = 'true'
+      root.style.setProperty('--track-x', target.offsetLeft + 'px')
+      root.style.setProperty('--track-y', target.offsetTop + 'px')
+      root.style.setProperty('--track-width', target.offsetWidth + 'px')
+      root.style.setProperty('--track-height', target.offsetHeight + 'px')
+      root.dataset.tracking = 'true'
+    }
+
+    function point(event) {
+      if (event.pointerType === 'touch') return
+      const row = event.target.closest('.home-row')
+      if (hovered === row) return
+      hovered = row
+      place()
+    }
+
+    function leave() {
+      hovered = null
+      place()
+    }
+
+    function focus(event) {
+      focused = event.target.matches(':focus-visible') ? event.target.closest('.home-row') : null
+      place()
+    }
+
+    function blur(event) {
+      if (root.contains(event.relatedTarget)) return
+      focused = null
+      place()
+    }
+
+    const listeners = { pointerover: point, pointerleave: leave, pointercancel: leave, focusin: focus, focusout: blur }
+    if (!isSwitch) {
+      for (const [name, handler] of Object.entries(listeners)) root.addEventListener(name, handler)
+    }
+    place()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    observer?.observe(root)
+    for (const child of root.children) observer?.observe(child)
+    return () => {
+      observer?.disconnect()
+      if (!isSwitch) {
+        for (const [name, handler] of Object.entries(listeners)) root.removeEventListener(name, handler)
+      }
+    }
+  }, [selected])
+
+  return <div ref={track} className={'home-track ' + className} {...props}>{children}</div>
+}
+
+function anchorPress(event) {
+  const control = event.target.closest('a, button')
+  if (!control || !event.isPrimary || event.button !== 0) return
+  const box = control.getBoundingClientRect()
+  control.style.setProperty('--press-origin', (event.clientX - box.left) + 'px ' + (event.clientY - box.top) + 'px')
+}
+
 function ContextRow({ item, mode }) {
   const learning = mode === 'learning'
   const classHref = learning ? '/student/classes/' + item.id : '/classes/' + item.id
@@ -332,9 +408,9 @@ function PrimaryContextPanel({ mode, items }) {
         </div>
       </div>
 
-      <div>
+      <HomeTrack>
         {items.slice(0, 4).map((item) => <ContextRow key={item.id} item={item} mode={mode} />)}
-      </div>
+      </HomeTrack>
     </section>
   )
 }
@@ -361,12 +437,12 @@ function MaterialsPanel({ learning }) {
         </Link>
       </div>
 
-      <div className="divide-y divide-line">
+      <HomeTrack className="divide-y divide-line">
           {materials.map((resource) => (
             <Link
               key={resource.classId + ':' + resource.id}
               to={'/student/resources/' + resource.id}
-              className="home-row focus-ring group flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-subtle"
+              className="home-row focus-ring group flex min-h-[64px] items-center gap-3 px-4 py-3"
             >
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
                 <FileText size={16} strokeWidth={1.8} />
@@ -378,7 +454,7 @@ function MaterialsPanel({ learning }) {
               <ChevronRight size={14.5} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
           ))}
-      </div>
+      </HomeTrack>
     </section>
   )
 }
@@ -416,12 +492,12 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
       </div>
 
       {items.length ? (
-        <div className="divide-y divide-line">
+        <HomeTrack className="divide-y divide-line">
           {items.slice(0, 3).map((item) => (
             <Link
               key={item.id}
               to={(learning ? '/student/classes/' : '/classes/') + item.id}
-              className="home-row focus-ring group flex min-h-[66px] items-center gap-3 px-4 py-3 hover:bg-subtle"
+              className="home-row focus-ring group flex min-h-[66px] items-center gap-3 px-4 py-3"
             >
               <ClassIcon item={item} mode={mode} compact />
               <div className="min-w-0 flex-1">
@@ -431,7 +507,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
               <ChevronRight size={15} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
           ))}
-        </div>
+        </HomeTrack>
       ) : (
         <div className="p-4">
           <p className="mt-1 text-[12px] leading-4 text-muted">
@@ -537,7 +613,7 @@ function WorkspaceHome() {
   if (empty) {
     return (
       <WorkspaceShell label="Home" hideClassShortcuts>
-        <div className="kakshya-home ui-container-workspace ui-page">
+        <div onPointerDownCapture={anchorPress} className="kakshya-home ui-container-workspace ui-page">
           {checking ? (
             <>
               <h1 className="mb-3 ui-section-title text-ink">
@@ -554,7 +630,7 @@ function WorkspaceHome() {
 
   return (
     <WorkspaceShell label="Home">
-      <div className="kakshya-home ui-container-workspace ui-page">
+      <div onPointerDownCapture={anchorPress} className="kakshya-home ui-container-workspace ui-page">
         <ClassroomLoadNotice directory={directory} compact />
         <header className="workspace-greeting relative mb-4 flex flex-wrap items-center justify-between gap-2">
           <h1 className="ui-page-title min-w-0 break-words text-ink">
@@ -571,14 +647,14 @@ function WorkspaceHome() {
         </header>
 
         {canSwitch && (
-          <div className="home-views" role="group" aria-label="Primary classes">
+          <HomeTrack selected={primaryMode} className="home-views" role="group" aria-label="Primary classes">
             {['learning', 'teaching'].map((mode) => (
               <button key={mode} type="button" className="focus-ring"
                 aria-pressed={primaryMode === mode} onClick={() => setView(mode)}>
                 {mode === 'learning' ? 'Learning' : 'Teaching'}
               </button>
             ))}
-          </div>
+          </HomeTrack>
         )}
 
         {focus && <div className="home-focus">

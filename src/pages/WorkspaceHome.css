@@ -25,47 +25,122 @@
   border-radius: 9px;
 }
 
-.kakshya-home .home-views [aria-pressed="true"] {
+.kakshya-home {
+  --home-settle: cubic-bezier(.22, .8, .2, 1);
+}
+
+.kakshya-home .home-track {
+  position: relative;
+  isolation: isolate;
+  --travel-time: 240ms;
+}
+
+/* Paint below the existing controls without participating in layout or hit testing. */
+.kakshya-home .home-track::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: var(--track-width);
+  height: var(--track-height);
+  transform: translate(var(--track-x), var(--track-y));
+  background: #f3f7ff;
+  opacity: 0;
+}
+
+.kakshya-home .home-track[data-tracking]::before {
+  opacity: 1;
+}
+
+.kakshya-home .home-views {
+  --travel-time: 360ms;
+}
+
+.kakshya-home .home-views::before {
   background: white;
-  color: #1556ca;
+  border-radius: 9px;
   box-shadow: 0 2px 5px rgb(20 53 104 / 10%);
 }
 
-.kakshya-home .home-row:focus-within {
-  background-color: #f3f7ff;
+.kakshya-home .home-views [aria-pressed="true"] {
+  color: #1556ca;
+}
+
+/* Keep focus visible inside panels with clipped edges. */
+.kakshya-home :is(a.home-row, .home-views button):focus-visible {
+  outline: 2px solid var(--ui-brand);
   outline-offset: -3px;
 }
 
+.kakshya-home a.home-row:active,
+.kakshya-home .home-row:has(a:active) {
+  background-color: #e9f1ff;
+}
+
 @media (hover: hover) {
-  .kakshya-home .home-row:hover,
-  .kakshya-home .workspace-greeting a:hover {
+  .kakshya-home .workspace-greeting :is(a, button[aria-haspopup="dialog"]):hover {
     background-color: #f3f7ff;
+    border-color: #b9cff4;
+  }
+
+  .kakshya-home .home-views button:hover,
+  .kakshya-home .home-row:hover .lucide-chevron-right {
+    color: #1556ca;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .kakshya-home .home-row {
-    transition: background-color var(--ui-motion-base) ease;
+  .kakshya-home .home-track::before {
+    transition: opacity 160ms ease;
   }
 
-  .kakshya-home :is(.home-class-icon, .lucide-chevron-right) {
-    transition: transform var(--ui-motion-base) var(--ui-ease-out);
+  .kakshya-home .home-track[data-moving]::before {
+    transition: opacity 160ms ease,
+      transform var(--travel-time) var(--home-settle),
+      width var(--travel-time) var(--home-settle),
+      height var(--travel-time) var(--home-settle);
   }
 
-  .kakshya-home :is(.home-focus, .home-start, .workspace-greeting) a {
-    transition: transform var(--ui-motion-base) var(--ui-ease-out),
-      background-color var(--ui-motion-fast) ease;
+  .kakshya-home :is(.home-row, .home-row .text-ink, .home-views button) {
+    transition: color 180ms ease, background-color 110ms ease;
+  }
+
+  .kakshya-home .home-row .lucide-chevron-right {
+    transition: transform 200ms var(--home-settle), color 180ms ease;
+  }
+
+  .kakshya-home .home-row:is(:focus-visible, :has(:focus-visible)) .lucide-chevron-right {
+    transform: translateX(3px);
   }
 
   @media (hover: hover) {
-    .kakshya-home .home-row:hover .home-class-icon { transform: scale(1.05); }
-    .kakshya-home .home-row:hover .lucide-chevron-right { transform: translateX(3px); }
-    .kakshya-home :is(.home-focus, .home-start, .workspace-greeting) a:hover {
-      transform: translateY(-2px);
+    .kakshya-home .home-row:hover .lucide-chevron-right {
+      transform: translateX(3px);
     }
   }
 
-  .kakshya-home :is(.home-focus, .home-start, .workspace-greeting) a:active {
-    transform: scale(0.98);
+  .kakshya-home :where(.home-start, .workspace-greeting, .home-focus, .home-panel, .home-views) :is(a, button):where(:not(.home-row, .home-row *, .ui-priority-action)) {
+    transform-origin: var(--press-origin, center);
+    transition: transform 200ms var(--home-settle), color 180ms ease,
+      background-color 180ms ease, border-color 180ms ease;
   }
+
+  .kakshya-home :where(.home-start, .workspace-greeting, .home-focus, .home-panel, .home-views) :is(a, button):where(:not(.home-row, .home-row *, .ui-priority-action)):active {
+    transform: scale(.975);
+    transition-duration: 100ms;
+  }
+
+  .kakshya-home :is(a, button):focus-visible:active {
+    transform-origin: center;
+  }
+
+  .kakshya-home .workspace-greeting dialog[open] {
+    animation: home-pin-open 220ms var(--home-settle);
+  }
+}
+
+@keyframes home-pin-open {
+  from { opacity: 0; transform: translateY(5px); }
 }
