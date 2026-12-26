@@ -88,7 +88,7 @@ export default function IndependentBoardPage() {
         </div>
         <button type="button" className="focus-ring mt-5 text-sm font-semibold text-brand" onClick={() => { setChoices(null); setPin('') }}>Use another PIN</button>
       </> : <>
-        <p id="board-pin-help" className="mt-4 text-sm leading-6 text-muted">Enter the daily PIN from your personal Kakshya account.</p>
+        <p id="board-pin-help" className="mt-4 text-sm leading-6 text-muted">Enter the 12-digit daily PIN from your personal Kakshya account.</p>
         <label htmlFor="board-pin" className="mt-5 block text-sm font-semibold">Daily PIN</label>
         <input id="board-pin" inputMode="numeric" type="password" autoComplete="off" value={pin} aria-describedby="board-pin-help board-pin-effect"
           onChange={event => setPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 12))}

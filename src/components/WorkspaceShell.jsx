@@ -492,7 +492,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
   )
 }
 
-function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate }) {
+function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate, mainLabel, mainTabIndex = -1 }) {
   const contentId = onBeforeNavigate ? 'institution-main-content' : 'workspace-main-content'
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileMenuButtonRef = useRef(null)
@@ -541,7 +541,7 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
             onBeforeNavigate={onBeforeNavigate}
           />
         ) : null}
-        <main id={contentId} tabIndex={-1} className="workspace-content min-w-0 flex-1">{children}</main>
+        <main id={contentId} aria-label={mainLabel} tabIndex={mainTabIndex} className="workspace-content min-w-0 flex-1">{children}</main>
       </div>
     </div>
   )

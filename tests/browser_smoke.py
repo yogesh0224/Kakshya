@@ -116,11 +116,19 @@ class KakshyaBrowserSmoke(unittest.TestCase):
         board = page.get_by_role("region", name="Shared board access")
         expect(board.get_by_role("link", name="Institution board")).to_have_attribute("href", "/classroom")
         board.get_by_role("link", name="Use a board PIN").click()
-        expect(page.get_by_label("12-digit one-time PIN")).to_be_visible()
-        expect(page.get_by_role("button", name="Start lesson")).to_be_disabled()
+        pin = page.get_by_label("Daily PIN", exact=True)
+        expect(pin).to_be_visible()
+        proceed = page.get_by_role("button", name="Continue", exact=True)
+        expect(proceed).to_be_disabled()
+        pin.fill("12345678901")
+        expect(proceed).to_be_disabled()
+        pin.fill("123456789012")
+        expect(proceed).to_be_enabled()
         self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), 320)
 
         self.sign_in(page, "ci-teacher@example.test")
+        self.expect_api(page, "POST", "/api/classes/", 201,
+                        {"name": "Compact navigation check", "subject": "Math"})
         for route, landmark in [("/settings/profile", "Settings navigation"),
                                 ("/classes", "Filter classes by role")]:
             page.goto(BASE + route)

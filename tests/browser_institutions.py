@@ -227,11 +227,11 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.assertFalse(next(row for row in before["rooms"] if row["name"] == "Room 903")["paired"])
         short_code.get_by_role("button", name="Confirm and connect", exact=True).click()
         expect(board.get_by_role("heading", name="Room 903", exact=True)).to_be_visible(timeout=20000)
-        board.get_by_text("Board options", exact=True).click()
+        board.locator("summary").filter(has_text="Board settings").click()
         expect(board.get_by_role("button", name="Unpair board", exact=True)).to_be_visible()
         connect.get_by_role("button", name="Done & refresh rooms", exact=True).click()
         # The newly paired browser may already have sent its first heartbeat.
-        expect(owner.get_by_text(re.compile(r"^(Paired · connection unknown|Online · board reporting)$"))).to_be_visible(timeout=20000)
+        expect(owner.get_by_text(re.compile(r"^(Paired · connection unknown|Paired · Online)$"))).to_be_visible(timeout=20000)
         after = self.require(owner, "GET", f"/api/institutions/{org_id}/room-devices/", 200)
         self.assertTrue(next(row for row in after["rooms"] if row["name"] == "Room 903")["paired"])
         self.assertEqual(len([c for c in board.context.cookies()
@@ -340,7 +340,9 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
                 f"client={client}; server={server}; "
                 f"body={teacher.locator('body').inner_text()[:2500]!r}"
             ) from failure
-        expect(teacher.get_by_text("Institution · " + org_name)).to_be_visible(timeout=15000)
+        assigned_row = teacher.locator(f'a[href="/classes/{class_id}"]')
+        expect(assigned_row).to_contain_text(org_name, timeout=15000)
+        expect(assigned_row).to_contain_text("Teaching")
         self.assertIn(200, class_responses,
                       "The managed teacher must refresh the class directory after changing password")
 

@@ -384,9 +384,10 @@ export default function StudentStudyWorkspace({
     ? (resource.sourceUrl || resource.detail || '') : ''
 
   return (
-    <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar>
-      <div tabIndex={fullMemoryMode ? 0 : undefined}
-        aria-label={fullMemoryMode ? 'Class Memory reader' : undefined}
+    <WorkspaceShell mode="study" label="Study workspace"
+      mainLabel={fullMemoryMode ? 'Class Memory reader' : undefined} mainTabIndex={fullMemoryMode ? 0 : -1}
+      hideSidebar hideTopbar>
+      <div
         className={'app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC] ' + (fullMemoryMode ? 'memory-reader' : '')}>
         {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-3">
           {!focused ? (

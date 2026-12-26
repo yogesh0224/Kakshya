@@ -215,7 +215,8 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                        f"/api/classes/{source_id}/memories/") else None)
         teacher.goto(BASE + f"/classes/{source_id}")
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
-        expect(teacher.get_by_text("Review to reuse").first).to_be_visible(timeout=10000)
+        expect(teacher.get_by_role("link", name="Review", exact=True)).to_have_attribute(
+            "href", f"/classes/{source_id}/memory/{memory_id}", timeout=10000)
         self.assertTrue(any("view=summary&page=1&limit=3" in url
                             for url in overview_history_calls),
                         f"Teacher overview must use lightweight summaries: {overview_history_calls}")
@@ -226,8 +227,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         expect(teacher.get_by_role("heading", name="Past lessons")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible()
         # The server-backed index is intentionally summary-only.
-        expect(teacher.get_by_text("Open this saved lesson to see its materials, boards and handwriting.", exact=True)).to_be_visible()
-        expect(teacher.get_by_role("link", name="Review this lesson")).to_be_visible()
+        lesson_link = teacher.locator(f'a[href="/classes/{source_id}/memory/{memory_id}"]')
+        expect(lesson_link).to_contain_text("Review this lesson")
+        expect(lesson_link).to_contain_text("Chemical reactions saved lesson")
         self.assertFalse(any("view=summary" not in url for url in overview_history_calls),
                          f"History index downloaded raw snapshots: {overview_history_calls}")
         teacher.screenshot(path=str(ARTIFACTS / "vision-past-lessons-1440.png"),

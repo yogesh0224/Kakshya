@@ -126,7 +126,7 @@ function UnifiedClassesPage() {
             item,
             role: 'teaching',
             href: '/classes/' + item.id,
-            context: item.context || item.subject || 'Teaching class',
+            context: item.organizationName || item.context || item.subject || 'Teaching class',
           }))
       : []
 
