@@ -481,17 +481,17 @@ function ClassStudentsPage() {
   }
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell mode="home" hideClassShortcuts>
       <ClassWorkspaceHeader item={{ ...item, students: activeCount }} />
 
-      <div className="app-page-enter ui-container-wide ui-page">
+      <div className="class-view ui-container-standard ui-page">
         <div>
           <h2 className="ui-section-title text-ink">Students</h2>
         </div>
 
         {institutionManaged ? (
           <p className="mt-4 rounded-panel border border-line bg-white px-4 py-3 text-[12px] text-[#475467]">
-            This institution manages enrollment centrally. Contact your coordinator to add or remove students.
+            Enrollment is managed by your institution.
           </p>
         ) : (
           <details className="group mt-4 overflow-hidden rounded-panel border border-line bg-white shadow-panel">
@@ -499,7 +499,7 @@ function ClassStudentsPage() {
               <span className="flex items-center gap-2.5 text-[13px] font-semibold text-brand">
                 <Plus size={17} aria-hidden="true" /> Invite or add students
               </span>
-              <span className="hidden text-[12px] font-medium text-muted group-open:hidden sm:inline">Class code, link or direct enrollment</span>
+              <span className="hidden text-[12px] font-medium text-muted group-open:hidden sm:inline">Show options</span>
               <span className="hidden text-[11px] font-medium text-muted group-open:inline">Hide options</span>
             </summary>
             <div className="border-t border-line">
@@ -530,14 +530,14 @@ function ClassStudentsPage() {
                 <p className="mt-0.5 text-[12px] text-muted">{activeCount} {activeCount === 1 ? 'active learner' : 'active learners'}{rosterLoading ? ' · Refreshing…' : ''}</p>
               </div>
 
-              <label className="relative w-full sm:w-[300px]">
+              <label className="class-search">
                 <span className="sr-only">Search students</span>
-                <Search size={15.5} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                <Search size={15.5} strokeWidth={1.8} className="text-muted" />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Search students"
-                  className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
+                  className="placeholder:text-muted"
                 />
               </label>
             </div>

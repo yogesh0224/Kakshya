@@ -1,21 +1,15 @@
+import FeedbackToast from '../components/FeedbackToast'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
-  Bell,
-  BookOpenText,
-  CalendarDays,
-  Check,
   Copy,
-  NotebookTabs,
-  Play,
   Repeat2,
-  UsersRound,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import BoardPinButton from '../components/BoardPinButton'
 import ResourceGlyph from '../components/ResourceGlyph'
 import WorkspaceShell from '../components/WorkspaceShell'
-import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
+import ClassWorkspaceHeader, { TeachingLink } from '../components/ClassWorkspaceHeader'
 import { Skeleton } from '../components/SkeletonLoaders'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getClassMemories, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
@@ -38,59 +32,33 @@ function shortLessonDate(value) {
 }
 
 function TeachingHomeHero({ item }) {
+  if (item.operationalStatus && item.operationalStatus !== 'active') {
+    return <span className="sr-only">Teaching unavailable · {item.operationalStatus}</span>
+  }
+  const managed = item.serverBacked && item.organizationId
   return (
-    <section className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-brand/20 bg-gradient-to-r from-brand-soft via-white to-white p-5 shadow-panel">
-      <div className="min-w-0 flex-[1_1_270px]">
-        <h2 className="ui-section-title text-ink">Ready to teach?</h2>
-        <p className="mt-1 text-[13px] text-muted">
-          {item.serverBacked && item.organizationId ? 'Prepare materials here and teach from the paired board.' : 'Start on your own device, or use your daily PIN on a shared board.'}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>a]:w-full max-sm:[&>button]:w-full">
-        {!item.operationalStatus || item.operationalStatus === 'active' ? (
-          <Link to={item.serverBacked && item.organizationId
-            ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
-            : '/classes/' + item.id + '/start'}
-            className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong">
-            <Play size={15} fill="currentColor" aria-hidden="true"/>
-            {item.serverBacked && item.organizationId ? 'Board access & PIN' : 'Teach on this device'}
-          </Link>
-        ) : (
-          <span role="status" className="inline-flex items-center rounded-[9px] bg-attention-soft px-4 py-2 text-[12px] font-semibold text-attention-strong">
-            Teaching unavailable · {item.operationalStatus}
-          </span>
-        )}
-
-        {item.serverBacked && item.organizationId && <Link to={'/classes/' + encodeURIComponent(item.id) + '/resources'}
-          className="focus-ring inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-brand hover:bg-subtle">
+    <div className="class-actions" role="group" aria-label="Ready to teach?">
+      {managed ? (
+        <Link to={'/classes/' + encodeURIComponent(item.id) + '/resources'} className="class-button border border-line bg-white text-ink hover:bg-subtle">
           Prepare materials
-        </Link>}
-
-      </div>
-    </section>
+        </Link>
+      ) : item.serverBacked && <BoardPinButton key={item.id} item={item} />}
+      <TeachingLink item={item} label={managed ? 'Board access & PIN' : 'Teach on this device'} />
+    </div>
   )
 }
 
 function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
   const basePath = '/classes/' + item.id
   return (
-    <section className="overflow-hidden rounded-[18px] border border-line bg-white shadow-panel">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <NotebookTabs size={20} className="text-brand" aria-hidden="true" />
-            <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-ink">Past lessons</h2>
-          </div>
-          <p className="mt-1 text-[12px] text-muted">Return to previous explanations and reuse teaching materials.</p>
-        </div>
-        <Link to={basePath + '/memories'}
-          className="focus-ring inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline">
-          View all lessons <ArrowRight size={14} aria-hidden="true" />
-        </Link>
+    <section className="class-panel">
+      <div className="class-panel-head">
+        <h2>Past lessons</h2>
+        <Link to={basePath + '/memories'} className="class-link">View all</Link>
       </div>
       {error ? (
         <div role="alert" className="flex items-center justify-between gap-2 border-b border-danger/20 bg-danger-soft px-5 py-3">
-          <span className="text-[12px] text-danger">{error}</span>
+          <span className="text-sm text-danger">{error}</span>
           <button type="button" onClick={onRetry} className="focus-ring text-[12px] font-semibold text-danger hover:underline">Retry</button>
         </div>
       ) : null}
@@ -101,23 +69,19 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
             return (
               <div key={memory.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="flex min-w-0 items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-brand-soft text-brand">
-                    <BookOpenText size={18} aria-hidden="true" />
-                  </span>
                   <div className="min-w-0">
                     <Link to={basePath + '/memory/' + memory.id}
                       className="focus-ring block break-words text-[14px] font-semibold text-ink hover:text-brand">
                       {getReadableMemoryTitle(memory, item.subject)}
                     </Link>
                     <p className="mt-1 text-[12px] text-muted">
-                      {shortLessonDate(memory.endedAt)} · {memory.summaryOnly
-                        ? 'Open to review teaching moments'
-                        : getMemoryTraceItems(memory).length + ' teaching moments'}
+                      {shortLessonDate(memory.endedAt)}
+                      {!memory.summaryOnly && ' · ' + getMemoryTraceItems(memory).length + ' teaching moments'}
                     </p>
                   </div>
                 </div>
-                <div className="ml-[52px] flex shrink-0 flex-wrap gap-2 sm:ml-0">
-                  {memory.summaryOnly ? null : reuse && !(item.serverBacked && item.organizationId) ? (
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {memory.summaryOnly ? null : reuse && !(item.serverBacked && item.organizationId) && (!item.operationalStatus || item.operationalStatus === 'active') ? (
                     <Link to={basePath + '/start'} state={{ lessonReuse: reuse }}
                       className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-[12px] font-semibold text-[#475467] hover:bg-subtle">
                       <Repeat2 size={14} aria-hidden="true" /> Teach again
@@ -146,18 +110,7 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
           ))}
           <p className="sr-only">Finding your saved lessons…</p>
         </div>
-      ) : error ? (
-        <div className="px-5 py-6 ui-body-sm text-muted">
-          Saved lesson history could not be verified. Retry to load it.
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 px-5 py-6 sm:px-6">
-          <CalendarDays size={21} className="shrink-0 text-[#98A2B3]" aria-hidden="true" />
-          <p className="text-[13px] leading-5 text-muted">
-            No saved lessons in this class yet. When you finish a lesson, its Class Memory will appear here.
-          </p>
-        </div>
-      )}
+      ) : null}
     </section>
   )
 }
@@ -178,37 +131,31 @@ function AnnouncementCard({ announcement, onPost, busy = false, loading = false,
   }
 
   return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Bell size={17} strokeWidth={1.8} className="text-brand" />
-          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Announcement</h2>
-        </div>
-        <button
-          type="button"
-          onClick={() => setEditing((value) => !value)}
-          className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
-        >
+    <section className="class-panel">
+      <div className="class-panel-head">
+        <h2>Announcement</h2>
+        <button type="button" disabled={busy} aria-expanded={editing}
+          onClick={() => setEditing(value => !value)} className="class-link">
           {editing ? 'Cancel' : announcement ? 'Post new' : 'Post'}
         </button>
       </div>
-
       {error ? (
-        <div role="alert" className="mt-3 flex flex-wrap gap-2 text-[12px] text-danger">
+        <div role="alert" className="flex flex-wrap gap-2 px-5 py-3 text-sm text-danger">
           <span>{error}</span>
           {onRetry ? <button type="button" onClick={onRetry} className="focus-ring font-semibold underline">Retry loading</button> : null}
         </div>
       ) : null}
       {editing ? (
-        <form onSubmit={submit} className="mt-3">
+        <form onSubmit={submit} className="class-compose">
           <textarea
+            aria-label="Class announcement"
             value={text}
             onChange={(event) => setText(event.target.value)}
             rows={3}
             maxLength={280}
             autoFocus
             placeholder="Share a short update with this class…"
-            className="focus-ring w-full resize-none rounded-control border border-line bg-white px-3 py-2.5 text-[12px] leading-[17px] text-ink placeholder:text-muted"
+            className="focus-ring w-full resize-none rounded-control border border-line bg-white px-3 py-2.5 text-sm leading-6 text-ink placeholder:text-muted"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="text-[12px] text-muted">{text.length}/280</span>
@@ -222,16 +169,16 @@ function AnnouncementCard({ announcement, onPost, busy = false, loading = false,
           </div>
         </form>
       ) : announcement ? (
-        <div className="mt-3 rounded-row bg-[#F8FAFD] px-3.5 py-3">
-          <p className="text-[12.5px] leading-[18px] text-[#33415D]">{announcement.text}</p>
+        <div className="px-5 py-4">
+          <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink">{announcement.text}</p>
           <p className="mt-1.5 text-[12px] text-muted">
             {[announcement.author, announcement.posted].filter(Boolean).join(' · ')}
           </p>
         </div>
       ) : loading ? (
-        <p role="status" className="mt-3 text-[12px] text-muted">Loading the latest class announcement…</p>
+        <p role="status" className="class-empty text-muted">Loading announcement…</p>
       ) : (
-        <p className="mt-3 text-[12px] text-muted">No announcement posted.</p>
+        <p className="class-empty text-muted">No announcements yet.</p>
       )}
     </section>
   )
@@ -240,40 +187,31 @@ function AnnouncementCard({ announcement, onPost, busy = false, loading = false,
 function ResourcesCard({ item, resources = [], loading = false, error = '', onRetry }) {
 
   return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Recent resources</h2>
-          <p className="mt-0.5 text-[12px] text-muted">
-            {loading ? 'Checking class materials…' : error ? 'Materials unavailable' : resources.length + ' in this class'}
-          </p>
-        </div>
-        <Link
-          to={'/classes/' + item.id + '/resources'}
-          className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
-        >
-          View all
+    <section className="class-panel">
+      <div className="class-panel-head">
+        <h2>Recent resources</h2>
+        <Link to={'/classes/' + item.id + '/resources'} className="class-link">
+          {!loading && !error && !resources.length && item.serverBacked && item.operationalStatus === 'active' ? 'Add material' : 'View all'}
         </Link>
       </div>
-
       {error ? (
-        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-danger">
+        <div role="alert" className="flex flex-wrap items-center gap-2 px-5 py-4 text-sm text-danger">
           <span>{error}</span>
           <button type="button" onClick={onRetry} className="focus-ring font-semibold underline">Retry resources</button>
         </div>
       ) : loading ? (
-        <p role="status" className="mt-3 text-[12px] text-muted">Loading class resources…</p>
+        <p role="status" className="class-empty text-muted">Loading class resources…</p>
       ) : resources.length ? (
-        <div className="mt-2 divide-y divide-line">
+        <div className="divide-y divide-line">
           {resources.slice(0, 3).map((resource) => (
             <Link
               key={resource.id}
               to={'/classes/' + item.id + '/resources'}
-              className="app-row-interactive focus-ring group flex min-h-[58px] items-center gap-3 rounded-[8px] px-1 py-2"
+              className="class-resource-link group flex min-h-[68px] items-center gap-3 px-5 py-3 hover:bg-subtle"
             >
               <ResourceGlyph type={resource.type} compact />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] font-semibold text-ink group-hover:text-brand">
+                <span className="block truncate text-sm font-semibold text-ink group-hover:text-brand">
                   {resource.name}
                 </span>
                 <span className="mt-0.5 block truncate text-[12px] text-muted">{resource.meta}</span>
@@ -283,12 +221,7 @@ function ResourcesCard({ item, resources = [], loading = false, error = '', onRe
           ))}
         </div>
       ) : (
-        <div className="mt-3 rounded-row border border-dashed border-line px-3 py-5 text-center">
-          <p className="text-[12px] font-medium text-ink">No resources yet</p>
-          <Link to={'/classes/' + item.id + '/resources'} className="mt-1 inline-block text-[12px] font-semibold text-brand">
-            Add material
-          </Link>
-        </div>
+        <p className="class-empty text-muted">No resources yet</p>
       )}
     </section>
   )
@@ -305,7 +238,6 @@ function ClassAccessCard({ item }) {
     try {
       await navigator.clipboard.writeText(joinLink)
       setCopied(true)
-      window.setTimeout(() => setCopied(false), 1400)
     } catch {
       setCopied(false)
       setCopyFailed(true)
@@ -313,38 +245,22 @@ function ClassAccessCard({ item }) {
   }
 
   return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-      <div className="flex items-center gap-2.5">
-        <UsersRound size={17} strokeWidth={1.8} className="text-[#1C3158]" />
-        <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Class access</h2>
+    <section className="class-panel">
+      <div className="class-panel-head">
+        <h2>Students</h2>
+        {item.classCode && !item.organizationId && (
+          <button type="button" onClick={copyInvite} className="class-link">
+            <Copy size={14} aria-hidden="true" /> Copy invite
+          </button>
+        )}
       </div>
-
-      {item.classCode && !item.organizationId && <>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-row bg-brand-soft/45 p-3.5">
-        <div>
-          <p className="text-[12px] text-muted">Class code</p>
-          <p className="mt-0.5 text-[19px] font-semibold tracking-[0.08em] text-ink">{item.classCode}</p>
-        </div>
-        <button
-          type="button"
-          onClick={copyInvite}
-          className="ui-control ui-control-sm ui-button focus-ring border-brand/20 bg-white text-brand hover:bg-brand-soft"
-        >
-          {copied ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={1.8} />}
-          {copied ? 'Copied' : 'Copy invite'}
-        </button>
-      </div>
-
-      {copyFailed && <p role="alert" className="mt-2 break-all text-[13px] text-muted">
+      {copied && <FeedbackToast message="Invitation link copied" onDismiss={() => setCopied(false)} />}
+      {copyFailed && <p role="alert" className="break-all px-5 pt-3 text-sm text-muted">
         Copy the invitation link manually <span className="select-all text-ink">{joinLink}</span>
       </p>}
-      </>}
-      <Link
-        to={'/classes/' + item.id + '/students'}
-        className="focus-ring mt-3 flex items-center justify-between rounded-row px-1 py-1 text-[12px] font-medium text-[#42516A] hover:text-brand"
-      >
-        <span>{item.students || 0} {item.students === 1 ? 'student' : 'students'} enrolled</span>
-        <ArrowRight size={14} strokeWidth={1.8} />
+      <Link to={'/classes/' + item.id + '/students'}
+        className="flex min-h-14 items-center justify-between px-5 text-sm font-medium text-ink hover:bg-subtle">
+        View roster <ArrowRight size={16} aria-hidden="true" />
       </Link>
     </section>
   )
@@ -404,7 +320,7 @@ function ClassOverviewPage() {
       fetchTeacherMemorySummaries(item.id).then((result) => {
         if (!active) return
         setMemoryLoading(false)
-        setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
+        setMemoryError(result.ok ? '' : result.error || 'Saved lesson history could not be verified.')
         setVerifiedTeacherSummaries({
           classId: item.id, memories: result.ok ? result.memories : [],
         })
@@ -447,7 +363,7 @@ function ClassOverviewPage() {
     // The component may have changed to another classroom during the request.
     if (currentClassIdRef.current !== targetClassId) return
     setMemoryLoading(false)
-    setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
+    setMemoryError(result.ok ? '' : result.error || 'Saved lesson history could not be verified.')
     setVerifiedTeacherSummaries({
       classId: targetClassId, memories: result.ok ? result.memories : [],
     })
@@ -479,25 +395,19 @@ function ClassOverviewPage() {
   }
 
   return (
-    <WorkspaceShell>
-      <ClassWorkspaceHeader item={item} showActions={false} />
+    <WorkspaceShell mode="home" hideClassShortcuts>
+      <ClassWorkspaceHeader item={item} showActions={false}>
+        <TeachingHomeHero item={item} />
+      </ClassWorkspaceHeader>
 
-      <div className="app-page-enter ui-container-wide ui-page">
+      <div className="class-view ui-container-standard ui-page">
         {item.operationalStatus && item.operationalStatus !== 'active' ? (
-          <div className="mb-4 rounded-[12px] border border-attention/25 bg-attention-soft px-4 py-3">
-            <p className="text-[12px] font-semibold text-attention-strong">
-              This class is {item.operationalStatus}.
-            </p>
-            <p className="mt-1 text-[12px] leading-5 text-[#6B5B2A]">
-              Kakshya has temporarily locked teaching changes for this class. Existing learning context remains available while an administrator reviews it.
-            </p>
-          </div>
+          <p className="mb-4 rounded-lg bg-attention-soft px-4 py-3 text-sm text-attention-strong">
+            Teaching changes are unavailable for this class.
+          </p>
         ) : null}
 
-        <div className="space-y-5">
-          <TeachingHomeHero item={item} />
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)] lg:items-start">
+        <div className="class-overview">
             <div className="min-w-0 space-y-4">
               <ResourcesCard item={item} resources={resources}
                 loading={resourceLoading} error={resourceError}
@@ -513,20 +423,13 @@ function ClassOverviewPage() {
               ) : null}
             </div>
             <div className="min-w-0 space-y-4">
-              <details className="rounded-panel border border-line bg-white p-4">
-                <summary className="cursor-pointer text-sm font-semibold text-ink">Class settings & access</summary>
-                <div className="mt-4 space-y-3">
               <AnnouncementCard
                 announcement={item.serverBacked && announcement?.classId !== item.id ? null : announcement}
                 onPost={postAnnouncement}
                 busy={announcementBusy} loading={announcementLoading} error={announcementError}
                 onRetry={() => setAnnouncementRefresh((count) => count + 1)} />
               <ClassAccessCard item={item} />
-              {item.serverBacked && !item.organizationId && <BoardPinButton key={item.id} item={item} />}
-                </div>
-              </details>
             </div>
-          </div>
         </div>
       </div>
     </WorkspaceShell>

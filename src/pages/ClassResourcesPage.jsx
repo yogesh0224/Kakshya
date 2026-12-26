@@ -106,7 +106,7 @@ function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = f
 
   return (
     <div className="app-row-interactive border-b border-line px-4 py-4 last:border-b-0 hover:bg-subtle/60">
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+      <div className="class-material-row">
         <div className="flex min-w-0 items-center gap-3">
           <ResourceGlyph type={item.type} />
           <div className="min-w-0">
@@ -119,7 +119,7 @@ function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = f
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:ml-[56px] lg:ml-0">
+        <div className="flex flex-wrap items-center gap-2">
           {item.serverBacked && item.type !== 'link' ? (
             <button type="button" onClick={() => onPreview(item)}
               className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-brand">
@@ -376,19 +376,19 @@ function ClassResourcesPage() {
   const materialsVerified = !item.serverBacked || (!resourceLoading && !resourceError && verifiedClassId === classId)
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell mode="home" hideClassShortcuts>
       <ClassWorkspaceHeader item={item} />
 
-      <div className="app-page-enter ui-container-wide ui-page">
+      <div className="class-view ui-container-standard ui-page">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="ui-section-title text-ink">Resources</h2>
+          <h2 className="ui-section-title text-ink">Resources{materialsVerified && <span className="ml-2 text-sm font-medium text-muted">{resources.length}</span>}</h2>
           <div className="flex flex-wrap gap-2">
             {item.serverBacked && item.operationalStatus === 'active' ? (
               <button type="button" onClick={() => setComposerOpen((value) => !value)}
                 disabled={!materialsVerified || Boolean(busyResourceId)}
                 aria-expanded={composerOpen && materialsVerified} aria-controls="class-resource-composer"
                 className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50">
-                <Plus size={16} /> Add material
+                {composerOpen ? 'Close' : <><Plus size={16} aria-hidden="true" /> Add material</>}
               </button>
             ) : null}
             <Link to="/library"
@@ -398,18 +398,13 @@ function ClassResourcesPage() {
           </div>
         </div>
 
-        {managedClass && <section className="mt-4 rounded-xl border border-line bg-white p-4" aria-label="Room board material preparation">
-          <h3 className="text-sm font-semibold text-ink" role="status">
-            {materialsVerified
-              ? (presentOnlyCount + sharedCount === 1 ? '1 material' : (presentOnlyCount + sharedCount) + ' materials') + ' for the room board'
-              : 'Room board materials'}
-          </h3>
-          <p className="mt-1 ui-body-sm text-muted">
+        {managedClass && <section className="mt-2 flex flex-wrap gap-x-3 text-sm text-muted" aria-label="Room board material preparation">
+          <span role="status" className="font-medium text-ink">
             {materialsVerified && presentOnlyCount + sharedCount === 0
-              ? 'Add a material and choose “Present during class” or share it with students.'
-              : 'Only presentation and student-shared materials can appear during your approved teaching turn.'}
-            {' '}Private files stay off the board.
-          </p>
+              ? 'No materials on the room board'
+              : materialsVerified ? 'Room board · ' + (presentOnlyCount + sharedCount) : 'Room board'}
+          </span>
+          <span>Private files stay off the board.</span>
         </section>}
         {composerOpen && materialsVerified && item.serverBacked && item.operationalStatus === 'active' ? (
           <div id="class-resource-composer">
@@ -429,22 +424,21 @@ function ClassResourcesPage() {
               onClick={() => setResourceRetry((count) => count + 1)}>Retry resources</button>
           </div>
         ) : null}
-        {item.serverBacked && resourceLoading ? <p role="status" className="mt-3 ui-body-sm text-muted">Loading class materials…</p> : null}
         {item.serverBacked && item.operationalStatus !== 'active' ?
           <p role="status" className="mt-3 ui-body-sm text-attention-strong">
             This class is {item.operationalStatus}. Materials cannot be changed right now.
           </p> : null}
 
         <section aria-label="Class materials" className="mt-4 overflow-hidden rounded-panel border border-line bg-surface">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line p-3">
-            <label className="relative block">
+          <div className="class-filters">
+            <label className="class-search">
               <span className="sr-only">Search class resources</span>
-              <Search size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <Search size={16} strokeWidth={1.8} className="text-muted" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search"
-                className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
+                type="search" placeholder="Search resources"
+                className="placeholder:text-muted"
               />
             </label>
 
@@ -471,10 +465,10 @@ function ClassResourcesPage() {
               ))}
             </div>
           ) : (
-            <div className="px-5 py-11 text-center">
-              <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-              <h3 className="mt-2 ui-panel-title text-ink">{resources.length ? 'No matches' : 'No materials yet'}</h3>
-              <p className="mt-1 ui-body-sm text-muted">{resources.length ? 'Try another search or file type.' : 'Add a file or link and choose who can see it.'}</p>
+            <div className="class-empty flex flex-wrap items-center justify-between gap-2 text-muted">
+              <span role="status">{resources.length ? 'No matches' : 'No materials yet'}</span>
+              {(query || filter !== 'all') && <button type="button" className="class-link"
+                onClick={() => { setQuery(''); setFilter('all') }}>Clear filters</button>}
             </div>
           )}
         </section>
