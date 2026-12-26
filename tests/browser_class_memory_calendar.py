@@ -139,7 +139,7 @@ class StudentClassMemoryCalendarAcceptance(unittest.TestCase):
 
         search.fill("unmatched calendar query")
         expect(learner.get_by_text("No lessons found for this selection.")).to_be_visible()
-        learner.get_by_role("button", name="Clear search and date").click()
+        learner.get_by_role("button", name="Clear filters").click()
         expect(results.get_by_role("link")).to_have_count(2)
         expect(learner.get_by_role("button", name="Clear date")).to_have_count(0)
 

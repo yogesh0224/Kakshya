@@ -8,6 +8,7 @@ import io
 import os
 import re
 import unittest
+import uuid
 from pathlib import Path
 
 from pypdf import PdfWriter
@@ -87,12 +88,14 @@ class LibraryMemoryReplayBrowserAcceptance(unittest.TestCase):
         pdf = io.BytesIO()
         writer = PdfWriter()
         writer.add_blank_page(width=612, height=792)
+        filename = f"integrated-replay-proof-{uuid.uuid4().hex[:8]}.pdf"
+        writer.add_metadata({"/Title": filename})
         writer.write(pdf)
         csrf = self.require(teacher, "GET", "/api/auth/csrf/", 200)["csrfToken"]
         uploaded = teacher.context.request.post(
             BASE + "/api/library/assets/",
             multipart={"file": {
-                "name": "integrated-replay-proof.pdf",
+                "name": filename,
                 "mimeType": "application/pdf",
                 "buffer": pdf.getvalue(),
             }},
@@ -151,7 +154,7 @@ class LibraryMemoryReplayBrowserAcceptance(unittest.TestCase):
             expect(stage_view.locator('[data-pdf-state="ready"]').first).to_be_visible(timeout=25000)
 
             teacher.goto(BASE + "/library")
-            manage = teacher.get_by_role("button", name="Manage integrated-replay-proof.pdf")
+            manage = teacher.get_by_role("button", name=f"Manage {filename}")
             expect(manage).to_be_visible(timeout=20000)
             manage.click()
             dialog = teacher.get_by_role("dialog", name="Manage resource")
@@ -164,7 +167,8 @@ class LibraryMemoryReplayBrowserAcceptance(unittest.TestCase):
             self.assertEqual(self.api(learner, "GET", f"/api/resources/{rid}/preview/")["status"], 403)
             self.assertEqual(self.api(learner, "GET", f"/api/memories/{mid}/")["status"], 404)
             learner.reload()
-            expect(learner.get_by_text("Class memory not available")).to_be_visible(timeout=25000)
+            expect(learner.get_by_role("heading", name="Class Memory unavailable", exact=True)).to_be_visible(timeout=25000)
+            expect(stage_view).to_have_count(0)
             self.assertEqual(
                 self.require(teacher, "GET", f"/api/memories/{mid}/", 200)["snapshot"],
                 saved_ink,
