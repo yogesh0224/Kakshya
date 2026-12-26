@@ -1,10 +1,11 @@
+import '../styles/InstitutionPage.css'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import { classroomDestination } from '../lib/institutionSection'
 import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
-import { ArrowRight, BookOpen, Building2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
+import { ArrowRight, BookOpen, ClipboardCopy, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
 import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
@@ -26,9 +27,9 @@ import { shouldBlockInstitutionHistory } from '../lib/institutionHistoryGuard'
 import { peopleDirectory, memberRoleLabel } from '../lib/institutionPeople'
 import { classDirectory, paginate, assignmentCandidates, canUnassignPerson, confirmedTeacherId } from '../lib/institutionClasses'
 
-const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
-const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
-const secondary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-50'
+const field = 'focus-ring h-11 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
+const primary = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
+const secondary = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-[8px] border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-subtle disabled:opacity-50'
 
 function formatDate(value) {
   if (!value) return 'Date unavailable'
@@ -528,11 +529,11 @@ function InstitutionWorkspace({ accountId }) {
 
   return (
     <WorkspaceShell label="Institutions" mode="study" onBeforeNavigate={canLeaveInstitution}>
-      <div className="app-page-enter ui-container-standard ui-page pb-14">
+      <div className="institution-page app-page-enter ui-container-standard ui-page pb-14">
         {(!list || loading || organizations.length > 0) ? (
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 ref={headingRef} tabIndex={-1} className="break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            <h1 ref={headingRef} tabIndex={-1} className="ui-page-title break-words text-ink">
               {overview?.name || selectedOrganization?.name || 'Institutions'}
             </h1>
             {selectedOrganization && <p className="mt-1 text-[13px] text-muted">
@@ -559,7 +560,7 @@ function InstitutionWorkspace({ accountId }) {
         ) : null}
 
         {selectedOrganization ? (
-              <nav className="mt-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-1" aria-label="Institution sections">
+              <nav className="institution-tabs mt-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-1" aria-label="Institution sections">
               {[
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
@@ -567,9 +568,9 @@ function InstitutionWorkspace({ accountId }) {
                 { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
               ].map(({ id, text, icon: Icon }) => (
                 <button key={id} type="button" onClick={() => showTab(id)} disabled={working || modal === 'credentials'} aria-current={activeTab === id ? 'page' : undefined}
-                  className={'focus-ring flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 border-b-2 py-2 text-[11px] font-semibold transition-colors min-[380px]:text-xs sm:flex-row sm:gap-2 sm:px-4 sm:text-[14px] ' +
+                  className={'focus-ring flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 border-b-2 py-2 text-xs font-semibold sm:flex-row sm:gap-2 sm:px-4 sm:text-[14px] ' +
                     (activeTab === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
-                  <Icon size={16} aria-hidden="true"/>{text}
+                  <Icon className="hidden sm:block" size={16} aria-hidden="true"/>{text}
                 </button>
               ))}
               </nav>
@@ -671,7 +672,7 @@ function InstitutionWorkspace({ accountId }) {
         {overview ? (
           <>
             {activeTab === 'overview' ? (
-              <section aria-label="Institution overview">
+              <section className="institution-section" aria-label="Institution overview">
                 <InstitutionFirstClassGuide overview={overview} disabled={peopleWritesDisabled}
                   onOpenPeople={() => showTab('people')} onOpenClasses={(id) => { if (id) chooseClass(id); showTab('classes') }}
                   onCreateClass={() => openModal('create-class')}/>
@@ -693,11 +694,10 @@ function InstitutionWorkspace({ accountId }) {
 
                 {activeSessions.length ? (
                   <section className="mt-5 rounded-xl border border-line bg-white p-4 sm:p-5" aria-label="Classes currently in progress">
-                    <h2 className="text-[16px] font-semibold text-ink">Teaching now</h2>
-                    <p className="mt-1 text-[12px] text-muted">Active Kakshya sessions, not physical attendance records.</p>
+                    <h2 className="ui-section-title text-ink">Teaching now</h2>
                     <div className="mt-3 divide-y divide-line">
                       {activeSessions.map((item) => (
-                        <div key={item.id} className="flex flex-wrap justify-between gap-2 py-3 text-[12px]">
+                        <div key={item.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
                           <b>{item.class_name} · {item.subject}</b>
                           <span className="text-muted">{item.teacher.name} · {formatDate(item.started_at)}</span>
                         </div>
@@ -709,8 +709,7 @@ function InstitutionWorkspace({ accountId }) {
                 {lessons.length ? (
                 <section className="mt-5 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="org-lessons-heading">
                   <div className="border-b border-line px-4 py-4 sm:px-5">
-                    <h2 id="org-lessons-heading" className="text-[16px] font-semibold text-ink">Actual teaching activity</h2>
-                    <p className="mt-1 text-[12px] text-muted">Open a saved lesson to inspect the actual pages, whiteboards and teacher writing.</p>
+                    <h2 id="org-lessons-heading" className="ui-section-title text-ink">Actual teaching activity</h2>
                   </div>
                   <div className="divide-y divide-line">
                     {lessons.map((item) => (
@@ -718,9 +717,9 @@ function InstitutionWorkspace({ accountId }) {
                         aria-label={'View full Class Memory: ' + item.title}
                         className="focus-ring flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-subtle sm:px-5">
                         <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-ink">{item.title}</p>
-                          <p className="mt-1 truncate text-[12px] text-muted">{item.class_name} · {item.subject} · {item.teacher.name}</p>
-                          <p className="mt-1 text-[11px] text-muted">{formatDate(item.ended_at)} · {item.moment_count} {item.moment_count === 1 ? 'moment' : 'moments'}
+                          <p className="truncate text-sm font-semibold text-ink">{item.title}</p>
+                          <p className="mt-1 truncate text-[13px] text-muted">{item.class_name} · {item.subject} · {item.teacher.name}</p>
+                          <p className="mt-1 break-words text-[13px] text-muted">{formatDate(item.ended_at)} · {item.moment_count} {item.moment_count === 1 ? 'moment' : 'moments'}
                             {item.materials.length ? ' · ' + item.materials.map((m) => m.name).join(', ') : ''}
                           </p>
                         </div>
@@ -735,64 +734,59 @@ function InstitutionWorkspace({ accountId }) {
             ) : null}
 
             {activeTab === 'people' ? (
-              <section className="mt-5 space-y-4" aria-labelledby="org-members-heading">
-                <header className="flex flex-wrap items-start justify-between gap-3">
+              <section className="mt-5 space-y-4 institution-section" aria-labelledby="org-members-heading">
+                <header className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 id="org-members-heading" className="text-[22px] font-bold tracking-tight text-ink">People</h2>
-                    <p className="mt-1 text-[13px] text-muted">Add people here, then assign them in Classes.</p>
+                    <h2 id="org-members-heading" className="ui-section-title text-ink">People</h2>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button className={primary} type="button" disabled={peopleWritesDisabled} onClick={() => openModal('create-person')}><UserPlus size={15}/> Create account</button>
                     <button className={secondary} type="button" disabled={peopleWritesDisabled} onClick={() => openModal('invite-person')}><Mail size={15}/> Invite existing account</button>
                   </div>
                 </header>
-                <details className="text-[13px] text-muted" aria-label="Account options">
-                  <summary className="focus-ring w-fit cursor-pointer rounded py-1 font-medium text-brand">Create or invite?</summary>
-                  <p className="mt-1 max-w-prose">Create a managed login with a temporary password for a new teacher or student. Invite people who already have a Kakshya account. Coordinators must be invited.</p>
-                </details>
                 <section className="overflow-hidden rounded-xl border border-line bg-white" aria-label="Institution member directory">
-                  <div className="space-y-3 border-b border-line p-4">
-                    <div className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap" aria-label="Filter by institution role">
+                  <div className="institution-filters border-b border-line p-4">
+                    <div className="institution-segments" role="group" aria-label="Filter by institution role">
                       {[['all','All people'],['teacher','Teachers'],['student','Students'],['leadership','Leadership']].map(([id,label]) =>
                         <button key={id} type="button" aria-pressed={personRole === id}
                           onClick={() => { setPersonRole(id); setPersonPage(1); setMemberAction('') }}
-                          className={'focus-ring min-h-10 rounded-lg px-3 text-[12px] font-semibold ' + (personRole === id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
+                          className="focus-ring">
                           {label} ({directory.counts[id]})
                         </button>)}
                     </div>
-                    <div className="flex flex-wrap items-end gap-3">
-                      <label className="relative min-w-[180px] flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <label className="relative min-w-0 flex-[1_1_14rem]">
                         <span className="sr-only">Search members</span>
-                        <Search size={16} className="absolute left-3 top-3 text-muted"/>
-                        <input className={field + ' pl-9'} type="search" placeholder="Find by name, email or role" value={personQuery}
+                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"/>
+                        <input className={field + ' !pl-9'} type="search" placeholder="Search people" value={personQuery}
                           onChange={(event) => { setPersonQuery(event.target.value); setPersonPage(1); setMemberAction('') }}/>
                       </label>
-                      {(directory.counts.inactive > 0 || personStatus !== 'all') && <label className="min-w-[150px] text-[12px] font-semibold text-muted">Account status
-                        <select className={field + ' mt-1'} value={personStatus} onChange={(event) => { setPersonStatus(event.target.value); setPersonPage(1); setMemberAction('') }}>
+                      {(directory.counts.inactive > 0 || personStatus !== 'all') && <label className="min-w-0 max-sm:w-full"><span className="sr-only">Account status</span>
+                        <select className={field} value={personStatus} onChange={(event) => { setPersonStatus(event.target.value); setPersonPage(1); setMemberAction('') }}>
                           <option value="all">All account statuses</option><option value="active">Active account</option><option value="inactive">Inactive account ({directory.counts.inactive})</option>
                         </select>
                       </label>}
                     </div>
-                    {directory.counts.inactive > 0 && <p className="text-[12px] text-muted">An inactive account needs review by an account administrator. Institution membership and teaching eligibility are separate.</p>}
+                    {directory.counts.inactive > 0 && <p className="text-[13px] text-muted">Inactive accounts require administrator review.</p>}
                   </div>
                   {directory.rows.length ? <div className="divide-y divide-line">
                     {directory.rows.map((person) => (
                       <article key={person.membership_id} className="px-4 py-3.5 sm:px-5">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="institution-member flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
-                            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
+                            <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-subtle text-sm font-semibold text-muted">
                               {String(person.name || '?').trim().slice(0,1).toUpperCase()}
                             </span>
-                            <div className="min-w-0">
+                            <div className="institution-person">
                               <p className="break-words text-[14px] font-semibold text-ink">{person.name}</p>
-                              <p className="break-all text-[12px] text-muted">{person.email || person.username || 'No email'}</p>
-                              <p className="mt-1 text-[12px] text-muted">{memberRoleLabel(person.role)} · {person.is_active === false ? 'Inactive account' : person.is_active === true ? 'Active account' : 'Account status unknown'}</p>
+                              <p className="break-all text-[13px] text-muted">{person.email || person.username || 'No email'}</p>
+                              <p className="institution-status text-[13px] text-muted"><span className="font-medium text-ink">{memberRoleLabel(person.role)}</span> · {person.is_active === false ? 'Inactive account' : person.is_active === true ? 'Active account' : 'Account status unknown'}</p>
                             </div>
                           </div>
                           {person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') ? (
                             <button type="button" disabled={peopleWritesDisabled} aria-expanded={memberAction === person.membership_id}
                               aria-label={'Manage access for ' + person.name} onClick={() => setMemberAction(memberAction === person.membership_id ? '' : person.membership_id)}
-                              className={secondary + ' max-sm:ml-12'}>Manage access</button>
+                              className="focus-ring min-h-11 rounded-lg px-2 text-[13px] font-semibold text-brand hover:bg-brand-soft max-sm:ml-10">Manage access</button>
                           ) : null}
                         </div>
                         {memberAction === person.membership_id && person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-subtle p-3">
@@ -808,7 +802,7 @@ function InstitutionWorkspace({ accountId }) {
                     {directory.counts.all > 0 && <button type="button" className={secondary + ' mt-3'} onClick={resetPeopleFilters}>Clear filters</button>}
                   </div>}
                   {directory.total > 0 && <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
-                    <p role="status" className="text-[12px] text-muted">Showing {directory.first}–{directory.last} of {directory.total} matching people</p>
+                    <p role="status" className="text-[12px] text-muted">{directory.first}–{directory.last} of {directory.total}</p>
                     {directory.pageCount > 1 && <div className="flex items-center gap-2">
                       <button type="button" className={secondary} disabled={directory.page <= 1} onClick={() => { setPersonPage(directory.page-1); setMemberAction('') }}>Previous</button>
                       <span className="text-[12px] text-muted">Page {directory.page} of {directory.pageCount}</span>
@@ -841,23 +835,26 @@ function InstitutionWorkspace({ accountId }) {
             ) : null}
 
             {activeTab === 'classes' ? (
-              <section className="mt-5 space-y-4" aria-label="Institution classes">
-                <header className="flex flex-wrap items-start justify-between gap-3">
-                  <div><h2 className="text-[22px] font-bold text-ink">Classes</h2><p className="mt-1 text-[13px] text-muted">{classes.length} {classes.length === 1 ? 'class' : 'classes'} · Assign teachers and students.</p></div>
+              <section className="mt-5 space-y-4 institution-section" aria-label="Institution classes">
+                <header className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-baseline gap-2">
+                    <h2 className="ui-section-title text-ink">Classes</h2>
+                    <span className="text-sm font-medium text-muted">{classes.length}</span>
+                  </div>
                   <button type="button" className={primary} disabled={peopleWritesDisabled} onClick={() => openModal('create-class')}><Plus size={15}/> Add class</button>
                 </header>
-                <div className={'grid items-start gap-4 ' + (showClassDirectory ? 'lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.5fr)]' : 'grid-cols-1')}>
+                <div className={showClassDirectory ? 'institution-classes' : 'grid grid-cols-1'}>
                   {showClassDirectory && <section aria-label="Class directory" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
                     {(classes.length > 1 || classQuery) && <div className="border-b border-line p-3">
-                      <label className="block text-[12px] font-semibold text-muted">Find a class<input type="search" className={field + ' mt-1'} value={classQuery} placeholder="Class name or subject" onChange={event => { setClassQuery(event.target.value); setClassPage(1) }}/></label>
+                      <label className="relative block"><span className="sr-only">Find a class</span><Search aria-hidden="true" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><input type="search" className={field + ' !pl-9'} value={classQuery} placeholder="Class name or subject" onChange={event => { setClassQuery(event.target.value); setClassPage(1) }}/></label>
                     </div>}
-                    {classList.rows.length ? <div className="divide-y divide-line">
+                    {classList.rows.length ? <div className="institution-directory divide-y divide-line">
                       {classList.rows.map(item => <button key={item.id} type="button" disabled={working} onClick={() => chooseClass(item.id)}
                         aria-current={selectedClass?.id === item.id ? 'true' : undefined}
                         className={'focus-ring flex w-full items-center justify-between gap-2 px-4 py-3 text-left ' + (selectedClass?.id === item.id ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-subtle')}>
                         <span className="min-w-0">
                           <span className="block break-words text-[14px] font-semibold">{item.name}</span>
-                          <span className="mt-1 block break-words text-[12px] text-muted">{item.teachers.length} {item.teachers.length === 1 ? 'teacher' : 'teachers'} · {item.student_count} {item.student_count === 1 ? 'student' : 'students'}{item.status !== 'active' ? ' · Archived' : ''}</span>
+                          <span className="mt-1 block break-words text-[13px] text-muted">{item.teachers.length} {item.teachers.length === 1 ? 'teacher' : 'teachers'} · {item.student_count} {item.student_count === 1 ? 'student' : 'students'}{item.status !== 'active' ? ' · Archived' : ''}</span>
                           {item.subject && <span className="mt-0.5 block break-words text-[12px] text-muted">{item.subject}</span>}
                         </span><ChevronRight size={16} className="shrink-0"/>
                       </button>)}
@@ -871,8 +868,8 @@ function InstitutionWorkspace({ accountId }) {
                   <section aria-label="Selected class assignments" className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
                     {selectedClass ? <>
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0"><h3 className="break-words text-[20px] font-bold text-ink">{selectedClass.name}</h3>
-                          <p className="mt-1 text-[12px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status === 'active' ? 'Active class' : 'Archived class'}</p>
+                        <div className="min-w-0"><h3 className="break-words ui-section-title text-ink">{selectedClass.name}</h3>
+                          <p className="mt-1 break-words text-[13px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status === 'active' ? 'Active class' : 'Archived class'}</p>
                         </div>
                         {['owner', 'coordinator'].includes(overview.role) && selectedClass.status === 'active' &&
                           <div className="flex flex-wrap gap-2">
@@ -881,10 +878,10 @@ function InstitutionWorkspace({ accountId }) {
                             <MonitorUp size={15}/> Prepare classroom
                           </button></div>}
                       </div>
-                      {!candidates.verified && <p role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">Assignment eligibility could not be verified. Refresh institution records. If this continues, contact your Kakshya administrator.</p>}
-                      <div className="mt-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Class roster type">
+                      {!candidates.verified && <p role="status" className="mt-3 rounded-lg border border-line p-3 text-[13px] text-muted">Assignment eligibility unavailable. Refresh institution records.</p>}
+                      <div className="institution-segments mt-4" role="group" aria-label="Class roster type">
                         {[['teacher','Teachers',selectedClass.teachers.length],['student','Students',selectedClass.student_count],['review','Needs review',(selectedClass.assignment_review || []).length]].map(([id,label,count]) =>
-                          <button type="button" key={id} aria-pressed={rosterRole === id} className={'focus-ring min-h-10 rounded-lg px-3 text-[12px] font-semibold ' + (rosterRole === id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}
+                          <button type="button" key={id} aria-pressed={rosterRole === id} className="focus-ring"
                             onClick={() => { setRosterRole(id); setRosterPage(1); setRosterQuery('') }}>{label} ({count})</button>)}
                       </div>
                       <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -892,7 +889,7 @@ function InstitutionWorkspace({ accountId }) {
                         {rosterRole !== 'review' && <button type="button" className={primary} disabled={peopleWritesDisabled || !candidates.verified || selectedClass.status !== 'active' || !peopleToAssign.some(person => person.assignment_eligibility.role === rosterRole)}
                           onClick={() => openAssign(selectedClass.id, rosterRole)}><UserPlus size={15}/> {rosterRole === 'teacher' ? 'Assign teacher' : 'Assign student'}</button>}
                       </div>
-                      {rosterRole === 'review' && <p className="mt-3 text-[12px] text-muted">These existing assignments have an account, role or teaching-access problem. Review the account in People or remove the class assignment if appropriate.</p>}
+                      {rosterRole === 'review' && <p className="mt-3 text-[12px] text-muted">These assignments have account, role or teaching access issues.</p>}
                       {rosterRole !== 'review' && candidates.verified && !peopleToAssign.some(person => person.assignment_eligibility.role === rosterRole) && selectedClass.status === 'active' && <div className="mt-3 text-[12px] text-muted">
                         <p>No additional eligible {rosterRole === 'teacher' ? 'teachers' : 'students'} are available for this class.</p>
                         <button type="button" className="focus-ring mt-1 font-semibold text-brand underline" onClick={() => showTab('people')}>Manage people</button>
@@ -918,7 +915,7 @@ function InstitutionWorkspace({ accountId }) {
                         <span className="text-[12px] text-muted">Page {roster.page} of {roster.pageCount}</span>
                         <button type="button" className={secondary} disabled={roster.page === roster.pageCount} onClick={() => setRosterPage(roster.page+1)}>Next</button>
                       </div>}
-                    </> : <div className="py-8 text-center"><BookOpen size={22} className="mx-auto text-muted"/><h3 className="mt-3 text-[14px] font-semibold">{classes.length ? 'Select a class' : 'Create your first class'}</h3><p className="mt-1 text-[12px] text-muted">{classes.length ? 'Choose an academic class to manage its roster.' : 'Use Add class to get started.'}</p></div>}
+                    </> : <div className="py-8 text-center"><BookOpen size={22} className="mx-auto text-muted"/><h3 className="mt-3 text-[14px] font-semibold">{classes.length ? 'Select a class' : 'Create your first class'}</h3></div>}
                   </section>
                 </div>
               </section>

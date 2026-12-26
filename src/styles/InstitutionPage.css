@@ -1,0 +1,108 @@
+/* Size the workspace against the space left by the collapsible sidebar. */
+.institution-page {
+  container: institution / inline-size;
+  --institution-ease: cubic-bezier(.22,.8,.2,1);
+}
+.institution-page :is(h1,h2,h3,button,summary) { overflow-wrap: anywhere; }
+.institution-page :is(button, input, select) { max-width: 100%; }
+.institution-page :is(button,summary,a):focus-visible {
+  outline: 2px solid #155eef;
+  outline-offset: -2px;
+}
+.institution-page :is(input,select,textarea):focus {
+  border-color: #155eef;
+  box-shadow: 0 0 0 3px rgb(21 94 239 / 12%);
+}
+.institution-home, .institution-classes, .institution-shortcuts, .institution-setup {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.institution-setup { gap: .75rem; }
+.institution-directory { max-height: min(18rem, 42svh); overflow-y: auto; }
+.institution-directory button[aria-current] { box-shadow: inset 3px 0 #155eef; }
+.institution-person { flex: 1; min-width: 0; }
+.institution-status { margin-top: .25rem; }
+.institution-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.institution-filters > div + div { flex: 1 1 16rem; }
+.institution-filters > p { flex-basis: 100%; }
+.institution-segments {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  gap: .25rem;
+  background: #eef1f5;
+  padding: .25rem;
+  border-radius: 10px;
+}
+.institution-segments button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: .4rem .8rem;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #475569;
+  border-radius: 7px;
+}
+.institution-segments :is([aria-pressed="true"], [aria-current="page"]) {
+  background-color: white;
+  color: #154ec0;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
+}
+@container institution (min-width: 42rem) {
+  .institution-page .institution-member { display: grid; grid-template-columns: minmax(0,1fr) 8rem; }
+  .institution-person {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 40%);
+    align-items: center;
+    gap: 2px 1rem;
+  }
+  .institution-status { grid-column: 2; grid-row: 1 / 3; margin: 0; }
+  .institution-shortcuts, .institution-setup { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .institution-shortcuts { align-items: stretch; }
+}
+@container institution (min-width: 52rem) {
+  .institution-classes { grid-template-columns: minmax(15rem, 30%) minmax(0,1fr); }
+  .institution-directory { max-height: none; }
+  .institution-home { grid-template-columns: minmax(0,2fr) minmax(17rem,1fr); }
+}
+@container institution (max-width: 37rem) {
+  .institution-segments {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .institution-segments button { min-height: 44px; padding-inline: .25rem; }
+  .institution-segments button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .institution-member > div { flex-basis: 100%; }
+  .institution-tabs button { font-size: 12px; gap: 0; }
+  .institution-page .institution-tabs svg { display: none; }
+  .institution-page :is(input,select,textarea) { font-size: 16px; }
+}
+@container institution (max-width: 22rem) {
+  .institution-page .institution-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (hover: hover) {
+  .institution-segments button:not([aria-pressed=true],[aria-current=page]):enabled:hover {
+    color: #121c32;
+    background: rgb(255 255 255 / 65%);
+  }
+  .institution-page article:hover { background: #fafbfd; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .institution-section, .institution-page dialog[open] {
+    animation: institution-arrive 190ms var(--institution-ease);
+  }
+  .institution-page :is(button,a,summary,input,select,textarea,article) {
+    transition: background-color 180ms, color 180ms, border-color 180ms,
+      box-shadow 180ms, transform 110ms var(--institution-ease);
+  }
+  .institution-page button:enabled:active { transform: translateY(1px); }
+  @keyframes institution-arrive {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+}

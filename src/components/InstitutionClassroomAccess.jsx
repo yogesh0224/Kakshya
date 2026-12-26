@@ -12,7 +12,7 @@ import { verifiedBoardApprovalReceipt } from '../lib/boardPairApproval'
 import { validBoardConnectionCode, classroomCredentialError } from '../lib/classroomPairingCode'
 import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import {
-  ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
+  ArrowRight, Check, Copy, KeyRound,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
 } from 'lucide-react'
 import {
@@ -20,13 +20,13 @@ import {
   approveBoardConnection, loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
   previewInstitutionDay, launchInstitutionDay,
-  updateRoomClasses, loadTeacherPinReadiness,
+  loadTeacherPinReadiness,
   nepalDate, nepalTime,
 } from '../lib/classroomAccessApi'
 
-const input = 'focus-ring min-h-11 w-full rounded-xl border border-[#DDE5F0] bg-white px-3.5 text-[14px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
-const button = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#155EEF] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0E4DCF] disabled:cursor-not-allowed disabled:opacity-50'
-const outline = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-[#344054] transition-colors hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
+const input = 'focus-ring min-h-11 w-full rounded-lg border border-line bg-white px-3.5 text-[14px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
+const button = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0E4DCF] disabled:cursor-not-allowed disabled:opacity-50'
+const outline = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
 const roomPresenceLabel = (room) => {
   if (!room.paired) return 'Needs pairing'
   if (room.connection_status === 'online') return 'Paired · Online'
@@ -922,23 +922,22 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
     </section>
   }
 
-  return <section className="mt-4 w-full space-y-4 font-sans" aria-label="Classroom setup">
+  return <section className="institution-section mt-5 w-full space-y-5 font-sans" aria-label="Classroom setup">
     {!fullSchedulePage && <nav ref={workspaceNavRef} aria-label="Classroom workspace navigation"
-      className="scroll-mt-28 grid grid-cols-2 gap-1 rounded-xl border border-line bg-white p-1 sm:flex sm:flex-wrap sm:w-fit">
+      className="institution-segments scroll-mt-28">
       {[
-        { id: 'today', title: 'Today', Icon: CalendarDays },
-        { id: 'schedule', title: 'Schedule', Icon: CalendarDays },
-        { id: 'rooms', title: 'Rooms & boards', Icon: MonitorUp },
-        { id: 'teachers', title: 'Teacher access', Icon: UsersRound },
-      ].map(({ id, title, Icon }) => {
+        { id: 'today', title: 'Today' },
+        { id: 'schedule', title: 'Schedule' },
+        { id: 'rooms', title: 'Rooms & boards' },
+        { id: 'teachers', title: 'Teacher access' },
+      ].map(({ id, title }) => {
         const active = id === 'today' ? coordinatorMode === 'today'
           : coordinatorMode === 'manage' && setupSection === id
         return <button key={id} type="button"
           aria-current={active ? 'page' : undefined}
           onClick={() => selectWorkspaceSection(id)}
-          className={'focus-ring flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-semibold transition-colors sm:gap-2 sm:px-3 sm:text-[13px] ' +
-            (active ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle hover:text-ink')}>
-          <Icon size={16} aria-hidden="true"/>{title}
+          className="focus-ring">
+          {title}
         </button>
       })}
     </nav>}
@@ -994,7 +993,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={outline + ' !min-h-10'} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
+            <button type="button" className={outline} disabled={Boolean(busy) || dayPlan.loading} onClick={() => void refreshDayPlan()}><RefreshCw size={15}/> Refresh status</button>
             <button type="button" className={button} disabled={Boolean(busy) || !classes.length || !roomDirectoryVerified} onClick={() => openQuickClass()}><Plus size={17}/> Start class now</button>
           </div>
         </div>
@@ -1004,7 +1003,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
         </div>}
         {quickDraft && <RoomDialog title="Start class now" onClose={() => { if (!busy) setQuickDraft(null) }}>
           <form onSubmit={submitQuickClass}><fieldset disabled={Boolean(busy)} className="space-y-4">
-            <p className="text-sm text-muted">A one-time lesson starting now. Your weekly routine stays unchanged.</p>
+            <p className="text-sm text-muted">One-time lesson · Weekly routine unchanged</p>
             <Field label="Class"><select className={input} value={quickDraft.classId} onChange={event => openQuickClass(classes.find(klass => klass.id === event.target.value))} required>
               {classes.map(klass => <option key={klass.id} value={klass.id}>{klass.name}</option>)}
             </select></Field>
@@ -1236,18 +1235,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], teache
         {!classes.length && <p className="text-[13px] text-muted">Create an academic class before adding rooms. <button type="button" className="font-semibold text-brand underline" onClick={onOpenClasses}>Go to Classes</button></p>}
         <section aria-label="Manage rooms" className="overflow-hidden rounded-xl border border-line bg-white">
           {roomsReady && (activeRooms.length > 1 || roomSearch || roomFilter !== 'all') && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3 sm:p-4">
-            <div aria-label="Room setup overview" className="grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto sm:flex-wrap">
+            <div aria-label="Room setup overview" role="group" className="institution-segments">
               {[{ id: 'all', title: 'All rooms', count: activeRooms.length },
                 { id: 'unpaired', title: 'Needs pairing', count: roomsToPair.length },
                 { id: 'paired', title: 'Paired', count: connectedRooms.length },
                 { id: 'online', title: 'Online now', count: onlineRooms.length }].map((filter) =>
                 <button key={filter.id} type="button" aria-pressed={roomFilter === filter.id} disabled={!roomsReady || roomsLoading}
                   onClick={() => setRoomFilter(filter.id)}
-                  className={'focus-ring min-h-10 rounded-lg px-1 text-xs font-semibold sm:px-3 sm:text-[13px] ' + (roomFilter === filter.id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
+                  className="focus-ring">
                   {filter.title}{roomsReady ? ' (' + filter.count + ')' : ''}
                 </button>)}
             </div>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full">
               <label className="min-w-0 flex-1 sm:w-[230px]"><span className="sr-only">Find a room</span>
                 <input className={input + ' !min-h-10'} type="search" placeholder="Find room or class" value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)}/>
               </label>
