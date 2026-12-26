@@ -46,7 +46,7 @@ function requestPresentation(status) {
 // authenticated Django endpoint, not localStorage, class-code lookup or demo
 // fixtures. Mount/unmount and account switches cannot reuse another person's
 // in-flight response.
-export default function ClassRequestList({ directory, showEmpty = false }) {
+export default function ClassRequestList({ directory, showEmpty = false, compact = false }) {
   const session = getAuthSession()
   const userId = session?.userId || ''
   const isDjango = session?.authSource === 'django' && Boolean(userId)
@@ -108,9 +108,9 @@ export default function ClassRequestList({ directory, showEmpty = false }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
           <h2 className="ui-panel-title text-ink">Class requests</h2>
-          <p className="mt-0.5 ui-meta text-muted">
+          {!compact && <p className="mt-0.5 ui-meta text-muted">
             Requests awaiting teacher approval are separate from joined classes.
-          </p>
+          </p>}
         </div>
         <button type="button" onClick={() => { void refresh(true) }}
           disabled={status === 'loading'}
@@ -120,7 +120,7 @@ export default function ClassRequestList({ directory, showEmpty = false }) {
       </div>
       {status === 'loading' ? (
         <p role="status" className="px-4 py-5 ui-body-sm text-muted">
-          Checking your class requests…
+          {compact ? 'Loading requests…' : 'Checking your class requests…'}
         </p>
       ) : status === 'error' ? (
         <p role="alert" className="px-4 py-5 ui-body-sm text-danger">
@@ -141,9 +141,9 @@ export default function ClassRequestList({ directory, showEmpty = false }) {
                   <p className="mt-1 ui-label font-semibold text-ink">
                     {archived ? 'Class archived' : presentation.label}
                   </p>
-                  <p className="mt-0.5 ui-body-sm text-muted">
+                  {!compact && <p className="mt-0.5 ui-body-sm text-muted">
                     {archived ? 'This class is no longer accepting requests.' : presentation.description}
-                  </p>
+                  </p>}
                 </div>
                 {!archived && item.status === 'approved' ? (
                   <button type="button" onClick={() => { void retryClassroomDirectory() }}
