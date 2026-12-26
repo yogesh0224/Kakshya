@@ -8,7 +8,7 @@ import { startBoardConnection, checkBoardConnection, claimBoardConnection, cance
 const primary = 'focus-ring min-h-12 w-full rounded-xl bg-brand px-4 py-3 font-semibold text-white disabled:opacity-50'
 const secondary = 'focus-ring min-h-11 rounded-xl border border-line px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-50'
 
-export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, disabled }) {
+export default function BoardConnection({ compact = false, onPaired, onBusy, onRecoveryChange, disabled }) {
   const [request, setRequest] = useState(null)
   const [approval, setApproval] = useState(null)
   const [verifiedAt, setVerifiedAt] = useState(0)
@@ -128,7 +128,7 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
   }
   return <section aria-label="Connect using a short code" className="mt-6 space-y-4">
     {!request || (seconds <= 0 && !uncertain) ? <>
-      <p className="text-[14px] text-muted">Generate a connection code, then ask your school administrator to scan the QR or enter the six digits manually.</p>
+      {!compact && <p className="text-[14px] text-muted">Generate a connection code, then ask your school administrator to scan the QR or enter the six digits manually.</p>}
       <button type="button" className={primary} disabled={busy || disabled} onClick={start}>{busy ? 'Generating…' : request ? 'Generate new code' : 'Get connection code'}</button>
       {request && <p role="status" className="text-[13px] text-muted">The previous code expired.</p>}
     </> : cancelPending ? <div className="rounded-xl border border-line p-4 text-center">
@@ -147,7 +147,7 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
     </div> : <div className="rounded-xl border border-line bg-subtle p-5 text-center">
       {qrUrl && <div className="mb-4">
         <div className="mx-auto w-fit rounded-xl bg-white p-3"><QRCodeSVG value={qrUrl} size={184} level="M" title="Scan to approve this board"/></div>
-        <p className="mt-2 text-[13px] font-medium text-ink">Scan at the same site, then enter these six digits.</p>
+        {!compact && <p className="mt-2 text-[13px] font-medium text-ink">Scan at the same site, then enter these six digits.</p>}
       </div>}
       {(qrPolicy.notice || !qrUrl) && <p role="status" className="mb-3 text-[12px] text-muted">
         {qrPolicy.notice || 'QR unavailable. Ask the administrator to enter the six-digit code manually.'}
@@ -156,7 +156,7 @@ export default function BoardConnection({ onPaired, onBusy, onRecoveryChange, di
       <p className="my-3 font-mono text-4xl font-bold tracking-widest text-ink">{request.code.slice(0,3)} {request.code.slice(3)}</p>
       <p className="text-[13px] text-muted">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>
       <p role="status" className="mt-3 font-semibold text-ink">Waiting for administrator approval</p>
-      <p className="mt-2 text-[13px] text-muted">Institutions → Classrooms → Rooms &amp; boards → Connect board</p>
+      {!compact && <p className="mt-2 text-[13px] text-muted">Institutions → Classrooms → Rooms &amp; boards → Connect board</p>}
       <button type="button" className={secondary + ' mt-4'} disabled={busy} onClick={reset}>Cancel request</button>
     </div>}
     {error && <p role="alert" className="rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
