@@ -1,9 +1,9 @@
 import FeedbackToast from '../components/FeedbackToast'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, NotebookTabs, PencilLine, Repeat2, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, PencilLine, Repeat2, RefreshCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { Skeleton } from '../components/SkeletonLoaders'
+import '../styles/ClassMemory.css'
 import { ReuseLessonAcrossClasses } from '../components/ReuseLessonAcrossClasses'
 import StudentClassMemoryView from '../components/StudentClassMemoryView'
 import { getStudentClass } from '../data/studentExperience'
@@ -218,17 +218,8 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   if (classItem?.serverBacked && !memory && loading) {
     return (
       <WorkspaceShell mode="study" label="Class memory">
-        <div role="status" className="app-page-enter ui-container-reading ui-page">
-          <div className="rounded-[16px] border border-line bg-white px-5 py-8 text-center shadow-panel">
-            <NotebookTabs size={25} className="mx-auto text-brand animate-pulse" aria-hidden="true" />
-            <h1 className="mt-3 text-[18px] font-semibold text-ink">Opening your saved lesson…</h1>
-            <p className="mt-1.5 text-[13px] text-muted">Loading the materials, writing and teaching moments.</p>
-            <div className="mx-auto mt-6 max-w-sm space-y-2.5">
-              <Skeleton className="h-3.5 w-full rounded-[6px]" />
-              <Skeleton className="mx-auto h-3 w-4/5 rounded-[5px]" />
-              <Skeleton className="mx-auto h-3 w-3/5 rounded-[5px]" />
-            </div>
-          </div>
+        <div role="status" className="memory-state ui-container-reading ui-page">
+          <h1>Opening your saved lesson…</h1>
         </div>
       </WorkspaceShell>
     )
@@ -237,15 +228,10 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   if (!classItem || !memory) {
     return (
       <WorkspaceShell mode="study" label="Class memory">
-        <div className="app-page-enter ui-container-reading ui-page text-center">
-          <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
-          <h1 className="mt-3 ui-section-title text-ink">Class memory not available</h1>
-          <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
-            {loadError || (teacherView
-              ? 'This Class Memory may have been removed or is no longer available for this class.'
-              : 'This classroom copy may have been removed or may not belong to one of your learning classes.')}
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <div className="memory-state ui-container-reading ui-page">
+          <h1>Class Memory unavailable</h1>
+          <p role="alert">{loadError || 'This lesson is unavailable for this class.'}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
             {classItem?.serverBacked ? (
               <button type="button" onClick={retryLoading}
                 className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-ink hover:bg-subtle">
@@ -256,7 +242,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
               to={classItem ? memoryIndexPath : '/app'}
               className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
             >
-              {teacherView ? 'All past lessons' : 'Return to class'}
+              {!classItem ? 'Home' : teacherView ? 'Past lessons' : 'Class notebook'}
             </Link>
           </div>
         </div>
@@ -265,7 +251,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   }
 
   const optionalLessonActions = teacherView && (reuseRequest || (memory?.serverBacked && trace.length > 0)) ? (
-    <div className="grid items-start gap-3" role="group" aria-label="Optional lesson actions">
+    <div className="memory-actions" role="group" aria-label="Optional lesson actions">
     {reuseRequest ? (
       <details className="group rounded-[12px] border border-line bg-white px-4 py-3 shadow-xs">
         <summary className="focus-ring flex min-h-8 cursor-pointer list-none items-center justify-between gap-3 text-[13px] font-semibold text-brand [&::-webkit-details-marker]:hidden">
@@ -283,7 +269,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
           Teach again with these materials
         </Link>
         <span className="text-[12px] text-muted">
-          Starts a new lesson. Previous writing and Class Memory stay separate.
+          Previous annotations stay in this lesson.
         </span>
         {memory.serverBacked ? (
           <ReuseLessonAcrossClasses sourceClassId={classId} memoryId={memory.id} />
@@ -302,29 +288,32 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
         </summary>
         <div className="mt-3 border-t border-line pt-3">
       <p className="mt-1 text-[12px] text-muted">
-        Mark an explanation for your next review. These notes are private to teachers
-        and never change the saved teaching record.
+        Only teachers can see these bookmarks.
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <form className="memory-bookmark-form" onSubmit={event => {
+        event.preventDefault()
+        void saveTopicMarker()
+      }}>
         <label htmlFor="teaching-bookmark-label" className="sr-only">Bookmark topic</label>
         <input id="teaching-bookmark-label" type="text" maxLength={120}
           value={topicLabel} onChange={(event) => setTopicLabel(event.target.value)}
           placeholder={'Topic for moment ' + (activeMoment + 1)}
           className="focus-ring min-h-10 min-w-0 flex-1 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink"
         />
-        <button type="button" onClick={saveTopicMarker}
+        <button type="submit" aria-label={'Save bookmark for moment ' + (activeMoment + 1)}
           disabled={bookmarkBusy || !topicLabel.trim()}
           className="focus-ring min-h-10 rounded-[8px] bg-brand px-3 text-[12px] font-semibold text-white disabled:opacity-40">
-          Save bookmark for moment {activeMoment + 1}
+          {bookmarkBusy ? 'Please wait…' : 'Save bookmark'}
         </button>
-      </div>
+      </form>
       {bookmarkError ? <FeedbackToast message={bookmarkError} tone="error" onDismiss={() => setBookmarkError('')} /> : null}
       {bookmarkLoading ? <p role="status" className="mt-2 text-[12px] text-muted">Loading bookmarks…</p> : null}
       {topicBookmarks.length ? (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label="Saved teaching bookmarks">
           {topicBookmarks.map((bookmark) => (
             <li key={bookmark.id} className="flex items-center gap-1 rounded-[8px] border border-line bg-subtle p-1">
-              <button type="button" onClick={() => {
+              <button type="button" aria-current={bookmark.moment_index === activeMoment ? 'step' : undefined}
+                onClick={() => {
                 setActiveMoment(bookmark.moment_index)
               }}
                 className="focus-ring min-h-9 rounded-[6px] px-2 text-left text-[12px] font-medium text-brand">
@@ -371,15 +360,11 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
   />
 
   return <WorkspaceShell mode="study" label="Class memory">
-    <div className="app-page-enter ui-container-reading ui-page">
+    <div className="memory-state ui-container-reading ui-page">
       <Link to={memoryIndexPath} className="focus-ring inline-flex items-center gap-2 text-brand text-[13px] font-semibold"><ArrowLeft size={16}/> {teacherView ? 'Past lessons' : 'Class notebook'}</Link>
       <h1 className="mt-4 text-[22px] font-semibold text-ink break-words">{lessonTitle}</h1>
       <p className="mt-1 text-[13px] text-muted">{formatSessionDate(memory.endedAt)}</p>
-      <section className="mt-5 rounded-xl border border-line bg-white p-6 text-center">
-        <NotebookTabs size={24} className="mx-auto text-muted"/>
-        <h2 className="mt-3 font-semibold text-ink">No preserved teaching moments</h2>
-        <p className="mt-2 text-[13px] text-muted">This saved lesson does not contain material or board work that can be replayed.</p>
-      </section>
+      <p className="my-5 rounded-xl border border-line bg-white p-5 text-sm text-muted">No saved pages or whiteboards to replay.</p>
       {teacherTools}
     </div>
   </WorkspaceShell>

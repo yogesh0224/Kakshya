@@ -509,7 +509,7 @@ function WorkspaceTopbar({ hideClassShortcuts, mode = 'default', label = 'Worksp
   )
 }
 
-function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate, managedCount = null }) {
+function WorkspaceShell({ children, mainLabel, hideClassShortcuts = false, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false, onBeforeNavigate, managedCount = null }) {
   const approvedLink = useRef(null)
   const contentId = onBeforeNavigate ? 'institution-main-content' : 'workspace-main-content'
   const [sidebarHidden, setSidebarHidden] = useState(false)
@@ -570,7 +570,7 @@ function WorkspaceShell({ children, hideClassShortcuts = false, mode = 'default'
             onBeforeNavigate={onBeforeNavigate}
           />
         ) : null}
-        <main id={contentId} tabIndex={-1} className="workspace-content min-w-0 flex-1">{children}</main>
+        <main aria-label={mainLabel} id={contentId} tabIndex={-1} className="workspace-content min-w-0 flex-1">{children}</main>
       </div>
     </div>
   )

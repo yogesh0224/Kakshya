@@ -1,3 +1,4 @@
+import '../styles/ClassMemory.css'
 import FeedbackToast from './FeedbackToast'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -9,7 +10,6 @@ import {
   Download,
   ExternalLink,
   FileText,
-  Highlighter,
   Maximize2,
   Menu,
   Minimize2,
@@ -202,6 +202,7 @@ export default function StudentStudyWorkspace({
   const activeReplayStep = chronologicalReplay ? resolveLessonReplay(sequence, studyTarget, replayRequest) : null
   const activeSectionIndex = lessonSections.findIndex(section => section.visits.includes(selectedMoment?.index))
   const activeSection = lessonSections[activeSectionIndex]
+  const savedViewIndex = activeSection?.steps.findIndex(step => step.key === activeReplayStep?.key) ?? -1
   const sectionSteps = lessonSections.map(section => section.preferred)
   const readingSequence = notesMode ? sectionSteps : sequence
   const activeIndex = sequence.findIndex((item) => item.key === (activeReplayStep?.key || studyTarget))
@@ -385,9 +386,9 @@ export default function StudentStudyWorkspace({
     ? (resource.sourceUrl || resource.detail || '') : ''
 
   return (
-    <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar>
+    <WorkspaceShell mode="study" label="Study workspace"
+      mainLabel={fullMemoryMode ? 'Class Memory reader' : undefined} hideSidebar hideTopbar>
       <div tabIndex={fullMemoryMode ? 0 : undefined}
-        aria-label={fullMemoryMode ? 'Class Memory reader' : undefined}
         className={'app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC] ' + (fullMemoryMode ? 'memory-reader' : '')}>
         {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-3">
           {!focused ? (
@@ -403,12 +404,14 @@ export default function StudentStudyWorkspace({
           <div className="min-w-0 flex-[1_1_220px]">
             <h1 className="truncate text-[14px] font-semibold tracking-tight text-ink" title={resource.name}>{resource.name}</h1>
             <p className="truncate text-[11px] text-muted">
-              {resource.classTitle || 'Class'} · {fullMemoryMode ? 'Saved lesson' : resource.type === 'slides' ? 'PPTX' : resource.type === 'pdf' ? 'PDF' : resource.type === 'image' ? 'Image' : 'Reference'} · {resource.teacher}
+              {fullMemoryMode
+                ? [resource.classTitle, resource.teacher !== 'Teacher' && resource.teacher, dateLabel(selectedVersion?.session.endedAt)].filter(Boolean).join(' · ')
+                : <>{resource.classTitle || 'Class'} · {resource.type === 'slides' ? 'PPTX' : resource.type === 'pdf' ? 'PDF' : resource.type === 'image' ? 'Image' : 'Reference'} · {resource.teacher}</>}
             </p>
           </div>
 
           {readerContext && <span className="text-[11px] font-medium text-muted">{readerContext}</span>}
-          {teacherTools && <button type="button" onClick={() => toolsDialogRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-3 text-[12px] font-semibold text-ink">Teacher tools</button>}
+          {teacherTools && <button type="button" aria-haspopup="dialog" onClick={() => toolsDialogRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-3 text-[12px] font-semibold text-ink">Teacher tools</button>}
           {!focused && !fullMemoryMode && memoryVersions.length ? (
             <div className="inline-flex shrink-0 items-center rounded-[8px] bg-[#EEF2F6] p-0.5"
               role="group" aria-label="Resource version">
@@ -434,7 +437,7 @@ export default function StudentStudyWorkspace({
               ))}
             </select>
           ) : null}
-          {!focused && showingMemory && memoryVersions.length === 1 ? (
+          {!focused && !fullMemoryMode && showingMemory && memoryVersions.length === 1 ? (
             <span className="hidden text-[11px] font-medium text-muted sm:inline">{dateLabel(selectedVersion.session.endedAt)}</span>
           ) : null}
 
@@ -610,7 +613,7 @@ export default function StudentStudyWorkspace({
                         {navCollapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}{fullMemoryMode && <span className="ml-1 hidden sm:inline text-[12px] font-semibold">Contents</span>}
                       </button>
                     ) : null}
-                    <p className="memory-position min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink" title={fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' + positionLabel : positionLabel}>
+                    <p aria-live={fullMemoryMode ? "polite" : undefined} className="memory-position min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink" title={fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' + positionLabel : positionLabel}>
                       {fullMemoryMode && selectedMoment?.entry.kind === 'resource' ? selectedMoment.context + ' · ' : ''}{notesMode ? activeSection?.label || positionLabel : positionLabel}
                       {!notesMode && selectedMoment?.time ? <span className="ml-1.5 font-normal text-muted">· {selectedMoment.time}</span> : null}
                     </p>
@@ -639,10 +642,12 @@ export default function StudentStudyWorkspace({
                       Expand lesson
                     </button>
                   ) : null}
-                  {notesMode && activeSection?.steps.length > 1 && <button type="button" className="focus-ring min-h-9 rounded-lg px-3 text-xs font-semibold text-brand" onClick={() => toolsHistoryRef.current?.showModal()}>{activeReplayStep?.key !== activeSection.preferred.key ? "Earlier view · " : ""}Saved views</button>}
+                  {notesMode && activeSection?.steps.length > 1 && <button type="button" aria-haspopup="dialog" className="focus-ring memory-history" onClick={() => toolsHistoryRef.current?.showModal()}>
+                    Saved views <span>{savedViewIndex >= 0 ? (savedViewIndex + 1) + '/' : ''}{activeSection.steps.length}</span>
+                  </button>}
                   {fullMemoryMode ? <div className="flex items-center gap-1">
                     <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'} className="focus-ring min-h-9 rounded-lg px-2 text-xs font-semibold text-brand">Fit page</button>
-                    <button type="button" onClick={() => viewOptionsRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-2 text-xs font-semibold">View options</button>
+                    <button type="button" aria-haspopup="dialog" onClick={() => viewOptionsRef.current?.showModal()} className="focus-ring min-h-9 rounded-lg border border-line px-2 text-xs font-semibold">View options</button>
                   </div> : <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
                       {fullMemoryMode ? (fitMode === 'page' ? 'Fit lesson' : fitMode === 'width' ? 'Fit width' : effectiveZoom + '% of fitted size') : 'Reading options · ' + effectiveZoom + '%'} <span className="ml-1 text-muted">▾</span>
@@ -679,7 +684,7 @@ export default function StudentStudyWorkspace({
                     <button type="button" onClick={() => setFocused(false)}
                       aria-label="Exit focused study view"
                       className="focus-ring inline-flex min-h-9 items-center gap-1 rounded-[7px] border border-line bg-white px-3 text-[11px] font-semibold text-[#42516A]">
-                      <Minimize2 size={14} aria-hidden="true" /> Exit focus
+                      <Minimize2 size={16} aria-hidden="true" /> <span className="memory-exit-label">Exit focus</span>
                     </button>
                   ) : null}
                 </div>
@@ -797,7 +802,7 @@ export default function StudentStudyWorkspace({
         </div>
         {fullMemoryMode && <dialog ref={toolsHistoryRef} aria-label="Saved views of this section" className="memory-dialog">
           <div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-ink">Saved views · {activeSection?.label}</h2><button className="focus-ring p-2" type="button" aria-label="Close saved views" onClick={() => toolsHistoryRef.current?.close()}><X size={18}/></button></div>
-          <p className="mb-3 text-xs text-muted">Review previous writing, including marks erased later.</p>
+          <p className="mb-3 text-xs text-muted">Earlier views may include erased writing.</p>
           <div className="space-y-1">{activeSection?.steps.map((step,index) => <button key={step.key} type="button" aria-current={activeReplayStep?.key === step.key ? 'step' : undefined} onClick={() => { navigateStep(step); toolsHistoryRef.current?.close() }} className={'focus-ring flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm '+(activeReplayStep?.key === step.key?'bg-brand-soft text-brand':'hover:bg-subtle text-ink')}>
             <span>{step.event ? replayCheckpointLabel(step.event, Number(step.checkpoint)) : 'Saved view · '+(navigation.moments[step.visitIndex]?.time || 'Visit '+(activeSection.visits.indexOf(step.visitIndex)+1))}</span>{step.written && <PencilLine size={15} aria-label="Contains teacher writing"/>}
           </button>)}</div>
@@ -805,8 +810,8 @@ export default function StudentStudyWorkspace({
         {fullMemoryMode && <dialog ref={viewOptionsRef} aria-label="Reading options" className="memory-dialog">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Reading options</h2><button className="focus-ring p-2" type="button" aria-label="Close reading options" onClick={() => viewOptionsRef.current?.close()}><X size={18}/></button></div>
           <div role="group" aria-label="Fit and zoom options" className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => {setFitMode('page');setZoom(100);viewOptionsRef.current?.close()}} className="memory-option-button">Fit page</button>
-            <button type="button" onClick={() => {setFitMode('width');viewOptionsRef.current?.close()}} aria-label="Fit material to viewer width" className="memory-option-button">Fit width</button>
+            <button type="button" onClick={() => {setFitMode('page');setZoom(100);viewOptionsRef.current?.close()}} aria-pressed={fitMode === 'page'} className="memory-option-button">Fit page</button>
+            <button type="button" onClick={() => {setFitMode('width');viewOptionsRef.current?.close()}} aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'} className="memory-option-button">Fit width</button>
             <button type="button" onClick={() => adjustZoom(-25)} disabled={effectiveZoom <= 75} aria-label="Zoom out" className="memory-option-button">− Zoom out</button>
             <button type="button" onClick={() => adjustZoom(25)} disabled={effectiveZoom >= 800} aria-label="Zoom in" className="memory-option-button">+ Zoom in</button>
           </div>
@@ -817,11 +822,11 @@ export default function StudentStudyWorkspace({
                       <option value="full">Full material</option>
                       {writingViews.map((view,index) => <option key={index} value={index}>{'Writing view '+(index+1)+' · '+Math.round(view.zoom*100)+'%'}</option>)}
                     </select></label>}
-          <p className="mt-3 text-xs text-muted">{effectiveZoom}% of fitted size</p>
+          <p role="status" className="mt-3 text-sm text-muted">Zoom · {effectiveZoom}%</p>
         </dialog>}
-        {teacherTools && <dialog ref={toolsDialogRef} aria-labelledby="memory-teacher-tools-title" className="m-auto w-[min(92vw,560px)] max-h-[85dvh] overflow-y-auto rounded-xl border border-line bg-white p-4 shadow-xl backdrop:bg-[#101828]/40">
+        {teacherTools && <dialog ref={toolsDialogRef} aria-labelledby="memory-teacher-tools-title" className="memory-teacher-dialog m-auto w-[min(92vw,560px)] max-h-[85dvh] overflow-y-auto rounded-xl border border-line bg-white p-4 shadow-xl backdrop:bg-[#101828]/40">
           <div className="mb-3 flex items-center justify-between gap-3"><h2 id="memory-teacher-tools-title" className="text-[17px] font-semibold text-ink">Teacher tools</h2><button type="button" onClick={() => toolsDialogRef.current?.close()} aria-label="Close teacher tools" className="focus-ring grid h-10 w-10 place-items-center rounded-lg border border-line"><X size={18}/></button></div>
-          <p className="mb-3 text-[12px] text-muted">Private review actions · Moment {Math.max(0,timelineIndex)+1} of {navigation.moments.length}</p>
+          <p className="mb-3 text-[12px] text-muted">Moment {Math.max(0,timelineIndex)+1} of {navigation.moments.length}</p>
           {teacherTools}
         </dialog>}
       </div>

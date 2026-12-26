@@ -1,0 +1,156 @@
+.memory-reader, .memory-state {
+  --reader-ease: cubic-bezier(.22,.8,.2,1);
+  color: var(--ui-ink);
+}
+.memory-state h1 { font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
+.memory-state p { margin-top: 8px; font-size: 14px; color: var(--ui-muted); }
+.memory-reader > header {
+  min-height: 60px;
+  padding: 8px 16px;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.memory-reader > header h1 { font-size: 16px; line-height: 22px; letter-spacing: -.02em; }
+.memory-reader > header p { font-size: 13px; line-height: 19px; }
+.memory-reader > header :is(a,button) {
+  min-height: 40px;
+  flex-shrink: 0;
+  justify-content: center;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.memory-reader > header > span:not([aria-hidden]) { max-width: 28%; overflow-wrap: anywhere; }
+.memory-reader aside > div:first-child { padding: 8px 12px 8px 18px; }
+.memory-reader aside > div:first-child > span {
+  font-size: 15px;
+  color: var(--ui-ink);
+  text-transform: none;
+  letter-spacing: -.015em;
+}
+.memory-reader aside > div:first-child button { min-height: 40px; min-width: 40px; }
+.memory-reader aside label { cursor: pointer; font-size: 13px; min-height: 24px; }
+.memory-reader aside input[type="checkbox"] { width: 17px; height: 17px; }
+.memory-reader [aria-label="Lesson notes"] button {
+  min-height: 46px;
+  padding: 11px 12px;
+  overflow-wrap: anywhere;
+}
+.memory-reader [aria-label="Lesson notes"] button > span > span:first-child { font-size: 14px; }
+.memory-reader [aria-label="Lesson notes"] button > span > span + span { font-size: 12px; }
+
+/* Size controls against the remaining viewer width when contents are open. */
+.memory-reader [aria-label="Study viewer"] { container: memory-view / inline-size; }
+.memory-reader .memory-playback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  padding: 8px 14px;
+  box-shadow: none;
+  background: var(--ui-surface);
+}
+.memory-reader .memory-playback > div:first-child { flex-wrap: nowrap; }
+.memory-reader .memory-position { max-width: none; font-size: 14px; }
+.memory-reader .memory-playback [aria-label="Position in lesson"] {
+  min-width: 48px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.memory-reader .memory-playback button { min-height: 40px; min-width: 40px; }
+.memory-reader .memory-playback nav button { background: var(--ui-subtle); border-color: var(--ui-line); }
+.memory-reader .memory-playback .memory-options { gap: 8px; }
+.memory-reader .memory-options button { padding-inline: 11px; white-space: nowrap; }
+.memory-reader .memory-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  color: var(--ui-brand);
+  font-weight: 600;
+}
+.memory-history span { font-variant-numeric: tabular-nums; font-size: 12px; }
+.memory-reader .memory-options button[aria-haspopup="dialog"]:not(.memory-history),
+.memory-reader .memory-options button[aria-label="Exit focused study view"] { border-color: var(--ui-line-strong); }
+.memory-reader .memory-options button[aria-pressed="true"],
+.memory-reader .memory-option-button[aria-pressed="true"] { color: #124cb9; background: #edf3ff; }
+.memory-reader .memory-options button[aria-pressed="false"] { color: var(--ui-muted); }
+@container memory-view (max-width: 780px) {
+  .memory-reader .memory-playback { grid-template-columns: minmax(0,1fr); gap: 2px; padding: 5px 10px; }
+  .memory-reader .memory-playback .memory-options { justify-content: flex-end; }
+  .memory-reader .memory-history { margin-right: auto; }
+}
+@container memory-view (max-width: 520px) {
+  .memory-reader .memory-exit-label { display: none; }
+  .memory-reader .memory-playback .memory-options { gap: 4px; }
+  .memory-reader .memory-playback .memory-options button { font-size: 12px; padding-inline: 7px; }
+  .memory-reader .memory-position { font-size: 13px; }
+}
+@container memory-view (max-width: 380px) {
+  .memory-reader .memory-options [aria-label="Fit entire material to viewer"] { display: none; }
+}
+@media (max-width: 639px) {
+  .memory-reader > header { padding: 6px 8px; min-height: 54px; gap: 5px; }
+  .memory-reader > header h1 { font-size: 14px; }
+  .memory-reader > header p { font-size: 12px; }
+  .memory-reader > header :is(a,button) { min-width: 40px; font-size: 12px; padding-inline: 7px; }
+  .memory-reader > header:has(> span:not([aria-hidden])) { flex-wrap: wrap; }
+  .memory-reader > header > span:not([aria-hidden]) { order: 1; max-width: 100%; width: 100%; text-align: center; }
+}
+
+.memory-reader dialog {
+  padding: 20px;
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgb(13 23 48 / .14);
+  overflow-wrap: anywhere;
+}
+.memory-reader dialog::backdrop { background: rgb(13 23 48 / .4); }
+.memory-reader dialog h2 { font-size: 18px; letter-spacing: -.02em; }
+.memory-reader dialog button[aria-label^="Close"] { min-width: 40px; min-height: 40px; border: 0; }
+.memory-reader dialog select { min-width: 0; min-height: 40px; }
+.memory-reader .memory-option-button { min-height: 44px; }
+.memory-actions { display: grid; grid-template-columns: minmax(0,1fr); }
+.memory-actions > :is(section,details) {
+  padding: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--ui-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.memory-actions summary { min-height: 46px; font-size: 14px; color: var(--ui-ink); }
+.memory-actions summary + div { margin-top: 0; padding: 4px 0 12px; border: 0; }
+.memory-actions :is(button,a) { font-size: 13px; min-height: 40px; white-space: normal; }
+.memory-bookmark-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.memory-bookmark-form input { flex: 1 1 175px; min-height: 42px; font-size: 14px; }
+.memory-bookmark-form button { flex: 1 0 auto; }
+.memory-actions [aria-label="Saved teaching bookmarks"] { display: grid; grid-template-columns: minmax(0,1fr); }
+.memory-actions li { justify-content: space-between; overflow-wrap: anywhere; }
+.memory-actions li button:first-child { flex: 1; }
+.memory-actions li button[aria-current] { font-weight: 700; background: #edf3ff; }
+.memory-actions li button:last-child { flex-shrink: 0; }
+.memory-reader [aria-label="Class days"] a { min-width: 0; overflow-wrap: anywhere; }
+:is(.memory-reader,.memory-state) :is(button,summary,select,input,a):focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+@media (hover:hover) {
+  .memory-reader :is(header, .memory-playback, aside) button:enabled:not([aria-pressed="true"],[aria-current]):hover,
+  .memory-reader .memory-option-button:enabled:hover { background: #eff3f9; }
+  .memory-actions summary:hover { color: var(--ui-brand); }
+}
+@keyframes memory-reveal {
+  from { transform: translateY(4px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .memory-reader :is(dialog[open],.memory-actions details[open] > div) {
+    animation: memory-reveal 180ms var(--reader-ease);
+  }
+  html:not([data-reduced-motion="true"]) .memory-reader :is(button,summary,a,summary svg) {
+    transition: color 180ms var(--reader-ease), background-color 180ms var(--reader-ease),
+      border-color 180ms var(--reader-ease), transform 110ms var(--reader-ease);
+  }
+  html:not([data-reduced-motion="true"]) .memory-reader :is(header,.memory-playback,dialog) button:enabled:active {
+    transform: scale(.98);
+  }
+}
