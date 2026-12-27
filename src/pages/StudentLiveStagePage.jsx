@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import '../styles/FollowLesson.css'
+import FeedbackToast from '../components/FeedbackToast'
+import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Hand,
-  Laptop,
+  ArrowLeft, Maximize, Minimize, Minus, Plus,
   MessageCircleQuestion,
   Mic,
   Send,
-  Video,
+  MicOff,
   X,
 } from 'lucide-react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
-import { PresentationWorkspace, presentationContentWidth } from '../components/PresentationWorkspace'
+import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
+import { PresentationWorkspace, PresentationInkFrameContext, presentationFitPageWidth } from '../components/PresentationWorkspace'
 import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
@@ -21,7 +25,7 @@ import {
   subscribeToLiveRoomState,
   updateLiveParticipantSignal,
 } from '../lib/localLiveRoom'
-import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
+import { isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { inkStrokePath } from '../lib/inkStroke'
 import { followableLessonId } from '../lib/studentClassStatus'
@@ -32,6 +36,7 @@ import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudio
 function ResourceFollowStage({
   resource,
   page,
+  writingAspect,
   workspaceOverlay,
   legacyStrokes,
   viewport,
@@ -42,7 +47,9 @@ function ResourceFollowStage({
     <PresentationWorkspace
       viewport={viewport}
       overlay={workspaceOverlay}
-      contentWidth={presentationContentWidth(aspectRatio, resource?.type)}
+      boardPresentation
+      savedWritingAspect={writingAspect}
+      pageWidth={presentationFitPageWidth(aspectRatio, resource?.type)}
       ariaLabel={(resource?.name || 'Live class material') + ' presentation workspace'}
     >
       <TeachingContextSurface
@@ -57,24 +64,13 @@ function ResourceFollowStage({
   )
 }
 
-function PdfStage(props) {
-  return <ResourceFollowStage {...props} />
-}
-
-function SlidesStage(props) {
-  return <ResourceFollowStage {...props} />
-}
-
-function ImageStage(props) {
-  return <ResourceFollowStage {...props} page={1} />
-}
-
 function ReadOnlyAnnotations({ strokes = [] }) {
+  const frame = useContext(PresentationInkFrameContext)
   if (!strokes.length) return null
 
   return (
     <svg
-      viewBox="0 0 1000 1000"
+      viewBox={frame?.viewBox || '0 0 1000 1000'}
       preserveAspectRatio="none"
       className="pointer-events-none absolute inset-0 z-20 h-full w-full"
       aria-hidden="true"
@@ -84,7 +80,7 @@ function ReadOnlyAnnotations({ strokes = [] }) {
         return (
           <path
             key={stroke.id}
-            d={inkStrokePath(stroke.points)}
+            d={inkStrokePath(stroke.points, stroke.space)}
             fill="none"
             stroke={style.color}
             strokeWidth={style.width}
@@ -99,128 +95,119 @@ function ReadOnlyAnnotations({ strokes = [] }) {
   )
 }
 
-function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
-  return (
-    <div
-      className="relative mx-auto aspect-[16/9] w-full min-w-0 max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
-      style={{
-        backgroundImage:
-          'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
-        backgroundSize: '24px 24px',
-      }}
-    >
-      <span className="absolute left-4 top-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-muted shadow-sm">
-        {name}
-      </span>
-      {overlay}
-    </div>
-  )
-}
-
-function ScreenFollowStage() {
-  return (
-    <div className="mx-auto flex h-full min-h-[220px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_18px_55px_rgba(16,24,40,0.22)]">
-      <div className="text-center">
-        <Laptop size={44} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
-        <p className="mt-4 text-[16px] font-semibold text-white">Teacher is sharing their screen</p>
-        <p className="mt-1 text-[12px] text-[#98A2B3]">The shared application stays synchronized here.</p>
-      </div>
-    </div>
-  )
-}
-
-function LinkFollowStage(props) {
-  return <ResourceFollowStage {...props} page={1} />
-}
-
-function TeacherPresence({ teacher, initials = 'SA' }) {
-  return (
-    <span className="hidden shrink-0 items-center gap-2 rounded-full bg-[#F2F4F7] px-2.5 py-1.5 sm:inline-flex">
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-brand text-[12px] font-semibold text-white">
-        {initials}
-      </span>
-      <span className="max-w-[150px] truncate text-[12px] font-semibold text-[#42516A]">{teacher}</span>
-    </span>
-  )
-}
-
 function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, onClose }) {
+  const dialog = useRef(null)
+  const input = useRef(null)
   useEffect(() => {
-    if (!open) return undefined
-    function handleKeyDown(event) {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
+    if (!open) return
+    const node = dialog.current
+    node.showModal()
+    input.current.focus()
+    return () => node.close()
+  }, [open])
 
   if (!open) return null
+  return (
+    <dialog ref={dialog} className="follow-questions" aria-labelledby="follow-question-title"
+      onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+      <div>
+        <header>
+          <h2 id="follow-question-title">Ask your teacher</h2>
+          <button type="button" onClick={onClose} aria-label="Close questions"><X size={18} /></button>
+        </header>
+        {questions.length > 0 && <ol aria-live="polite">
+          {questions.map(question => (
+            <li key={question.id}>{question.text}<small>{question.answered ? 'Answered' : 'Sent'}</small></li>
+          ))}
+        </ol>}
+        <form onSubmit={event => { event.preventDefault(); onAsk(); input.current.focus() }}>
+          <input ref={input} value={questionText} aria-label="Question"
+            onChange={event => setQuestionText(event.target.value)} placeholder="Your question" />
+          <button type="submit" disabled={!questionText.trim()}><Send size={16} /> Send</button>
+        </form>
+      </div>
+    </dialog>
+  )
+}
+
+function LessonViewer({ title, teacher, material, pageLabel, writingAspect, onLeave, children, footer }) {
+  const root = useRef(null)
+  const scroll = useRef(null)
+  const frame = useRef(null)
+  const center = useRef(null)
+  const [zoom, setZoom] = useState(1)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === root.current)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === root.current) await document.exitFullscreen()
+      else await root.current.requestFullscreen()
+    } catch {
+      setMessage('Full screen is unavailable.')
+    }
+  }
+
+  // Keep the same point on the board in view as the student changes scale.
+  function resize(next) {
+    const view = scroll.current.getBoundingClientRect()
+    const sheet = frame.current.getBoundingClientRect()
+    center.current = [(view.left + view.width / 2 - sheet.left) / sheet.width,
+      (view.top + view.height / 2 - sheet.top) / sheet.height]
+    setZoom(next)
+  }
+  useLayoutEffect(() => {
+    if (!center.current) return
+    const view = scroll.current
+    const sheet = frame.current
+    view.scrollLeft = center.current[0] * sheet.offsetWidth - view.clientWidth / 2
+    view.scrollTop = center.current[1] * sheet.offsetHeight - view.clientHeight / 2
+    center.current = null
+  }, [zoom])
 
   return (
-    <div
-      className="live-overlay-enter fixed inset-0 z-50 flex items-end bg-black/40 backdrop-blur-xs lg:items-center lg:justify-center lg:px-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <div className="live-sheet-enter w-full rounded-t-[16px] border border-line bg-white p-4 shadow-[0_-12px_40px_rgba(16,24,40,0.18)] lg:max-w-[540px] lg:rounded-[16px]">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[13px] font-semibold text-ink">Ask your teacher</p>
-            <p className="mt-0.5 text-[12px] text-muted">Questions appear without interrupting the presentation.</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close questions"
-            className="ui-icon-button focus-ring rounded-control text-muted hover:bg-subtle"
-          >
-            <X size={17} strokeWidth={1.8} />
+    <div className="follow-view" ref={root}>
+      <header className="follow-header">
+        <button type="button" onClick={onLeave} aria-label="Back to class" title="Back to class">
+          <ArrowLeft size={20} />
+        </button>
+        <div className="follow-identity">
+          <h1 title={title}>{title}</h1>
+          <p>{teacher}</p>
+        </div>
+        <div className="follow-material" aria-live="polite" aria-atomic="true">
+          <strong title={material}>{material}</strong>
+          {pageLabel && <span key={pageLabel}>{pageLabel}</span>}
+        </div>
+        <span className="follow-status" role="status">Following</span>
+        <div className="follow-tools" role="group" aria-label="Lesson view">
+          <button type="button" disabled={zoom <= 1} onClick={() => resize(zoom - .25)} aria-label="Zoom out">
+            <Minus size={17} />
           </button>
-        </div>
-
-        <div className="mt-4 max-h-[230px] space-y-2 overflow-y-auto">
-          {questions.length ? questions.map((question) => (
-            <div key={question.id} className="rounded-row border border-line bg-[#FCFDFE] p-3">
-              <p className="text-[12px] leading-[17px] text-[#42516A]">{question.text}</p>
-              <p className="mt-1 flex items-center gap-2 text-[12px] text-muted">
-                <span>You · {question.time}</span>
-                {question.answered ? (
-                  <span className="rounded-full bg-success-soft px-2 py-0.5 font-semibold text-success-strong">Answered</span>
-                ) : (
-                  <span className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">Sent</span>
-                )}
-              </p>
-            </div>
-          )) : (
-            <div className="rounded-row border border-dashed border-line px-3 py-6 text-center">
-              <p className="text-[12px] font-medium text-ink">No questions yet</p>
-              <p className="mt-1 text-[12px] text-muted">Ask when you need clarification.</p>
-            </div>
-          )}
-        </div>
-
-        <div className="mt-3 flex gap-2">
-          <input
-            value={questionText}
-            onChange={(event) => setQuestionText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') onAsk()
-            }}
-            placeholder="Type a question…"
-            className="ui-control ui-control-md focus-ring min-w-0 flex-1 placeholder:text-muted"
-          />
-          <button
-            type="button"
-            onClick={onAsk}
-            disabled={!questionText.trim()}
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Send size={14.5} strokeWidth={1.9} />
-            Ask
+          <button type="button" disabled={zoom === 1} onClick={() => resize(1)}
+            aria-label={'Fit lesson, currently ' + zoom * 100 + '%'} title="Fit lesson">{zoom * 100}%</button>
+          <button type="button" disabled={zoom >= 3} onClick={() => resize(zoom + .25)} aria-label="Zoom in">
+            <Plus size={17} />
           </button>
+          {document.fullscreenEnabled && <button type="button" onClick={toggleFullscreen}
+            aria-label={fullscreen ? 'Exit full screen' : 'Full screen'} title={fullscreen ? 'Exit full screen' : 'Full screen'}>
+            {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          </button>}
         </div>
-      </div>
+      </header>
+      <main className="follow-canvas" aria-label="Lesson">
+        <div className="follow-scroll" tabIndex={zoom > 1 ? 0 : -1} ref={scroll}>
+          <div className="follow-frame" ref={frame} style={{ '--follow-scale': zoom, '--follow-aspect': writingAspect }}>{children}</div>
+        </div>
+      </main>
+      {footer}
+      <FeedbackToast message={message} onDismiss={() => setMessage('')} />
     </div>
   )
 }
@@ -237,7 +224,7 @@ function StudentLiveStagePage() {
   const [questions, setQuestions] = useState([])
   const [questionText, setQuestionText] = useState('')
   const [micOn, setMicOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.microphone ?? false))
-  const [camOn, setCamOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.camera ?? false))
+  const [micError, setMicError] = useState('')
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [activeSpeakers, setActiveSpeakers] = useState([])
   const [localRoom, setRoomState] = useState(() => getLiveRoomState(classId))
@@ -310,7 +297,6 @@ function StudentLiveStagePage() {
   }, [classId, liveSessionId, sessionVerified, roomState?.status])
   const teachingMode = roomState?.teachingMode || location.state?.teachingMode || 'online'
   const classroom = isClassroomTeaching(teachingMode)
-  const teachingModeMeta = getTeachingMode(teachingMode)
 
   // Live Audio Mesh: voice transmission across students and teacher
   useEffect(() => {
@@ -348,6 +334,7 @@ function StudentLiveStagePage() {
   }, [classId, session?.userId, classroom, sessionVerified, liveSessionId])
 
   async function toggleStudentMicrophone() {
+    setMicError('')
     const mesh = getOrCreateLiveAudioMesh(classId)
     if (micOn) {
       mesh.setMuted(true)
@@ -363,8 +350,8 @@ function StudentLiveStagePage() {
         if (session?.userId) {
           updateLiveParticipantSignal(classId, session.userId, { audioActive: true }, liveSessionId)
         }
-      } catch (err) {
-        console.warn('Microphone error:', err)
+      } catch {
+        setMicError('Microphone unavailable. Check browser permissions.')
         setMicOn(false)
       }
     }
@@ -462,8 +449,12 @@ function StudentLiveStagePage() {
   const mode = roomState?.status === 'live' ? roomState.mode || 'resource' : 'resource'
   const page = roomState?.status === 'live' ? roomState.page || 1 : 1
   const annotations = roomState?.status === 'live' ? roomState.annotations || [] : []
-  const workspaceAnnotations = annotations.filter((stroke) => stroke?.space === 'workspace-v1')
-  const legacyAnnotations = annotations.filter((stroke) => stroke?.space !== 'workspace-v1')
+  const workspaceAnnotations = editableAnnotationStrokes(annotations, 'resource')
+  const legacyAnnotations = retainedAnnotationStrokes(annotations, 'resource')
+  const writingAspect = mode !== 'resource' ? 16 / 9 : workspaceAnnotations.reduce((ratio, stroke) => {
+    const width = Number(stroke.workspaceAspectRatio)
+    return stroke.space === 'workspace-v2' && width > ratio && width <= 8 ? width : ratio
+  }, 16 / 9)
   const presentationViewport = roomState?.viewport || { zoom: 1, panX: 0, panY: 0 }
 
   function askQuestion() {
@@ -491,7 +482,7 @@ function StudentLiveStagePage() {
     if (session?.userId && liveSessionId) {
       removeLiveParticipantSignal(classId, session.userId, liveSessionId)
     }
-    navigate(item?.id ? '/student/classes/' + item.id : '/student/classes')
+    navigate(item?.id ? '/student/classes/' + item.id : '/student/classes', { replace: true })
   }
 
   if (item && !sessionVerified && (!item.serverBacked ||
@@ -499,45 +490,21 @@ function StudentLiveStagePage() {
     return <Navigate replace to={'/student/classes/' + encodeURIComponent(classId)} />
   }
   if (!item || !sessionVerified) {
+    const unavailable = serverStatus.phase === 'unavailable'
     return (
-      <div className="grid min-h-screen place-items-center bg-[#F4F7FB] px-4">
-        <section className="w-full max-w-[460px] rounded-panel border border-line bg-white p-5 text-center shadow-panel">
-          <p role={serverStatus.phase === 'unavailable' || serverStatus.phase === 'denied' ? 'alert' : 'status'}
-            className="ui-label text-muted">
-            {serverStatus.phase === 'unavailable' ? 'Connection lost' :
-              serverStatus.phase === 'denied' ? 'Class access unavailable' :
-                roomState?.status === 'ended' || serverStatus.phase === 'ended' ? 'Class finished' : 'Teaching session'}
-          </p>
-          <h1 className="mt-1 ui-section-title text-ink">
-            {serverStatus.phase === 'checking' && item?.serverBacked ? 'Checking teacher connection…'
-              : serverStatus.phase === 'denied' ? 'You cannot follow this class.'
-                : serverStatus.phase === 'unavailable' ? 'The live stage could not be verified.'
-                  : roomState?.status === 'ended' || serverStatus.phase === 'ended' ? 'This live class has ended.'
-                    : 'The teacher is not live yet.'}
-          </h1>
-          <p className="mt-2 ui-body-sm text-muted">
-            {serverStatus.error || 'Return to the class page or retry when the teacher is ready.'}
-          </p>
-          {item?.serverBacked && ['unavailable', 'ended', 'denied'].includes(serverStatus.phase) ? (
-            <button type="button" onClick={() => setRetryCount((count) => count + 1)}
-              className="ui-control ui-control-md ui-button focus-ring mt-3 border-line bg-white text-brand">
-              Retry live connection
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={leaveClass}
-            className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            Back to class
-          </button>
-        </section>
-      </div>
+      <main className="follow-connection">
+        <h1 role={unavailable ? 'alert' : 'status'}>
+          {!item ? 'Class unavailable' : unavailable ? 'Connection lost' : 'Connecting to lesson…'}
+        </h1>
+        <div>
+          <button type="button" onClick={leaveClass}><ArrowLeft size={16} /> Back to class</button>
+          {item && unavailable && <button type="button" onClick={() => setRetryCount(count => count + 1)}>
+            Retry live connection
+          </button>}
+        </div>
+      </main>
     )
   }
-
-  const classTitle = item?.title || item?.name || 'Live Class'
-  const classTeacher = item?.teacher || 'Teacher'
 
   const stageTitle =
     mode === 'whiteboard'
@@ -546,199 +513,46 @@ function StudentLiveStagePage() {
         ? 'Screen share'
         : activeResource.name
 
-  const stageMeta =
-    mode === 'whiteboard'
-      ? 'Live whiteboard'
-      : mode === 'screen'
-        ? 'Teacher screen'
-        : activeResource.type === 'pdf'
-          ? 'Page ' + page
-          : activeResource.type === 'slides'
-            ? 'Presentation'
-            : activeResource.type === 'link'
-              ? 'External reference'
-              : 'Image'
-
-  const stageAnnotationLayer =
-    mode !== 'screen' ? (
-      <ReadOnlyAnnotations
-        strokes={mode === 'resource' ? workspaceAnnotations : annotations}
-      />
-    ) : null
+  const slides = ['slides', 'pptx'].includes(activeResource.type)
+  const paged = mode === 'resource' && (slides || activeResource.type === 'pdf')
+  const pageLabel = paged ? (slides ? 'Slide ' : 'Page ') + page : ''
+  const overlay = <ReadOnlyAnnotations strokes={mode === 'resource' ? workspaceAnnotations : annotations} />
 
   return (
-    <div className="live-room-enter flex h-screen flex-col overflow-hidden bg-[#0B1220]">
-      <header className="flex h-[60px] shrink-0 items-center border-b border-white/10 px-3 text-white sm:px-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span
-              className={
-                'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
-                (classroom ? 'bg-brand/25 text-[#A9C7FF]' : 'bg-danger text-white')
-              }
-            >
-              {classroom ? 'IN CLASS' : teachingModeMeta.shortLabel.toUpperCase()}
-            </span>
-            <h1 className="truncate text-[13px] font-semibold">{classTitle}</h1>
-          </div>
-          <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{classTeacher}</p>
-        </div>
-
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={leaveClass}
-            className="focus-ring inline-flex items-center gap-1.5 rounded-[8px] border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] font-semibold text-[#D0D5DD] transition-colors hover:bg-white/10 hover:text-white"
-          >
-            Leave
+    <LessonViewer title={item.title || item.name || 'Class'} teacher={item.teacher}
+      material={stageTitle} writingAspect={writingAspect} pageLabel={pageLabel} onLeave={leaveClass}
+      footer={!classroom && (
+        <footer className="follow-participation">
+          {activeSpeakers.length > 0 && <span role="status">{activeSpeakers[0]} is speaking</span>}
+          <button type="button" onClick={toggleHand} aria-pressed={handRaised}>
+            <Hand size={17} /> {handRaised ? 'Lower hand' : 'Raise hand'}
           </button>
+          <button type="button" onClick={() => setQuestionsOpen(true)} aria-haspopup="dialog">
+            <MessageCircleQuestion size={17} /> Ask
+          </button>
+          <button type="button" onClick={toggleStudentMicrophone} aria-pressed={micOn}
+            aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}>
+            {micOn ? <Mic size={18} /> : <MicOff size={18} />}
+            {micOn && isSpeaking ? 'Speaking' : micOn ? 'Mute' : 'Unmute'}
+          </button>
+          <QuestionSheet open={questionsOpen} questions={questions} questionText={questionText}
+            setQuestionText={setQuestionText} onAsk={askQuestion} onClose={() => setQuestionsOpen(false)} />
+          <FeedbackToast message={micError} tone="error" onDismiss={() => setMicError('')} />
+        </footer>
+      )}>
+      {mode === 'whiteboard' ? (
+        <div role="img" aria-label={stageTitle} className="follow-board"
+          style={whiteboardBackgroundStyle(roomState.board?.backgroundStyle || 'grid')}>
+          {overlay}
         </div>
-      </header>
-
-      <main className={'relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] ' + (classroom ? 'pb-0' : 'pb-[78px]')}>
-        <div className="flex min-h-[54px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2.5">
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold text-ink">{stageTitle}</p>
-            <p className="mt-0.5 text-[12px] text-muted">{stageMeta}</p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {activeSpeakers.length ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-[11.5px] font-semibold text-success-strong animate-pulse">
-                <span className="h-2 w-2 rounded-full bg-success" />
-                Speaking: {activeSpeakers[0]}
-              </span>
-            ) : null}
-            <TeacherPresence teacher={classTeacher} />
-            <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[12px] font-semibold text-success-strong">
-              <span className="live-follow-dot h-1.5 w-1.5 rounded-full bg-success" />
-              Following
-            </span>
-          </div>
-        </div>
-
-        <div className="min-h-0 flex-1 p-1.5 sm:p-3">
-          <div className="h-full min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE]">
-            <div
-              key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
-              className="live-stage-swap relative flex min-h-full min-w-0 items-start justify-center p-1 sm:p-3"
-            >
-              {mode === 'whiteboard' ? (
-                <WhiteboardFollowStage
-                  name={roomState?.board?.name || 'Whiteboard'}
-                  overlay={stageAnnotationLayer}
-                />
-              ) : mode === 'screen' ? (
-                <ScreenFollowStage />
-              ) : activeResource.type === 'slides' ? (
-                <SlidesStage
-                  resource={activeResource}
-                  page={page}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              ) : activeResource.type === 'image' ? (
-                <ImageStage
-                  resource={activeResource}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              ) : activeResource.type === 'link' ? (
-                <LinkFollowStage
-                  resource={activeResource}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              ) : (
-                <PdfStage
-                  resource={activeResource}
-                  page={page}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      </main>
-
-      {!classroom ? (
-        <div className="live-dock-enter pointer-events-none fixed inset-x-0 bottom-3.5 z-30 flex justify-center px-3">
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-[14px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.36)] backdrop-blur">
-            <button
-              type="button"
-              onClick={toggleHand}
-              aria-pressed={handRaised}
-              className={
-                'focus-ring flex h-11 min-w-[76px] flex-col items-center justify-center rounded-[9px] px-2 text-[11px] font-medium leading-tight transition-all ' +
-                (handRaised
-                  ? 'bg-attention/20 text-[#FEC84B] font-semibold'
-                  : 'text-[#98A2B3] hover:bg-white/[0.06] hover:text-white')
-              }
-            >
-              <Hand size={16} strokeWidth={1.9} aria-hidden="true" />
-              <span className="mt-1">{handRaised ? 'Hand raised' : 'Raise hand'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setQuestionsOpen(true)}
-              className="focus-ring flex h-11 min-w-[66px] flex-col items-center justify-center rounded-[9px] px-2 text-[11px] font-medium leading-tight text-[#98A2B3] transition-all hover:bg-white/[0.06] hover:text-white"
-            >
-              <MessageCircleQuestion size={16} strokeWidth={1.9} aria-hidden="true" />
-              <span className="mt-1">Ask</span>
-            </button>
-
-            <span className="mx-0.5 h-7 w-px bg-white/10" />
-
-            <button
-              type="button"
-              onClick={toggleStudentMicrophone}
-              aria-pressed={micOn}
-              className={
-                'focus-ring relative grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' +
-                (micOn
-                  ? 'bg-brand text-white shadow-xs'
-                  : 'text-[#98A2B3] hover:bg-white/[0.06] hover:text-white')
-              }
-              aria-label={micOn ? 'Mute microphone (Voice live)' : 'Unmute microphone'}
-              title={micOn ? (isSpeaking ? 'Speaking now - Mic live' : 'Microphone on - Transmitting voice') : 'Microphone muted'}
-            >
-              <Mic size={17} strokeWidth={1.9} />
-              {micOn && isSpeaking ? (
-                <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-[#0B1220] animate-pulse" />
-              ) : null}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCamOn((value) => !value)}
-              aria-pressed={camOn}
-              className={
-                'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' +
-                (camOn ? 'bg-white/15 text-white' : 'text-[#98A2B3] hover:bg-white/[0.06] hover:text-white')
-              }
-              aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
-            >
-              <Video size={17} strokeWidth={1.9} />
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-
-      <QuestionSheet
-        open={!classroom && questionsOpen}
-        questions={questions}
-        questionText={questionText}
-        setQuestionText={setQuestionText}
-        onAsk={askQuestion}
-        onClose={() => setQuestionsOpen(false)}
-      />
-    </div>
+      ) : mode === 'screen' ? (
+        <p className="follow-screen">Screen preview unavailable</p>
+      ) : (
+        <ResourceFollowStage key={activeResource.id + ':' + page} resource={activeResource}
+          page={paged ? page : 1} writingAspect={writingAspect} workspaceOverlay={overlay} legacyStrokes={legacyAnnotations}
+          viewport={presentationViewport} />
+      )}
+    </LessonViewer>
   )
 }
 

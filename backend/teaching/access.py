@@ -68,7 +68,10 @@ def student_stage(session):
         sheet = WhiteboardSheet.objects.filter(id=board_id, session=session).first() if board_id else None
         if not sheet:
             return {"mode": "hidden"}
-        result = {"mode": "whiteboard", "board": {"id": str(sheet.id), "name": sheet.name}}
+        result = {
+            "mode": "whiteboard",
+            "board": {"id": str(sheet.id), "name": sheet.name, "backgroundStyle": sheet.background_style},
+        }
         if isinstance(stage.get("annotations"), list):
             result["annotations"] = stage["annotations"]
         return result
