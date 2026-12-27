@@ -42,6 +42,14 @@ from .services import (
 )
 
 
+def student_follow_enabled(session):
+    return (
+        session.status == TeachingSession.Status.ACTIVE
+        and isinstance(session.current_stage, dict)
+        and session.current_stage.get("follow_enabled") is True
+    )
+
+
 def serialize_session_for_member(session, membership):
     payload = TeachingSessionSerializer(session).data
     if membership.role == ClassMembership.Role.TEACHER:
@@ -50,7 +58,9 @@ def serialize_session_for_member(session, membership):
             # inspect the presenting teacher's material, ink or stage data.
             payload["current_stage"] = {"mode": "hidden"}
     else:
-        payload["current_stage"] = student_stage(session)
+        enabled = student_follow_enabled(session)
+        payload["current_stage"] = student_stage(session) if enabled else {"mode": "hidden"}
+        payload["follow_enabled"] = enabled and payload["current_stage"].get("mode") in ("resource", "whiteboard")
     return payload
 
 
@@ -339,6 +349,9 @@ class WhiteboardListCreateView(PrivateClassroomResponseMixin, APIView):
         session, denied = member_session_or_403(request, session_id)
         if denied:
             return denied
+        membership = active_membership(request.user, session.classroom)
+        if not membership or (membership.role != ClassMembership.Role.TEACHER and not student_follow_enabled(session)):
+            return Response([])
         return Response(
             WhiteboardSerializer(session.whiteboards.all(), many=True).data
         )
@@ -422,6 +435,8 @@ class TeachingMomentCreateView(PrivateClassroomResponseMixin, APIView):
         moments = session.moments.order_by("sequence")
         membership = active_membership(request.user, session.classroom)
         if membership.role != ClassMembership.Role.TEACHER:
+            if not student_follow_enabled(session):
+                return Response([])
             moments = student_moments(session, moments)
         return Response(TeachingMomentSerializer(moments, many=True).data)
 
@@ -507,6 +522,8 @@ class AnnotationDocumentView(PrivateClassroomResponseMixin, APIView):
         documents = session.annotation_documents.order_by("updated_at")
         membership = active_membership(request.user, session.classroom)
         if membership.role != ClassMembership.Role.TEACHER:
+            if not student_follow_enabled(session):
+                return Response([])
             documents = student_annotations(session, documents)
         return Response(AnnotationDocumentSerializer(documents, many=True).data)
 

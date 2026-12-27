@@ -25,13 +25,14 @@ function resolveTeachingClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
 }
 
-function statePresentation(item) {
+function statePresentation(item, teaching) {
   if (item.operationalStatus === 'suspended') {
     return { label: 'Paused by administrator', tone: 'text-attention-strong', dot: 'bg-attention' }
   }
   if (item.archived || item.operationalStatus === 'archived') {
     return { label: 'Archived', tone: 'text-muted', dot: 'bg-[#98A2B3]' }
   }
+  if (!teaching) return { label: 'Joined', tone: 'text-muted', dot: 'bg-[#98A2B3]' }
   if (item.state === 'live') {
     return { label: 'Live now', tone: 'text-success-strong', dot: 'bg-success' }
   }
@@ -195,7 +196,7 @@ function UnifiedClassesPage() {
             <div className="divide-y divide-line">
               {filtered.map(({ item, role, href }) => {
                 const teaching = role === 'teaching'
-                const state = statePresentation(item)
+                const state = statePresentation(item, teaching)
                 const metadata = [...new Set([
                   view === 'all' && (teaching ? 'Teaching' : 'Learning'),
                   item.serverBacked && teaching && !item.organizationId && 'Personal',

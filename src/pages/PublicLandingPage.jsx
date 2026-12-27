@@ -47,7 +47,7 @@ const teacherItems = [
 const studentItems = [
   { label: 'Join a class', icon: UsersRound, tone: 'blue' },
   { label: 'Open shared materials', icon: BookOpen, tone: 'green' },
-  { label: 'Follow live class', icon: Video, tone: 'violet' },
+  { label: 'Follow shared lessons', icon: Video, tone: 'violet' },
   { label: 'Find notes by date', icon: Repeat2, tone: 'orange' },
 ]
 

@@ -57,6 +57,26 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         return response.data["id"]
 
+    def test_following_requires_teacher_opt_in_on_each_active_lesson(self):
+        session_id = self.start_session()
+        active = f"/api/classes/{self.classroom.id}/teaching-sessions/active/"
+        state = f"/api/teaching-sessions/{session_id}/state/"
+        student = APIClient()
+        student.force_login(self.student)
+        self.assertFalse(student.get(active).data["follow_enabled"])
+        stage = {"mode": "resource", "resource_id": str(self.resource.id)}
+        for revision, flag in enumerate([None, "true", True, False]):
+            if flag is not None:
+                stage["follow_enabled"] = flag
+            response = self.client.patch(state, {
+                "current_stage": stage, "expected_revision": revision,
+            }, format="json")
+            self.assertEqual(response.status_code, 200, response.data)
+            for path in (active, state):
+                result = student.get(path).data
+                self.assertEqual(result["follow_enabled"], flag is True)
+                self.assertEqual(result["current_stage"]["mode"], "resource" if flag is True else "hidden")
+
     def test_co_teacher_cannot_present_or_change_another_teachers_material(self):
         second = User.objects.create_user(
             username="second-teacher-teaching",
@@ -354,6 +374,7 @@ class TeachingSessionApiTests(APITestCase):
                 "current_stage": {
                     "mode": "resource",
                     "resource_id": str(self.resource.id),
+                    "follow_enabled": True,
                     "position": 19,
                 },
                 "expected_revision": 0,
@@ -573,6 +594,7 @@ class TeachingSessionApiTests(APITestCase):
             f"/api/teaching-sessions/{session_id}/state/",
             {"current_stage": {
                 "mode": "resource", "resource": {"id": str(secret.id), "name": secret.name},
+                "follow_enabled": True,
                 "annotations": [{"id": "private-ink"}],
                 "internal_note": "never expose",
             }, "expected_revision": 0},
@@ -644,6 +666,7 @@ class TeachingSessionApiTests(APITestCase):
             "expected_revision": 0,
             "current_stage": {
                 "mode": "resource",
+                "follow_enabled": True,
                 "resource": {"id": str(self.resource.pk), "name": self.resource.name},
             },
         }, format="json")

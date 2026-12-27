@@ -345,6 +345,8 @@ export function LiveTopBar({
   item,
   elapsed,
   participantCount,
+  followEnabled,
+  onToggleFollow,
   totalStudents,
   connectionState,
   teachingMode,
@@ -403,6 +405,15 @@ export function LiveTopBar({
             </button>
           </>
         ) : null}
+        <button type="button" role="switch" aria-label="Allow students to follow this lesson"
+          title="Allow students to follow this lesson" aria-checked={followEnabled}
+          disabled={!canEnd} onClick={onToggleFollow}
+          className={'focus-ring inline-flex items-center gap-1.5 rounded-lg px-2 text-xs font-semibold ' +
+            (followEnabled ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle')}>
+          <UsersRound size={16} aria-hidden="true" />
+          <span className="hidden lg:inline">Student following</span>
+          <span>{followEnabled ? 'On' : 'Off'}</span>
+        </button>
         {connection ? (
           <span className={'live-status-pop hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium sm:inline-flex ' + connection.shell}>
             <Wifi size={13} strokeWidth={1.9} className={connection.dot} aria-hidden="true" />
@@ -1374,6 +1385,9 @@ export function PresenterToolbar({
           {boardMenuAction(boardOptions?.fullscreen ? 'Exit full screen' : 'Full screen', boardOptions?.onFullscreen)}
           {boardMenuAction('Shortcuts', boardOptions?.onHelp)}
         </div>
+        {boardOptions?.onToggleFollow && boardMenuAction(
+          'Student following · ' + (boardOptions.followEnabled ? 'On' : 'Off'),
+          boardOptions.onToggleFollow, boardOptions.followDisabled, boardOptions.followEnabled)}
         {boardOptions?.saveState && <TeachingSaveIndicator state={boardOptions.saveState} compact/>}
         {boardOptions?.presentOnly && <p className="text-xs text-attention">Present only · material not saved to Class Memory</p>}
       </div>
@@ -2191,6 +2205,7 @@ function LiveTeachingPage() {
   const [connectionState, setConnectionState] = useState('stable')
   const [historyNoticeDismissed, setHistoryNoticeDismissed] = useState(false)
   const [memorySaveState, setMemorySaveState] = useState('saving')
+  const [followEnabled, setFollowEnabled] = useState(false)
   const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
   const [saveRetryError, setSaveRetryError] = useState('')
@@ -2487,6 +2502,7 @@ function LiveTeachingPage() {
       }
 
       const stage = activeSession.session.currentStage || {}
+      setFollowEnabled(stage.follow_enabled === true)
       // Only use a local board selection when its stage revision still matches.
       // Otherwise the Django board is authoritative after a conflicting save.
       const restoreStage = checkpoint && Number.isInteger(checkpoint.stageRevision) &&
@@ -2640,6 +2656,7 @@ function LiveTeachingPage() {
           const stageResult = await liveWriteQueue.enqueue(() =>
             saveStageWithRevision(realSessionId, {
               mode: restoredMode,
+              follow_enabled: stage.follow_enabled === true,
               teaching_mode: activeSession.session.teachingMode || teachingMode,
               resource: restoredResource ? {
                 id: restoredResource.id, name: restoredResource.name,
@@ -3076,6 +3093,7 @@ function LiveTeachingPage() {
       publishLiveRoomState(item.id, {
         liveSessionId,
         teachingMode,
+        followEnabled,
         status: 'live',
         mode,
         resource: activeResource
@@ -3096,7 +3114,7 @@ function LiveTeachingPage() {
     }, 45)
 
     return () => window.clearTimeout(timer)
-  }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes, currentViewport.zoom, currentViewport.panX, currentViewport.panY])
+  }, [item.id, liveSessionId, followEnabled, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes, currentViewport.zoom, currentViewport.panX, currentViewport.panY])
 
   useEffect(() => {
     if (!serverBacked || !liveSessionId || !serverHydrated) return undefined
@@ -3114,7 +3132,7 @@ function LiveTeachingPage() {
       const result = await liveWriteQueue.enqueueLatest(liveSessionId + '/stage/' + currentAnnotationKey, () =>
         saveStageWithRevision(liveSessionId, {
           mode,
-          teaching_mode: teachingMode,
+          teaching_mode: teachingMode, follow_enabled: followEnabled,
           resource: activeResource
             ? {
                 id: activeResource.id,
@@ -3153,6 +3171,7 @@ function LiveTeachingPage() {
     serverBacked,
     liveSessionId,
     serverHydrated,
+    followEnabled,
     teachingMode,
     mode,
     activeResource?.id,
@@ -3439,7 +3458,7 @@ function LiveTeachingPage() {
         : isServerUuid(target.resourceId))
     const currentStage = {
       mode,
-      teaching_mode: teachingMode,
+      teaching_mode: teachingMode, follow_enabled: followEnabled,
       resource: activeResource
         ? {
             id: activeResource.id, name: activeResource.name,
@@ -3676,7 +3695,7 @@ function LiveTeachingPage() {
       const finalStage = await liveWriteQueue.enqueue(() =>
         saveStageWithRevision(liveSessionId, {
           mode,
-          teaching_mode: teachingMode,
+          teaching_mode: teachingMode, follow_enabled: followEnabled,
           resource: activeResource
             ? {
                 id: activeResource.id,
@@ -3838,6 +3857,8 @@ function LiveTeachingPage() {
           item={item}
           elapsed={elapsed}
           participantCount={participants.length}
+          followEnabled={followEnabled}
+          onToggleFollow={() => setFollowEnabled(value => !value)}
           totalStudents={item.students}
           connectionState={connectionState}
           teachingMode={teachingMode}

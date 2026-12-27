@@ -192,7 +192,7 @@ class LibraryAttackMatrixTests(APITestCase):
         lesson = TeachingSession.objects.create(
             classroom=self.classroom, started_by=self.owner,
             mode=TeachingSession.Mode.CLASSROOM,
-            current_stage={"mode": "resource", "resource_id": rid},
+            current_stage={"mode": "resource", "resource_id": rid, "follow_enabled": True},
         )
 
         def end(_):

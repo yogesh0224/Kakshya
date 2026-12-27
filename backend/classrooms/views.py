@@ -74,6 +74,7 @@ def resource_read_allowed(membership, resource, *, allow_live_present_only=False
         ).only("current_stage")
         return any(
             isinstance(session.current_stage, dict)
+            and session.current_stage.get("follow_enabled") is True
             and session.current_stage.get("mode") == "resource"
             and (
                 str(session.current_stage["resource"].get("id", ""))
