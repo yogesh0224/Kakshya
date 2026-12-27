@@ -422,6 +422,41 @@ class AdminOperationsApiTests(APITestCase):
             2,
         )
 
+    def test_audit_filters_pages_and_permissions(self):
+        url = "/api/admin/audit/"
+        self.client.force_authenticate(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        for action in ("institution.created", "user.access.updated"):
+            AdminAuditEvent.objects.create(actor=self.admin, action=action,
+                                           target_type="user", summary="Updated record")
+        first = self.client.get(url, {"limit": 1}).data
+        last = self.client.get(url, {"limit": 1, "page": 9}).data
+        self.assertEqual(first["count"], 2)
+        self.assertEqual(last["page"], 2)
+        self.assertNotEqual(first["results"][0]["id"], last["results"][0]["id"])
+        result = self.client.get(url, {"action": "user.access.updated", "q": "operator"})
+        self.assertEqual(result.data["count"], 1)
+        self.assertEqual(result.data["actions"], ["institution.created", "user.access.updated"])
+        self.assertEqual(result["Cache-Control"], "private, no-store")
+        self.assertEqual(self.client.get(url, {"q": "access.updated"}).data["count"], 1)
+        self.assertEqual(self.client.get(url, {"q": first["results"][0]["id"]}).data["count"], 1)
+        for params in ({"page": 0}, {"period": "bad"}, {"limit": 301}):
+            self.assertEqual(self.client.get(url, params).status_code, 400)
+
+    def test_audit_nepal_calendar_day(self):
+        from unittest.mock import patch
+
+        self.client.force_authenticate(self.admin)
+        midnight = datetime(2026, 12, 26, 18, 15, tzinfo=dt_timezone.utc)
+        for stamp in (midnight, midnight - timedelta(seconds=1)):
+            event = AdminAuditEvent.objects.create(actor=self.admin, action="institution.created",
+                                                   target_type="institution", summary="Created school")
+            AdminAuditEvent.objects.filter(pk=event.pk).update(created_at=stamp)
+        with patch("operations.views.timezone.now", return_value=midnight + timedelta(minutes=10)):
+            self.assertEqual(self.client.get("/api/admin/audit/?period=1").data["count"], 1)
+            self.assertEqual(self.client.get("/api/admin/audit/?period=7").data["count"], 2)
+
     def test_sensitive_admin_access_changes_are_audited(self):
         self.client.force_authenticate(self.admin)
 
