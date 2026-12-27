@@ -14,7 +14,8 @@ import {
   fetchAdminSubscriptions, updateAdminSubscription,
 } from '../lib/adminApi'
 
-import AdminInstitutionPicker from '../components/AdminInstitutionPicker'
+import ProviderDirectory from '../components/ProviderDirectory'
+import { ClassDirectory } from './AdminClassesPage'
 import '../styles/TeachingRequests.css'
 import '../styles/AdminInstitutions.css'
 
@@ -74,25 +75,31 @@ function TeacherPlanRow({ item, busy, onAction }) {
   )
 }
 
-export default function AdminSubscriptionsPage() {
+export default function AdminSubscriptionsPage({ plansOnly = false }) {
   const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
-  return <InstitutionConsole key={revision} />
+  const { search } = useLocation()
+  if (plansOnly) return <InstitutionConsole key={revision} plansOnly manage={null} />
+  const params = new URLSearchParams(search)
+  const org = params.get('org')
+  const manage = params.get('manage')
+  params.delete('org')
+  params.delete('manage')
+  const back = '/staff-console-9f3c2a71/subscriptions?' + params
+  if (org !== null) return <ClassDirectory key={revision + search} org={org} back={back} />
+  return <InstitutionConsole key={revision + ':' + manage} manage={manage} back={back} />
 }
 
-function InstitutionConsole() {
+function InstitutionConsole({ manage, back, plansOnly }) {
   const operatorId = getAuthSession()?.userId
   const generation = useRef(0)
   const [partial, setPartial] = useState(false)
   const [planQuery, setPlanQuery] = useState('')
-  const [sort, setSort] = useState('name')
+  const [version, setVersion] = useState(0)
   const [reviewBusy, setReviewBusy] = useState(false)
   const { state: routeState } = useLocation()
-  const [view, setView] = useState(() => routeState?.reviewRequests ? 'requests' : 'institutions')
+  const [view, setView] = useState(() => plansOnly ? 'teachers' : routeState?.reviewRequests ? 'requests' : 'institutions')
   const [institutions, setInstitutions] = useState([])
   const [subscriptions, setSubscriptions] = useState([])
-  const [selectedId, setSelectedId] = useState('')
-  const [query, setQuery] = useState('')
-  const [attentionOnly, setAttentionOnly] = useState(false)
   const [showOnboardingGuide, setShowOnboardingGuide] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
   const [pendingCount, setPendingCount] = useState(null)
@@ -105,11 +112,14 @@ function InstitutionConsole() {
   async function refresh() {
     if (!operatorId || getAuthSession()?.userId !== operatorId) return
     const token = ++generation.current
+    setVersion(n => n + 1)
     setLoading(true)
     setError('')
     const [org, plans, queue] = await Promise.allSettled([
-      fetchAdminInstitutions(), fetchAdminSubscriptions(),
-      fetchAdminInstitutionAccessRequests('pending'),
+      manage !== null ? fetchAdminInstitutions({ org: manage }) : { results: [] },
+      manage !== null ? fetchAdminSubscriptions({ org: manage }) :
+        view === 'teachers' ? fetchAdminSubscriptions({ targetType: 'user' }) : { results: [] },
+      !plansOnly && manage === null ? fetchAdminInstitutionAccessRequests('pending') : null,
     ])
     if (token !== generation.current || getAuthSession()?.userId !== operatorId) return
     setLoading(false)
@@ -133,7 +143,7 @@ function InstitutionConsole() {
   useEffect(() => {
     void refresh()
     return () => { generation.current++ }
-  }, [operatorId])
+  }, [operatorId, view, manage])
 
   async function runAction(action, success) {
     const account = operatorId
@@ -164,22 +174,11 @@ function InstitutionConsole() {
       health: institutionReadinessFromGrant(institution, latestByInstitution.get(String(institution.id))?.grant, now),
     }))
   }, [institutions, subscriptions])
-  const visible = records.filter(({ institution, health }) => {
-    const term = query.trim().toLowerCase()
-    return (!attentionOnly || health.needsAttention) && (!term ||
-      [institution.name, institution.code, institution.owner?.name, institution.owner?.email, institution.contact_email, institution.contact_phone]
-        .some((value) => String(value || '').toLowerCase().includes(term)))
-  })
-  visible.sort((a, b) => {
-    if (sort === 'teachers') return b.health.teacherCount - a.health.teacherCount
-    if (sort === 'attention') return Number(b.health.needsAttention) - Number(a.health.needsAttention)
-    return a.institution.name.localeCompare(b.institution.name)
-  })
-  const selected = visible.find(({ institution }) => institution.id === selectedId) || visible[0] || null
+  const selected = records.find(({ institution }) => institution.id === manage)
   const teacherPlans = subscriptions.filter((item) => item.target_type === 'user')
   const matchingPlans = teacherPlans.filter(item => [item.target?.name, item.target?.email, item.target?.username, item.plan]
     .some(value => String(value || '').toLowerCase().includes(planQuery.trim().toLowerCase())))
-  const needsAttention = records.filter(({ health }) => health.needsAttention).length
+
 
   function switchView(next) {
     setView(next)
@@ -204,24 +203,22 @@ function InstitutionConsole() {
       title={view === 'requests' ? 'Institution requests' : view === 'teachers' ? 'Teacher plans' : 'Institutions'}
       actions={view !== 'requests' && <div className="ops-refresh org-header">
         <button onClick={refresh} disabled={loading || busy}><RefreshCw size={15} /> Refresh</button>
-        {view === 'institutions' && <button aria-expanded={showOnboardingGuide} disabled={busy}
+        {manage === null && view === 'institutions' && <button aria-expanded={showOnboardingGuide} disabled={busy}
           onClick={() => { setShowOnboardingGuide(!showOnboardingGuide); setLinkCopied(false) }}>
           <Plus size={16} /> Add institution
         </button>}
       </div>}
     >
       <div className="org-console">
+        {plansOnly ? null : manage !== null ? <Link to={back} className="portfolio-back">← Institutions</Link> :
         <div className="request-filters" role="group" aria-label="Institution views">
           <button disabled={busy || reviewBusy} aria-pressed={view === 'institutions'} onClick={() => switchView('institutions')}>
-            Directory <span>{recordsReady && !loading ? records.length : null}</span>
+            Directory
           </button>
           <button disabled={busy || reviewBusy} aria-pressed={view === 'requests'} onClick={() => switchView('requests')}>
             <span className="org-wide-label">Review requests</span><span className="org-short-label">Requests</span> <span aria-label="pending">{!loading ? pendingCount : null}</span>
           </button>
-          <button disabled={busy || reviewBusy} aria-pressed={view === 'teachers'} onClick={() => switchView('teachers')}>
-            <span className="org-wide-label">Teacher plans</span><span className="org-short-label">Plans</span> <span>{recordsReady && !loading ? teacherPlans.length : null}</span>
-          </button>
-        </div>
+        </div>}
         {showOnboardingGuide && <section className="org-guide" aria-label="Add institution">
           <ol>
             <li>Representative signs in to Kakshya.</li>
@@ -239,44 +236,16 @@ function InstitutionConsole() {
           {error && <div role="alert" className="org-guide">
             {error} <button className={quietButton} disabled={busy} onClick={refresh}>Retry</button>
           </div>}
-          {loading && <p role="status">Loading records…</p>}
-          {!loading && recordsReady && <>
-            {partial && <p role="status">Partial directory. Search and counts cover loaded records only.</p>}
-            {view === 'institutions' ? <>
-              <div className="request-tools">
-                <label><Search size={17} aria-hidden="true" />
-                  <input type="search" aria-label="Find an institution" placeholder="Search institutions"
-                    disabled={busy} value={query} onChange={event => setQuery(event.target.value)} />
-                </label>
-                <select aria-label="Filter institutions" disabled={busy} value={attentionOnly ? 'attention' : 'all'}
-                  onChange={event => setAttentionOnly(event.target.value === 'attention')}>
-                  <option value="all">All institutions</option>
-                  <option value="attention">Needs attention ({needsAttention})</option>
-                </select>
-                <select aria-label="Sort institutions" value={sort} disabled={busy} onChange={event => setSort(event.target.value)}>
-                  <option value="name">Name A–Z</option>
-                  <option value="teachers">Most teachers</option>
-                  <option value="attention">Needs attention first</option>
-                </select>
-                <span role="status">{visible.length} of {records.length}</span>
-              </div>
-              {selected ? <div className="org-split">
-                <AdminInstitutionPicker label="Institutions" busy={busy} selectedId={selected.institution.id}
-                  onSelect={setSelectedId} rows={visible.map(({ institution, health }) => ({
-                    id: institution.id, name: institution.name,
-                    description: institution.owner?.name || institution.code || 'No owner',
-                    status: [health.problems[0], health.teacherCount + (health.teacherCount === 1 ? ' teacher' : ' teachers')].filter(Boolean).join(' · '),
-                    attention: health.needsAttention,
-                  }))} />
-                <InstitutionDetailPanel key={selected.institution.id}
-                  institution={selected.institution} subscriptions={subscriptions}
-                  busy={busy} onAction={runAction}/>
-              </div> : <div className="request-empty" role="status">
-                <p>{records.length ? 'No matching institutions' : 'No institutions yet'}</p>
-                {records.length ? <button onClick={() => { setAttentionOnly(false); setQuery('') }}>Clear filters</button>
-                  : <button onClick={() => switchView('requests')}>Review requests</button>}
-              </div>}
-            </> : <>
+          {view === 'institutions' && manage === null ?
+            <ProviderDirectory institutions revision={version} /> : loading ? <p role="status">Loading records…</p> :
+            recordsReady && <>
+            {partial && <p role="status">Only recent plans are shown.</p>}
+            {view === 'institutions' ? selected ? <>
+              <Link className="portfolio-back" to={back + '&org=' + manage}>View classes →</Link>
+              <InstitutionDetailPanel key={selected.institution.id}
+                institution={selected.institution} subscriptions={subscriptions}
+                busy={busy} onAction={runAction}/>
+            </> : <p role="alert">Institution unavailable</p> : <>
               <div className="request-tools">
                 <label><Search size={17} aria-hidden="true" />
                   <input type="search" aria-label="Search teacher plans" placeholder="Search teacher or plan"
@@ -292,11 +261,11 @@ function InstitutionConsole() {
                 </div>}
               </div>
             </>}
+          </>}
             <footer>
-              <span>{view === 'teachers' ? 'Teaching access is managed in Accounts.' : 'Subscription records do not confirm payment or enforce expiry.'}</span>
+              <span>{plansOnly ? 'Teaching access is managed in Accounts.' : manage ? 'Subscription records do not confirm payment or enforce expiry.' : ''}</span>
               <Link to="/staff-console-9f3c2a71/subscriptions/legacy">Manual tools</Link>
             </footer>
-          </>}
         </>}
       </div>
     </AdminShell>

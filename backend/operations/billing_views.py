@@ -1,3 +1,4 @@
+from uuid import UUID
 import re
 
 from django.db import models, transaction
@@ -155,6 +156,11 @@ class AdminInstitutionListCreateView(APIView):
             "subscriptions__user",
             "subscriptions__institution",
         ).order_by("name")
+        if "org" in request.query_params:
+            try:
+                queryset = queryset.filter(pk=UUID(request.query_params["org"]))
+            except ValueError:
+                return Response({"detail": "Invalid institution."}, status=400)
         if query:
             queryset = queryset.filter(
                 models.Q(name__icontains=query)
@@ -373,6 +379,11 @@ class AdminSubscriptionListCreateView(APIView):
     def get(self, request):
         target_type = str(request.query_params.get("target_type", "")).strip().lower()
         queryset = Subscription.objects.select_related("user", "institution").order_by("-updated_at")
+        if "org" in request.query_params:
+            try:
+                queryset = queryset.filter(institution_id=UUID(request.query_params["org"]))
+            except ValueError:
+                return Response({"detail": "Invalid institution."}, status=400)
         if target_type == "user":
             queryset = queryset.filter(user__isnull=False)
         elif target_type == "institution":

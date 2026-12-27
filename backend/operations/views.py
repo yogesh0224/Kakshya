@@ -4,8 +4,8 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Count, Exists, F, Max, OuterRef, Q, Sum
-from django.db.models.functions import Lower, TruncDate
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce, Lower, TruncDate
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
@@ -18,6 +18,7 @@ from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsse
 from teaching.models import ClassMemory, TeachingSession
 
 from .models import AdminAuditEvent, Institution, InstitutionAccessRequest, Subscription, SupportCase
+from .provider_directory import directory, matching_classes
 from .services import record_admin_action
 from .support_views import serialize_support_case
 
@@ -130,6 +131,8 @@ def serialize_admin_class(classroom):
         "name": classroom.name,
         "subject": classroom.subject,
         "institution": classroom.institution,
+        "organization_id": classroom.organization_id,
+        "tutor_id": classroom.created_by_id,
         "class_code": classroom.class_code,
         "created_at": classroom.created_at,
         "operational_status": classroom.operational_status,
@@ -160,32 +163,22 @@ def serialize_admin_class(classroom):
 
 
 def admin_class_queryset():
+    # Independent counts avoid multiplying rosters by every resource, memory
+    # and session when opening a large class.
+    def related_count(model, **filters):
+        totals = (model.objects.filter(classroom_id=OuterRef("pk"), **filters)
+                  .order_by().values("classroom_id").annotate(n=Count("pk")).values("n"))
+        return Coalesce(Subquery(totals), 0)
+
+    latest = TeachingSession.objects.filter(classroom_id=OuterRef("pk")).order_by("-started_at")
     return Classroom.objects.select_related("created_by", "moderated_by").annotate(
-        student_count=Count(
-            "memberships",
-            filter=Q(
-                memberships__role=ClassMembership.Role.STUDENT,
-                memberships__status=ClassMembership.Status.ACTIVE,
-            ),
-            distinct=True,
-        ),
-        teacher_count=Count(
-            "memberships",
-            filter=Q(
-                memberships__role=ClassMembership.Role.TEACHER,
-                memberships__status=ClassMembership.Status.ACTIVE,
-            ),
-            distinct=True,
-        ),
-        resource_count=Count("resources", distinct=True),
-        memory_count=Count("class_memories", distinct=True),
-        session_count=Count("teaching_sessions", distinct=True),
-        active_session_count=Count(
-            "teaching_sessions",
-            filter=Q(teaching_sessions__status=TeachingSession.Status.ACTIVE),
-            distinct=True,
-        ),
-        latest_session_started_at=Max("teaching_sessions__started_at"),
+        student_count=related_count(ClassMembership, role="student", status="active"),
+        teacher_count=related_count(ClassMembership, role="teacher", status="active"),
+        resource_count=related_count(Resource),
+        memory_count=related_count(ClassMemory),
+        session_count=related_count(TeachingSession),
+        active_session_count=related_count(TeachingSession, status=TeachingSession.Status.ACTIVE),
+        latest_session_started_at=Subquery(latest.values("started_at")[:1]),
     )
 
 
@@ -270,6 +263,8 @@ class AdminOverviewView(APIView):
                         "classroom_id": str(session.classroom_id),
                         "classroom_name": session.classroom.name,
                         "class_code": session.classroom.class_code,
+                        "organization_id": session.classroom.organization_id,
+                        "tutor_id": session.classroom.created_by_id,
                         "mode": session.mode,
                         "started_at": session.started_at,
                         "started_by": {
@@ -869,18 +864,35 @@ class AdminClassListView(APIView):
         if page < 1 or not 1 <= limit <= 200:
             return Response({"detail": "Invalid page or limit."}, status=400)
 
-        queryset = Classroom.objects.all()
-        query = str(request.query_params.get("q", "")).strip()
+        params = request.query_params
+        if "directory" in params:
+            if (params["directory"] not in ("institutions", "tutors")
+                    or params.get("focus", "all") not in ("all", "attention", "live", "suspended", "empty")
+                    or params.get("sort", "name") not in ("name", "classes", "live")):
+                return Response({"detail": "Invalid directory filter."}, status=400)
+            return Response(directory(params["directory"], params, page, limit))
 
+        queryset = Classroom.objects.all()
+        scope = None
+        if "org" in params or "tutor" in params:
+            org = "org" in params
+            try:
+                if org and "tutor" in params:
+                    raise ValueError
+                key = UUID(params["org" if org else "tutor"])
+            except ValueError:
+                return Response({"detail": "Invalid class scope."}, status=400)
+            provider = (Institution if org else User).objects.filter(pk=key).first()
+            if not provider:
+                return Response({"detail": "Record not found."}, status=404)
+            scope = {"id": str(key), "name": provider.name if org else str(provider)}
+            queryset = (queryset.filter(organization_id=key) if org else
+                        queryset.filter(organization_id=None, created_by_id=key))
+        query = params.get("q", "").strip()
         if query:
-            queryset = queryset.filter(
-                Q(name__icontains=query)
-                | Q(subject__icontains=query)
-                | Q(institution__icontains=query)
-                | Q(class_code__icontains=query)
-                | Q(created_by__display_name__icontains=query)
-                | Q(created_by__email__icontains=query)
-            )
+            queryset = queryset.filter(matching_classes(query) | Q(institution__icontains=query)
+                                       | Q(created_by__display_name__icontains=query)
+                                       | Q(created_by__email__icontains=query))
 
         live = Exists(TeachingSession.objects.filter(
             classroom_id=OuterRef("pk"), status=TeachingSession.Status.ACTIVE,
@@ -900,8 +912,15 @@ class AdminClassListView(APIView):
         offset = (page - 1) * limit
         sort = (orders[order], "pk")
         ids = queryset.order_by(*sort).values("pk")[offset:offset + limit]
-        records = admin_class_queryset().filter(pk__in=ids).order_by(*sort)
+        records = list(admin_class_queryset().filter(pk__in=ids).order_by(*sort))
+        assignments = {}
+        for membership in ClassMembership.objects.filter(
+            classroom_id__in=[item.pk for item in records], role="teacher", status="active",
+        ).select_related("user").order_by("user__display_name", "user_id"):
+            assignments.setdefault(membership.classroom_id, []).append(str(membership.user))
         return Response({
             "count": count, "counts": counts, "page": page, "limit": limit,
-            "results": [serialize_admin_class(item) for item in records],
+            "scope": scope,
+            "results": [dict(serialize_admin_class(item), teachers=assignments.get(item.pk, []))
+                        for item in records],
         })
