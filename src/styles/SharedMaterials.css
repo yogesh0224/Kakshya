@@ -1,0 +1,40 @@
+.shared-materials .files-toolbar select {
+  min-width: 0;
+  max-width: min(100%, 14rem);
+  text-overflow: ellipsis;
+}
+.shared-materials .files-toolbar button, .shared-group header > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  border-radius: 6px;
+  color: var(--ui-brand);
+  font-size: 13px;
+  font-weight: 600;
+}
+.shared-group header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  background: var(--ui-subtle);
+  border-bottom: 1px solid var(--ui-line);
+}
+.shared-group + .shared-group { border-top: 1px solid var(--ui-line); }
+.shared-group h2 { font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
+.shared-group header p { font-size: 13px; color: var(--ui-muted); margin-top: 2px; }
+.shared-materials .shared-group:not(:last-child) .files-row { border-radius: 0; }
+@container files (max-width: 42rem) {
+  .shared-materials .files-search { flex-basis: 100%; max-width: none; }
+  .shared-materials .files-toolbar select { flex: 1 1 7rem; max-width: 100%; width: 0; }
+  .shared-group header { padding-inline: 16px; }
+}
+@media (hover: hover) {
+  .shared-group h2 a:hover { color: var(--ui-brand); }
+  .shared-group header > a:hover, .shared-materials .files-toolbar button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
