@@ -362,6 +362,34 @@ def pptx_manifest(file_handle, resource_id):
         }
 
 
+PDF_PREVIEW_MAX_STREAM_BYTES = 32 * 1024 * 1024
+PDF_PREVIEW_MAX_DECODE_WORK_BYTES = 96 * 1024 * 1024
+PDF_PREVIEW_MAX_PAGE_POINTS = 14400
+PDF_PREVIEW_MAX_ASPECT_RATIO = 100
+
+
+def _pdf_preview_geometry(page):
+    """Bound both physical and cropped page geometry, including PDF UserUnit."""
+    try:
+        unit = float(page.user_unit)
+        if not math.isfinite(unit) or unit <= 0:
+            raise ValueError
+        for box in (page.mediabox, page.cropbox):
+            width, height = float(box.width), float(box.height)
+            if not all(math.isfinite(v) and v > 0 for v in (width, height)):
+                raise ValueError
+            if (min(width, height) * unit < 1
+                    or max(width, height) > PDF_PREVIEW_MAX_PAGE_POINTS
+                    or max(width, height) * unit > PDF_PREVIEW_MAX_PAGE_POINTS
+                    or max(width, height) / min(width, height) > PDF_PREVIEW_MAX_ASPECT_RATIO):
+                raise ValueError
+        # Preserve the existing MediaBox-based manifest contract.
+        width, height = float(page.mediabox.width), float(page.mediabox.height)
+        return width, height, width / height
+    except (TypeError, ValueError, OverflowError, KeyError, IndexError, AttributeError) as exc:
+        raise ValueError("PDF contains an invalid or excessive page size.") from exc
+
+
 def pdf_manifest(file_handle):
     file_handle.seek(0)
     max_pages = getattr(settings, "KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400)
@@ -374,18 +402,19 @@ def pdf_manifest(file_handle):
             page_tree_maximum_entries=min(config.page_tree_maximum_entries, max_pages * 4 + 100),
             page_tree_maximum_page_entries=min(config.page_tree_maximum_page_entries, 250000),
             page_tree_maximum_depth=min(config.page_tree_maximum_depth, 64),
+            maximum_declared_stream_length=min(config.maximum_declared_stream_length, PDF_PREVIEW_MAX_STREAM_BYTES),
+            array_based_stream_maximum_output_length=min(config.array_based_stream_maximum_output_length, PDF_PREVIEW_MAX_STREAM_BYTES),
+            zlib_maximum_output_length=min(config.zlib_maximum_output_length, PDF_PREVIEW_MAX_STREAM_BYTES),
+            lzw_maximum_output_length=min(config.lzw_maximum_output_length, PDF_PREVIEW_MAX_STREAM_BYTES),
+            run_length_maximum_output_length=min(config.run_length_maximum_output_length, PDF_PREVIEW_MAX_STREAM_BYTES),
+            brotli_maximum_output_length=min(config.brotli_maximum_output_length, PDF_PREVIEW_MAX_STREAM_BYTES),
+            stream_decoding_work_maximum_length=min(config.stream_decoding_work_maximum_length, PDF_PREVIEW_MAX_DECODE_WORK_BYTES),
         ):
             reader = PdfReader(file_handle)
             if len(reader.pages) > max_pages:
                 raise ValueError("PDF exceeds the preview page limit.")
             for index, page in enumerate(reader.pages, start=1):
-                box = page.mediabox
-                width, height = float(box.width), float(box.height)
-                if not all(math.isfinite(v) and v > 0 for v in (width, height)):
-                    raise ValueError("PDF contains an invalid page size.")
-                ratio = width / height
-                if not math.isfinite(ratio) or ratio <= 0:
-                    raise ValueError("PDF contains an invalid page size.")
+                width, height, ratio = _pdf_preview_geometry(page)
                 pages.append({"index": index, "width": width, "height": height, "aspect_ratio": ratio})
     except LimitReachedError as exc:
         raise ValueError("PDF exceeds the preview complexity limit.") from exc

@@ -269,6 +269,41 @@ class ClassroomFileSafetyTests(SimpleTestCase):
         with self.assertRaisesMessage(ValueError, "page limit"):
             pdf_manifest(io.BytesIO(pdf.getvalue()))
 
+    def test_pdf_preview_bounds_page_boxes_and_user_unit(self):
+        from pypdf.generic import FloatObject, NameObject, RectangleObject
+        for width, height, unit, crop in (
+            (15000, 800, 1, None),
+            (800, 15000, 1, None),
+            (1000, 1, 1, None),
+            (800, 600, 100, None),
+            (800, 600, 0, None),
+            (800, 600, 0.00001, None),
+            (800, 600, 1, (0, 0, 20000, 600)),
+            (800, 600, 1, (0, 0, 800, 0)),
+        ):
+            with self.subTest(width=width, height=height, unit=unit, crop=crop):
+                pdf = io.BytesIO()
+                writer = PdfWriter()
+                page = writer.add_blank_page(width=width, height=height)
+                page[NameObject("/UserUnit")] = FloatObject(unit)
+                if crop is not None:
+                    page.cropbox = RectangleObject(crop)
+                writer.write(pdf)
+                with self.assertRaisesMessage(ValueError, "page size"):
+                    pdf_manifest(pdf)
+
+    def test_pdf_preview_preserves_normal_page_geometry(self):
+        from pypdf.generic import NameObject, NumberObject, RectangleObject
+        pdf = io.BytesIO()
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=960, height=540)
+        page[NameObject("/UserUnit")] = NumberObject(2)
+        page.cropbox = RectangleObject((0, 0, 900, 500))
+        writer.write(pdf)
+        self.assertEqual(pdf_manifest(pdf)["pages"], [
+            {"index": 1, "width": 960.0, "height": 540.0, "aspect_ratio": 960 / 540}
+        ])
+
     def test_legacy_pptx_media_must_be_bounded_and_actual_image(self):
         data = small_pptx(extra={
             "ppt/media/preview.png": b"\x89PNG\r\n\x1a\n" + b"A" * 100,
@@ -394,17 +429,24 @@ class AdditionalUploadBoundaryTests(SimpleTestCase):
     @override_settings(KAKSHYA_PDF_MAX_PREVIEW_PAGES=2)
     def test_pdf_tree_budget_is_applied_and_restored(self):
         from pypdf import PdfReader, get_configuration
-        original = get_configuration().page_tree_maximum_entries
+        original = get_configuration()
         output = io.BytesIO()
         writer = PdfWriter()
         writer.add_blank_page(width=600, height=800)
         writer.write(output)
         def assert_budget(*args, **kwargs):
-            self.assertLessEqual(get_configuration().page_tree_maximum_entries, 108)
+            config = get_configuration()
+            self.assertLessEqual(config.page_tree_maximum_entries, 108)
+            for field in ("maximum_declared_stream_length", "array_based_stream_maximum_output_length",
+                          "zlib_maximum_output_length", "lzw_maximum_output_length",
+                          "run_length_maximum_output_length", "brotli_maximum_output_length"):
+                self.assertLessEqual(getattr(config, field), 32 * 1024 * 1024)
+                self.assertLessEqual(getattr(config, field), getattr(original, field))
+            self.assertLessEqual(config.stream_decoding_work_maximum_length, 96 * 1024 * 1024)
             return PdfReader(*args, **kwargs)
         with patch("classrooms.previews.PdfReader", side_effect=assert_budget):
             self.assertEqual(pdf_manifest(output)["page_count"], 1)
-        self.assertEqual(get_configuration().page_tree_maximum_entries, original)
+        self.assertEqual(get_configuration(), original)
 
 
 class PassiveUploadPolicyTests(SimpleTestCase):

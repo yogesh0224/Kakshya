@@ -4538,7 +4538,7 @@ test('PDFs render as private PDF.js canvases without native Firefox or Chrome to
   assert.equal(packageJson.dependencies['pdfjs-dist'], '4.10.38')
   assert.match(renderer, /pdfjs-dist\/build\/pdf\.worker\.min\.mjs\?url/)
   assert.match(renderer, /GlobalWorkerOptions\.workerSrc = pdfWorkerUrl/)
-  assert.match(renderer, /getDocument\(\{ url: fileUrl, withCredentials: true \}\)/)
+  assert.match(renderer, /getDocument\(\{\s*url: fileUrl,\s*withCredentials: true,\s*isEvalSupported: false,\s*enableXfa: false,\s*\}\)/)
   assert.match(renderer, /if \(!userId\)/)
   assert.match(renderer, /MAX_CACHED_DOCUMENTS = 3/)
   const raster = readFileSync(new URL('../src/lib/pdfPageRaster.js', import.meta.url), 'utf8')

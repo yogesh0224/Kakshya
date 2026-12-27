@@ -19,7 +19,13 @@ GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 const MAX_CACHED_DOCUMENTS = 3
 const cache = createProtectedPdfCache({
   maxDocuments: MAX_CACHED_DOCUMENTS,
-  load: fileUrl => getDocument({ url: fileUrl, withCredentials: true }),
+  // Passive canvas rendering does not need dynamic string evaluation or XFA forms.
+  load: fileUrl => getDocument({
+    url: fileUrl,
+    withCredentials: true,
+    isEvalSupported: false,
+    enableXfa: false,
+  }),
   ownerIsCurrent: ownerKey => ownerKey.startsWith('board:') ||
     ownerKey === personalPdfOwner(getAuthSession(), getAuthRevision()),
 })
