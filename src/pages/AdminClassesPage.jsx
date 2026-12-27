@@ -156,10 +156,10 @@ function ClassDirectory() {
   return (
     <AdminShell title="Classes" actions={
       <div className="ops-refresh">
+        <span>Nepal time</span>
         <button disabled={!ready || locked} onClick={() => { setActionError(''); reload() }}>
           <RefreshCw size={15} aria-hidden="true" /> Refresh
         </button>
-        <span>Nepal time</span>
       </div>
     }>
       {actionError && <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />}
@@ -181,7 +181,7 @@ function ClassDirectory() {
           <label>
             <Search size={17} aria-hidden="true" />
             <input type="search" value={query} maxLength={160} disabled={locked}
-              aria-label="Search classes" placeholder="Search class, subject, code, institution or owner"
+              aria-label="Search classes" placeholder="Search classes or codes"
               onChange={event => { setQuery(event.target.value); resetPage() }} />
           </label>
           <select aria-label="Sort classes" disabled={locked} value={order}

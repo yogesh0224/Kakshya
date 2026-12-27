@@ -208,7 +208,7 @@ function SupportQueue() {
           <label>
             <Search size={17} aria-hidden="true" />
             <input type="search" value={query} maxLength={160} disabled={locked}
-              aria-label="Search support cases" placeholder="Search cases, people or classes"
+              aria-label="Search support cases" placeholder="Search support cases"
               onChange={event => { setQuery(event.target.value); resetPage() }} />
           </label>
           <select aria-label="Filter by owner" disabled={locked} value={owner}

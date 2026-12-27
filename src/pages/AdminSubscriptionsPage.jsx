@@ -1,3 +1,4 @@
+import { adminDate, adminDay, endOfAdminDay } from '../lib/adminDates'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useMemo, useState, useRef, useSyncExternalStore } from 'react'
@@ -20,26 +21,19 @@ import '../styles/AdminInstitutions.css'
 const actionButton = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[14px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50'
 const quietButton = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line bg-white px-3 text-[14px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
 
-function shortDate(value) {
-  if (!value) return 'No end date'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Date needs review' :
-    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
-}
-
 function TeacherPlanRow({ item, busy, onAction }) {
   const [editing, setEditing] = useState(false)
   const [status, setStatus] = useState(item.status)
-  const [end, setEnd] = useState(item.ends_at ? String(item.ends_at).slice(0, 10) : '')
+  const [end, setEnd] = useState(adminDay(item.ends_at))
   useEffect(() => {
     setEditing(false)
     setStatus(item.status)
-    setEnd(item.ends_at ? String(item.ends_at).slice(0, 10) : '')
+    setEnd(adminDay(item.ends_at))
   }, [item.id, item.status, item.ends_at])
 
   async function save(event) {
     event.preventDefault()
-    const patch = { status, ...(end !== (item.ends_at || '').slice(0, 10) && { ends_at: end ? new Date(end + 'T23:59:59').toISOString() : null }) }
+    const patch = { status, ...(end !== adminDay(item.ends_at) && { ends_at: endOfAdminDay(end) }) }
     if (!await confirmAction('Save this teacher plan record? This does not change teaching permissions.')) return
     void onAction(() => updateAdminSubscription(item.id, patch), 'Teacher plan updated.')
       .then((ok) => { if (ok) setEditing(false) })
@@ -50,12 +44,12 @@ function TeacherPlanRow({ item, busy, onAction }) {
         <div>
           <h3 className="text-[14px] font-semibold text-ink">{item.target?.name || item.target?.username || 'Teacher'}</h3>
           <p className="mt-1 text-[14px] text-muted">
-            {String(item.plan || '').replaceAll('_', ' ')} · {item.status} · {item.ends_at ? 'Ends ' + shortDate(item.ends_at) : 'No end date'}
+            {String(item.plan || '').replaceAll('_', ' ')} · {item.status} · {item.ends_at ? 'Ends ' + adminDate(item.ends_at) : 'No end date'}
           </p>
         </div>
         <button type="button" className={quietButton} aria-expanded={editing} onClick={() => {
           setStatus(item.status)
-          setEnd(item.ends_at ? String(item.ends_at).slice(0, 10) : '')
+          setEnd(adminDay(item.ends_at))
           setEditing(!editing)
         }} disabled={busy}>
           {editing ? 'Cancel' : 'Edit plan'}
@@ -69,7 +63,7 @@ function TeacherPlanRow({ item, busy, onAction }) {
               {['trialing', 'active', 'paused', 'canceled', 'expired'].map((v) => <option value={v} key={v}>{v}</option>)}
             </select>
           </label>
-          <label className="text-[14px] font-semibold text-ink">End date
+          <label className="text-[14px] font-semibold text-ink">End date (Nepal time)
             <input className="focus-ring mt-1 block min-h-10 rounded-lg border border-line px-3"
               type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
           </label>
@@ -251,7 +245,7 @@ function InstitutionConsole() {
             {view === 'institutions' ? <>
               <div className="request-tools">
                 <label><Search size={17} aria-hidden="true" />
-                  <input type="search" aria-label="Find an institution" placeholder="Search school, code or owner"
+                  <input type="search" aria-label="Find an institution" placeholder="Search institutions"
                     disabled={busy} value={query} onChange={event => setQuery(event.target.value)} />
                 </label>
                 <select aria-label="Filter institutions" disabled={busy} value={attentionOnly ? 'attention' : 'all'}
