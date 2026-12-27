@@ -134,8 +134,11 @@ export function updateAdminSupportCase(caseId, patch) {
   )
 }
 
-export function fetchAdminAudit({ query = '', action = '' } = {}) {
+export function fetchAdminAudit({ query = '', action = '', period = 'all', page, limit } = {}) {
   const params = new URLSearchParams()
+  if (period !== 'all') params.set('period', period)
+  if (page) params.set('page', page)
+  if (limit) params.set('limit', limit)
   if (query.trim()) params.set('q', query.trim())
   if (action.trim()) params.set('action', action.trim())
   const suffix = params.toString() ? '?' + params.toString() : ''

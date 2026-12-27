@@ -1,5 +1,6 @@
 import re
 from datetime import datetime, time, timedelta
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
@@ -808,25 +809,47 @@ class AdminAuditListView(APIView):
     def get(self, request):
         query = str(request.query_params.get("q", "")).strip()
         action = str(request.query_params.get("action", "")).strip()
-        queryset = AdminAuditEvent.objects.select_related("actor").order_by("-created_at")
+        period = request.query_params.get("period", "all")
+        if period not in ("all", "1", "7", "30"):
+            return Response({"detail": "Invalid audit period."}, status=400)
+        try:
+            page = int(request.query_params.get("page", "1"))
+            limit = int(request.query_params.get("limit", "300"))
+        except ValueError:
+            return Response({"detail": "Invalid page or limit."}, status=400)
+        if page < 1 or not 1 <= limit <= 300:
+            return Response({"detail": "Invalid page or limit."}, status=400)
 
+        queryset = AdminAuditEvent.objects.select_related("actor").order_by("-created_at", "-pk")
+        if period != "all":
+            zone = ZoneInfo("Asia/Kathmandu")
+            first = timezone.now().astimezone(zone).date() - timedelta(days=int(period) - 1)
+            queryset = queryset.filter(created_at__gte=datetime.combine(first, time.min, tzinfo=zone))
         if query:
+            try:
+                event_id = Q(pk=UUID(query))
+            except ValueError:
+                event_id = Q()
             queryset = queryset.filter(
                 Q(summary__icontains=query)
+                | Q(action__icontains=query)
                 | Q(actor__display_name__icontains=query)
                 | Q(actor__email__icontains=query)
                 | Q(target_id__icontains=query)
                 | Q(target_type__icontains=query)
+                | event_id
             )
         if action:
             queryset = queryset.filter(action=action)
 
-        return Response(
-            {
-                "count": queryset.count(),
-                "results": [serialize_audit_event(event) for event in queryset[:300]],
-            }
-        )
+        count = queryset.count()
+        page = min(page, max(1, (count + limit - 1) // limit))
+        offset = (page - 1) * limit
+        return Response({
+            "count": count, "page": page, "limit": limit,
+            "actions": list(AdminAuditEvent.objects.order_by("action").values_list("action", flat=True).distinct()),
+            "results": [serialize_audit_event(event) for event in queryset[offset:offset + limit]],
+        }, headers={"Cache-Control": "private, no-store"})
 
 
 class AdminClassListView(APIView):
