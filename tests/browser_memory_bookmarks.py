@@ -2,6 +2,7 @@
 import os
 import re
 import unittest
+from csp_safe_wait import wait_for_condition
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -179,7 +180,7 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
 
         region.get_by_role("textbox",name="Bookmark topic").fill("Delayed first topic")
         region.get_by_role("button",name="Save bookmark for moment 1").click()
-        teacher.wait_for_function("typeof window.__releaseDelayedBookmark === 'function'")
+        wait_for_condition(teacher,"typeof window.__releaseDelayedBookmark === 'function'")
 
         # Navigate via React Router without a browser reload so component
         # state survives; a full page.goto would incorrectly hide this bug.
@@ -201,7 +202,7 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
 
         # A's late success must not append its bookmark or reset B's state.
         teacher.evaluate("window.__releaseDelayedBookmark()")
-        teacher.wait_for_function("window.__bookmarkSaveReleased === true")
+        wait_for_condition(teacher,"window.__bookmarkSaveReleased === true")
         self.assertEqual(
             self.require(teacher,"GET",f"/api/memories/{first}/bookmarks/",200)[0]["label"],
             "Delayed first topic",

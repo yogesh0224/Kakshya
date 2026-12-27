@@ -7,6 +7,7 @@ teacher tabs must never overwrite acknowledged revisions.
 import os
 import re
 import unittest
+from csp_safe_wait import wait_for_condition
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -239,7 +240,7 @@ class OfflineAndTwoTabResilience(unittest.TestCase):
             expect(start).to_be_enabled(timeout=20000)
             start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=20000)
-        teacher.wait_for_function("window.__inkHydrationPending === true",timeout=20000)
+        wait_for_condition(teacher,"window.__inkHydrationPending === true",timeout=20000)
         expect(teacher.get_by_text(
             "Restoring the lesson and saved handwriting from Django."
         )).to_be_visible(timeout=15000)
