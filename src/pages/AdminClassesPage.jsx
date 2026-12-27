@@ -95,9 +95,9 @@ function ClassRow({ item, expanded, toggle, locked, save, setActionError }) {
   )
 }
 
-export function ClassDirectory({ org, tutor, back }) {
+export function ClassDirectory({ org, tutor, back, embedded, member, unstaffed, initialFilter, onChanged, revision }) {
   const { state: routeState } = useLocation()
-  const [filter, setFilter] = useState(() => routeState?.classFilter || 'all')
+  const [filter, setFilter] = useState(() => initialFilter || routeState?.classFilter || 'all')
   const [query, setQuery] = useState(() => routeState?.classCode || '')
   const [order, setOrder] = useState('newest')
   const [page, setPage] = useState(1)
@@ -109,9 +109,9 @@ export function ClassDirectory({ org, tutor, back }) {
   const queue = useRef(null)
   const term = query.trim()
   const { payload, state, error, reload } = useAdminDirectory({
-    queryKey: JSON.stringify([org, tutor, filter, term, order, page]),
+    queryKey: JSON.stringify([org, tutor, member, unstaffed, revision, filter, term, order, page]),
     delayMs: term ? 180 : 0,
-    fetchRecords: () => fetchAdminClasses({ org, tutor, status: filter, query: term, order, page, limit: 20 }).then(data => {
+    fetchRecords: () => fetchAdminClasses({ org, tutor, member, unstaffed, status: filter, query: term, order, page, limit: 20 }).then(data => {
       if (data.scope?.id !== (org ?? tutor)) throw new Error('Could not verify the class owner.')
       return data
     }),
@@ -153,7 +153,8 @@ export function ClassDirectory({ org, tutor, back }) {
       if (revision !== getAuthRevision()) return
       setSuccess(item.name + ' · ' + statuses[status])
       queue.current?.focus({ preventScroll: true })
-      reload()
+      if (onChanged) onChanged()
+      else reload()
     } catch (err) {
       setActionError(err.message || 'Could not change class status.')
     } finally {
@@ -161,16 +162,7 @@ export function ClassDirectory({ org, tutor, back }) {
     }
   }
 
-  return (
-    <AdminShell title={name || 'Classes'} actions={
-      <div className="ops-refresh">
-        <span>Nepal time</span>
-        <button disabled={!ready || locked} onClick={() => { setActionError(''); reload() }}>
-          <RefreshCw size={15} aria-hidden="true" /> Refresh
-        </button>
-      </div>
-    }>
-      <Link className="portfolio-back" to={back}><ChevronLeft size={16} /> {org ? 'Institutions' : 'Independent Tutors'}</Link>
+  const content = <>
       {actionError && <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />}
       {success && <FeedbackToast message={success} tone="success" onDismiss={() => setSuccess('')} />}
       <section className="requests class-directory" aria-label="Class directory" tabIndex={-1} ref={queue}>
@@ -231,6 +223,19 @@ export function ClassDirectory({ org, tutor, back }) {
           </nav>
         )}
       </section>
+  </>
+  if (embedded) return content
+  return (
+    <AdminShell title={name || 'Classes'} actions={
+      <div className="ops-refresh">
+        <span>Nepal time</span>
+        <button disabled={!ready || locked} onClick={() => { setActionError(''); reload() }}>
+          <RefreshCw size={15} aria-hidden="true" /> Refresh
+        </button>
+      </div>
+    }>
+      <Link className="portfolio-back" to={back}><ChevronLeft size={16} /> {org ? 'Institutions' : 'Independent Tutors'}</Link>
+      {content}
     </AdminShell>
   )
 }

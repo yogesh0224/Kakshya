@@ -6,13 +6,15 @@ import {
   createAdminSubscription, removeInstitutionTeacher,
   updateAdminInstitution, updateAdminSubscription,
 } from '../lib/adminApi'
-import { institutionReadiness } from '../lib/institutionReadiness'
+import { Link } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
+import InstitutionRoster from './InstitutionRoster'
 
 const input = 'focus-ring mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-[13px] text-ink'
 const subtleButton = 'focus-ring inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-white px-4 text-[12px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
 const primaryButton = 'focus-ring inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50'
 
-export default function InstitutionDetailPanel({ institution, subscriptions, busy, onAction }) {
+export default function InstitutionDetailPanel({ institution, subscriptions, busy, onAction, health, revision, refresh, ClassDirectory }) {
   const [ownerEmail, setOwnerEmail] = useState('')
   const [ownerNote, setOwnerNote] = useState('')
   const [ownerConfirmed, setOwnerConfirmed] = useState(false)
@@ -26,7 +28,6 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
   const [editSeats, setEditSeats] = useState('1')
   const [editEnd, setEditEnd] = useState('')
 
-  const health = institutionReadiness(institution, subscriptions)
   const grant = health.grant
   const full = health.seatCount !== null && health.teacherCount >= health.seatCount
 
@@ -38,7 +39,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     setGrantFormOpen(false)
     setEditFormOpen(false)
     setPlan('pilot')
-    setSeats('5')
+    setSeats(String(Math.max(5, health.teacherCount)))
     setDays('30')
   }, [institution.id])
 
@@ -112,18 +113,18 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
 
   function addTeacher(event) {
     event.preventDefault()
-    if (!teacherId.trim() || !institution.owner || health.accessKind !== 'recorded' ||
+    if (!institution.active || !teacherId.trim() || !institution.owner || health.accessKind !== 'recorded' ||
         (health.seatCount !== null && health.teacherCount >= health.seatCount)) return
     void onAction(
       () => addInstitutionTeacher(institution.id, teacherId.trim()),
       'Teacher added to the institution roster.',
-    ).then((ok) => { if (ok) setTeacherId('') })
+    ).then((ok) => { if (ok) { setTeacherId(''); setAdding(false) } })
   }
 
   async function removeTeacher(teacher) {
     if (!await confirmAction(
       'Remove ' + (teacher.name || teacher.username) +
-      ' from this institution? Their institution classroom access may change.'
+      ' from this institution? This pauses their class assignments and revokes their institution PINs.'
     )) return
     void onAction(
       () => removeInstitutionTeacher(institution.id, teacher.membership_id),
@@ -143,56 +144,79 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     )
   }
 
-  return (
-    <section aria-labelledby="institution-detail-heading" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white shadow-panel">
-      <header className="border-b border-line p-5">
-        <h2 id="institution-detail-heading" className="text-[20px] font-semibold text-ink">{institution.name}</h2>
-        <p className="mt-1 break-all text-[12px] text-muted">{[institution.code, institution.contact_email, institution.contact_phone].filter(Boolean).join(' · ')}</p>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div><p className="text-[11px] text-muted">Owner</p>
-            <p className="mt-1 text-[13px] font-semibold text-ink">{institution.owner?.name || 'Not assigned'}</p></div>
-          <div><p className="text-[11px] text-muted">Teacher seats</p>
-            <p className="mt-1 text-[13px] font-semibold text-ink">{health.teacherCount}{health.seatCount ? ' / ' + health.seatCount : ''}</p></div>
-          <div><p className="text-[11px] text-muted">Status</p>
-            <p className="mt-1 text-[13px] font-semibold text-ink">{institution.active ? 'Operating' : 'Paused'}</p></div>
-        </div>
-      </header>
+  const [view, setView] = useState('Overview')
+  const [scope, setScope] = useState({})
+  const [adding, setAdding] = useState(false)
+  const remaining = health.seatCount === null ? null : health.seatCount - health.teacherCount
+  const warning = !institution.active ? 'Institution paused' : !institution.owner ? 'Assign an owner first.'
+    : health.accessKind !== 'recorded' ? 'A current subscription is required.' : full ? 'No teacher seats available.' : ''
+  const planName = grant?.plan === 'pilot' ? 'Pilot plan' : grant ? 'Institution plan' : 'No subscription'
+  const term = grant ? adminDate(grant.starts_at) + ' – ' + adminDate(grant.ends_at) : ''
+  const history = subscriptions.filter(item => item.target?.id === institution.id && item.id !== grant?.id)
+  const tabs = ['Overview', 'Teachers', 'Classes', 'Students', 'Subscription']
+  function open(next, filter = {}) {
+    setScope(filter)
+    setView(next)
+    setAdding(false)
+    setEditFormOpen(false)
+    setGrantFormOpen(false)
+    const tab = document.getElementById('institution-' + next)
+    const control = tab?.offsetWidth ? tab : document.getElementById('institution-section')
+    control?.focus({ preventScroll: true })
+    control?.scrollIntoView({ block: 'nearest' })
+  }
 
-      <div className="space-y-4 p-5">
-        <div className={'rounded-lg border p-4 ' +
-          (health.needsAttention ? 'border-amber-200 bg-amber-50/60' : 'border-line bg-subtle')}>
-          <h3 className="text-[14px] font-semibold text-ink">
-            {!institution.owner ? 'Next: Assign an owner'
-              : health.accessKind !== 'recorded'
-                ? (grant ? 'Review this subscription' : 'Next: Set up a subscription')
-                : health.problems[0] || 'Subscription recorded'}
-          </h3>
-          <p className="mt-1 text-[12px] leading-5 text-[#526077]">
-            {!institution.owner
-              ? 'Confirm the authorized school representative before granting management access.'
-              : health.accessKind === 'recorded'
-                ? (grant.plan || health.accessLabel) + ' · ' + grant.status + (grant.ends_at ? ' · Ends ' + adminDate(grant.ends_at) : ' · No end date')
-                : health.accessLabel + '. A subscription record is not proof of payment or enforced access.'}
-          </p>
-          {institution.owner ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {grant ? (
-                <button type="button" className={primaryButton} disabled={busy}
-                  aria-expanded={editFormOpen} onClick={() => { setEditFormOpen((v) => !v); setGrantFormOpen(false) }}>
-                  {editFormOpen ? 'Cancel' : 'Edit subscription'}
-                </button>
-              ) : null}
-              {!['recorded', 'scheduled'].includes(health.accessKind) ? (
-                <button type="button" className={grant ? subtleButton : primaryButton}
-                  aria-expanded={grantFormOpen} disabled={busy} onClick={() => { setGrantFormOpen((v) => !v); setEditFormOpen(false) }}>
-                  {grantFormOpen ? 'Cancel' : grant ? 'Issue new plan' : 'Set up subscription'}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+  return <section className="institution-detail" aria-label={institution.name}>
+    <div className="institution-meta">
+      <strong data-active={institution.active}>{institution.active ? 'Operating' : 'Paused'}</strong>
+      {[institution.code, institution.contact_email, institution.contact_phone].filter(Boolean).join(' · ')}
+    </div>
+    <select id="institution-section" aria-label="Institution section" value={view}
+      disabled={busy} className={input} onChange={event => open(event.target.value)}>
+      {tabs.map(tab => <option key={tab}>{tab}</option>)}
+    </select>
+    <div className="institution-tabs" role="group" aria-label="Institution sections">
+      {tabs.map(tab => <button key={tab} id={'institution-' + tab} aria-pressed={view === tab}
+        disabled={busy} onClick={() => open(tab)}>{tab}</button>)}
+    </div>
+    <div key={view} className="institution-pane">
+      {view === 'Overview' && <>
+        <div className="institution-metrics">
+          {[
+            ['Teachers', health.teacherCount, 'Teachers', {}],
+            ['Classes', institution.classes, 'Classes', {}],
+            ['Students', institution.student_count, 'Students', {}],
+            ['Live now', institution.live, 'Classes', { status: 'live' }],
+          ].map(([label, value, target, filter]) =>
+            <button key={label} disabled={busy} onClick={() => open(target, filter)}>{label}
+              <strong>{value}</strong></button>)}
         </div>
-
-        {!institution.owner ? (
+        <div className="institution-columns">
+          <section className="institution-box">
+            <h2>Class activity</h2>
+            <button disabled={busy} onClick={() => open('Classes', { status: 'live' })}>
+              Live classes <strong>{institution.live}</strong></button>
+            <button disabled={busy} onClick={() => open('Classes', { unstaffed: true })}>
+              Active without a teacher <strong>{institution.unstaffed}</strong></button>
+            <button disabled={busy} onClick={() => open('Classes', { status: 'suspended' })}>
+              Suspended classes <strong>{institution.suspended}</strong></button>
+          </section>
+          <section className="institution-box">
+            <h2>{planName}</h2>
+            <p>{grant ? health.accessLabel + ' · ' + term : 'No plan recorded'}</p>
+            {health.seatCount !== null && <>
+              <p>{health.teacherCount} of {health.seatCount} teacher seats used</p>
+              <progress aria-label="Teacher seats used" max={health.seatCount} value={health.teacherCount} />
+            </>}
+            <button disabled={busy} onClick={() => open('Subscription')}>
+              {grant ? 'Manage subscription' : 'Set up subscription'} <ChevronRight size={16} /></button>
+          </section>
+        </div>
+        <section className="institution-box">
+          <h2>{institution.owner ? 'Institution owner' : 'Next: Assign an owner'}</h2>
+          {institution.owner && <Link to={'/staff-console-9f3c2a71/users/' + institution.owner.id}>
+            {institution.owner.name} · {institution.owner.email || 'View account'}</Link>}
+          {!institution.owner ? (
           <form onSubmit={assignOwner} className="space-y-3 rounded-lg border border-line p-4">
             <h3 className="text-[13px] font-semibold text-ink">Assign a verified owner</h3>
             <label className="block text-[12px] font-semibold text-ink">Existing Kakshya account email
@@ -213,6 +237,70 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
           </form>
         ) : null}
 
+
+        </section>
+        <details className="rounded-lg border border-line">
+          <summary className="focus-ring cursor-pointer px-4 py-3 text-[13px] font-semibold text-ink">Institution status</summary>
+          <div className="space-y-2 border-t border-line p-4">
+            <p className="text-[12px] text-muted">
+              Pause or reactivate the institution. This does not change the subscription record.
+            </p>
+            <button type="button" className={subtleButton} disabled={busy} onClick={toggleInstitution}>
+              {institution.active ? 'Pause institution' : 'Reactivate institution'}
+            </button>
+          </div>
+        </details>
+      </>}
+      {(view === 'Teachers' || view === 'Students') && <>
+        {view === 'Teachers' && <div className="institution-add">
+          <span>{warning || (remaining === 1 ? '1 seat available' : remaining + ' seats available')}</span>
+          {warning ? <button className={subtleButton} disabled={busy}
+            onClick={() => open(!institution.active || !institution.owner ? 'Overview' : 'Subscription')}>
+            {!institution.active || !institution.owner ? 'Overview' : 'Review subscription'}</button>
+            : <button className={primaryButton} disabled={busy} aria-expanded={adding}
+              onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add teacher'}</button>}
+          {adding && !warning && <form onSubmit={addTeacher}>
+            <label>Email or username<input className={input} required value={teacherId} autoFocus
+              onChange={e => setTeacherId(e.target.value)} /></label>
+            <button className={primaryButton} disabled={busy || !teacherId.trim()}>Confirm teacher</button>
+          </form>}
+        </div>}
+        <InstitutionRoster id={institution.id} role={view === 'Teachers' ? 'teacher' : 'student'}
+          revision={revision} busy={busy} removeTeacher={removeTeacher}
+          showClasses={person => open('Classes', { person })} />
+      </>}
+      {view === 'Classes' && <>
+        {(scope.person || scope.unstaffed) && <div className="institution-add">
+          <strong>{scope.person?.name || 'Active without a teacher'}</strong>
+          <button className={subtleButton} onClick={() => open('Classes')}>All classes</button>
+        </div>}
+        <ClassDirectory key={JSON.stringify(scope)} embedded org={institution.id} member={scope.person?.membership_id}
+          unstaffed={scope.unstaffed} initialFilter={scope.status} revision={revision} onChanged={refresh} />
+      </>}
+      {view === 'Subscription' && <>
+        <section className="institution-box">
+          <h2>{grant ? planName + ' · ' + grant.status : 'Next: Set up a subscription'}</h2>
+          {grant && <p>{term} · Nepal time</p>}
+          <p>{health.teacherCount} teachers{health.seatCount ? ' · ' + health.seatCount + ' seats' : ''}</p>
+          {health.needsAttention && <p className="institution-warning">{health.problems.join(' · ')}</p>}
+          {!institution.owner && <button onClick={() => open('Overview')}>Assign owner <ChevronRight size={16}/></button>}
+          {institution.owner ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {grant ? (
+                <button type="button" className={primaryButton} disabled={busy}
+                  aria-expanded={editFormOpen} onClick={() => { setEditFormOpen((v) => !v); setGrantFormOpen(false) }}>
+                  {editFormOpen ? 'Cancel' : 'Edit subscription'}
+                </button>
+              ) : null}
+              {!['recorded', 'scheduled'].includes(health.accessKind) ? (
+                <button type="button" className={grant ? subtleButton : primaryButton}
+                  aria-expanded={grantFormOpen} disabled={busy} onClick={() => { setGrantFormOpen((v) => !v); setEditFormOpen(false) }}>
+                  {grantFormOpen ? 'Cancel' : grant ? 'Issue new plan' : 'Set up subscription'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
         {editFormOpen && grant && institution.owner ? (
           <form onSubmit={saveGrant} className="space-y-3 rounded-lg border border-line p-4">
             <h3 className="text-[13px] font-semibold text-ink">Edit subscription record</h3>
@@ -227,7 +315,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
                   value={editSeats} onChange={(e) => setEditSeats(e.target.value)} required/>
               </label>
               <label className="text-[12px] font-semibold text-ink">End date (Nepal time)
-                <input className={input} type="date" value={editEnd} onChange={(e) => setEditEnd(e.target.value)}/>
+                <input className={input} type="date" min={adminDay(grant.starts_at)} value={editEnd} onChange={(e) => setEditEnd(e.target.value)}/>
               </label>
             </div>
             <p className="text-[11px] text-muted">This changes a recorded grant, not payment or every classroom permission.</p>
@@ -258,55 +346,12 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
           </form>
         ) : null}
 
-        <details className="rounded-lg border border-line">
-          <summary className="focus-ring cursor-pointer px-4 py-3 text-[13px] font-semibold text-ink">
-            Teachers ({health.teacherCount}) · Manage
-          </summary>
-          <div className="space-y-3 border-t border-line p-4">
-            {(institution.teachers || []).length ? (
-              <div className="divide-y divide-line rounded-lg border border-line">
-                {institution.teachers.map((teacher) => (
-                  <div key={teacher.membership_id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                    <div><p className="text-[12px] font-semibold text-ink">{teacher.name || teacher.username}</p>
-                      <p className="text-[11px] text-muted">{teacher.email || teacher.username}</p></div>
-                    <button type="button" className={subtleButton} disabled={busy}
-                      onClick={() => removeTeacher(teacher)}>Remove</button>
-                  </div>
-                ))}
-              </div>
-            ) : <p className="text-[12px] text-muted">No teachers added.</p>}
-            {health.teacherCount > institution.teachers?.length && <p>Showing {institution.teachers.length} of {health.teacherCount} teachers.</p>}
-            <form onSubmit={addTeacher} className="flex flex-wrap items-end gap-2">
-              <label className="min-w-[170px] flex-1 text-[12px] font-semibold text-ink">
-                Add by email or username
-                <input className={input} required value={teacherId}
-                  onChange={(e) => setTeacherId(e.target.value)} placeholder="teacher@example.com"/>
-              </label>
-              <button type="submit" className={primaryButton}
-                disabled={busy || !teacherId.trim() || !institution.owner ||
-                  health.accessKind !== 'recorded' ||
-                  full}>
-                Add teacher
-              </button>
-            </form>
-            {health.accessKind !== 'recorded' ? (
-              <p className="text-[11px] text-amber-800">A current subscription is required.</p>
-            ) : !institution.owner ? <p>Assign an owner first.</p> : full ? <p>No teacher seats available.</p> : null}
-          </div>
-        </details>
 
-        <details className="rounded-lg border border-line">
-          <summary className="focus-ring cursor-pointer px-4 py-3 text-[13px] font-semibold text-ink">Institution status</summary>
-          <div className="space-y-2 border-t border-line p-4">
-            <p className="text-[12px] text-muted">
-              Pause or reactivate the institution. This does not change the subscription record.
-            </p>
-            <button type="button" className={subtleButton} disabled={busy} onClick={toggleInstitution}>
-              {institution.active ? 'Pause institution' : 'Reactivate institution'}
-            </button>
-          </div>
-        </details>
-      </div>
-    </section>
-  )
+        {history.length > 0 && <section className="institution-box">
+          <h2>Previous records</h2>
+          {history.map(item => <p key={item.id}>{item.plan} · {item.status} · {item.teacher_seats} seats · {adminDate(item.starts_at)} – {adminDate(item.ends_at)}</p>)}
+        </section>}
+      </>}
+    </div>
+  </section>
 }

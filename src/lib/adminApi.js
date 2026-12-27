@@ -63,9 +63,9 @@ export function recoverEmergencyBoardLesson(sessionId, reason) {
     'Could not recover the acknowledged board checkpoint.')
 }
 
-export function fetchAdminClasses({ query = '', status = 'all', order, page, limit, org, tutor, directory, focus, sort } = {}) {
+export function fetchAdminClasses({ query = '', status = 'all', order, page, limit, org, tutor, directory, focus, sort, member, unstaffed } = {}) {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries({ org, tutor, directory, focus, sort })) {
+  for (const [key, value] of Object.entries({ org, tutor, directory, focus, sort, member, unstaffed })) {
     if (value != null) params.set(key, value)
   }
   if (status !== 'all') params.set('status', status)
@@ -228,6 +228,12 @@ export function createAdminInstitution(payload) {
     },
     'Kakshya could not create this institution.',
   )
+}
+
+export function fetchInstitutionDetail(id, filters) {
+  const query = filters ? '?' + new URLSearchParams(filters) : ''
+  return adminRequest('/api/admin/institutions/' + encodeURIComponent(id) + '/' + query,
+    undefined, 'Could not load institution details.')
 }
 
 export function updateAdminInstitution(institutionId, patch) {

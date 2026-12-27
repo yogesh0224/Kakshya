@@ -2,7 +2,9 @@ from uuid import UUID
 import re
 
 from django.db import models, transaction
+from django.db.models.functions import Lower
 from django.utils import timezone
+from teaching.models import TeachingSession
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser
@@ -208,6 +210,72 @@ class AdminInstitutionListCreateView(APIView):
 
 class AdminInstitutionDetailView(APIView):
     permission_classes = [IsAdminUser]
+
+    def get(self, request, institution_id):
+        institution = Institution.objects.filter(pk=institution_id).first()
+        if not institution:
+            return Response({"detail": "Institution not found."}, status=404)
+        members = institution.memberships.filter(active=True)
+        params = request.query_params
+        if "role" not in params:
+            owner = members.filter(role="owner").select_related("user").first()
+            courses = institution.classrooms.all()
+            assigned = ClassMembership.objects.filter(
+                classroom_id=models.OuterRef("pk"), status="active", role="teacher")
+            live = TeachingSession.objects.filter(
+                classroom_id=models.OuterRef("pk"), status="active")
+            totals = courses.aggregate(
+                classes=models.Count("pk"),
+                live=models.Count("pk", filter=models.Exists(live)),
+                suspended=models.Count("pk", filter=models.Q(operational_status="suspended")),
+                unstaffed=models.Count("pk", filter=models.Q(operational_status="active") & ~models.Exists(assigned)),
+            )
+            plan = current_institution_subscription(institution)
+            return Response({
+                "id": str(institution.pk), "name": institution.name, "code": institution.code,
+                "contact_email": institution.contact_email, "contact_phone": institution.contact_phone,
+                "active": institution.active, "created_at": institution.created_at,
+                "owner": {"id": str(owner.user_id), "name": str(owner.user), "email": owner.user.email} if owner else None,
+                "teacher_count": members.filter(role="teacher").count(),
+                "student_count": members.filter(role="student").count(),
+                "current_subscription": serialize_subscription(plan) if plan else None,
+                **totals,
+            })
+
+        role = params["role"]
+        focus = params.get("focus", "all")
+        try:
+            page = int(params.get("page", "1"))
+        except ValueError:
+            page = 0
+        if page < 1 or role not in ("teacher", "student") or focus not in ("all", "unassigned", "disabled"):
+            return Response({"detail": "Invalid roster filter."}, status=400)
+        rows = members.filter(role=role).select_related("user")
+        term = params.get("q", "").strip()
+        if term:
+            rows = rows.filter(models.Q(user__display_name__icontains=term) |
+                               models.Q(user__username__icontains=term) | models.Q(user__email__icontains=term))
+        assignments = ClassMembership.objects.filter(
+            classroom__organization=institution, status="active", role=role, user_id=models.OuterRef("user_id"))
+        if focus == "unassigned":
+            rows = rows.filter(~models.Exists(assignments))
+        elif focus == "disabled":
+            rows = rows.filter(user__is_active=False)
+        limit = 20
+        count = rows.count()
+        page = min(page, max(1, (count + limit - 1) // limit))
+        rows = rows.annotate(
+            classes=models.Subquery(assignments.order_by().values("user_id")
+                                    .annotate(n=models.Count("pk")).values("n"))
+        ).order_by(Lower("user__display_name"), "pk")[(page - 1) * limit:page * limit]
+        return Response({
+            "page": page, "limit": limit, "count": count,
+            "results": [{
+                "membership_id": str(row.pk), "user_id": str(row.user_id), "name": str(row.user),
+                "username": row.user.username, "email": row.user.email, "enabled": row.user.is_active,
+                "classes": row.classes or 0, "joined_at": row.joined_at,
+            } for row in rows],
+        })
 
     def patch(self, request, institution_id):
         institution = Institution.objects.filter(id=institution_id).first()
