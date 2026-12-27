@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import { useState } from 'react'
@@ -20,7 +21,8 @@ function statusTone(value) {
 }
 
 function AdminClassesPage() {
-  const [query, setQuery] = useState('')
+  const { state: routeState } = useLocation()
+  const [query, setQuery] = useState(() => routeState?.classCode || '')
   const [actionError, setActionError] = useState('')
   const [moderationTarget, setModerationTarget] = useState(null)
   const [moderationStatus, setModerationStatus] = useState('suspended')

@@ -1,6 +1,8 @@
+import '../styles/AdminConsole.css'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  BookOpen,
   ChevronDown,
   ClipboardList,
   GraduationCap,
@@ -21,7 +23,7 @@ const navItems = [
   { label: 'Support cases', to: '/staff-console-9f3c2a71/support', icon: ClipboardList },
   { label: 'Accounts', to: '/staff-console-9f3c2a71/users', icon: UsersRound },
   { label: 'Institutions', to: '/staff-console-9f3c2a71/subscriptions', icon: School },
-  { label: 'Classes', to: '/staff-console-9f3c2a71/classes', icon: School },
+  { label: 'Classes', to: '/staff-console-9f3c2a71/classes', icon: BookOpen },
   { label: 'Audit log', to: '/staff-console-9f3c2a71/audit', icon: History },
 ]
 
@@ -35,7 +37,7 @@ function initials(name) {
     .toUpperCase()
 }
 
-function AdminShell({ title, description, children }) {
+function AdminShell({ title, description, actions, children }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const currentSection = navItems.find(({ to, end }) => pathname === to || (!end && pathname.startsWith(to + '/')))
@@ -82,21 +84,21 @@ function AdminShell({ title, description, children }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFD]">
+    <div className="admin-console flex min-h-screen bg-[#F8FAFD]">
       <a href="#staff-main-content"
         className="focus-ring sr-only fixed left-4 top-4 z-[60] rounded-lg bg-white px-4 py-2 text-[13px] font-semibold text-brand shadow-panel focus:not-sr-only">
         Skip to main content
       </a>
-      <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 border-r border-[#24324A] bg-[#111A2B] lg:flex lg:flex-col">
+      <aside className="sticky top-0 hidden h-screen overflow-y-auto w-[228px] shrink-0 border-r border-[#24324A] bg-[#111A2B] lg:flex lg:flex-col">
         <div className="flex h-[60px] items-center border-b border-white/10 px-5">
-          <Link to="/staff-console-9f3c2a71" className="focus-ring rounded-[8px] bg-white px-2.5 py-1.5">
-            <BrandMark />
+          <Link to="/staff-console-9f3c2a71" className="focus-ring rounded-[8px] py-1.5">
+            <BrandMark inverse />
           </Link>
         </div>
 
           <div className="px-5 pb-2 pt-5">
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#91A0B8]">
-              Platform tools
+              Admin Console
             </p>
           </div>
 
@@ -140,7 +142,7 @@ function AdminShell({ title, description, children }) {
               </Link>
             </div>
             <div className="hidden lg:block">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-brand">Admin Console</p>
+              <p className="text-sm text-muted">Admin Console <span className="mx-2 text-muted/60">/</span> <span className="font-semibold text-ink">{currentSection?.label}</span></p>
             </div>
 
             <div ref={menuRef} className="relative ml-auto">
@@ -163,7 +165,7 @@ function AdminShell({ title, description, children }) {
               </button>
 
               {menuOpen ? (
-                <div className="absolute right-0 top-[46px] z-50 w-[230px] rounded-[12px] border border-line bg-white p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+                <div className="admin-popover absolute right-0 top-[46px] z-50 w-[230px] rounded-[12px] border border-line bg-white p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
                   <Link
                     to="/app"
                     onClick={() => setMenuOpen(false)}
@@ -203,9 +205,12 @@ function AdminShell({ title, description, children }) {
           </nav>
 
           <div className="ui-container-workspace ui-page">
-            <section className="mb-5">
-              <h1 className="ui-page-title text-ink">{title}</h1>
-              <p className="mt-1 max-w-[760px] text-[13px] leading-5 text-muted">{description}</p>
+            <section className="admin-title">
+              <div>
+                <h1 className="ui-page-title text-ink">{title}</h1>
+                {description && <p className="mt-1 max-w-[760px] text-[13px] leading-5 text-muted">{description}</p>}
+              </div>
+              {actions}
             </section>
             {children}
           </div>

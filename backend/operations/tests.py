@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone as dt_timezone
+
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -71,6 +73,27 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual(response.data["totals"]["active_studentships"], 1)
         self.assertEqual(response.data["totals"]["active_sessions"], 1)
         self.assertEqual(response.data["active_sessions"][0]["classroom_name"], "Database Systems")
+
+        self.assertEqual(response.data["totals"]["pending_institution_requests"], 0)
+        self.assertEqual(response.data["totals"]["open_over_day"], 0)
+        self.assertEqual(len(response.data["activity"]), 7)
+        self.assertEqual(sum(day["accounts"] for day in response.data["activity"]), 3)
+        self.assertEqual(sum(day["classes"] for day in response.data["activity"]), 1)
+
+    def test_overview_uses_nepal_midnight_and_distinguishes_old_open_sessions(self):
+        from .views import weekly_activity
+
+        self.client.force_authenticate(self.admin)
+        TeachingSession.objects.filter(pk=self.session.pk).update(started_at=timezone.now() - timedelta(days=2))
+        response = self.client.get("/api/admin/overview/")
+        self.assertEqual(response.data["totals"]["open_over_day"], 1)
+        self.assertEqual(response.data["active_sessions"][0]["class_code"], self.classroom.class_code)
+        midnight = datetime(2025, 1, 1, 18, 15, tzinfo=dt_timezone.utc)
+        TeachingSession.objects.filter(pk=self.session.pk).update(started_at=midnight)
+        series = weekly_activity(midnight + timedelta(minutes=1))
+        self.assertEqual(series[-1]["date"], "2025-01-02")
+        self.assertEqual([row["sessions"] for row in series], [0, 0, 0, 0, 0, 0, 1])
+        self.assertEqual(weekly_activity(midnight + timedelta(days=7))[0]["sessions"], 0)
 
     def test_staff_can_enable_teaching_and_deactivate_regular_account(self):
         self.client.force_authenticate(self.admin)

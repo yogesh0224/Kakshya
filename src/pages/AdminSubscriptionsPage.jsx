@@ -2,7 +2,7 @@ import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Building2, ClipboardCheck, RefreshCw, Search, Users } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import AdminShell from '../components/AdminShell'
 import InstitutionAccessReviewPanel from '../components/InstitutionAccessReviewPanel'
 import InstitutionDetailPanel from '../components/InstitutionDetailPanel'
@@ -74,7 +74,8 @@ function TeacherPlanRow({ item, busy, onAction }) {
 
 export default function AdminSubscriptionsPage() {
   const [operatorId, setOperatorId] = useState(() => getAuthSession()?.userId || '')
-  const [view, setView] = useState('institutions')
+  const { state: routeState } = useLocation()
+  const [view, setView] = useState(() => routeState?.reviewRequests ? 'requests' : 'institutions')
   const [institutions, setInstitutions] = useState([])
   const [subscriptions, setSubscriptions] = useState([])
   const [selectedId, setSelectedId] = useState('')

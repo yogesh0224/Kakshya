@@ -1,7 +1,10 @@
 import re
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import Count, Max, Q, Sum
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser
@@ -13,7 +16,7 @@ from authenticate.email_verification import invalidate_email_challenge
 from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
 from teaching.models import ClassMemory, TeachingSession
 
-from .models import AdminAuditEvent, Institution, Subscription, SupportCase
+from .models import AdminAuditEvent, Institution, InstitutionAccessRequest, Subscription, SupportCase
 from .services import record_admin_action
 from .support_views import serialize_support_case
 
@@ -185,22 +188,52 @@ def admin_class_queryset():
     )
 
 
+def weekly_activity(now):
+    zone = ZoneInfo("Asia/Kathmandu")
+    first = now.astimezone(zone).date() - timedelta(days=6)
+    start = datetime.combine(first, time.min, tzinfo=zone)
+    days = {}
+    for offset in range(7):
+        day = first + timedelta(days=offset)
+        days[day] = {"date": day.isoformat(), "accounts": 0, "classes": 0, "sessions": 0}
+    for model, field, key in (
+        (User, "date_joined", "accounts"),
+        (Classroom, "created_at", "classes"),
+        (TeachingSession, "started_at", "sessions"),
+    ):
+        counts = (
+            model.objects.filter(**{f"{field}__range": (start, now)})
+            .order_by()
+            .values(activity_day=TruncDate(field, tzinfo=zone))
+            .annotate(total=Count("pk"))
+        )
+        for row in counts:
+            days[row["activity_day"]][key] = row["total"]
+    return list(days.values())
+
+
 class AdminOverviewView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
+        now = timezone.now()
+        open_sessions = TeachingSession.objects.filter(status=TeachingSession.Status.ACTIVE)
         asset_bytes = ResourceAsset.objects.aggregate(total=Sum("size_bytes"))["total"] or 0
         recent_users = admin_user_queryset().order_by("-date_joined")[:5]
         recent_classes = admin_class_queryset().order_by("-created_at")[:5]
         active_sessions = (
-            TeachingSession.objects.filter(status=TeachingSession.Status.ACTIVE)
-            .select_related("classroom", "started_by")
-            .order_by("-started_at")[:10]
+            open_sessions.select_related("classroom", "started_by")
+            .order_by("started_at", "id")[:10]
         )
 
         return Response(
             {
+                "as_of": now,
+                "activity": weekly_activity(now),
                 "totals": {
+                    "pending_institution_requests": InstitutionAccessRequest.objects.filter(
+                        status=InstitutionAccessRequest.Status.PENDING
+                    ).count(),
                     "users": User.objects.count(),
                     "active_users": User.objects.filter(is_active=True).count(),
                     "staff_users": User.objects.filter(is_staff=True).count(),
@@ -221,9 +254,8 @@ class AdminOverviewView(APIView):
                         role=ClassMembership.Role.STUDENT,
                         status=ClassMembership.Status.ACTIVE,
                     ).count(),
-                    "active_sessions": TeachingSession.objects.filter(
-                        status=TeachingSession.Status.ACTIVE
-                    ).count(),
+                    "active_sessions": open_sessions.count(),
+                    "open_over_day": open_sessions.filter(started_at__lte=now - timedelta(days=1)).count(),
                     "resources": Resource.objects.count(),
                     "class_memories": ClassMemory.objects.count(),
                     "library_assets": ResourceAsset.objects.count(),
@@ -236,6 +268,7 @@ class AdminOverviewView(APIView):
                         "id": str(session.id),
                         "classroom_id": str(session.classroom_id),
                         "classroom_name": session.classroom.name,
+                        "class_code": session.classroom.class_code,
                         "mode": session.mode,
                         "started_at": session.started_at,
                         "started_by": {
