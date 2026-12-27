@@ -1,202 +1,264 @@
+import { useRef, useState, useSyncExternalStore } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
-import { useState } from 'react'
-import { CheckCircle2, Search, Wrench } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
 import AdminListState from '../components/AdminListState'
 import { useAdminDirectory } from '../lib/useAdminDirectory'
+import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import { fetchAdminSupportCases, updateAdminSupportCase } from '../lib/adminApi'
+import '../styles/TeachingRequests.css'
+import '../styles/SupportCases.css'
 
-function formatDate(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value))
+const filters = { active: 'Active', open: 'Open', in_progress: 'In progress', resolved: 'Resolved', all: 'All' }
+const format = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kathmandu',
+})
+function date(value) {
+  return value && Number.isFinite(Date.parse(value)) ? format.format(new Date(value)) : '—'
 }
 
-function tone(status) {
-  if (status === 'resolved') return 'bg-success-soft text-success-strong'
-  if (status === 'in_progress') return 'bg-brand-soft text-brand'
-  return 'bg-attention-soft text-attention-strong'
+function CaseRow({ item, expanded, toggle, busyId, note, changeNote, updateCase, order }) {
+  const resolved = item.status === 'resolved'
+  const busy = Boolean(busyId)
+  const reporter = item.created_by
+  const panel = 'case-' + item.id
+  const updated = order === 'updated'
+  return (
+    <li className="request-row">
+      <button className="request-summary" aria-expanded={expanded} aria-controls={panel} onClick={toggle} disabled={busy}>
+        <span>
+          <strong>{item.subject}</strong>
+          <small>{reporter.name || reporter.email} · <span className="case-category">{item.category}</span></small>
+          {note !== undefined && !resolved && <small className="case-draft">Unsaved draft</small>}
+        </span>
+        <span className="case-owner"><small>Owner</small>{item.assigned_to?.name || 'Unassigned'}</span>
+        <span className="request-date">
+          <small>{updated ? 'Updated' : 'Opened'}</small>{date(updated ? item.updated_at : item.created_at)}
+        </span>
+        <span className="request-status" data-status={item.status}>{filters[item.status]}</span>
+        <ChevronDown size={17} aria-hidden="true" />
+      </button>
+      <section id={panel} hidden={!expanded} aria-label={'Case details for ' + item.subject}>
+        {expanded && <div className="request-details case-details">
+          <div>
+            <h2>Reported issue</h2>
+            <p className="case-body">{item.message}</p>
+            <dl>
+              <div><dt>Reported by</dt><dd>
+                <Link to={'/staff-console-9f3c2a71/users/' + reporter.id}>{reporter.email || reporter.name}</Link>
+              </dd></div>
+              {item.classroom && <div><dt>Class</dt><dd>{item.classroom.name}</dd></div>}
+              <div><dt>{updated ? 'Opened' : 'Last updated'}</dt>
+                <dd>{date(updated ? item.created_at : item.updated_at)}</dd>
+              </div>
+              {item.resolved_at && <div><dt>Resolved</dt><dd>{date(item.resolved_at)}</dd></div>}
+            </dl>
+          </div>
+          <div>
+            {resolved ? (
+              <>
+                <h2>Resolution sent to user</h2>
+                <p className="case-body">{item.resolution_note || 'No resolution recorded'}</p>
+                {note !== undefined && <details><summary>Unsaved draft</summary><p className="case-body">{note}</p></details>}
+              </>
+            ) : (
+              <>
+                {item.resolution_note && <details>
+                  <summary>Previous resolution</summary>
+                  <p className="case-body">{item.resolution_note}</p>
+                </details>}
+                <label className="case-editor">
+                  Resolution note
+                  <textarea rows={4} maxLength={5000} value={note ?? ''} disabled={busy}
+                    placeholder="Visible to the user when resolved"
+                    onChange={event => changeNote(event.target.value)} />
+                </label>
+              </>
+            )}
+            <div className="request-actions case-actions">
+              {busyId === item.id && <span role="status">Saving…</span>}
+              {resolved ? (
+                <button disabled={busy} onClick={() => updateCase(item, 'open')}>Reopen case</button>
+              ) : (
+                <>
+                  {item.status === 'open' && (
+                    <button disabled={busy} onClick={() => updateCase(item, 'in_progress')}>Take case</button>
+                  )}
+                  <button className="case-resolve" disabled={busy || !note?.trim()}
+                    onClick={() => updateCase(item, 'resolved')}>Resolve case</button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>}
+      </section>
+    </li>
+  )
 }
 
-function label(status) {
-  if (status === 'in_progress') return 'In progress'
-  if (status === 'resolved') return 'Resolved'
-  return 'Open'
-}
-
-function AdminSupportCasesPage() {
+function SupportQueue() {
   const [filter, setFilter] = useState('active')
   const [query, setQuery] = useState('')
+  const [owner, setOwner] = useState('all')
+  const [order, setOrder] = useState('oldest')
+  const [page, setPage] = useState(1)
+  const [expanded, setExpanded] = useState(null)
   const [notes, setNotes] = useState({})
   const [actionError, setActionError] = useState('')
+  const [success, setSuccess] = useState('')
   const [busyId, setBusyId] = useState('')
+  const queue = useRef(null)
+  const term = query.trim()
   const { payload, state, error, reload } = useAdminDirectory({
-    queryKey: JSON.stringify([filter, query]),
-    delayMs: 180,
-    fetchRecords: () => fetchAdminSupportCases({ status: filter, query }),
-    onPayload: (next) => {
-      setNotes((current) => {
-        const merged = { ...current }
-        next.results.forEach((item) => {
-          if (!(item.id in merged)) merged[item.id] = item.resolution_note || ''
-        })
-        return merged
-      })
-    },
+    queryKey: JSON.stringify([filter, term, owner, order, page]),
+    delayMs: term ? 180 : 0,
+    fetchRecords: () => fetchAdminSupportCases({ status: filter, query: term, owner, order, page, limit: 20 }),
   })
-  const filtered = Boolean(query.trim()) || filter !== 'all'
+  const ready = state === 'ready'
+  const locked = Boolean(busyId)
+  const current = payload.page || 1
+  const limit = payload.limit || 200
+  const start = (current - 1) * limit
+  const end = start + payload.results.length
+  const filtered = Boolean(term) || owner !== 'all'
+
+  function resetPage() {
+    setExpanded(null)
+    setActionError('')
+    setPage(1)
+  }
+
+  function changePage(next) {
+    setExpanded(null)
+    setPage(next)
+    queue.current.focus({ preventScroll: true })
+    queue.current.scrollIntoView({ block: 'start' })
+  }
+
+  function changeNote(id, value) {
+    setNotes((current) => {
+      const next = { ...current }
+      if (value) next[id] = value
+      else delete next[id]
+      return next
+    })
+    setActionError('')
+  }
 
   async function updateCase(item, status) {
-    if (busyId) return
-    if (status === 'resolved' && !(notes[item.id] || '').trim()) {
-      setActionError('Add a resolution note before resolving this support case.')
-      return
-    }
-    if (status === 'resolved' && !await confirmAction('Mark this support case resolved? The user will see the resolution note and updated case status.')) return
+    if (locked) return
+    const revision = getAuthRevision()
+    const resolving = status === 'resolved'
+    if (resolving && !notes[item.id]?.trim()) return
+    if (resolving && !await confirmAction('Mark this support case resolved? ' +
+      (item.created_by.email || item.created_by.name) + ' will see your resolution note for “' + item.subject + '”.')) return
+    if (status === 'open' && !await confirmAction('Reopen “' + item.subject + '” and return it to the unassigned queue?')) return
+    if (revision !== getAuthRevision() || !queue.current) return
     setBusyId(item.id)
     setActionError('')
+    setSuccess('')
     try {
+      // Taking or reopening a case must never publish the operator’s draft.
       await updateAdminSupportCase(item.id, {
-        status,
-        resolution_note: notes[item.id] || '',
+        status, expected_updated_at: item.updated_at,
+        ...(resolving ? { resolution_note: notes[item.id].trim() } : {}),
       })
+      if (revision !== getAuthRevision()) return
+      if (resolving) changeNote(item.id, '')
+      setSuccess(resolving ? 'Case resolved.' : status === 'open' ? 'Case reopened.' : 'Case assigned to you.')
+      if (status !== 'in_progress') setExpanded(null)
+      queue.current?.focus({ preventScroll: true })
       reload()
     } catch (err) {
-      setActionError(err.message)
+      setActionError(err.message || 'Could not update this case.')
     } finally {
       setBusyId('')
     }
   }
 
   return (
-    <AdminShell
-      title="Support cases"
-      description="Triage user-reported operational issues, assign ownership, record a resolution, and keep the user-facing case history current."
-    >
-      <section className="rounded-[14px] border border-line bg-white shadow-panel">
-        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
-          <label className="relative min-w-0 flex-1">
-            <Search size={15.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input
-              value={query}
-              onChange={(event) => { setQuery(event.target.value); setActionError('') }}
-              aria-label="Search support cases"
-              placeholder="Search subject, message, user, email or class"
-              className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink outline-none"
-            />
+    <AdminShell title="Support cases" actions={
+      <div className="ops-refresh">
+        <span>Nepal time</span>
+        <button disabled={!ready || locked} onClick={() => { setActionError(''); reload() }}>
+          <RefreshCw size={15} aria-hidden="true" /> Refresh
+        </button>
+      </div>
+    }>
+      {actionError && <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />}
+      {success && <FeedbackToast message={success} tone="success" onDismiss={() => setSuccess('')} />}
+      <section className="requests support-queue" aria-label="Support queue" tabIndex={-1} ref={queue}>
+        <div className="request-filters" role="group" aria-label="Filter support cases">
+          {Object.entries(filters).map(([key, label]) => (
+            <button key={key} disabled={locked} aria-pressed={filter === key}
+              onClick={() => {
+                if (key === filter) return
+                setFilter(key)
+                if (key === 'resolved' || key === 'all') setOrder('updated')
+                else setOrder('oldest')
+                resetPage()
+              }}>
+              {label}<span>{ready ? payload.counts?.[key] : null}</span>
+            </button>
+          ))}
+        </div>
+        <div className="request-tools">
+          <label>
+            <Search size={17} aria-hidden="true" />
+            <input type="search" value={query} maxLength={160} disabled={locked}
+              aria-label="Search support cases" placeholder="Search cases, people or classes"
+              onChange={event => { setQuery(event.target.value); resetPage() }} />
           </label>
-          <select
-            value={filter}
-            onChange={(event) => { setFilter(event.target.value); setActionError('') }}
-            aria-label="Filter support cases"
-            className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]"
-          >
-            <option value="active">Open + in progress</option>
-            <option value="open">Open only</option>
-            <option value="in_progress">In progress</option>
-            <option value="resolved">Resolved</option>
-            <option value="all">All cases</option>
+          <select aria-label="Filter by owner" disabled={locked} value={owner}
+            onChange={event => { setOwner(event.target.value); resetPage() }}>
+            <option value="all">All owners</option>
+            <option value="mine">Assigned to me</option>
+            <option value="unassigned">Unassigned</option>
           </select>
+          <select aria-label="Sort support cases" disabled={locked} value={order}
+            onChange={event => { setOrder(event.target.value); resetPage() }}>
+            <option value="oldest">Oldest first</option>
+            <option value="newest">Newest first</option>
+            <option value="updated">Recently updated</option>
+          </select>
+          {ready && <span role="status">
+            {payload.count > limit && (start + 1) + '–' + end + ' of '}
+            {payload.count} {payload.count === 1 ? 'case' : 'cases'}
+          </span>}
         </div>
-
-        {actionError ? <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} /> : null}
-
-        <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' support cases' : state === 'error' ? 'Case count unavailable' : 'Checking cases…'}</p>
-          <p className="text-[10px] text-muted">Every status change is audited</p>
-        </div>
-
-        {state === 'ready' && payload.results.length ? (
-          <div className="divide-y divide-line">
-            {payload.results.map((item) => {
-              const busy = busyId === item.id
-              return (
-                <article key={item.id} className="p-4 sm:p-5">
-                  <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-[14px] font-semibold text-ink">{item.subject}</h2>
-                        <span className={'rounded-full px-2 py-1 text-[10px] font-semibold ' + tone(item.status)}>{label(item.status)}</span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-muted">
-                        {item.created_by.name} · {item.created_by.email} · {item.category}
-                        {item.classroom ? ' · ' + item.classroom.name : ''}
-                      </p>
-                      <p className="mt-3 whitespace-pre-wrap text-[12px] leading-5 text-[#42516A]">{item.message}</p>
-                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted">
-                        <span>Opened {formatDate(item.created_at)}</span>
-                        <span>Updated {formatDate(item.updated_at)}</span>
-                        {item.assigned_to?.name ? <span>Owner: {item.assigned_to.name}</span> : null}
-                      </div>
-                    </div>
-
-                    <div className="w-full shrink-0 xl:w-[340px]">
-                      <label className="block">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Resolution / operator note</span>
-                        <textarea
-                          rows={4}
-                          value={notes[item.id] || ''}
-                          onChange={(event) => {
-                            setNotes((current) => ({ ...current, [item.id]: event.target.value }))
-                            setActionError('')
-                          }}
-                          maxLength={5000}
-                          className="focus-ring mt-1.5 w-full resize-y rounded-control border border-line bg-white px-3 py-2 text-[11px] leading-5 text-ink outline-none"
-                          placeholder="Required before resolving"
-                        />
-                      </label>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {item.status !== 'in_progress' ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => updateCase(item, 'in_progress')}
-                            className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-white px-2.5 text-[10px] font-semibold text-[#42516A] hover:bg-subtle disabled:opacity-50"
-                          >
-                            <Wrench size={13} />
-                            Take case
-                          </button>
-                        ) : null}
-                        {item.status !== 'resolved' ? (
-                          <button
-                            type="button"
-                            disabled={busy || !(notes[item.id] || '').trim()}
-                            onClick={() => updateCase(item, 'resolved')}
-                            className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-control bg-brand px-2.5 text-[10px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
-                          >
-                            <CheckCircle2 size={13} />
-                            Resolve
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => updateCase(item, 'open')}
-                            className="focus-ring h-8 rounded-control border border-line bg-white px-2.5 text-[10px] font-semibold text-[#42516A] hover:bg-subtle disabled:opacity-50"
-                          >
-                            Reopen
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              )
-            })}
+        {ready && payload.results.length > 0 ? (
+          <ul>
+            {payload.results.map(item => (
+              <CaseRow key={item.id} item={item} busyId={busyId} note={notes[item.id]}
+                changeNote={value => changeNote(item.id, value)} updateCase={updateCase} order={order}
+                expanded={expanded === item.id} toggle={() => setExpanded(expanded === item.id ? null : item.id)} />
+            ))}
+          </ul>
+        ) : ready ? (
+          <div className="request-empty" role="status">
+            <p>{filtered ? 'No matching cases' : filter === 'active' ? 'No active cases' : 'No cases in this view'}</p>
+            {filtered && <button onClick={() => { setQuery(''); setOwner('all'); resetPage() }}>Clear filters</button>}
           </div>
-        ) : (
-          <AdminListState state={state === 'ready' ? 'empty' : state}
-            error={error} filtered={filtered} filteredTitle="No cases in this view"
-            emptyTitle="No support cases yet"
-            emptyDescription="New cases from users will appear here."
-            onRetry={reload} onClear={() => { setFilter('all'); setQuery('') }} />
+        ) : <AdminListState state={state} error={error} onRetry={reload} />}
+        {ready && payload.count > limit && (
+          <nav aria-label="Support case pages" className="request-pages">
+            <button disabled={locked || current === 1} onClick={() => changePage(current - 1)}>
+              <ChevronLeft size={16} /> Previous
+            </button>
+            <span>{current} / {Math.ceil(payload.count / limit)}</span>
+            <button disabled={locked || end >= payload.count} onClick={() => changePage(current + 1)}>
+              Next <ChevronRight size={16} />
+            </button>
+          </nav>
         )}
       </section>
     </AdminShell>
   )
 }
 
-export default AdminSupportCasesPage
+export default function AdminSupportCasesPage() {
+  const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <SupportQueue key={revision} />
+}

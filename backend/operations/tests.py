@@ -287,6 +287,50 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(SupportCase.objects.filter(created_by=outsider).count(), 0)
 
+    def test_support_queue_filters_counts_and_pages(self):
+        url = "/api/admin/support-cases/"
+        self.client.force_authenticate(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        for state in ("open", "in_progress", "resolved"):
+            SupportCase.objects.create(
+                created_by=self.student, subject=state, message="Class notes", status=state,
+                assigned_to=self.admin if state == "in_progress" else self.teacher if state == "resolved" else None,
+            )
+        params = {"q": "NOTES", "status": "all", "order": "oldest", "limit": 1}
+        first = self.client.get(url, params).data
+        self.assertEqual(first["counts"], {"open": 1, "in_progress": 1, "resolved": 1, "active": 2, "all": 3})
+        self.assertEqual(first["results"][0]["status"], "open")
+        self.assertEqual(self.client.get(url, {**params, "page": 3}).data["results"][0]["status"], "resolved")
+        self.assertEqual(self.client.get(url, {"status": "active"}).data["count"], 2)
+        self.assertEqual(self.client.get(url, {**params, "owner": "mine"}).data["results"][0]["status"], "in_progress")
+        self.assertEqual(self.client.get(url, {**params, "owner": "unassigned"}).data["count"], 1)
+        self.assertEqual(self.client.get(url, {**params, "q": "unknown"}).data["count"], 0)
+        for params in ({"owner": "x"}, {"order": "x"}, {"page": "x"}, {"limit": 201}, {"status": "x"}):
+            self.assertEqual(self.client.get(url, params).status_code, 400)
+
+    def test_staff_support_stale_update_cannot_overwrite_resolution(self):
+        case = SupportCase.objects.create(created_by=self.student, subject="Help", message="Class notes")
+        self.client.force_authenticate(self.admin)
+        url = f"/api/admin/support-cases/{case.id}/"
+        original = self.client.get("/api/admin/support-cases/").json()["results"][0]["updated_at"]
+        result = self.client.patch(url, {
+            "expected_updated_at": original, "status": "resolved", "resolution_note": "Access restored",
+        }, format="json")
+        self.assertEqual(result.status_code, 200)
+        stale = self.client.patch(url, {"expected_updated_at": original, "status": "open"}, format="json")
+        self.assertEqual(stale.status_code, 409)
+        case.refresh_from_db()
+        self.assertEqual(case.status, "resolved")
+        self.assertEqual(case.resolution_note, "Access restored")
+        self.assertEqual(AdminAuditEvent.objects.filter(action="support_case.updated").count(), 1)
+        reopened = self.client.patch(url, {
+            "expected_updated_at": result.json()["updated_at"], "status": "open",
+        }, format="json")
+        self.assertEqual(reopened.status_code, 200)
+        self.assertEqual(reopened.data["resolution_note"], "Access restored")
+        self.assertIsNone(reopened.data["assigned_to"])
+
     def test_staff_support_resolution_requires_note_and_writes_audit_event(self):
         support_case = SupportCase.objects.create(
             created_by=self.student,

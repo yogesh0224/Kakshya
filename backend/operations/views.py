@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Count, Max, Q, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
@@ -628,20 +629,28 @@ class AdminSupportCaseListView(APIView):
     def get(self, request):
         case_status = str(request.query_params.get("status", "open")).strip().lower()
         query = str(request.query_params.get("q", "")).strip()
-        queryset = SupportCase.objects.select_related(
-            "created_by",
-            "classroom",
-            "assigned_to",
-        ).order_by("-created_at")
+        owner = request.query_params.get("owner", "all")
+        order = request.query_params.get("order", "newest")
+        if case_status not in (*SupportCase.Status.values, "active", "all"):
+            return Response({"detail": "Unknown support case status."}, status=400)
+        if owner not in ("all", "mine", "unassigned") or len(query) > 160:
+            return Response({"detail": "Invalid support case filter."}, status=400)
+        ordering = {"newest": "-created_at", "oldest": "created_at", "updated": "-updated_at"}
+        if order not in ordering:
+            return Response({"detail": "Invalid support case order."}, status=400)
+        try:
+            page = int(request.query_params.get("page", "1"))
+            limit = int(request.query_params.get("limit", "200"))
+        except ValueError:
+            return Response({"detail": "Invalid page or limit."}, status=400)
+        if page < 1 or not 1 <= limit <= 200:
+            return Response({"detail": "Invalid page or limit."}, status=400)
 
-        valid_statuses = {choice for choice, _ in SupportCase.Status.choices}
-        if case_status in valid_statuses:
-            queryset = queryset.filter(status=case_status)
-        elif case_status == "active":
-            queryset = queryset.exclude(status=SupportCase.Status.RESOLVED)
-        elif case_status != "all":
-            return Response({"detail": "Unknown support case status."}, status=status.HTTP_400_BAD_REQUEST)
-
+        queryset = SupportCase.objects.select_related("created_by", "classroom", "assigned_to")
+        if owner == "mine":
+            queryset = queryset.filter(assigned_to=request.user)
+        elif owner == "unassigned":
+            queryset = queryset.filter(assigned_to__isnull=True)
         if query:
             queryset = queryset.filter(
                 Q(subject__icontains=query)
@@ -651,9 +660,20 @@ class AdminSupportCaseListView(APIView):
                 | Q(classroom__name__icontains=query)
             )
 
+        counts = dict.fromkeys(SupportCase.Status.values, 0)
+        counts.update(queryset.order_by().values_list("status").annotate(total=Count("pk")))
+        counts["all"] = sum(counts.values())
+        counts["active"] = counts["all"] - counts["resolved"]
+        if case_status == "active":
+            queryset = queryset.exclude(status=SupportCase.Status.RESOLVED)
+        elif case_status != "all":
+            queryset = queryset.filter(status=case_status)
+        count = counts[case_status]
+        page = min(page, max(1, (count + limit - 1) // limit))
+        offset = (page - 1) * limit
         return Response(
             {
-                "count": queryset.count(),
+                "count": count, "counts": counts, "page": page, "limit": limit,
                 "results": [
                     {
                         **serialize_support_case(case),
@@ -663,7 +683,7 @@ class AdminSupportCaseListView(APIView):
                             "email": case.created_by.email,
                         },
                     }
-                    for case in queryset[:200]
+                    for case in queryset.order_by(ordering[order], "id")[offset:offset + limit]
                 ],
             }
         )
@@ -672,10 +692,22 @@ class AdminSupportCaseListView(APIView):
 class AdminSupportCaseDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def patch(self, request, case_id):
-        case = SupportCase.objects.select_related("created_by", "classroom", "assigned_to").filter(id=case_id).first()
+        case = SupportCase.objects.select_for_update().filter(id=case_id).first()
         if not case:
             return Response({"detail": "Support case not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if "expected_updated_at" in request.data:
+            try:
+                expected = parse_datetime(str(request.data["expected_updated_at"]))
+            except ValueError:
+                expected = None
+            if expected != case.updated_at:
+                return Response(
+                    {"detail": "This case changed. Refresh and review the latest details before saving."},
+                    status=status.HTTP_409_CONFLICT,
+                )
 
         next_status = str(request.data.get("status", case.status)).strip().lower()
         resolution_note = str(request.data.get("resolution_note", case.resolution_note or "")).strip()
