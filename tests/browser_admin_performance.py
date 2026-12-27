@@ -74,7 +74,7 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
         destinations = [
             ("/staff-console-9f3c2a71", "Platform overview"),
             ("/staff-console-9f3c2a71/users", "Accounts"),
-            ("/staff-console-9f3c2a71/users/new", "Create managed account"),
+            ("/staff-console-9f3c2a71/users/new", "Create account"),
             (f"/staff-console-9f3c2a71/users/{account_id}", re.compile(r"^Manage")),
             ("/staff-console-9f3c2a71/subscriptions", "Institutions"),
             ("/staff-console-9f3c2a71/teaching", "Teaching requests"),
