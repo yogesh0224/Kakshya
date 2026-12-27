@@ -1,6 +1,8 @@
 """Untrusted classroom document boundaries: uploads and legacy previews."""
 import io
+import struct
 import zipfile
+import zlib
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -23,6 +25,24 @@ def small_pptx(*, extra=None):
         for name, body in (extra or {}).items():
             archive.writestr(name, body)
     return output.getvalue()
+
+
+def png_chunk(kind, data):
+    return (struct.pack(">I", len(data)) + kind + data
+            + struct.pack(">I", zlib.crc32(kind + data)))
+
+
+def png_header(width=1, height=1, depth=8, color=6, compression=0,
+               filtering=0, interlace=0):
+    return b"\x89PNG\r\n\x1a\n" + png_chunk(
+        b"IHDR", struct.pack(">IIBBBBB", width, height, depth, color,
+                             compression, filtering, interlace)
+    )
+
+
+def tiny_png():
+    return (png_header() + png_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\xff"))
+            + png_chunk(b"IEND", b""))
 
 
 def upload(filename, content):
@@ -52,9 +72,43 @@ class ClassroomFileSafetyTests(SimpleTestCase):
         self.assertTrue(upload("lesson.pdf", b"%PDF-1.4 fixture").is_valid())
 
     def test_accepts_image_signatures(self):
-        self.assertTrue(upload("photo.png", b"\x89PNG\r\n\x1a\n" + b"x" * 20).is_valid())
+        self.assertTrue(upload("photo.png", tiny_png()).is_valid())
         self.assertTrue(upload("photo.jpg", b"\xff\xd8\xff" + b"x" * 20).is_valid())
         self.assertTrue(upload("photo.webp", b"RIFF" + b"x" * 4 + b"WEBP" + b"x" * 20).is_valid())
+
+    def test_png_rejects_invalid_or_excessive_headers(self):
+        for content in (
+            b"\x89PNG\r\n\x1a\n" + b"x" * 20,
+            png_header()[:-1],
+            png_header()[:-1] + bytes([png_header()[-1] ^ 1]),
+            png_header(width=0),
+            png_header(height=0),
+            png_header(width=16385),
+            png_header(width=8000, height=8000),
+            png_header(depth=4, color=6),
+            png_header(color=5),
+            png_header(compression=1),
+            png_header(filtering=1),
+            png_header(interlace=2),
+        ):
+            with self.subTest(header=content):
+                serializer = upload("unsafe.png", content)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("file", serializer.errors)
+                document = SimpleUploadedFile("unsafe.png", content)
+                with self.assertRaises(ValueError):
+                    validate_uploaded_asset(document, ".png")
+                self.assertEqual(document.tell(), 0)
+
+    def test_png_header_limits_and_stream_position(self):
+        # This is a header-only limit check, not proof of complete PNG validity.
+        for width, height in ((16384, 1), (8000, 5000)):
+            document = SimpleUploadedFile("header.png", png_header(width, height))
+            validate_uploaded_asset(document, ".png")
+            self.assertEqual(document.tell(), 0)
+        document = SimpleUploadedFile("photo.png", tiny_png())
+        validate_uploaded_asset(document, ".png")
+        self.assertEqual(document.read(), tiny_png())
 
     def test_accepts_small_pptx(self):
         self.assertTrue(upload("lesson.pptx", small_pptx()).is_valid())

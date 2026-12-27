@@ -6,8 +6,10 @@ for malware scanning, worker isolation or an upload size limit at the proxy.
 import posixpath
 import re
 import stat
+import struct
 import unicodedata
 import zipfile
+import zlib
 from pathlib import PurePosixPath
 from xml.etree import ElementTree as ET
 
@@ -16,6 +18,8 @@ from django.conf import settings
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 PPTX_MEDIA_SUFFIXES = IMAGE_SUFFIXES
+MAX_PNG_DIMENSION = 16384
+MAX_PNG_PIXELS = 40_000_000
 
 
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -99,6 +103,26 @@ def image_signature_matches(magic, suffix):
     if suffix == ".gif":
         return magic.startswith((b"GIF87a", b"GIF89a"))
     return False
+
+
+def _validate_png_header(header):
+    """Check the fixed IHDR without decoding untrusted compressed pixels."""
+    if (len(header) != 33 or not image_signature_matches(header, ".png")
+            or header[8:16] != b"\x00\x00\x00\x0dIHDR"):
+        raise ValueError("Uploaded PNG has an invalid image header.")
+    if zlib.crc32(header[12:29]) != struct.unpack(">I", header[29:33])[0]:
+        raise ValueError("Uploaded PNG has an invalid image header checksum.")
+    width, height, depth, color, compression, filtering, interlace = struct.unpack(
+        ">IIBBBBB", header[16:29]
+    )
+    valid_depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8),
+                    4: (8, 16), 6: (8, 16)}
+    if (depth not in valid_depths.get(color, ()) or compression != 0
+            or filtering != 0 or interlace not in (0, 1)):
+        raise ValueError("Uploaded PNG has unsupported image header fields.")
+    if (not 0 < width <= MAX_PNG_DIMENSION or not 0 < height <= MAX_PNG_DIMENSION
+            or width * height > MAX_PNG_PIXELS):
+        raise ValueError("Uploaded PNG exceeds the permitted image dimensions.")
 
 
 def safe_upload_filename(name):
@@ -241,6 +265,9 @@ def validate_uploaded_asset(upload, suffix):
         upload.seek(0)
         if suffix == ".pdf":
             valid = magic.startswith(b"%PDF-")
+        elif suffix == ".png":
+            _validate_png_header(upload.read(33))
+            valid = True
         elif suffix in IMAGE_SUFFIXES - {".gif"}:
             valid = image_signature_matches(magic, suffix)
         elif suffix == ".pptx":
