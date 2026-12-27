@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { roomSetupCodeError } from '../src/lib/classroomPairingCode.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -211,7 +212,10 @@ test('room pairing rejects a daily PIN before contacting the API', () => {
   assert.ok(localCheck >= 0 && apiCall > localCheck, 'validate before pairing API')
   assert.match(board, /if \(issue\) \{ setError\(issue\); return \}/)
   assert.match(board, /Room setup code/)
-  assert.match(board, /Not your daily teaching PIN/)
+  for (const pin of ['0123', ' 012345678901 ']) {
+    assert.match(roomSetupCodeError(pin), /teaching PIN.*room setup code/)
+  }
+  assert.match(board, /<form onSubmit=\{pairBoard\}[\s\S]*?role="alert"[^>]*>\{error\}/)
   assert.match(board, /Room setup code invalid or expired/)
   assert.match(validator, /\[0-9\]\{12\}/)
   assert.match(validator, /That is a teaching PIN/)
