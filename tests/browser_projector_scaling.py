@@ -151,6 +151,44 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
                 f"Focus chrome squeezed whiteboard out of view at {width}px/{zoom}x")
             self.assertGreater(rect["width"],100)
             if index in (0,2,3):
+                # Wait only for settled hit geometry after a viewport resize.
+                # This does not retry drawing or discard lost strokes.
+                selector = 'svg[aria-label="Presentation annotation layer"]'
+                page.evaluate("""(selector) => {
+                    const surface = document.querySelector(selector);
+                    window.__inkProbe = [];
+                    if (!window.__inkProbeInstalled) {
+                      window.__inkProbeInstalled = true;
+                      for (const type of ['pointerdown','pointerup','pointercancel','lostpointercapture']) {
+                        document.addEventListener(type, event => {
+                          const node = event.target;
+                          window.__inkProbe.push({
+                            type, x:event.clientX, y:event.clientY,
+                            button:event.button, buttons:event.buttons,
+                            pointerType:event.pointerType,
+                            target:node?.tagName,
+                            label:node?.closest?.('[aria-label]')?.getAttribute('aria-label')
+                          });
+                        }, true);
+                      }
+                    }
+                }""", selector)
+                try:
+                    page.wait_for_function("""async (selector) => {
+                        const surface = document.querySelector(selector);
+                        if (!surface) return false;
+                        const a = surface.getBoundingClientRect();
+                        await new Promise(requestAnimationFrame);
+                        await new Promise(requestAnimationFrame);
+                        const b = surface.getBoundingClientRect();
+                        if (['x','y','width','height'].some(k => Math.abs(a[k]-b[k]) > .5)) return false;
+                        return surface.contains(document.elementFromPoint(b.x+b.width*.24,b.y+b.height*.33)) &&
+                               surface.contains(document.elementFromPoint(b.x+b.width*.66,b.y+b.height*.63));
+                    }""", arg=selector, timeout=5000)
+                except Exception as exc:
+                    snapshot=page.evaluate("() => ({w:innerWidth, h:innerHeight, body:document.body.innerText.slice(0,500)})")
+                    self.fail(f"Drawing surface obstructed at {width}px: {snapshot}; {exc}")
+                rect=surface.bounding_box()
                 start_x=rect["x"]+rect["width"]*.24
                 start_y=rect["y"]+rect["height"]*.33
                 end_x=rect["x"]+rect["width"]*.66
@@ -159,8 +197,12 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
                 page.mouse.down()
                 page.mouse.move(end_x,end_y,steps=12)
                 page.mouse.up()
-                expect(surface.locator("path")).to_have_count(
-                    (1 if index==0 else 2 if index==2 else 3),timeout=15000)
+                expected = 1 if index==0 else 2 if index==2 else 3
+                try:
+                    expect(surface.locator("path")).to_have_count(expected,timeout=15000)
+                except AssertionError as exc:
+                    probe=page.evaluate("() => ({events:window.__inkProbe, active:document.activeElement?.outerHTML?.slice(0,200), viewport:{width:innerWidth,height:innerHeight}})")
+                    self.fail(f"Lost stroke at {width}px/{zoom}x; rect={rect}; probe={probe}; {exc}")
 
         expect(page.locator('[aria-label="Current lesson changes saved."]').first).to_be_visible(
             timeout=30000)

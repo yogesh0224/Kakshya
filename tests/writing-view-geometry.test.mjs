@@ -51,7 +51,9 @@ test('board fits the actual available area and can read a tall page from top to 
   const frame = presentationWritingFrame(bounds.width,bounds.height)
   const pageWidth = frame.slideWidth * Number.parseFloat(presentationFitPageWidth(0.75,'pdf'))/100
   const natural = fitBoardDocumentViewport(bounds,0.75,'pdf','page')
-  assert.ok(Math.abs(pageWidth/0.75*natural.zoom - 916) < 2)
+  assert.equal(natural.zoom, 1)
+  assert.ok(Math.abs(pageWidth/0.75*natural.zoom - 920) < 2)
+  assert.equal(fitBoardDocumentViewport({width:1440,height:840},16/9,'slides','page').zoom,1)
   const wide = fitBoardDocumentViewport(bounds,0.75,'pdf','width')
   assert.ok(Math.abs(pageWidth*wide.zoom - 1916) < 2)
   assert.ok(wide.panY > 320)

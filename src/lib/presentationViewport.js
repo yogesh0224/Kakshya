@@ -133,7 +133,9 @@ export function fitBoardDocumentViewport(bounds, aspectRatio, kind, fit = 'page'
   const availableWidth = frame.width - 4, availableHeight = frame.height - 4
   const target = fit === 'width' ? availableWidth / pageWidth
     : Math.min(availableWidth / pageWidth, availableHeight / pageHeight)
-  const zoom = clamp(target, 0.75, BOARD_MAX_ZOOM)
+  // The canonical frame already fits at 1x; do not shrink its writable gutters.
+  // Deliberate manual zoom-out remains available through viewport normalization.
+  const zoom = clamp(target, 1, BOARD_MAX_ZOOM)
   // Open the top of a magnified portrait page, not its cropped middle.
   const panY = fit === 'width' ? Math.max(0, (pageHeight * zoom - frame.height) / (2 * frame.height) * 1000) : 0
   return normalizePresentationViewport({ zoom, panY, panX: 0 }, true)
