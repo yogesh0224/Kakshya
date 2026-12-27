@@ -61,3 +61,34 @@ class DirectoryTests(TestCase):
         self.assertEqual(self.get(org="wrong").status_code, 400)
         self.assertEqual(self.get(tutor=self.admin.pk, org=self.org.pk).status_code, 400)
         self.assertEqual(self.get(user=self.tutors[0], directory="tutors").status_code, 403)
+
+    def detail(self, user=None, **params):
+        from .billing_views import AdminInstitutionDetailView
+        request = APIRequestFactory().get("/", params)
+        force_authenticate(request, user=user or self.admin)
+        return AdminInstitutionDetailView.as_view()(request, institution_id=self.org.pk)
+
+    def test_detail_and_scoped_rosters(self):
+        student = User.objects.create(username="student")
+        membership = InstitutionMembership.objects.create(user=student, institution=self.org, role="student")
+        for room in [self.personal, *self.org.classrooms.all()[:2]]:
+            ClassMembership.objects.create(user=student, classroom=room, role="student")
+        data = self.detail().data
+        self.assertEqual((data["classes"], data["student_count"], data["teacher_count"]), (300, 1, 50))
+        self.assertEqual((data["unstaffed"], data["live"]), (0, 1))
+        self.assertEqual(self.detail(role="student").data["results"][0]["classes"], 2)
+        self.assertEqual(self.get(org=self.org.pk, member=membership.pk).data["count"], 2)
+        other = Institution.objects.create(name="Other", code="OT")
+        self.assertEqual(self.get(org=other.pk, member=membership.pk).status_code, 404)
+        self.assertEqual(self.detail(user=student, role="teacher").status_code, 403)
+        self.assertEqual(self.detail(role="owner").status_code, 400)
+
+    def test_teacher_pagination_and_unstaffed(self):
+        Classroom.objects.create(name="New class", created_by=self.admin, organization=self.org)
+        self.assertEqual(self.detail().data["unstaffed"], 1)
+        self.assertEqual(self.get(org=self.org.pk, unstaffed=1).data["count"], 1)
+        self.assertEqual(self.detail(role="teacher", focus="unassigned").data["count"], 0)
+        with self.assertNumQueries(3):
+            teachers = self.detail(role="teacher", page=3).data
+        self.assertEqual(len(teachers["results"]), 10)
+        self.assertEqual(self.detail(role="teacher", q="teacher49").data["results"][0]["classes"], 6)

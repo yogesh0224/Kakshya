@@ -10,7 +10,7 @@ import InstitutionDetailPanel from '../components/InstitutionDetailPanel'
 import { getAuthRevision, getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { indexLatestInstitutionGrants, institutionReadinessFromGrant } from '../lib/institutionReadiness'
 import {
-  fetchAdminInstitutionAccessRequests, fetchAdminInstitutions,
+  fetchAdminInstitutionAccessRequests, fetchInstitutionDetail,
   fetchAdminSubscriptions, updateAdminSubscription,
 } from '../lib/adminApi'
 
@@ -112,17 +112,17 @@ function InstitutionConsole({ manage, back, plansOnly }) {
   async function refresh() {
     if (!operatorId || getAuthSession()?.userId !== operatorId) return
     const token = ++generation.current
-    setVersion(n => n + 1)
     setLoading(true)
     setError('')
     const [org, plans, queue] = await Promise.allSettled([
-      manage !== null ? fetchAdminInstitutions({ org: manage }) : { results: [] },
+      manage !== null ? fetchInstitutionDetail(manage).then(item => ({ count: 1, results: [item] })) : { results: [] },
       manage !== null ? fetchAdminSubscriptions({ org: manage }) :
         view === 'teachers' ? fetchAdminSubscriptions({ targetType: 'user' }) : { results: [] },
       !plansOnly && manage === null ? fetchAdminInstitutionAccessRequests('pending') : null,
     ])
     if (token !== generation.current || getAuthSession()?.userId !== operatorId) return
     setLoading(false)
+    setVersion(n => n + 1)
     if (Array.isArray(org.value?.results) && Array.isArray(plans.value?.results)) {
       const schools = org.value.results
       const grants = plans.value.results
@@ -200,7 +200,7 @@ function InstitutionConsole({ manage, back, plansOnly }) {
 
   return (
     <AdminShell
-      title={view === 'requests' ? 'Institution requests' : view === 'teachers' ? 'Teacher plans' : 'Institutions'}
+      title={view === 'requests' ? 'Institution requests' : view === 'teachers' ? 'Teacher plans' : selected?.institution.name || 'Institutions'}
       actions={view !== 'requests' && <div className="ops-refresh org-header">
         <button onClick={refresh} disabled={loading || busy}><RefreshCw size={15} /> Refresh</button>
         {manage === null && view === 'institutions' && <button aria-expanded={showOnboardingGuide} disabled={busy}
@@ -237,14 +237,14 @@ function InstitutionConsole({ manage, back, plansOnly }) {
             {error} <button className={quietButton} disabled={busy} onClick={refresh}>Retry</button>
           </div>}
           {view === 'institutions' && manage === null ?
-            <ProviderDirectory institutions revision={version} /> : loading ? <p role="status">Loading records…</p> :
+            <ProviderDirectory institutions revision={version} /> : loading && !(manage && recordsReady) ? <p role="status">Loading records…</p> :
             recordsReady && <>
             {partial && <p role="status">Only recent plans are shown.</p>}
             {view === 'institutions' ? selected ? <>
-              <Link className="portfolio-back" to={back + '&org=' + manage}>View classes →</Link>
               <InstitutionDetailPanel key={selected.institution.id}
                 institution={selected.institution} subscriptions={subscriptions}
-                busy={busy} onAction={runAction}/>
+                busy={busy || loading} onAction={runAction} health={selected.health}
+                revision={version} refresh={refresh} ClassDirectory={ClassDirectory}/>
             </> : <p role="alert">Institution unavailable</p> : <>
               <div className="request-tools">
                 <label><Search size={17} aria-hidden="true" />

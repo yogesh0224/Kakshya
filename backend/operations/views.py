@@ -18,7 +18,7 @@ from authenticate.email_verification import invalidate_email_challenge
 from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
 from teaching.models import ClassMemory, TeachingSession
 
-from .models import AdminAuditEvent, Institution, InstitutionAccessRequest, Subscription, SupportCase
+from .models import AdminAuditEvent, Institution, InstitutionAccessRequest, InstitutionMembership, Subscription, SupportCase
 from .provider_directory import directory, matching_classes
 from .services import record_admin_action
 from .support_views import serialize_support_case
@@ -900,6 +900,25 @@ class AdminClassListView(APIView):
             scope = {"id": str(key), "name": provider.name if org else str(provider)}
             queryset = (queryset.filter(organization_id=key) if org else
                         queryset.filter(organization_id=None, created_by_id=key))
+        if "member" in params or "unstaffed" in params:
+            if "org" not in params:
+                return Response({"detail": "Institution required."}, status=400)
+            if "member" in params:
+                try:
+                    member_id = UUID(params["member"])
+                except ValueError:
+                    return Response({"detail": "Invalid member."}, status=400)
+                member = InstitutionMembership.objects.filter(
+                    pk=member_id, institution_id=key, active=True, role__in=["student", "teacher"],
+                ).first()
+                if not member:
+                    return Response({"detail": "Member unavailable."}, status=404)
+                queryset = queryset.filter(memberships__role=member.role, memberships__user_id=member.user_id,
+                                           memberships__status="active")
+            if "unstaffed" in params:
+                assigned = ClassMembership.objects.filter(
+                    classroom_id=OuterRef("pk"), status="active", role="teacher")
+                queryset = queryset.filter(~Exists(assigned), operational_status="active")
         query = params.get("q", "").strip()
         if query:
             queryset = queryset.filter(matching_classes(query) | Q(institution__icontains=query)
