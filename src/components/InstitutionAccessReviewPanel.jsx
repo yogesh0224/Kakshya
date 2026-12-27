@@ -1,8 +1,9 @@
+import AdminInstitutionPicker from './AdminInstitutionPicker'
 import FeedbackToast from './FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  AlertCircle, ArrowRight, BadgeCheck, Check,
+  AlertCircle, BadgeCheck, Check,
   Phone, RefreshCw, Search, ShieldCheck, X,
 } from 'lucide-react'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
@@ -60,7 +61,7 @@ function ReviewDetail({ item, busy, onReview }) {
     <article className="min-w-0 overflow-hidden rounded-2xl border border-line bg-white shadow-panel"
       aria-labelledby="review-detail-heading">
       <header className="border-b border-line px-5 py-5 sm:px-6">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">Selected application</p>
+
         <h3 id="review-detail-heading" className="mt-1 text-[21px] font-semibold tracking-tight text-ink">
           {item.institution_name}
         </h3>
@@ -75,12 +76,10 @@ function ReviewDetail({ item, busy, onReview }) {
             <a href={'tel:' + item.contact_phone}
               className="font-semibold text-brand underline-offset-2 hover:underline">{item.contact_phone}</a>
           ) : (
-            <span className="text-[#475569]">Not provided on this earlier request</span>
+            <span className="text-[#475569]">Not provided</span>
           )}
         </div>
-        <p className="mt-2 text-[12px] leading-5 text-[#475569]">
-          Confirm the number and authority independently before approving.
-        </p>
+        
       </header>
       <div className="space-y-5 px-5 py-5 sm:px-6">
         <section aria-label="Applicant identity" className="rounded-xl bg-subtle p-4">
@@ -135,11 +134,9 @@ function ReviewDetail({ item, busy, onReview }) {
           <>
             <section className="border-t border-line pt-5" aria-labelledby="grant-title">
               <h4 id="grant-title" className="text-[15px] font-semibold text-ink">
-                1. Choose the proposed access
+                Proposed access
               </h4>
-              <p className="mt-1 text-[12px] text-muted">
-                The plan, seats and duration can be adjusted during review. Nothing is issued until approval.
-              </p>
+              
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <label className="text-[12px] font-semibold text-ink">Access type
                   <select className={input} value={plan} onChange={(event) => setPlan(event.target.value)}>
@@ -160,7 +157,7 @@ function ReviewDetail({ item, busy, onReview }) {
 
             <section className="border-t border-line pt-5" aria-labelledby="authority-title">
               <h4 id="authority-title" className="text-[15px] font-semibold text-ink">
-                2. Verify institutional authority
+                Authority verification
               </h4>
               <p className="mt-1 text-[12px] leading-5 text-muted">
                 Confirm the applicant with an independent school channel before issuing credentials
@@ -185,7 +182,7 @@ function ReviewDetail({ item, busy, onReview }) {
 
             <section className="border-t border-line pt-5" aria-labelledby="decision-title">
               <h4 id="decision-title" className="text-[15px] font-semibold text-ink">
-                3. Record the decision
+                Decision
               </h4>
               <p className="mt-1 text-[12px] leading-5 text-muted">
                 Approval creates the institution, assigns its owner and records a dated grant
@@ -211,7 +208,7 @@ function ReviewDetail({ item, busy, onReview }) {
   )
 }
 
-export default function InstitutionAccessReviewPanel({ onProcessed }) {
+export default function InstitutionAccessReviewPanel({ onProcessed, onBusy, onPending }) {
   const [operatorId, setOperatorId] = useState(() => getAuthSession()?.userId || '')
   const [records, setRecords] = useState([])
   const [filter, setFilter] = useState('pending')
@@ -226,36 +223,23 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
     setOperatorId(getAuthSession()?.userId || '')
   }), [])
 
-  async function reload(statusFilter = filter) {
-    const accountId = operatorId
-    if (!accountId) return
-    setLoading(true)
-    try {
-      const payload = await fetchAdminInstitutionAccessRequests(statusFilter)
-      if (getAuthSession()?.userId !== accountId) return
-      setRecords(Array.isArray(payload.results) ? payload.results : [])
-      setError('')
-    } catch (err) {
-      if (getAuthSession()?.userId === accountId) {
-        setError(err.message || 'Could not load institution applications.')
-      }
-    } finally {
-      if (getAuthSession()?.userId === accountId) setLoading(false)
-    }
-  }
+  const [revision, setRevision] = useState(0)
+  const [total, setTotal] = useState(0)
+  const reload = () => setRevision(value => value + 1)
 
   useEffect(() => {
     let active = true
     setRecords([])
     setSelectedId('')
     setError('')
-    setNotice('')
-    setBusy(false)
     setLoading(Boolean(operatorId))
     if (operatorId) {
       fetchAdminInstitutionAccessRequests(filter).then((payload) => {
         if (!active || getAuthSession()?.userId !== operatorId) return
-        setRecords(Array.isArray(payload.results) ? payload.results : [])
+        if (!Array.isArray(payload.results)) throw new Error('Could not verify requests.')
+        setRecords(payload.results)
+        setTotal(payload.count ?? payload.results.length)
+        if (filter === 'pending') onPending(payload.count ?? payload.results.length)
         setError('')
       }).catch((err) => {
         if (active && getAuthSession()?.userId === operatorId) {
@@ -266,7 +250,7 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
       })
     }
     return () => { active = false }
-  }, [filter, operatorId])
+  }, [filter, operatorId, revision, onPending])
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -280,6 +264,7 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
   async function decide(id, action, values) {
     const accountId = operatorId
     if (busy || !accountId || getAuthSession()?.userId !== accountId) return
+    onBusy(true)
     setBusy(true)
     setError('')
     setNotice('')
@@ -290,100 +275,60 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
       setNotice(action === 'approve'
         ? 'Institution and owner created, and a dated manual grant recorded. No payment was charged.'
         : 'The request was declined without issuing access.')
-      await reload(filter)
+      reload()
       if (getAuthSession()?.userId === accountId) await onProcessed?.()
     } catch (err) {
       if (getAuthSession()?.userId === accountId) {
         setError(err.message || 'Institution review could not be completed.')
       }
     } finally {
+      onBusy(false)
       if (getAuthSession()?.userId === accountId) setBusy(false)
     }
   }
 
   return (
     <section aria-label="Review institution access requests">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[12px] text-muted">
-          {loading ? 'Loading requests…' : error ? 'Could not verify requests' :
-            records.length + ' ' + (records.length === 1 ? 'request' : 'requests')}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <label className="sr-only" htmlFor="application-status">Review status</label>
-          <select id="application-status" aria-label="Filter request status" value={filter}
-            onChange={(e) => setFilter(e.target.value)} className={secondary + ' px-3'}>
-            <option value="pending">Awaiting review</option>
-            <option value="all">All requests</option>
-            <option value="approved">Approved</option>
-            <option value="declined">Declined</option>
-          </select>
-          <button type="button" onClick={() => reload()} className={secondary}
-            disabled={busy || loading} aria-label="Refresh institution requests">
-            <RefreshCw size={15}/>
-          </button>
-        </div>
+      <div className="request-tools">
+        <label><Search size={17} aria-hidden="true" />
+          <input type="search" aria-label="Find a request" value={query} disabled={busy}
+            onChange={event => setQuery(event.target.value)} placeholder="Search school or representative" />
+        </label>
+        <select aria-label="Filter request status" value={filter} disabled={busy}
+          onChange={event => { setFilter(event.target.value); setQuery(''); setLoading(true) }}>
+          <option value="pending">Awaiting review</option>
+          <option value="all">All requests</option>
+          <option value="approved">Approved</option>
+          <option value="declined">Declined</option>
+        </select>
+        <button onClick={reload} className={secondary} disabled={busy || loading}>
+          <RefreshCw size={15} /> Refresh
+        </button>
+        {!loading && !error && <span role="status">{visible.length} of {total}{total > records.length && ' · Partial results'}</span>}
       </div>
-      {error ? (
-        <p role="alert" className="mb-4 rounded-lg border border-danger/20 bg-danger-soft p-4 text-[12px] text-danger">
-          {error} <button type="button" onClick={() => reload()} className="ml-2 underline">Retry</button>
-        </p>
-      ) : null}
-      {notice ? <FeedbackToast message={notice} onDismiss={() => setNotice('')} /> : null}
-      {loading ? <p role="status" className="rounded-lg border border-line bg-white p-5 text-[12px] text-muted">Loading requests…</p> : null}
-      {!loading && !error && records.length === 0 ? (
-        <div className="rounded-xl border border-line bg-white px-6 py-10 text-center">
-          <ShieldCheck size={26} className="mx-auto text-brand"/>
-          <h2 className="mt-3 text-[16px] font-semibold text-ink">
-            {filter === 'pending' ? 'No requests waiting' : 'No requests in this category'}
-          </h2>
-          <p className="mx-auto mt-2 max-w-[460px] text-[12px] leading-6 text-muted">
-            A school representative submits a request from their Institutions workspace.
-            Once submitted, it appears here for your verification and decision.
-          </p>
+      {error && <div role="alert" className="org-guide">
+        {error} <button className={secondary} onClick={reload}>Retry</button>
+      </div>}
+      {notice && <FeedbackToast message={notice} onDismiss={() => setNotice('')} />}
+      {loading && <p className="request-empty" role="status">Loading requests…</p>}
+      {!loading && !error && records.length === 0 && <div className="request-empty" role="status">
+        {filter === 'pending' ? 'No requests waiting' : 'No requests in this category'}
+      </div>}
+      {!loading && !error && records.length > 0 && (selected ? (
+        <div className="org-split">
+          <AdminInstitutionPicker label="Requests" selectedId={selected.id} busy={busy}
+            onSelect={setSelectedId} rows={visible.map(item => ({
+              id: item.id, name: item.institution_name,
+              description: item.requester?.name || item.requester?.email || 'Representative',
+              status: item.status === 'pending' ? 'Needs review' : item.status,
+              attention: item.status === 'pending',
+            }))} />
+          <ReviewDetail key={selected.id} item={selected} busy={busy} onReview={decide}/>
         </div>
-      ) : null}
-      {!loading && !error && records.length > 0 ? (
-        <>
-          <label className="relative mb-4 block">
-            <Search size={16} className="pointer-events-none absolute left-3 top-3 text-muted"/>
-            <span className="sr-only">Find a request</span>
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-              className="focus-ring min-h-10 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-[13px]"
-              placeholder="Find a school or representative…"/>
-          </label>
-          {visible.length ? (
-            <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(250px,0.75fr)_minmax(0,1.4fr)]">
-              <div className="space-y-2" aria-label="Requests">
-                {visible.map((item) => (
-                  <button key={item.id} type="button" onClick={() => setSelectedId(item.id)}
-                    aria-pressed={selected?.id === item.id}
-                    className={'focus-ring flex w-full items-start justify-between rounded-xl border p-4 text-left ' +
-                      (selected?.id === item.id ? 'border-brand bg-brand-soft/40' :
-                        'border-line bg-white hover:border-brand/40')}>
-                    <span className="min-w-0">
-                      <span className="block truncate text-[14px] font-semibold text-ink">{item.institution_name}</span>
-                      <span className="mt-1 block truncate text-[12px] text-muted">
-                        {item.requester?.name || item.requester?.email || 'Representative'}
-                      </span>
-                      <span className="mt-2 block text-[12px] font-medium text-brand">
-                        {item.status === 'pending' ? 'Needs review' : item.status}
-                      </span>
-                    </span>
-                    <ArrowRight size={16} className="mt-1 shrink-0 text-brand"/>
-                  </button>
-                ))}
-              </div>
-              <ReviewDetail key={selected.id} item={selected} busy={busy} onReview={decide}/>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-line bg-white p-6">
-              <p className="text-[13px] font-semibold text-ink">No matching requests</p>
-              <button className="focus-ring mt-2 text-[12px] font-semibold text-brand underline"
-                type="button" onClick={() => setQuery('')}>Clear search</button>
-            </div>
-          )}
-        </>
-      ) : null}
+      ) : <div className="request-empty" role="status">
+        <p>No matching requests</p>
+        <button onClick={() => setQuery('')}>Clear search</button>
+      </div>)}
     </section>
   )
 }
