@@ -2,7 +2,7 @@ import FeedbackToast from './FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import EndTeachingSessionDialog from './EndTeachingSessionDialog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Maximize2, Minimize2, NotebookTabs } from 'lucide-react'
+import BoardSessionDock from './BoardSessionDock'
 import TeachingSurfaceSwitcher from './TeachingSurfaceSwitcher'
 import TeachingSaveIndicator from './TeachingSaveIndicator'
 import BoardTeacherResourceStage from './BoardTeacherResourceStage'
@@ -599,9 +599,8 @@ export default function SharedBoardTeachingDesk({
           inkSettings={inkSettings} dockTarget={dockTarget} boardOptions={boardOptions}
         />
       </div>}
-      <nav aria-label="Classroom board controls" className="board-session-dock shrink-0 border-t border-line bg-white px-3 py-1.5">
-        <div className="board-session-navigation flex min-w-0 items-center gap-1">
-          <TeachingSurfaceSwitcher compact touch
+      <BoardSessionDock
+        materialsPicker={<TeachingSurfaceSwitcher compact touch
             triggerRef={materialsButtonRef}
             emptyResourceMessage="No materials shared with this class."
             resources={materials} boards={sheets} mode={mode}
@@ -609,19 +608,14 @@ export default function SharedBoardTeachingDesk({
             onSelectResource={(id) => onMaterialEvent('select', id)}
             onSelectBoard={(id) => { setActiveId(id); setMode('whiteboard') }}
             disabled={!memoryReady}
-          />
-          <button type="button" className="board-nav-button" disabled={!memoryReady} aria-label="Whiteboard" title="Whiteboard" aria-pressed={mode === 'whiteboard'} onClick={() => setMode('whiteboard')}><NotebookTabs size={20}/><span>Whiteboard</span></button>
-        </div>
-        <div className="board-drawing-controls min-w-0" ref={setDockTarget}/>
-        <div className="board-session-actions flex shrink-0 items-center gap-1">
-          {mode === 'resource' && selectedResource?.visibility === 'present-only' && <span role="status" aria-label="Present only · not saved to Class Memory" title="Present only · not saved to Class Memory" className="board-present-only text-attention"><AlertTriangle size={17}/><span>Present only</span></span>}
-          <span className="board-save-status" title={elapsedLabel}><TeachingSaveIndicator state={visibleSaveState} compact/></span>
-
-          {presentationFocus ? <button type="button" className="board-nav-button board-fullscreen-direct" ref={focusExitButtonRef} aria-label="Exit presentation focus" onClick={exitPresentationFocus}><Minimize2 size={20}/><span className="sr-only">Exit focus</span></button>
-            : <button type="button" className="board-nav-button board-fullscreen-direct" aria-label="Enter presentation focus" onClick={enterPresentationFocus}><Maximize2 size={20}/><span className="sr-only">Full screen</span></button>}
-          <button type="button" className="focus-ring min-h-12 rounded-lg bg-danger-strong px-3 text-sm font-semibold text-white disabled:opacity-40" disabled={!canFinish} onClick={() => setEndOpen(true)} aria-label="Finish & hand over" title="Finish & hand over">Finish</button>
-        </div>
-      </nav>
+          />}
+        mode={mode} disabled={!memoryReady} onWhiteboard={() => setMode('whiteboard')}
+        setDockTarget={setDockTarget} presentOnly={boardOptions.presentOnly}
+        elapsedLabel={elapsedLabel} saveIndicator={<TeachingSaveIndicator state={visibleSaveState} compact/>}
+        presentationFocus={presentationFocus} focusExitButtonRef={focusExitButtonRef}
+        enterPresentationFocus={enterPresentationFocus} exitPresentationFocus={exitPresentationFocus}
+        canFinish={canFinish} onFinish={() => setEndOpen(true)} finishLabel="Finish & hand over"
+      />
     </div>
     {helpOpen && <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4" role="presentation">
       <section role="dialog" aria-modal="true" aria-labelledby="room-board-shortcuts" className="w-full max-w-[450px] rounded-xl bg-white p-6 shadow-xl">

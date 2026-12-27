@@ -1,6 +1,6 @@
+import '../styles/WorkspaceTasks.css'
 import { useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   Building2,
   CalendarDays,
   ChevronDown,
@@ -8,7 +8,7 @@ import {
   Database,
   Plus,
 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
 import { createClass } from '../lib/classroomsApi'
@@ -123,32 +123,18 @@ function CreateClassPage() {
 
   return (
     <WorkspaceShell>
-      <div className="app-page-enter mx-auto w-full max-w-[720px] px-4 ui-page sm:px-6">
-        <Link
-          to="/classes"
-          className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
-        >
-          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>Classes</span>
-        </Link>
-
-        <div className="mt-4">
-          <h1 className="ui-page-title text-ink">Create a class</h1>
-          <p className="mt-1 max-w-[620px] ui-body text-muted">
-            Give the class a name. You can invite learners, add materials, and prepare live sessions afterward.
-          </p>
-        </div>
-
+      <div className="app-page-enter ui-page workspace-task">
+        <h1 className="ui-page-title text-ink">Create a class</h1>
         <form
           onSubmit={handleSubmit}
-          className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6"
+          className="task-form mt-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6"
           noValidate
         >
           <div className="grid gap-4">
             <label className="block">
               <span className="ui-field-label">Class name *</span>
               <input
-                type="text"
+                type="text" required
                 value={name}
                 onChange={(event) => {
                   setName(event.target.value)
@@ -158,7 +144,6 @@ function CreateClassPage() {
                 aria-invalid={Boolean(error && !name.trim())}
                 className={'ui-control ui-control-lg focus-ring w-full placeholder:text-muted ' + (error && !name.trim() ? 'border-danger' : '')}
               />
-              <span className="ui-field-help">Use a name learners will recognize immediately.</span>
             </label>
 
             <label className="block">
@@ -181,12 +166,9 @@ function CreateClassPage() {
             type="button"
             onClick={() => setMoreOpen((value) => !value)}
             aria-expanded={moreOpen}
-            className="focus-ring mt-5 flex w-full items-center justify-between rounded-row border border-line bg-[#FBFCFE] px-4 py-3.5 text-left hover:bg-subtle"
+            className="task-toggle focus-ring mt-5 w-full border-t border-line pt-2 text-left ui-label text-ink"
           >
-            <span>
-              <span className="block ui-label text-ink">Optional setup</span>
-              <span className="mt-0.5 block ui-meta text-muted">Institution and a regular schedule</span>
-            </span>
+            <span>Institution and schedule <span className="font-normal text-muted">(optional)</span></span>
             <ChevronDown
               size={18}
               strokeWidth={1.8}
@@ -195,7 +177,7 @@ function CreateClassPage() {
           </button>
 
           {moreOpen ? (
-            <div className="app-panel-enter mt-4 border-t border-line pt-4">
+            <div className="task-fields mt-4">
               <label className="block">
                 <span className="ui-field-label">Institution</span>
                 <div className="relative">
@@ -260,10 +242,8 @@ function CreateClassPage() {
 
           {error ? <p role="alert" className="ui-field-error mt-4">{error}</p> : null}
 
-          <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="ui-meta text-muted">
-              A class code and invite link are created automatically.
-            </p>
+          {!moreOpen && schedulePartial && <p role="alert" className="ui-field-error">Complete or clear the schedule.</p>}
+          <div className="mt-4 border-t border-line pt-4 sm:flex sm:justify-end">
             <div className="flex gap-2 sm:shrink-0">
               <button
                 type="button"

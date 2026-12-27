@@ -28,6 +28,16 @@ const iconMap = {
   announcement: Bell,
 }
 
+function NotificationTime({ item }) {
+  const date = new Date(item.createdAt)
+  if (!item.createdAt || Number.isNaN(date.getTime())) return item.time
+  const now = new Date()
+  const options = date.toDateString() === now.toDateString()
+    ? { hour: 'numeric', minute: '2-digit' }
+    : { month: 'short', day: 'numeric', year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric' }
+  return <time dateTime={date.toISOString()} title={item.time}>{date.toLocaleString(undefined, options)}</time>
+}
+
 function NotificationsPage() {
   const navigate = useNavigate()
   const [filter, setFilter] = useState('all')
@@ -94,14 +104,8 @@ function NotificationsPage() {
   return (
     <WorkspaceShell>
       <div className="app-page-enter ui-container-reading ui-page">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="ui-page-title text-ink">Notifications</h1>
-            <p className="mt-1 ui-body text-muted">
-              Updates from your classes, live sessions, and shared materials.
-            </p>
-          </div>
-
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="ui-page-title text-ink">Notifications</h1>
           {unreadCount > 0 && <button
             type="button"
             onClick={markAll}
@@ -113,7 +117,7 @@ function NotificationsPage() {
           </button>}
         </div>
 
-        {loadState.status === 'loading' ? (
+        {loadState.status === 'loading' && items.length > 0 ? (
           <p role="status" className="mt-4 text-[12px] text-muted">Checking for updates…</p>
         ) : null}
         {loadState.error || actionError ? (
@@ -124,11 +128,7 @@ function NotificationsPage() {
           </div>
         ) : null}
         <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-          <div className="flex min-h-[58px] flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="ui-panel-title text-ink">Updates</h2>
-            </div>
-
+          <div className="border-b border-line px-4 py-2">
             <div className="inline-flex w-fit rounded-[10px] bg-subtle p-1" role="group" aria-label="Notification filter">
               {[
                 ['all', 'All', items.length],
@@ -164,7 +164,7 @@ function NotificationsPage() {
                     onClick={() => { void openNotification(item) }}
                     disabled={busy}
                     className={
-                      'app-row-interactive focus-ring group grid w-full gap-3 px-4 py-4 text-left transition-colors sm:grid-cols-[auto_minmax(0,1fr)_110px_20px] sm:items-center ' +
+                      'app-row-interactive focus-ring group grid grid-cols-[auto_minmax(0,1fr)] w-full gap-x-3 gap-y-1 px-4 py-4 text-left transition-colors sm:grid-cols-[auto_minmax(0,1fr)_auto_16px] sm:items-center ' +
                       (item.unread
                         ? live
                           ? 'bg-success-soft/25 hover:bg-success-soft/45'
@@ -185,7 +185,7 @@ function NotificationsPage() {
 
                     <span className="min-w-0">
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-[13.5px] font-semibold text-ink group-hover:text-brand">
+                        <span className="[overflow-wrap:anywhere] text-sm font-semibold text-ink group-hover:text-brand">
                           {item.title}
                         </span>
                         {live ? (
@@ -195,12 +195,12 @@ function NotificationsPage() {
                           </span>
                         ) : null}
                       </span>
-                      <span className="mt-0.5 block truncate ui-meta text-muted">{item.detail}</span>
+                      <span className="mt-0.5 block [overflow-wrap:anywhere] ui-meta text-muted">{item.detail}</span>
                     </span>
 
-                    <span className="ml-[52px] flex items-center gap-2 ui-meta text-muted sm:ml-0 sm:justify-end">
+                    <span className="col-start-2 flex items-center gap-2 whitespace-nowrap tabular-nums ui-meta text-muted sm:col-start-auto">
                       {item.unread ? <span className="h-2 w-2 rounded-full bg-brand" aria-label="Unread" /> : null}
-                      {item.time}
+                      <NotificationTime item={item} />
                     </span>
 
                     <ChevronRight
@@ -221,19 +221,9 @@ function NotificationsPage() {
               <p className="mt-2 text-[12px] text-muted">Check your connection, then retry above. We cannot confirm whether you have new notifications.</p>
             </div>
           ) : (
-            <div className="px-5 py-11 text-center">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-success-soft text-success">
-                <CheckCheck size={22} strokeWidth={1.8} aria-hidden="true" />
-              </span>
-              <h2 className="mt-3 ui-panel-title text-ink">
-                {filter === 'unread' ? 'You’re all caught up' : 'No notifications yet'}
-              </h2>
-              <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
-                {filter === 'unread'
-                  ? 'New updates that need your attention will appear here.'
-                  : 'Class, live-session, and material updates will appear here.'}
-              </p>
-            </div>
+            <p role="status" className="px-5 py-10 text-center text-sm text-muted">
+              {filter === 'unread' ? 'No unread notifications' : 'No notifications yet'}
+            </p>
           )}
         </section>
       </div>
