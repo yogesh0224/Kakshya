@@ -1,4 +1,5 @@
 """Untrusted classroom document boundaries: uploads and legacy previews."""
+import base64
 import io
 import struct
 import zipfile
@@ -27,6 +28,49 @@ def small_pptx(*, extra=None):
     return output.getvalue()
 
 
+# Real 3-by-2 images generated offline; no runtime image dependency.
+JPEG_BASELINE = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a"
+    "HBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIy"
+    "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAMDASIA"
+    "AhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQA"
+    "AAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3"
+    "ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWm"
+    "p6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEA"
+    "AwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSEx"
+    "BhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElK"
+    "U1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3"
+    "uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDxWiii"
+    "tzE//9k="
+)
+
+JPEG_PROGRESSIVE = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a"
+    "HBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIy"
+    "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wgARCAACAAMDASIA"
+    "AhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUAQEAAAAAAAAAAAAAAAAAAAAC/9oADAMB"
+    "AAIQAxAAAAGKDH//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAEFAn//xAAUEQEAAAAAAAAA"
+    "AAAAAAAAAAAA/9oACAEDAQE/AX//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/AX//xAAU"
+    "EAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAY/An//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEB"
+    "AAE/IX//2gAMAwEAAgADAAAAEAv/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/EH//xAAU"
+    "EQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/EH//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEB"
+    "AAE/EH//2Q=="
+)
+
+WEBP_LOSSY = base64.b64decode(
+    "UklGRi4AAABXRUJQVlA4ICIAAABwAQCdASoDAAIAAUAmJZQCdAFAAAD++/8nWk0i8c3g4jAA"
+)
+
+WEBP_LOSSLESS = base64.b64decode(
+    "UklGRh4AAABXRUJQVlA4TBEAAAAvAkAAAAdQjDKUpP+BiOh/AAA="
+)
+
+WEBP_ALPHA = base64.b64decode(
+    "UklGRlAAAABXRUJQVlA4WAoAAAAQAAAAAgAAAQAAQUxQSAcAAAAAf39/f39/AFZQOCAiAAAAcAEA"
+    "nQEqAwACAAFAJiWUAnQBQAAA/vv/J1pNIvHN4OIwAA=="
+)
+
+
 def png_chunk(kind, data):
     return (struct.pack(">I", len(data)) + kind + data
             + struct.pack(">I", zlib.crc32(kind + data)))
@@ -43,6 +87,32 @@ def png_header(width=1, height=1, depth=8, color=6, compression=0,
 def tiny_png():
     return (png_header() + png_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\xff"))
             + png_chunk(b"IEND", b""))
+
+
+def jpeg_header(width=3, height=2):
+    frame = struct.pack(">BHHB", 8, height, width, 1) + b"\x01\x11\x00"
+    scan = b"\x01\x01\x00\x00\x3f\x00"
+    return (b"\xff\xd8\xff\xc0" + struct.pack(">H", len(frame) + 2) + frame
+            + b"\xff\xda" + struct.pack(">H", len(scan) + 2) + scan)
+
+
+def webp_chunk(kind, data):
+    return kind + struct.pack("<I", len(data)) + data + b"\x00" * (len(data) % 2)
+
+
+def webp_container(*chunks):
+    data = b"WEBP" + b"".join(chunks)
+    return b"RIFF" + struct.pack("<I", len(data)) + data
+
+
+def webp_canvas(width, height, flags=0):
+    return webp_chunk(b"VP8X", bytes([flags, 0, 0, 0])
+                      + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little"))
+
+
+def webp_lossless_header(width, height):
+    bits = (width - 1) | ((height - 1) << 14)
+    return webp_chunk(b"VP8L", b"\x2f" + bits.to_bytes(4, "little"))
 
 
 def upload(filename, content):
@@ -71,10 +141,66 @@ class ClassroomFileSafetyTests(SimpleTestCase):
         self.assertEqual(document.tell(), 0)
         self.assertTrue(upload("lesson.pdf", b"%PDF-1.4 fixture").is_valid())
 
-    def test_accepts_image_signatures(self):
-        self.assertTrue(upload("photo.png", tiny_png()).is_valid())
-        self.assertTrue(upload("photo.jpg", b"\xff\xd8\xff" + b"x" * 20).is_valid())
-        self.assertTrue(upload("photo.webp", b"RIFF" + b"x" * 4 + b"WEBP" + b"x" * 20).is_valid())
+    def test_accepts_real_image_headers(self):
+        for filename, content in (
+            ("photo.png", tiny_png()),
+            ("photo.jpg", JPEG_BASELINE),
+            ("photo.jpeg", JPEG_PROGRESSIVE),
+            ("photo.webp", WEBP_LOSSY),
+            ("photo.webp", WEBP_LOSSLESS),
+            ("photo.webp", WEBP_ALPHA),
+        ):
+            with self.subTest(filename=filename, size=len(content)):
+                self.assertTrue(upload(filename, content).is_valid())
+                document = SimpleUploadedFile(filename, content)
+                validate_uploaded_asset(document, "." + filename.rsplit(".", 1)[1])
+                self.assertEqual(document.read(), content)
+
+    def test_jpeg_rejects_invalid_headers_and_excessive_dimensions(self):
+        for content in (
+            b"\xff\xd8\xff" + b"x" * 20,
+            JPEG_BASELINE[:10],
+            jpeg_header(width=0),
+            jpeg_header(height=0),
+            jpeg_header(width=16385),
+            jpeg_header(width=8000, height=8000),
+            jpeg_header()[:-1],
+            b"\xff\xd8" + b"\xff\xe1\x00\x02" * 1024 + jpeg_header()[2:],
+            b"\xff\xd8" + (b"\xff\xe1\xff\xff" + b"x" * 65533) * 33
+            + jpeg_header()[2:],
+        ):
+            with self.subTest(size=len(content)):
+                serializer = upload("unsafe.jpg", content)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("file", serializer.errors)
+                document = SimpleUploadedFile("unsafe.jpeg", content)
+                with self.assertRaises(ValueError):
+                    validate_uploaded_asset(document, ".jpeg")
+                self.assertEqual(document.tell(), 0)
+
+    def test_webp_rejects_invalid_headers_excessive_dimensions_and_animation(self):
+        for content in (
+            b"RIFF" + b"x" * 4 + b"WEBP" + b"x" * 20,
+            WEBP_LOSSY[:-1],
+            WEBP_LOSSY + b"xx",
+            webp_container(webp_lossless_header(8000, 8000)),
+            webp_container(webp_canvas(16385, 1), webp_lossless_header(3, 2)),
+            webp_container(webp_canvas(4, 2), webp_lossless_header(3, 2)),
+            webp_container(webp_canvas(3, 2, flags=2), webp_lossless_header(3, 2)),
+            webp_container(webp_canvas(3, 2), webp_chunk(b"ANMF", b"")),
+            webp_container(webp_lossless_header(3, 2), webp_lossless_header(3, 2)),
+            webp_container(webp_chunk(b"VP8L", b"\x2f\x00\x00\x00\x20")),
+            webp_container(webp_chunk(b"VP8 ", b"\x00" * 10)),
+            webp_container(webp_lossless_header(3, 2), *[webp_chunk(b"TEST", b"")] * 1024),
+        ):
+            with self.subTest(size=len(content)):
+                serializer = upload("unsafe.webp", content)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("file", serializer.errors)
+                document = SimpleUploadedFile("unsafe.webp", content)
+                with self.assertRaises(ValueError):
+                    validate_uploaded_asset(document, ".webp")
+                self.assertEqual(document.tell(), 0)
 
     def test_png_rejects_invalid_or_excessive_headers(self):
         for content in (

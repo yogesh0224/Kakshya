@@ -18,8 +18,10 @@ from django.conf import settings
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 PPTX_MEDIA_SUFFIXES = IMAGE_SUFFIXES
-MAX_PNG_DIMENSION = 16384
-MAX_PNG_PIXELS = 40_000_000
+MAX_IMAGE_DIMENSION = 16384
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_JPEG_HEADER_BYTES = 2 * 1024 * 1024
+MAX_IMAGE_HEADER_SEGMENTS = 1024
 
 
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -105,6 +107,12 @@ def image_signature_matches(magic, suffix):
     return False
 
 
+def _validate_image_dimensions(width, height, kind):
+    if (not 0 < width <= MAX_IMAGE_DIMENSION or not 0 < height <= MAX_IMAGE_DIMENSION
+            or width * height > MAX_IMAGE_PIXELS):
+        raise ValueError(f"Uploaded {kind} exceeds the permitted image dimensions.")
+
+
 def _validate_png_header(header):
     """Check the fixed IHDR without decoding untrusted compressed pixels."""
     if (len(header) != 33 or not image_signature_matches(header, ".png")
@@ -120,9 +128,125 @@ def _validate_png_header(header):
     if (depth not in valid_depths.get(color, ()) or compression != 0
             or filtering != 0 or interlace not in (0, 1)):
         raise ValueError("Uploaded PNG has unsupported image header fields.")
-    if (not 0 < width <= MAX_PNG_DIMENSION or not 0 < height <= MAX_PNG_DIMENSION
-            or width * height > MAX_PNG_PIXELS):
-        raise ValueError("Uploaded PNG exceeds the permitted image dimensions.")
+    _validate_image_dimensions(width, height, "PNG")
+
+
+def _validate_jpeg_header(upload):
+    """Walk bounded marker segments up to the first scan, without decoding pixels."""
+    error = "Uploaded JPEG has an invalid or unsupported image header."
+
+    def read_exact(size):
+        if upload.tell() + size > MAX_JPEG_HEADER_BYTES:
+            raise ValueError("Uploaded JPEG exceeds the header size limit.")
+        data = upload.read(size)
+        if len(data) != size:
+            raise ValueError(error)
+        return data
+
+    if read_exact(2) != b"\xff\xd8":
+        raise ValueError(error)
+    frame_components = None
+    for _ in range(MAX_IMAGE_HEADER_SEGMENTS):
+        if read_exact(1) != b"\xff":
+            raise ValueError(error)
+        marker = read_exact(1)[0]
+        while marker == 0xff:
+            marker = read_exact(1)[0]
+        # No restart, stuffed byte, SOI or EOI is valid before the first scan.
+        if marker in (0x00, 0x01, *range(0xd0, 0xda)):
+            raise ValueError(error)
+        length = int.from_bytes(read_exact(2), "big")
+        if length < 2:
+            raise ValueError(error)
+        payload = read_exact(length - 2)
+        if marker in (0xc0, 0xc1, 0xc2):
+            if frame_components is not None or len(payload) < 6:
+                raise ValueError(error)
+            precision, height, width, components = struct.unpack(">BHHB", payload[:6])
+            if precision != 8 or components not in (1, 3, 4) or len(payload) != 6 + 3 * components:
+                raise ValueError(error)
+            _validate_image_dimensions(width, height, "JPEG")
+            frame_components = {payload[6 + 3 * i] for i in range(components)}
+            if len(frame_components) != components:
+                raise ValueError(error)
+        elif marker == 0xda:
+            if not frame_components or not payload:
+                raise ValueError(error)
+            count = payload[0]
+            if not 1 <= count <= len(frame_components) or len(payload) != 4 + 2 * count:
+                raise ValueError(error)
+            selected = {payload[1 + 2 * i] for i in range(count)}
+            if len(selected) != count or not selected <= frame_components:
+                raise ValueError(error)
+            return
+        elif marker not in (0xc4, 0xdb, 0xdd, 0xfe, *range(0xe0, 0xf0)):
+            # Other frame coding processes, hierarchical JPEG and deferred
+            # dimensions are outside the supported classroom image profile.
+            raise ValueError(error)
+    raise ValueError("Uploaded JPEG exceeds the header segment limit.")
+
+
+def _validate_webp_header(upload):
+    """Check RIFF chunk bounds and static image dimensions without decoding."""
+    error = "Uploaded WebP has an invalid or unsupported image header."
+    upload.seek(0, 2)
+    total = upload.tell()
+    upload.seek(0)
+    header = upload.read(12)
+    if (len(header) != 12 or not image_signature_matches(header, ".webp")
+            or int.from_bytes(header[4:8], "little") + 8 != total or total % 2):
+        raise ValueError(error)
+    canvas = image = None
+    for index in range(MAX_IMAGE_HEADER_SEGMENTS):
+        if upload.tell() == total:
+            if image is not None and (canvas is None or canvas == image):
+                return
+            raise ValueError(error)
+        chunk = upload.read(8)
+        if len(chunk) != 8:
+            raise ValueError(error)
+        kind, size = struct.unpack("<4sI", chunk)
+        start = upload.tell()
+        end = start + size + (size % 2)
+        if end > total or (index == 0 and kind not in (b"VP8X", b"VP8 ", b"VP8L")):
+            raise ValueError(error)
+        if kind == b"VP8X":
+            if index != 0 or size != 10:
+                raise ValueError(error)
+            data = upload.read(10)
+            if data[0] & 0xc1 or data[1:4] != b"\x00" * 3:
+                raise ValueError(error)
+            if data[0] & 0x02:
+                raise ValueError("Animated WebP uploads are unsupported. Use a static image.")
+            canvas = (int.from_bytes(data[4:7], "little") + 1,
+                      int.from_bytes(data[7:10], "little") + 1)
+            _validate_image_dimensions(*canvas, "WebP")
+        elif kind in (b"ANIM", b"ANMF"):
+            raise ValueError("Animated WebP uploads are unsupported. Use a static image.")
+        elif kind in (b"VP8 ", b"VP8L"):
+            if image is not None:
+                raise ValueError(error)
+            if kind == b"VP8 ":
+                data = upload.read(min(size, 10))
+                if len(data) != 10 or data[0] & 1 or data[3:6] != b"\x9d\x01\x2a":
+                    raise ValueError(error)
+                width, height = struct.unpack("<HH", data[6:10])
+                image = (width & 0x3fff, height & 0x3fff)
+            else:
+                data = upload.read(min(size, 5))
+                if len(data) != 5 or data[0] != 0x2f:
+                    raise ValueError(error)
+                bits = int.from_bytes(data[1:5], "little")
+                if bits >> 29:
+                    raise ValueError(error)
+                image = ((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)
+            _validate_image_dimensions(*image, "WebP")
+        if size % 2:
+            upload.seek(end - 1)
+            if upload.read(1) != b"\x00":
+                raise ValueError(error)
+        upload.seek(end)
+    raise ValueError("Uploaded WebP exceeds the header chunk limit.")
 
 
 def safe_upload_filename(name):
@@ -268,8 +392,12 @@ def validate_uploaded_asset(upload, suffix):
         elif suffix == ".png":
             _validate_png_header(upload.read(33))
             valid = True
-        elif suffix in IMAGE_SUFFIXES - {".gif"}:
-            valid = image_signature_matches(magic, suffix)
+        elif suffix in (".jpg", ".jpeg"):
+            _validate_jpeg_header(upload)
+            valid = True
+        elif suffix == ".webp":
+            _validate_webp_header(upload)
+            valid = True
         elif suffix == ".pptx":
             # Reject self-extracting/polyglot files prepended to a ZIP archive.
             valid = magic.startswith(b"PK\x03\x04") and zipfile.is_zipfile(upload)
