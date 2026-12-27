@@ -4694,7 +4694,13 @@ test('Security settings use authenticated server APIs and preserve failed logout
   assert.match(component, /if \(!response\.ok\) throw new Error/)
   assert.match(component, /clearAuthenticatedSession\(\)/)
   assert.match(api, /'\/api\/auth\/change-password\/'/)
-  assert.match(backend, /check_password\(new_password\)/)
+  const change = backend.split('class ChangePasswordView(')[1].split('\nclass ')[0]
+  assert.match(change, /if not request\.user\.check_password\(current_password\):\s+return Response\(/)
+  assert.match(change, /if current_password == new_password:\s+return Response\([\s\S]*?status=status\.HTTP_400_BAD_REQUEST/)
+  const verify = change.indexOf('if not request.user.check_password(current_password)')
+  const reuse = change.indexOf('if current_password == new_password')
+  const validate = change.indexOf('validate_password(new_password, user=request.user)')
+  assert.ok(verify >= 0 && verify < reuse && reuse < validate && validate < change.indexOf('request.user.set_password(new_password)'))
 })
 
 test('stored Nepali preferences do not enable a retired language setting', () => {
