@@ -151,3 +151,33 @@ test('proxy preserves only verified inline PDF framing on material paths', async
     }
   } finally { globalThis.fetch = originalFetch }
 })
+
+
+test('static content keeps low-risk enforced rules separate from the candidate CSP', () => {
+  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8')
+  const enforced = headers.match(/^\s*Content-Security-Policy: (.+)$/m)?.[1]
+  const candidate = headers.match(/^\s*Content-Security-Policy-Report-Only: (.+)$/m)?.[1]
+  assert.ok(enforced)
+  assert.ok(candidate)
+  assert.match(enforced, /frame-ancestors 'none'/)
+  assert.match(enforced, /base-uri 'self'/)
+  assert.match(enforced, /object-src 'none'/)
+  assert.match(enforced, /form-action 'self'/)
+  const directives = Object.fromEntries(candidate.split(';').map(value => {
+    const [name, ...sources] = value.trim().split(/\s+/)
+    return [name, sources]
+  }))
+  for (const key of ['default-src', 'script-src', 'connect-src', 'form-action', 'base-uri']) {
+    assert.deepEqual(directives[key], ["'self'"], key)
+  }
+  for (const key of ['object-src', 'frame-src', 'frame-ancestors']) {
+    assert.deepEqual(directives[key], ["'none'"], key)
+  }
+  assert.deepEqual(directives['worker-src'], ["'self'", 'blob:'])
+  assert.deepEqual(directives['style-src'], ["'self'", "'unsafe-inline'"])
+  assert.doesNotMatch(directives['script-src'].join(' '), /unsafe-inline|unsafe-eval|\*/)
+  assert.doesNotMatch(candidate, /report-uri|report-to/, 'No collection endpoint configured')
+  const config = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8')
+  assert.match(config, /process\.env\.KAKSHYA_CSP_VERIFY !== '1'/)
+  assert.match(config, /preview: \{ headers: cspVerificationHeaders\(\) \}/)
+})
