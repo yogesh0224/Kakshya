@@ -537,11 +537,11 @@ export default function ClassBoardPage() {
         nextRenewalAtRef.current = 0
         return refresh({ expectedRoomId })
       }}/>
-      <details className="entry-alternate">
+      {!connectionRecovery && <details className="entry-alternate">
         <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use a room setup code</summary>
         <form onSubmit={pairBoard} className="mt-4 space-y-4">
           <label className="block">
-            <span className="sr-only">Room setup code</span>
+            <span className="block">Room setup code</span>
             <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
               className={field + ' font-mono'}
               value={pairingCode} onChange={(event) => {
@@ -553,7 +553,7 @@ export default function ClassBoardPage() {
             {busy === 'pair' ? 'Connecting…' : 'Connect board'}
           </button>
         </form>
-      </details>
+      </details>}
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
       {!connectionBusy && !connectionRecovery && !busy &&
         <p className="entry-return"><Link to="/board">Personal board</Link></p>}

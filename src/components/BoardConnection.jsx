@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import '../styles/BoardPairing.css'
 import { QRCodeSVG } from 'qrcode.react'
 import { boardPairApprovalUrl, verifiedBoardConnectionReceipt, verifiedBoardEnrollmentRequest, verifiedBoardEnrollmentStatus } from '../lib/boardPairApproval'
 import { readBoardEnrollmentMarker, writeBoardEnrollmentMarker, clearBoardEnrollmentMarker } from '../lib/boardEnrollmentRecovery'
@@ -126,7 +127,10 @@ export default function BoardConnection({ compact = false, onPaired, onBusy, onR
       }
     } finally { lock.current = false; setBusy(false); onBusy(false) }
   }
-  return <section aria-label="Connect using a short code" className="mt-6 space-y-4">
+  const qr = qrUrl && <div className="pair-qr">
+    <QRCodeSVG value={qrUrl} size={184} level="M" title="Scan to approve this board" />
+  </div>
+  return <section aria-label="Connect using a short code" className="board-pairing mt-6 space-y-4">
     {!request || (seconds <= 0 && !uncertain) ? <>
       {!compact && <p className="text-[14px] text-muted">Generate a connection code, then ask your school administrator to scan the QR or enter the six digits manually.</p>}
       <button type="button" className={primary} disabled={busy || disabled} onClick={start}>{busy ? 'Generating…' : request ? 'Generate new code' : 'Get connection code'}</button>
@@ -144,20 +148,26 @@ export default function BoardConnection({ compact = false, onPaired, onBusy, onR
       <button type="button" className={primary} disabled={busy || disabled || (!uncertain && clock - verifiedAt > 10000)} onClick={confirm}>{busy ? 'Connecting…' : uncertain ? (seconds > 0 ? 'Retry same connection' : 'Check room connection') : 'Confirm and connect'}</button>
       {!uncertain && <button type="button" className={secondary + ' mt-2 w-full'} disabled={busy} onClick={reset}>Wrong room? Start again</button>}
       {uncertain && <p role="status" className="mt-2 text-[12px] text-muted">{seconds > 0 ? 'Retry available for ' + seconds + ' seconds.' : 'Original request expired. Ask the coordinator to review the room, then reload for connection recovery.'}</p>}
-    </div> : <div className="rounded-xl border border-line bg-subtle p-5 text-center">
-      {qrUrl && <div className="mb-4">
-        <div className="mx-auto w-fit rounded-xl bg-white p-3"><QRCodeSVG value={qrUrl} size={184} level="M" title="Scan to approve this board"/></div>
-        {!compact && <p className="mt-2 text-[13px] font-medium text-ink">Scan at the same site, then enter these six digits.</p>}
-      </div>}
-      {(qrPolicy.notice || !qrUrl) && <p role="status" className="mb-3 text-[12px] text-muted">
-        {qrPolicy.notice || 'QR unavailable. Ask the administrator to enter the six-digit code manually.'}
-      </p>}
-      <p className="text-[13px] font-semibold text-muted">Board connection code</p>
-      <p className="my-3 font-mono text-4xl font-bold tracking-widest text-ink">{request.code.slice(0,3)} {request.code.slice(3)}</p>
-      <p className="text-[13px] text-muted">Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</p>
-      <p role="status" className="mt-3 font-semibold text-ink">Waiting for administrator approval</p>
-      {!compact && <p className="mt-2 text-[13px] text-muted">Institutions → Classrooms → Rooms &amp; boards → Connect board</p>}
-      <button type="button" className={secondary + ' mt-4'} disabled={busy} onClick={reset}>Cancel request</button>
+    </div> : <div className="pair-waiting">
+      {qrUrl && !qrPolicy.notice && qr}
+      <p className="pair-caption">Board connection code</p>
+      <p className="pair-code">{request.code.slice(0,3)} {request.code.slice(3)}</p>
+      <p role="timer" className="pair-expiry" data-urgent={seconds <= 30}>
+        Expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      </p>
+      <p role="status" className="pair-status">Waiting for administrator approval</p>
+      {qrUrl && qrPolicy.notice && (
+        <details className="pair-local">
+          <summary>Show QR for this device only</summary>
+          {qr}
+          <p>A phone cannot reach this local address.</p>
+        </details>
+      )}
+      {!qrUrl && <p className="pair-caption">{qrPolicy.notice || 'QR unavailable. Use the six-digit code.'}</p>}
+      {!compact && <p className="pair-caption">Institutions → Classrooms → Rooms &amp; boards → Connect board</p>}
+      <button type="button" className="pair-cancel" disabled={busy} onClick={reset}>
+        {busy ? 'Cancelling…' : 'Cancel request'}
+      </button>
     </div>}
     {error && <p role="alert" className="rounded-lg bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
   </section>

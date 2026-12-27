@@ -1,0 +1,63 @@
+.entry-card:has(.board-pairing) h1 { text-align: center; }
+.board-pairing .pair-waiting { text-align: center; }
+.pair-qr {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 12px;
+  background: white;
+  padding: 16px;
+}
+.pair-qr svg { max-width: 100%; height: auto; }
+.pair-caption, .pair-expiry, .pair-local p { font-size: 14px; color: var(--ui-muted); line-height: 1.5; }
+.pair-code {
+  font: 600 clamp(30px, 9vw, 44px)/1.25 var(--ui-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .05em;
+  margin-block: 6px;
+  white-space: nowrap;
+}
+.pair-expiry { font-variant-numeric: tabular-nums; }
+.pair-expiry[data-urgent="true"] { color: #9a4404; font-weight: 600; }
+.pair-status { margin: 20px 0 8px; font-weight: 600; font-size: 15px; }
+.pair-local summary, .pair-cancel, .entry-card:has(.board-pairing) .entry-alternate summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-brand);
+}
+.pair-local summary::after, .entry-card:has(.board-pairing) .entry-alternate summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.pair-local[open] summary::after, .entry-card:has(.board-pairing) .entry-alternate[open] summary::after { transform: rotate(225deg); }
+.pair-cancel {
+  margin: 12px auto 0;
+  width: 100%;
+  border: 1px solid var(--ui-line);
+  color: var(--ui-ink);
+  border-radius: 9px;
+}
+.pair-cancel:disabled { opacity: .6; cursor: progress; }
+.pair-cancel:enabled:hover { background: var(--ui-subtle); }
+@keyframes pair-state {
+  from { opacity: .55; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .entry-card:has(.board-pairing) summary::after {
+    transition: transform 180ms cubic-bezier(.22,.8,.2,1);
+  }
+  html:not([data-reduced-motion="true"]) :is(.pair-status,.board-pairing > div:not(.pair-waiting),.board-pairing + details[open] form) {
+    animation: pair-state 180ms cubic-bezier(.22,.8,.2,1);
+  }
+}
