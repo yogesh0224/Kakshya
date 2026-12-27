@@ -1,0 +1,71 @@
+.auth-page:has(.verification-entry) { justify-content: safe center; }
+.auth-surface.verification-entry {
+  max-width: 440px;
+  box-shadow: 0 5px 20px rgb(13 23 48 / .045);
+  animation: none;
+}
+.verification-entry h1 { font-size: 26px; letter-spacing: -.032em; line-height: 1.25; }
+.verification-entry .auth-content { animation: none; opacity: 1; margin-top: 14px; }
+.verification-entry :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--ui-brand);
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+.verification-label, .verification-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  flex-wrap: wrap;
+}
+.verification-label { min-height: 40px; }
+.verification-label label, .verification-note { font-size: 14px; color: var(--ui-muted); }
+.verification-address { overflow-wrap: anywhere; font-weight: 600; font-size: 16px; line-height: 1.5; }
+.verification-label [aria-expanded="true"] svg { transform: rotate(180deg); }
+#verification-email {
+  background: white;
+  border: 1px solid #c7d1df;
+  border-radius: 9px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  font-size: 16px;
+}
+#verification-email:focus { outline: none; border-color: var(--ui-brand); box-shadow: 0 0 0 3px #155eef1c; }
+.verification-note { margin-top: 10px; line-height: 1.5; }
+.verification-entry [role="alert"] { color: #b42318; font-size: 14px; margin-top: 8px; }
+.verification-entry .verification-send {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 22px;
+  background: var(--ui-brand);
+  color: white;
+  border-radius: 9px;
+  font-size: 15px;
+}
+.verification-entry button:disabled { opacity: .6; cursor: not-allowed; }
+.verification-links { margin: 12px 0 -8px; }
+.verification-entry :is(a,button):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: 3px; }
+@media (hover:hover) {
+  .verification-entry .verification-send:enabled:hover { background: #104bc7; }
+  .verification-links a:hover, .verification-label button:hover { text-decoration: underline; }
+}
+@keyframes verification-edit {
+  from { opacity: .6; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .verification-entry :is(button,svg,input) {
+    transition: transform 150ms cubic-bezier(.22,.8,.2,1), background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+  html:not([data-reduced-motion="true"]) .verification-send:enabled:active { transform: scale(.988); }
+  html:not([data-reduced-motion="true"]) #verification-resend-panel:not([hidden]) {
+    animation: verification-edit 180ms cubic-bezier(.22,.8,.2,1);
+  }
+}

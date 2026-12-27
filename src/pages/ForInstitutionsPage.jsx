@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Monitor, UsersRound } from 'lucide-react'
+import { ChevronDown, ArrowRight, BookOpen, Monitor, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
@@ -89,10 +89,8 @@ export default function ForInstitutionsPage() {
             <BrandMark />
           </Link>
           <nav className="institution-public-header-nav" aria-label="For Institutions navigation">
-            <Link to="/" className="institution-public-home focus-ring">
-              <ArrowLeft size={16} aria-hidden="true" /> Home
-            </Link>
-            <Link to={signedIn ? '/app' : '/auth/login'} className="institution-public-signin focus-ring">
+            {!signedIn && <Link to="/auth/register" state={{ from: '/institutions' }}>Create an account</Link>}
+            <Link to={signedIn ? '/app' : '/auth/login'} state={signedIn ? undefined : { from: '/institutions' }} className="institution-public-signin focus-ring">
               {signedIn ? 'My workspace' : 'Sign in'}
             </Link>
           </nav>
@@ -105,38 +103,40 @@ export default function ForInstitutionsPage() {
             <h1>{navigation.staff ? 'Institution workspace'
               : navigation.invitations ? 'Institution invitation'
               : navigation.activeRequest ? 'Institution access request'
-              : 'Kakshya for institutions'}</h1>
+              : <>Kakshya for <span>institutions</span></>}</h1>
             <p className="institution-public-lede">
               {navigation.invitations && !navigation.staff ? 'You’ve been invited to join an institution on Kakshya.'
                 : navigation.activeRequest && !navigation.staff ? 'View your request details and review status.'
-                : 'Manage classes, teachers and classroom schedules in one workspace.'}
+                : 'Organize teachers, classes and room schedules in one workspace.'}
             </p>
             <div className="institution-public-actions">
               <Link to="/institutions" className="institution-public-primary">
                 {destinationLabel} <ArrowRight size={18} aria-hidden="true" />
               </Link>
-              {!signedIn && <Link to="/auth/register" state={{ from: '/institutions' }}>Create an account</Link>}
             </div>
           </div>
-
-          {newApplicant ? (
-            <aside className="institution-public-process" aria-labelledby="institution-process-heading">
-              <h2 id="institution-process-heading">A clear way to begin</h2>
-              <ol className="institution-public-process-steps">
-                <li><strong>Institution details</strong><p>Name, contact details and estimated teacher count.</p></li>
-                <li><strong>We verify your request</strong><p>We confirm your authority to represent the institution.</p></li>
-                <li><strong>Workspace setup</strong><p>After approval, set up classes and invite educators.</p></li>
-              </ol>
-              <p className="institution-public-process-foot">Requesting access does not activate a plan or take payment.</p>
-            </aside>
-          ) : tools}
+          {newApplicant && (
+            <details className="institution-public-process">
+              <summary>How access works <ChevronDown size={16} aria-hidden="true" /></summary>
+              <div>
+                <h2>A clear way to begin</h2>
+                <ol className="institution-public-process-steps">
+                  <li><strong>Submit your details</strong><p>Institution name, contact details and estimated teacher count.</p></li>
+                  <li><strong>We verify your request</strong><p>We check that you can represent your institution.</p></li>
+                  <li><strong>Open your workspace</strong><p>After approval, set up classes and invite educators.</p></li>
+                </ol>
+                <p className="institution-public-process-foot">Requesting access does not activate a plan or take payment.</p>
+              </div>
+            </details>
+          )}
         </section>
-        {newApplicant && <div className="institution-public-container">{tools}</div>}
+        <div className="institution-public-container">{tools}</div>
       </main>
 
       <footer className="institution-public-footer">
         <div className="institution-public-container institution-public-footer-inner">
           <span>© 2026 Kakshya</span>
+          <Link to="/">Home</Link>
         </div>
       </footer>
     </div>

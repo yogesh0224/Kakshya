@@ -1,3 +1,4 @@
+import '../styles/VerificationEntry.css'
 import FeedbackToast from '../components/FeedbackToast'
 import EntryLayout from '../components/EntryLayout'
 import { useEffect, useRef, useState } from 'react'
@@ -348,104 +349,49 @@ export function CheckEmailPage() {
     setNotice('Request received. If this address still needs verification, a new link will arrive when allowed.')
   }
 
+  const institution = location.state?.from === '/institutions'
+  const addressRef = useRef(null)
+  useEffect(() => {
+    if (showResend) addressRef.current?.select()
+  }, [showResend])
   return (
-    <VerificationLayout
-      title="Check your email"
-      subtitle="New here? Open the verification link we send to your email."
-    >
-      <div className="rounded-control border border-line bg-subtle px-4 py-3.5">
-        <p className="text-[12px] leading-5 text-muted">Verification address</p>
-        <p className="mt-1 break-all text-[14px] font-semibold leading-6 text-ink">
-          {validEmail ? displayEmail : 'Your registration email'}
-        </p>
-      </div>
-
-      <section className="mt-5 rounded-control bg-brand-soft p-4 text-[13px] leading-5 text-ink">
-        <h2 className="font-semibold">Already registered?</h2>
-        <p className="mt-1">Signing up again won’t send another verification email. If you’ve verified this address, sign in or request a password reset link.</p>
-        <div className="mt-3 flex gap-5 font-semibold text-brand">
-          <Link className="focus-ring hover:underline" to="/auth/login" state={{ email: validEmail ? displayEmail : '' }}>Sign in</Link>
-          <Link className="focus-ring hover:underline" to="/auth/forgot-password"
-            state={{ email: validEmail ? displayEmail : '' }}>Reset password</Link>
-        </div>
-      </section>
-
-      <p className="mt-5 text-[13px] leading-[1.7] text-muted">
-        Open the message titled <span className="font-semibold text-ink">Verify your Kakshya email</span> and
-        select the link inside it. <span className="font-semibold text-ink">Only the email link confirms your address.</span>
-      </p>
-
-      {location.state?.from === '/institutions' ? (
-        <p className="mt-4 ui-body-sm text-muted">After verification, visit <Link to="/for-institutions" className="focus-ring font-semibold text-brand hover:underline">For Institutions</Link> to request access.</p>
-      ) : null}
-      <div className="mt-6 border-t border-line pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p className="text-[13px] text-muted">Still unverified?</p>
-          <button
-            type="button"
-            onClick={() => setShowResend((open) => !open)}
-            aria-expanded={showResend}
-            aria-controls="verification-resend-panel"
-            className="focus-ring inline-flex items-center gap-1.5 rounded-md px-1 py-1 text-[13px] font-semibold text-brand hover:text-brand-strong"
-          >
-            Resend email
-            <ChevronDown
-              size={15}
-              strokeWidth={2}
-              className={`transition-transform ${showResend ? 'rotate-180' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-
-        <div id="verification-resend-panel" hidden={!showResend}>
-          <p className="mt-3 text-[12px] leading-[1.65] text-muted">
-            Check Spam or Junk first. It can take a few minutes for some school inboxes to receive mail.
-          </p>
-          <form onSubmit={resend} noValidate className="mt-4">
-            <label htmlFor="verification-email" className="block text-[12px] font-semibold text-ink">
-              Email address
-            </label>
-            <input
-              id="verification-email"
-              name="email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={email}
-              onChange={(event) => updateEmail(event.target.value)}
-              placeholder="you@example.com"
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? 'verification-email-error' : undefined}
-              className="focus-ring mt-2 block min-h-[46px] w-full rounded-control border border-line bg-white px-3.5 text-[13px] font-medium text-ink placeholder:text-muted hover:border-line-strong focus:border-brand"
-            />
-            {error ? (
-              <p id="verification-email-error" role="alert" className="mt-2 text-[12px] font-medium text-danger-strong">
-                {error}
-              </p>
-            ) : null}
-            {notice ? (
-              <FeedbackToast message={notice} onDismiss={() => setNotice('')} />
-            ) : null}
-            <button
-              type="submit"
-              disabled={busy || !displayEmail}
-              className="focus-ring mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-control border border-line-strong bg-white px-4 py-2.5 text-[13px] font-semibold text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-              {busy ? 'Requesting…' : 'Send a new link'}
+    <VerificationLayout title="Check your email" width="verification-entry" backTo={null}>
+      <form onSubmit={resend} noValidate className="verification-form">
+        <div className="verification-label">
+          <label htmlFor="verification-email">Verification address</label>
+          {!validateEmail(initialEmail) && (
+            <button type="button" aria-expanded={showResend} disabled={busy}
+              aria-controls="verification-resend-panel"
+              onClick={() => {
+                if (showResend) updateEmail(initialEmail)
+                setShowResend(!showResend)
+              }}>
+              {showResend ? 'Cancel' : 'Change'}
+              <ChevronDown size={15} aria-hidden="true" />
             </button>
-          </form>
-          <p className="mt-4 text-[12px] leading-5 text-muted">
-            Used the wrong address?{' '}
-            <Link to="/auth/register" className="focus-ring rounded-md font-semibold text-brand hover:underline">
-              Start a new signup
-            </Link>
-          </p>
+          )}
         </div>
-      </div>
+        {!showResend && <p className="verification-address">{displayEmail}</p>}
+        <div id="verification-resend-panel" hidden={!showResend}>
+          <input ref={addressRef} id="verification-email" name="email" type="email" inputMode="email"
+            autoComplete="email" autoCapitalize="none" spellCheck={false}
+            value={email} readOnly={busy} onChange={event => updateEmail(event.target.value)}
+            placeholder="you@example.com" aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'verification-email-error' : undefined} />
+        </div>
+        <p className="verification-note">Only the email link confirms your address.</p>
+        {error && <p id="verification-email-error" role="alert">{error}</p>}
+        <button className="verification-send" type="submit" aria-busy={busy} disabled={busy || !displayEmail}>
+          {busy ? 'Requesting…' : 'Resend email'}
+        </button>
+        {notice && <FeedbackToast message={notice} onDismiss={() => setNotice('')} />}
+      </form>
+      <nav aria-label="Account options" className="verification-links">
+        <Link to="/auth/login" state={{ email: validEmail ? displayEmail : '', from: institution ? '/institutions' : undefined }}>Sign in</Link>
+        <Link to="/auth/forgot-password" state={{ email: validEmail ? displayEmail : '' }}>Reset password</Link>
+        {showResend && <Link to="/auth/register" state={institution ? { from: '/institutions' } : undefined}>Create account</Link>}
+        {institution && <Link to="/for-institutions">For Institutions</Link>}
+      </nav>
     </VerificationLayout>
   )
 }
