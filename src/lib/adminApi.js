@@ -23,10 +23,13 @@ export function fetchAdminOverview() {
   )
 }
 
-export function fetchAdminUsers({ query = '', status = 'all', teaching = 'all' } = {}) {
+export function fetchAdminUsers({ query = '', status = 'all', teaching = 'all', order, page, limit } = {}) {
   const params = new URLSearchParams()
   if (query.trim()) params.set('q', query.trim())
   if (status !== 'all') params.set('status', status)
+  if (order) params.set('order', order)
+  if (page) params.set('page', page)
+  if (limit) params.set('limit', limit)
   if (teaching !== 'all') params.set('teaching', teaching)
   const suffix = params.toString() ? '?' + params.toString() : ''
 
