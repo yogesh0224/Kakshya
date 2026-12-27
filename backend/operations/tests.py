@@ -149,6 +149,29 @@ class AdminOperationsApiTests(APITestCase):
         self.admin.refresh_from_db()
         self.assertTrue(self.admin.is_active)
 
+    def test_class_directory_filters_and_pages(self):
+        url = "/api/admin/classes/"
+        self.client.force_authenticate(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        other = Classroom.objects.create(name="Algebra", created_by=self.teacher,
+                                         operational_status=Classroom.OperationalStatus.SUSPENDED)
+        first = self.client.get(url, {"limit": 1, "order": "name"}).data
+        self.assertEqual(first["counts"], {
+            "all": 2, "live": 1, "active": 1, "suspended": 1, "archived": 0,
+        })
+        self.assertEqual(first["results"][0]["id"], str(other.id))
+        last = self.client.get(url, {"limit": 1, "page": 9, "order": "name"}).data
+        self.assertEqual(last["page"], 2)
+        self.assertEqual(last["results"][0]["id"], str(self.classroom.id))
+        live = self.client.get(url, {"status": "live"}).data
+        self.assertEqual([row["id"] for row in live["results"]], [str(self.classroom.id)])
+        scoped = self.client.get(url, {"q": "Algebra", "status": "active"}).data
+        self.assertEqual(scoped["counts"]["all"], 1)
+        self.assertEqual(scoped["results"], [])
+        for params in ({"limit": 201}, {"page": 0}, {"status": "unknown"}, {"order": "bad"}):
+            self.assertEqual(self.client.get(url, params).status_code, 400)
+
     def test_class_directory_exposes_oversight_counts(self):
         self.client.force_authenticate(self.admin)
         response = self.client.get("/api/admin/classes/?q=Database")

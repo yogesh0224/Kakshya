@@ -63,8 +63,12 @@ export function recoverEmergencyBoardLesson(sessionId, reason) {
     'Could not recover the acknowledged board checkpoint.')
 }
 
-export function fetchAdminClasses({ query = '' } = {}) {
+export function fetchAdminClasses({ query = '', status = 'all', order, page, limit } = {}) {
   const params = new URLSearchParams()
+  if (status !== 'all') params.set('status', status)
+  if (order) params.set('order', order)
+  if (page) params.set('page', page)
+  if (limit) params.set('limit', limit)
   if (query.trim()) params.set('q', query.trim())
   const suffix = params.toString() ? '?' + params.toString() : ''
 

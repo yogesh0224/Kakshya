@@ -3,7 +3,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Count, F, Max, Q, Sum
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Sum
 from django.db.models.functions import Lower, TruncDate
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -833,7 +833,20 @@ class AdminClassListView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        queryset = admin_class_queryset().order_by("-created_at")
+        selected = request.query_params.get("status", "all")
+        order = request.query_params.get("order", "newest")
+        orders = {"newest": "-created_at", "oldest": "created_at", "name": Lower("name")}
+        if selected not in ("all", "live", *Classroom.OperationalStatus.values) or order not in orders:
+            return Response({"detail": "Unknown class filter or order."}, status=400)
+        try:
+            page = int(request.query_params.get("page", "1"))
+            limit = int(request.query_params.get("limit", "200"))
+        except ValueError:
+            return Response({"detail": "Invalid page or limit."}, status=400)
+        if page < 1 or not 1 <= limit <= 200:
+            return Response({"detail": "Invalid page or limit."}, status=400)
+
+        queryset = Classroom.objects.all()
         query = str(request.query_params.get("q", "")).strip()
 
         if query:
@@ -846,10 +859,26 @@ class AdminClassListView(APIView):
                 | Q(created_by__email__icontains=query)
             )
 
-        count = queryset.count()
-        return Response(
-            {
-                "count": count,
-                "results": [serialize_admin_class(item) for item in queryset[:200]],
-            }
+        live = Exists(TeachingSession.objects.filter(
+            classroom_id=OuterRef("pk"), status=TeachingSession.Status.ACTIVE,
+        ))
+        counts = queryset.aggregate(
+            all=Count("pk"), live=Count("pk", filter=live),
+            **{key: Count("pk", filter=Q(operational_status=key))
+               for key in Classroom.OperationalStatus.values},
         )
+        if selected == "live":
+            queryset = queryset.filter(live)
+        elif selected != "all":
+            queryset = queryset.filter(operational_status=selected)
+
+        count = counts[selected]
+        page = min(page, max(1, (count + limit - 1) // limit))
+        offset = (page - 1) * limit
+        sort = (orders[order], "pk")
+        ids = queryset.order_by(*sort).values("pk")[offset:offset + limit]
+        records = admin_class_queryset().filter(pk__in=ids).order_by(*sort)
+        return Response({
+            "count": count, "counts": counts, "page": page, "limit": limit,
+            "results": [serialize_admin_class(item) for item in records],
+        })
