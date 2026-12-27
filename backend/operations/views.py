@@ -533,27 +533,42 @@ class AdminTeachingRequestListView(APIView):
 
     def get(self, request):
         request_status = str(request.query_params.get("status", "pending")).strip().lower()
-        queryset = TeachingAccessRequest.objects.select_related("user").order_by("-requested_at")
+        query = str(request.query_params.get("q", "")).strip()
+        order = request.query_params.get("order", "newest")
+        if request_status not in (*TeachingAccessRequest.Status.values, "all"):
+            return Response({"detail": "Unknown teaching request status."}, status=400)
+        if order not in ("oldest", "newest") or len(query) > 160:
+            return Response({"detail": "Invalid request search or order."}, status=400)
+        try:
+            page = int(request.query_params.get("page", "1"))
+            limit = int(request.query_params.get("limit", "200"))
+        except ValueError:
+            return Response({"detail": "Invalid page or limit."}, status=400)
+        if page < 1 or not 1 <= limit <= 200:
+            return Response({"detail": "Invalid page or limit."}, status=400)
 
-        valid_statuses = {
-            TeachingAccessRequest.Status.PENDING,
-            TeachingAccessRequest.Status.APPROVED,
-            TeachingAccessRequest.Status.DECLINED,
-        }
-        if request_status in valid_statuses:
-            queryset = queryset.filter(status=request_status)
-        elif request_status != "all":
-            return Response(
-                {"detail": "Unknown teaching request status."},
-                status=status.HTTP_400_BAD_REQUEST,
+        queryset = TeachingAccessRequest.objects.select_related("user")
+        if query:
+            queryset = queryset.filter(
+                Q(user__display_name__icontains=query)
+                | Q(user__email__icontains=query)
+                | Q(user__username__icontains=query)
+                | Q(subjects__icontains=query)
+                | Q(teaching_context__icontains=query)
             )
-
-        return Response(
-            {
-                "count": queryset.count(),
-                "results": [serialize_teaching_request(item) for item in queryset[:200]],
-            }
-        )
+        counts = dict.fromkeys(TeachingAccessRequest.Status.values, 0)
+        counts.update(queryset.order_by().values_list("status").annotate(total=Count("pk")))
+        counts["all"] = sum(counts.values())
+        if request_status != "all":
+            queryset = queryset.filter(status=request_status)
+        count = counts[request_status]
+        page = min(page, max(1, (count + limit - 1) // limit))
+        offset = (page - 1) * limit
+        ordered = queryset.order_by("requested_at" if order == "oldest" else "-requested_at", "id")
+        return Response({
+            "count": count, "counts": counts, "page": page, "limit": limit,
+            "results": [serialize_teaching_request(item) for item in ordered[offset:offset + limit]],
+        })
 
 
 class AdminTeachingRequestDetailView(APIView):
