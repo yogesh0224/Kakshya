@@ -117,7 +117,11 @@ class FirefoxInlineTeachingPdf(unittest.TestCase):
         self.assertEqual(pdf.locator("iframe").count(),0,
                          "The browser PDF toolbar must never be embedded")
         # Navigation remains in Kakshya rather than using a new-tab download.
-        expect(page.get_by_text("Firefox classroom PDF").first).to_be_visible()
+        page.get_by_role("button", name="Choose teaching material").click()
+        selected = page.get_by_role("group", name="Lesson materials").get_by_role("button", name="Firefox classroom PDF", exact=True)
+        expect(selected).to_have_attribute("aria-pressed", "true")
+        page.keyboard.press("Escape")
+        expect(canvas).to_be_visible()
         expect(page.get_by_text("Document preview unavailable")).to_have_count(0)
         page.screenshot(path=str(ARTIFACTS/"firefox-inline-classroom-pdf.png"),
                         full_page=True,animations="disabled")

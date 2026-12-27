@@ -298,8 +298,33 @@ class KakshyaBrowserSmoke(unittest.TestCase):
         # Real multi-tab stale revision never overwrites the acknowledged ink.
         stale = self.expect_api(teacher, "PUT", session_api + "annotations/", 409, ink)
         self.assertEqual(stale["code"], "stale_annotation_revision")
+        for endpoint in ("annotations/", "moments/", "whiteboards/"):
+            self.assertEqual(self.expect_api(learner, "GET", session_api + endpoint, 200), [])
+        learner_state = self.expect_api(learner, "GET", session_api + "state/", 200)
+        self.assertFalse(learner_state["follow_enabled"])
+        self.assertEqual(learner_state["current_stage"]["mode"], "hidden")
+        state = self.expect_api(teacher, "GET", session_api + "state/", 200)
+        stage = {"mode": "whiteboard", "board": {"id": board["id"], "name": board["name"]},
+                 "follow_enabled": True, "annotations": strokes}
+        change = {"current_stage": stage, "expected_revision": state["revision"]}
+        self.assertEqual(self.api(learner, "PATCH", session_api + "state/", change)["status"], 403)
+        self.expect_api(teacher, "PATCH", session_api + "state/", 200, change)
+        learner_state = self.expect_api(learner, "GET", session_api + "state/", 200)
+        self.assertTrue(learner_state["follow_enabled"])
+        self.assertEqual(learner_state["current_stage"]["board"]["id"], board["id"])
         learner_ink = self.expect_api(learner, "GET", session_api + "annotations/", 200)
         self.assertEqual(learner_ink[0]["strokes"], strokes)
+        self.assertEqual(self.api(outsider, "GET", session_api + "annotations/")["status"], 403)
+        state = self.expect_api(teacher, "GET", session_api + "state/", 200)
+        stage["follow_enabled"] = False
+        self.expect_api(teacher, "PATCH", session_api + "state/", 200,
+                        {"current_stage": stage, "expected_revision": state["revision"]})
+        for endpoint in ("annotations/", "moments/", "whiteboards/"):
+            self.assertEqual(self.expect_api(learner, "GET", session_api + endpoint, 200), [])
+        learner_state = self.expect_api(learner, "GET", session_api + "state/", 200)
+        self.assertFalse(learner_state["follow_enabled"])
+        self.assertEqual(learner_state["current_stage"]["mode"], "hidden")
+        self.assertEqual(self.expect_api(teacher, "GET", session_api + "annotations/", 200)[0]["strokes"], strokes)
         memory = self.expect_api(
             teacher, "POST", session_api + "end/", 201,
             {"title": "Chemistry CI class memory"},

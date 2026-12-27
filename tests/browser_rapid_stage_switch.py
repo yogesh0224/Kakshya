@@ -86,7 +86,7 @@ class RapidWhiteboardStageAcceptance(unittest.TestCase):
             start.click()
         page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=20000)
         expect(page.locator('svg[aria-label="Presentation annotation layer"]')).to_be_visible(timeout=20000)
-        board=page.get_by_role("button",name="Board",exact=True)
+        board=page.get_by_role("button",name="Whiteboard",exact=True)
         board.click()
         pen=page.get_by_role("button",name="Pen",exact=True)
         pen.click()

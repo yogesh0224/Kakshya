@@ -82,16 +82,16 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
         page.get_by_role("button",name="Enter presentation focus").click()
         exit_button=page.get_by_role("button",name="Exit presentation focus")
         expect(exit_button).to_be_focused(timeout=15000)
-        expect(page.get_by_role("group",name="Focus teaching controls")).to_be_visible()
-        # Focus must use a single 52px bar. The removed duplicate header
-        # gives space back to the same annotation/slide canvas.
+        expect(page.get_by_role("navigation",name="Classroom board controls")).to_be_visible()
+        # The same single dock is present in normal and focus modes.
+        # Focus must not squeeze the canvas or introduce another toolbar.
         focus_toolbar=page.locator('[data-presentation-focus-toolbar]')
         expect(focus_toolbar).to_have_count(1)
         self.assertEqual(page.locator('.live-room-enter header').count(),0)
         focus_rect=focus_toolbar.bounding_box()
-        self.assertLessEqual(focus_rect["height"],54,focus_rect)
+        self.assertLessEqual(focus_rect["height"],64,focus_rect)
         focus_stage=surface.bounding_box()
-        self.assertGreaterEqual(focus_stage["height"],normal_rect["height"]+35,
+        self.assertGreaterEqual(focus_stage["height"],normal_rect["height"]-4,
             f"Presentation focus did not recover vertical space: before={normal_rect}, after={focus_stage}")
         self.assertFalse(page.evaluate("Boolean(document.fullscreenElement)"),
                          "Denied native fullscreen should use the in-app focus layout")
@@ -106,9 +106,11 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
             # narrow CSS viewport with DPR 2; physical OS zoom is manual.
             page.set_viewport_size({"width":width,"height":900})
             expect(exit_button).to_be_visible(timeout=10000)
-            expect(page.get_by_role("group",name="Focus teaching controls")).to_be_visible()
-            self.assertLessEqual(focus_toolbar.bounding_box()["height"],54,
-                f"Compact focus toolbar wrapped at {width}px")
+            expect(page.get_by_role("navigation",name="Classroom board controls")).to_be_visible()
+            dock=page.get_by_role("navigation",name="Classroom board controls")
+            expect(dock).to_have_count(1)
+            self.assertLessEqual(dock.bounding_box()["height"],112 if width <= 359 else 72,
+                f"Classroom dock consumed too much canvas at {width}px")
             save=page.locator('[aria-label="Current lesson changes saved."],'
                               '[aria-label="Saving lesson changes…"]').first
             expect(save).to_be_visible(timeout=20000)
@@ -118,7 +120,7 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
             self.assertIsNotNone(saved_bounds)
             layout=page.evaluate("""() => {
               const root=document.querySelector('.live-room-enter');
-              const focus=document.querySelector('[aria-label="Focus teaching controls"]');
+              const focus=document.querySelector('[aria-label="Classroom board controls"]');
               const rect=(element)=>element && ({
                 x:Math.round(element.getBoundingClientRect().x),
                 right:Math.round(element.getBoundingClientRect().right),
@@ -131,6 +133,12 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
                 header:rect(root?.firstElementChild?.firstElementChild),
               };
             }""")
+            self.assertLessEqual(layout["controls"]["scrollWidth"],layout["controls"]["width"]+2,layout)
+            finish=page.get_by_role("button",name="Finish lesson")
+            expect(finish).to_be_visible()
+            finish_bounds=finish.bounding_box()
+            self.assertGreaterEqual(finish_bounds["x"],-1,layout)
+            self.assertLessEqual(finish_bounds["x"]+finish_bounds["width"],width+2,layout)
             self.assertGreaterEqual(bounds["x"],-1,layout)
             self.assertLessEqual(bounds["x"]+bounds["width"],width+2,
                 f"Exit focus clipped at {width}px, zoom {zoom}; {layout}")

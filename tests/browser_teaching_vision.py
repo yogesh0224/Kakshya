@@ -307,10 +307,13 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.wait_for_url(re.compile(rf"/classes/{destination_id}/live"), timeout=20000)
         # A new lesson begins on the whiteboard; present the material
         # before checking its presentation geometry.
-        present = teacher.get_by_role("button", name="Present", exact=True)
-        expect(present).to_be_enabled(timeout=20000)
-        present.click()
-        expect(present).to_have_attribute("aria-pressed", "true")
+        picker = teacher.get_by_role("button", name="Choose teaching material")
+        expect(picker).to_be_enabled(timeout=20000)
+        picker.click()
+        material = teacher.get_by_role("group", name="Lesson materials").get_by_role("button", name=copied[0]["name"], exact=True)
+        expect(material).to_be_enabled(timeout=20000)
+        material.click()
+        expect(teacher.get_by_role("button", name="Whiteboard", exact=True)).to_have_attribute("aria-pressed", "false")
         enter = teacher.get_by_role("button", name="Enter presentation focus")
         expect(enter).to_be_visible(timeout=20000)
         enter.click()
@@ -352,8 +355,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         # Shortcut help is a modal: focus stays inside it and returns to
         # the opening button on Escape, without ending presentation focus.
-        help_trigger = teacher.get_by_role("button", name="Keyboard shortcuts", exact=True)
+        help_trigger = teacher.get_by_role("button", name="More board tools", exact=True)
         help_trigger.click()
+        teacher.get_by_role("dialog", name="Board tools and view").get_by_role("button", name="Shortcuts", exact=True).click()
         dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
         expect(dialog).to_be_visible()
         close_help = dialog.get_by_role("button", name="Close keyboard shortcuts")
@@ -479,10 +483,13 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
 
         # Panning a resource needs explicit Present after the board-first start.
-        present = teacher.get_by_role("button", name="Present", exact=True)
-        expect(present).to_be_enabled(timeout=20000)
-        present.click()
-        expect(present).to_have_attribute("aria-pressed", "true")
+        picker = teacher.get_by_role("button", name="Choose teaching material")
+        expect(picker).to_be_enabled(timeout=20000)
+        picker.click()
+        material = teacher.get_by_role("group", name="Lesson materials").get_by_role("button", name="Pan reliability reference", exact=True)
+        expect(material).to_be_enabled(timeout=20000)
+        material.click()
+        expect(teacher.get_by_role("button", name="Whiteboard", exact=True)).to_have_attribute("aria-pressed", "false")
         move = teacher.get_by_role("button", name="Move canvas")
         expect(move).to_be_visible(timeout=20000)
         move.click()

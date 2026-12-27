@@ -1346,7 +1346,7 @@ textarea.ui-control {
 .board-menu-page-controls {display:none;}
 @media (max-width: 1199px) {
  .board-present-only > span {display:none;}
- .board-fullscreen-direct {display:none;}
+ .board-fullscreen-direct {display:inline-flex;}
  .board-compact-controls {gap:3px;}
  .board-fit-direct {display:none;}
  .board-more-trigger > span {display:none;}
@@ -1365,7 +1365,7 @@ textarea.ui-control {
  .board-present-only {display:none;}
 }
 @media (max-width: 559px) {
- .board-save-status {display:none;}
+ .board-save-status {display:inline-flex;}
  .board-primary-tools > .board-tool-button {display:none;}
  .board-style-trigger svg {display:none;}
  .board-material-trigger > svg {display:none;}
@@ -1374,6 +1374,28 @@ textarea.ui-control {
  .board-session-actions > button {padding-inline:7px;font-size:12px;}
  .board-compact-controls {gap:1px;}
  .board-session-dock {gap:2px;padding-inline:3px;}
+}
+/* Extreme viewport widths: keep the single dock fully inside the board.
+   Preserve direct focus, finish and save controls; icons retain accessible names. */
+@media (max-width: 559px) {
+ .board-session-navigation .board-nav-button svg,
+ .board-material-trigger > svg:first-child {display:block;}
+ .board-session-navigation .board-nav-button > span,
+ .board-material-trigger .board-material-label {display:none;}
+ .board-session-navigation .board-nav-button,
+ .board-material-trigger {min-width:44px;justify-content:center;}
+ .board-session-actions .board-fullscreen-direct {min-width:44px;}
+ .board-save-status {flex-shrink:0;}
+}
+@media (max-width: 359px) {
+ .board-session-dock {
+   grid-template-columns: minmax(0,1fr) auto;
+   grid-template-areas: "navigation drawing" "actions actions";
+   row-gap:3px;
+ }
+ .board-session-navigation {grid-area:navigation;justify-content:flex-start;}
+ .board-drawing-controls {grid-area:drawing;}
+ .board-session-actions {grid-area:actions;justify-content:flex-end;}
 }
 /* Saved lessons: a reading canvas, not another dashboard. */
 .memory-reader {background:#e7ebf0;}
