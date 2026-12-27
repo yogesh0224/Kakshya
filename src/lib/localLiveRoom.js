@@ -37,6 +37,7 @@ export function isLiveRoomStateEqual(a, b) {
     a.classId !== b.classId ||
     a.liveSessionId !== b.liveSessionId ||
     a.status !== b.status ||
+    a.followEnabled !== b.followEnabled ||
     a.mode !== b.mode ||
     a.page !== b.page ||
     a.teachingMode !== b.teachingMode ||

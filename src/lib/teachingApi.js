@@ -45,6 +45,7 @@ export function normalizeServerTeachingSession(payload) {
     classId: payload.classroom_id ? String(payload.classroom_id) : '',
     teachingMode: payload.mode || 'classroom',
     status: payload.status || 'active',
+    followEnabled: payload.status === 'active' && payload.follow_enabled === true,
     currentStage: payload.current_stage || {},
     revision: Number(payload.revision || 0),
     startedAt: payload.started_at || '',

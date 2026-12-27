@@ -8,7 +8,7 @@ import {
   Video,
   X,
 } from 'lucide-react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { PresentationWorkspace, presentationContentWidth } from '../components/PresentationWorkspace'
@@ -24,7 +24,8 @@ import {
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { inkStrokePath } from '../lib/inkStroke'
-import { hydrateActiveLiveRoom } from '../lib/teachingApi'
+import { followableLessonId } from '../lib/studentClassStatus'
+import { fetchActiveTeachingSession, liveRoomStateFromServerSession } from '../lib/teachingApi'
 import { recordClassroomTiming } from '../lib/classroomPerformance'
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 
@@ -239,7 +240,7 @@ function StudentLiveStagePage() {
   const [camOn, setCamOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.camera ?? false))
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [activeSpeakers, setActiveSpeakers] = useState([])
-  const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+  const [localRoom, setRoomState] = useState(() => getLiveRoomState(classId))
   const [serverStatus, setServerStatus] = useState({ classId: '', phase: 'checking', sessionId: '', error: '' })
   const [retryCount, setRetryCount] = useState(0)
   const stageReadyTiming = useRef({ classId, at: performance.now(), recorded: false })
@@ -265,12 +266,12 @@ function StudentLiveStagePage() {
       if (document.hidden || checking) return
       checking = true
       try {
-        const result = await hydrateActiveLiveRoom(classId)
+        const result = await fetchActiveTeachingSession(classId)
         if (!active) return
         if (result.forbidden) {
           setServerStatus({ classId, phase: 'denied', sessionId: '', error: result.error || 'Teaching access denied.' })
-        } else if (result.ok && result.session?.id) {
-          setServerStatus({ classId, phase: 'live', sessionId: result.session.id, error: '' })
+        } else if (result.ok && followableLessonId(item, result.session)) {
+          setServerStatus({ classId, phase: 'live', sessionId: result.session.id, accountId: session?.userId, session: result.session, error: '' })
         } else if (result.ok || result.notFound) {
           setServerStatus({ classId, phase: 'ended', sessionId: '', error: '' })
         } else {
@@ -286,14 +287,16 @@ function StudentLiveStagePage() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', checkTeacherStage)
     }
-  }, [classId, item?.serverBacked, retryCount])
+  }, [classId, item?.serverBacked, session?.userId, retryCount])
 
-  const liveSessionId = roomState?.status === 'live'
-    ? roomState.liveSessionId || location.state?.liveSessionId || ''
-    : ''
-  const sessionVerified = !item?.serverBacked ||
-    (serverStatus.classId === classId && serverStatus.phase === 'live' &&
-      serverStatus.sessionId === liveSessionId)
+  const roomState = useMemo(() => item?.serverBacked
+    ? liveRoomStateFromServerSession(serverStatus.session) : localRoom,
+  [item?.serverBacked, serverStatus.session, localRoom])
+  const liveSessionId = followableLessonId(item, serverStatus.session, localRoom)
+  const sessionVerified = Boolean(liveSessionId) &&
+    (!location.state?.liveSessionId || location.state.liveSessionId === liveSessionId) &&
+    (!item?.serverBacked || (serverStatus.classId === classId && serverStatus.phase === 'live' &&
+      serverStatus.accountId === session?.userId && serverStatus.sessionId === liveSessionId))
 
   useEffect(() => {
     if (!sessionVerified || roomState?.status !== 'live' || !liveSessionId) return undefined
@@ -312,7 +315,7 @@ function StudentLiveStagePage() {
   // Live Audio Mesh: voice transmission across students and teacher
   useEffect(() => {
     // In-person Follow Class is read-only: never auto-start an audio mesh.
-    if (!classId || !session?.userId || classroom) return undefined
+    if (!sessionVerified || !classId || !session?.userId || classroom) return undefined
 
     const mesh = getOrCreateLiveAudioMesh(classId)
     mesh.joinRoom({
@@ -342,7 +345,7 @@ function StudentLiveStagePage() {
       unregPeers()
       destroyLiveAudioMesh(classId)
     }
-  }, [classId, session?.userId, classroom])
+  }, [classId, session?.userId, classroom, sessionVerified, liveSessionId])
 
   async function toggleStudentMicrophone() {
     const mesh = getOrCreateLiveAudioMesh(classId)
@@ -491,8 +494,11 @@ function StudentLiveStagePage() {
     navigate(item?.id ? '/student/classes/' + item.id : '/student/classes')
   }
 
-  if (!item || roomState?.status !== 'live' || !liveSessionId ||
-      (item.serverBacked && !sessionVerified)) {
+  if (item && !sessionVerified && (!item.serverBacked ||
+      (serverStatus.classId === classId && ['live', 'ended', 'denied'].includes(serverStatus.phase)))) {
+    return <Navigate replace to={'/student/classes/' + encodeURIComponent(classId)} />
+  }
+  if (!item || !sessionVerified) {
     return (
       <div className="grid min-h-screen place-items-center bg-[#F4F7FB] px-4">
         <section className="w-full max-w-[460px] rounded-panel border border-line bg-white p-5 text-center shadow-panel">

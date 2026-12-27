@@ -134,3 +134,35 @@
   }
   html:not([data-reduced-motion="true"]) .student-overview .student-action:active { transform: scale(.985); }
 }
+
+.student-follow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}
+.student-follow-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.student-follow-row > span svg { color: var(--ui-brand); }
+@container student (max-width: 360px) {
+  .student-follow-row .student-action { width: 100%; }
+}
+@keyframes student-follow-appear {
+  from { opacity: .5; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) .student-follow-row {
+    animation: student-follow-appear 180ms var(--student-ease);
+  }
+}

@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, Clock3, FileText, Radio } from 'lucide-react'
+import { BookOpen, ChevronRight, Clock3, FileText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
@@ -29,7 +29,7 @@ function StudentClassesPage() {
           <div>
             <h1 className="ui-page-title text-ink">Your classes</h1>
             <p className="mt-1 ui-body-sm text-muted">
-              Check for live classes or review past lessons.
+              Open your materials and saved lessons.
             </p>
             {teachingCount > 0 ? (
               <Link to="/classes?view=teaching"
@@ -47,7 +47,7 @@ function StudentClassesPage() {
 
         {isDjango && !verified && classes.length ? (
           <p role="status" className="mt-4 ui-body-sm text-muted">
-            These are your previously loaded classes. Membership and live status have not been confirmed yet.
+            These are your previously loaded classes. Membership is being verified.
           </p>
         ) : null}
 
@@ -56,8 +56,6 @@ function StudentClassesPage() {
             <div className="divide-y divide-line">
               {classes.map((item) => {
                 const status = studentClassStatus(item, verified ? 'ready' : directory.status)
-                const demoLive = !item.serverBacked && item.state === 'live' &&
-                  (!item.operationalStatus || item.operationalStatus === 'active')
                 const paused = item.operationalStatus && item.operationalStatus !== 'active'
                 const resources = item.serverBacked ? null : getStudentVisibleResources(item.id)
                 return (
@@ -65,8 +63,8 @@ function StudentClassesPage() {
                     <Link to={'/student/classes/' + item.id}
                       className="focus-ring group flex min-w-0 items-start gap-3 rounded-[8px]">
                       <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[10px] ' +
-                        (demoLive ? 'bg-success-soft text-success' : 'bg-brand-soft text-brand')}>
-                        {demoLive ? <Radio size={19} aria-hidden="true" /> : <BookOpen size={19} aria-hidden="true" />}
+                        'bg-brand-soft text-brand'}>
+                        <BookOpen size={19} aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block break-words text-[14px] font-semibold text-ink group-hover:text-brand">{item.title}</span>
@@ -82,7 +80,6 @@ function StudentClassesPage() {
                       <p className="flex items-start gap-1.5 text-[12px] text-muted">
                         <Clock3 size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
                         <span className="break-words">{paused ? 'Teaching is unavailable right now'
-                          : demoLive ? (item.liveTopic || 'Teacher session in progress')
                             : item.nextLabel || 'No session scheduled'}</span>
                       </p>
                       <Link to={'/student/classes/' + item.id + '/resources'}

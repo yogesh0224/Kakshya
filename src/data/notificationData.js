@@ -36,7 +36,7 @@ export const notificationSeed = {
       title: 'DBMS Tuition is live now',
       detail: 'Suresh Adhikari started the class on Normalization.',
       time: '12 min ago',
-      target: '/student/classes/dbms-tuition/join',
+      target: '/student/classes/dbms-tuition',
       unread: true,
     },
     {

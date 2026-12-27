@@ -86,6 +86,19 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(restored.data["boards"][0]["strokes"], [])
         self.assertEqual(restored["Cache-Control"], "private, no-store")
 
+    def test_following_is_opt_in_and_tracks_the_current_board_checkpoint(self):
+        self.activate()
+        snapshot = self.snapshot(self.ink())
+        self.assertFalse(self.get().data["stage"].get("follow_enabled", False))
+        for revision, enabled in enumerate([True, False]):
+            snapshot["stage"]["follow_enabled"] = enabled
+            result = self.post(snapshot, revision=revision)
+            self.assertEqual(result.status_code, 200, result.data)
+            stage = TeachingSession.objects.get(pk=self.lesson_id).current_stage
+            self.assertEqual(stage["follow_enabled"], enabled)
+            self.assertEqual(stage["annotations"], self.ink() if enabled else [])
+            self.assertEqual(self.get().data["stage"].get("follow_enabled", False), enabled)
+
     def test_saves_ink_and_commits_native_class_memory_before_handoff(self):
         self.activate()
         ink = self.ink()

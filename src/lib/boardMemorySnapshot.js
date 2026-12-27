@@ -1,7 +1,7 @@
 // Client-only deterministic representation of the Django TeachingSession
 // board checkpoint. Undo stacks are browser UI state, never stored in memory.
 export function assembleBoardMemory({
-  sheets, resourceInk, visits, mode, activeId, resourceId, resourcePages,
+  sheets, resourceInk, visits, mode, activeId, resourceId, resourcePages, followEnabled = false,
 }) {
   const boards = (sheets || []).map(({ id, name, backgroundStyle, strokes }) => ({
     id, name, backgroundStyle, strokes,
@@ -16,9 +16,9 @@ export function assembleBoardMemory({
   }).sort((a, b) => a.resourceId.localeCompare(b.resourceId) || a.page - b.page)
   return {
     boards, pages, visits: (visits || []).map(({viewportCaptureLimited, ...visit}) => visit),
-    stage: mode === 'resource'
+    stage: { follow_enabled: followEnabled, ...(mode === 'resource'
       ? { mode: 'resource', id: resourceId, page: resourcePages?.[resourceId] || 1 }
-      : { mode: 'whiteboard', id: activeId, page: 1 },
+      : { mode: 'whiteboard', id: activeId, page: 1 }) },
   }
 }
 
@@ -33,6 +33,7 @@ export function hydrateBoardMemory(data) {
       { strokes: item.strokes || [], undo: [], redo: [] },
     ])),
     visits: data.visits || [],
+    followEnabled: data.stage?.follow_enabled === true,
     mode: data.stage?.mode || 'whiteboard',
     activeId: data.stage?.mode === 'whiteboard' ? data.stage.id : (data.boards?.[0]?.id || 'board-1'),
     resourceId: data.stage?.mode === 'resource' ? data.stage.id : '',

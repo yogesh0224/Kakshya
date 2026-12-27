@@ -25,8 +25,8 @@ import {
 } from '../lib/localSessions'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
 import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
-import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
-import { hydrateActiveLiveRoom, fetchStudentMemoryIndex } from '../lib/teachingApi'
+import { followableLessonId } from '../lib/studentClassStatus'
+import { fetchActiveTeachingSession, fetchStudentMemoryIndex } from '../lib/teachingApi'
 import { memoryMomentCount } from '../lib/studentMemoryIndex'
 import { getAuthSession } from '../lib/localAuth'
 import { hasUpcomingStudentClass, readableStudentMaterialName } from '../lib/studentClassOverview'
@@ -48,8 +48,8 @@ export default function StudentClassPage() {
   const item = getStudentClass(classId)
   const accountId = getAuthSession()?.userId
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
-  const [liveRetry, setLiveRetry] = useState(0)
-  const [liveStatus, setLiveStatus] = useState({ classId: '', verified: false, error: '' })
+
+  const [liveSession, setLiveSession] = useState(null)
   const [memoryState, setMemoryState] = useState({
     classId: '', loading: Boolean(item?.serverBacked), verified: false, error: '',
   })
@@ -79,18 +79,14 @@ export default function StudentClassPage() {
     if (!item?.serverBacked) return undefined
     let active = true
     let checking = false
-    setLiveStatus({ classId, verified: false, error: '' })
+    setLiveSession(null)
     async function checkLive() {
       if (document.hidden || checking) return
       checking = true
       try {
-        const result = await hydrateActiveLiveRoom(classId)
+        const result = await fetchActiveTeachingSession(classId)
         if (!active) return
-        setLiveStatus({
-          classId,
-          verified: Boolean(result.ok || result.notFound),
-          error: result.ok || result.notFound ? '' : result.error || 'Live status unavailable.',
-        })
+        setLiveSession(result.ok && result.session ? { ...result.session, accountId } : null)
       } finally { checking = false }
     }
     void checkLive()
@@ -101,7 +97,7 @@ export default function StudentClassPage() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', checkLive)
     }
-  }, [classId, item?.serverBacked, liveRetry])
+  }, [classId, item?.serverBacked, accountId])
 
   useEffect(() => {
     if (!item?.serverBacked) return undefined
@@ -209,11 +205,8 @@ export default function StudentClassPage() {
   const announcement = item.serverBacked
     ? (serverAnnouncement?.classId === item.id ? serverAnnouncement : null)
     : (item.announcement ? { text: item.announcement } : null)
-  const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId) &&
-    (!item.serverBacked || (liveStatus.classId === item.id && liveStatus.verified))
-  const teachingMode = roomState?.teachingMode || 'online'
-  const classroom = isClassroomTeaching(teachingMode)
-  const teachingModeMeta = getTeachingMode(teachingMode)
+  const followId = followableLessonId(item, liveSession?.accountId === accountId ? liveSession : null, roomState)
+  const isLive = Boolean(followId)
   const resourcesVerified = !item.serverBacked ||
     (resourceState.classId === item.id && resourceState.verified && !resourceState.error)
   const resources = resourcesVerified ? getStudentVisibleResources(item.id) : []
@@ -266,29 +259,18 @@ export default function StudentClassPage() {
           </p>
         ) : null}
 
-        {item.serverBacked && liveStatus.classId === item.id && liveStatus.error ? (
-          <div role="alert" className="student-notice">
-            Live status unavailable
-            <button type="button" onClick={() => setLiveRetry(value => value + 1)}>Retry live status</button>
-          </div>
-        ) : null}
+        {isLive && (
+          <section aria-label="Class in progress" className="student-follow-row">
+            <span role="status"><Radio size={16} aria-hidden="true" /> Class in progress</span>
+            <Link to={classPath + '/live'} state={{ liveSessionId: followId, microphone: false, camera: false }}
+              className="student-action student-primary">
+              Follow lesson <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </section>
+        )}
 
-        {(isLive || featuredMemory) ? (
+        {featuredMemory ? (
           <section aria-label="Your class activity" className="student-activity">
-            {isLive ? (
-              <section aria-label="Class in progress" className="student-panel student-session">
-                <div>
-                  <p className="student-live text-success-strong">
-                    <Radio size={16} aria-hidden="true" /> {teachingModeMeta.label} in progress
-                  </p>
-                  <h2>{roomState?.resource?.name || item.liveTopic || item.subject || item.title}</h2>
-                </div>
-                <Link to={classPath + '/join'} className="student-action student-primary">
-                  {classroom ? 'Follow class' : 'Join class'} <ArrowRight size={16} aria-hidden="true" />
-                </Link>
-              </section>
-            ) : null}
-            {featuredMemory ? (
               <section aria-labelledby="continue-lesson-title" className="student-panel student-session">
                 <div>
                   <p className="student-lesson-meta">
@@ -313,7 +295,6 @@ export default function StudentClassPage() {
                   <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               </section>
-            ) : null}
           </section>
         ) : null}
 

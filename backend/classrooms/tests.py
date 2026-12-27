@@ -1096,7 +1096,7 @@ class ClassroomApiTests(APITestCase):
         before_live = self.client.get(f"/api/resources/{resource.id}/preview/")
         self.assertEqual(before_live.status_code, status.HTTP_403_FORBIDDEN)
 
-        TeachingSession.objects.create(
+        lesson = TeachingSession.objects.create(
             classroom=classroom,
             started_by=self.teacher,
             mode=TeachingSession.Mode.CLASSROOM,
@@ -1112,6 +1112,10 @@ class ClassroomApiTests(APITestCase):
             },
         )
 
+        preview = f"/api/resources/{resource.id}/preview/"
+        self.assertEqual(self.client.get(preview).status_code, status.HTTP_403_FORBIDDEN)
+        lesson.current_stage["follow_enabled"] = True
+        lesson.save(update_fields=["current_stage"])
         during_live = self.client.get(f"/api/resources/{resource.id}/preview/")
         self.assertEqual(during_live.status_code, status.HTTP_200_OK)
         self.assertEqual(during_live.data["page_count"], 1)
@@ -1119,6 +1123,11 @@ class ClassroomApiTests(APITestCase):
         file_response = self.client.get(f"/api/resources/{resource.id}/file/")
         self.assertEqual(file_response.status_code, status.HTTP_200_OK)
         close_file_response(file_response)
+
+        lesson.current_stage["follow_enabled"] = False
+        lesson.save(update_fields=["current_stage"])
+        self.assertEqual(self.client.get(preview).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(f"/api/resources/{resource.id}/file/").status_code, status.HTTP_403_FORBIDDEN)
 
     def test_resource_used_in_teaching_history_cannot_be_deleted(self):
         classroom = self.create_classroom()

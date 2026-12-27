@@ -65,8 +65,9 @@ function statusLabel(item) {
   return 'Upcoming'
 }
 
-function StatusPill({ item }) {
-  const label = statusLabel(item)
+function StatusPill({ item, learning }) {
+  const label = learning && item.state === 'live' && !item.archived && (!item.operationalStatus || item.operationalStatus === 'active')
+    ? 'Joined' : statusLabel(item)
 
   const tone = label === 'Live now' ? 'bg-success-soft text-success-strong'
     : label === 'Setup needed' ? 'bg-attention-soft text-attention-strong'
@@ -89,7 +90,7 @@ function activityDetail(item, mode) {
   if (item.state === 'live') {
     return mode === 'teaching'
       ? item.liveTopic || 'Class in progress'
-      : item.liveTopic || 'Your class is live'
+      : ''
   }
 
   if (item.state === 'upcoming') return item.nextLabel || item.nextTopic || 'Upcoming class'
@@ -161,13 +162,13 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
 
   const { item, mode } = focus
   const learning = mode === 'learning'
-  const live = item.state === 'live'
+  const live = !learning && item.state === 'live'
   const classHref = learning ? '/student/classes/' + item.id : '/classes/' + item.id
   const detail = activityDetail(item, mode)
   const managed = !learning && item.serverBacked && item.organizationId
   const primaryHref = managed ? '/institution-workspace/' + encodeURIComponent(item.organizationId)
     : learning
-    ? live ? '/student/classes/' + item.id + '/join' : classHref
+    ? classHref
     : live && !item.serverBacked ? '/classes/' + item.id + '/live' : '/classes/' + item.id + '/start'
 
   return (
@@ -192,7 +193,7 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
               <h2 className="min-w-0 break-words text-[19px] font-semibold leading-snug tracking-[-0.025em] text-ink">
                 {item.title}
               </h2>
-              <StatusPill item={item} />
+              <StatusPill item={item} learning={learning} />
             </div>
             <p className="mt-1 break-words text-[13px] text-muted">{classDetails(item)}</p>
             {detail && <p className="mt-1 break-words text-[13px] font-medium text-[#42516A]">{detail}</p>}
@@ -215,7 +216,7 @@ function FocusPanel({ focus, latestMemory = null, memoryLoading = false, memoryE
             className={'focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control px-4 text-[12px] font-semibold text-white ' + (live ? 'ui-priority-action ui-priority-action--live' : 'bg-brand hover:bg-brand-strong')}
           >
             {live ? <Video size={16} strokeWidth={2} /> : <ArrowRight size={15} strokeWidth={2} />}
-            {managed ? 'Board access & PIN' : learning ? live ? 'Join live class' : 'Open class'
+            {managed ? 'Board access & PIN' : learning ? 'Open class'
               : live && !item.serverBacked ? 'Open live class' : 'Teach on this device'}
           </Link>
           {!learning && latestMemory ? (
@@ -349,7 +350,7 @@ function ContextRow({ item, mode }) {
       </div>
 
       <div className="col-start-2 row-start-1 sm:col-auto sm:row-auto">
-        <StatusPill item={item} />
+        <StatusPill item={item} learning={learning} />
       </div>
 
       <Link
@@ -493,9 +494,8 @@ function WorkspaceHome() {
   const selected = canSwitch ? view : null
   const defaultFocus = chooseFocus(teaching, learning)
   const learnerFocus = chooseFocus([], learning)
-  const showLiveLesson = learnerFocus?.item.state === 'live' && defaultFocus?.item.state !== 'live'
   const candidateFocus = selected === 'teaching' ? chooseFocus(teaching, [])
-    : selected === 'learning' || showLiveLesson ? learnerFocus : defaultFocus
+    : selected === 'learning' ? learnerFocus : defaultFocus
   const focus = teaching.length > 1 && candidateFocus?.mode === 'teaching' && candidateFocus.item.state !== 'live' ? null : candidateFocus
   const creationAvailable = canCreateClass(session?.userId)
   const [memoryRevision, setMemoryRevision] = useState(0)

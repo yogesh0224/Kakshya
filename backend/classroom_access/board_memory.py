@@ -244,6 +244,7 @@ def serialize_board_lesson(shift, teacher, state, session):
         "pages": page_docs,
         "visits": visits,
         "stage": {
+            **({"follow_enabled": True} if session.current_stage.get("follow_enabled") is True else {}),
             "mode": stage_mode,
             "id": stage_id,
             "page": stage_page,
@@ -481,9 +482,14 @@ def save_locked_lesson(shift, teacher, session, payload, expected_revision, expe
                 not 1 <= stage["page"] <= 400):
             raise ValidationError("Invalid current document position.")
         selected_resource = _resource_or_denied(shift, teacher, stage.get("id"))
+    target_key = (f"resource:{selected_resource.pk}:{stage['page']}" if selected_resource
+                  else f"whiteboard:{whiteboards[stage['id']].pk}")
     session.current_stage = {
+        "follow_enabled": stage.get("follow_enabled") is True,
         "board_turn": session.current_stage["board_turn"],
         "board_checkpoint": checkpoint_identity,
+        "annotations": (existing_documents[target_key].strokes
+                        if stage.get("follow_enabled") is True and target_key in existing_documents else []),
         "mode": stage["mode"],
         "id": stage.get("id"),
         "page": stage.get("page", 1),

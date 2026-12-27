@@ -42,6 +42,7 @@ export default function SharedBoardTeachingDesk({
   const [materials, setMaterials] = useState([])
   const [materialsBusy, setMaterialsBusy] = useState(true)
   const [materialsError, setMaterialsError] = useState('')
+  const [followEnabled, setFollowEnabled] = useState(false)
   const [mode, setMode] = useState('whiteboard')
   const [resourceId, setResourceId] = useState('')
   const [hasResourceInk, setHasResourceInk] = useState(false)
@@ -175,6 +176,7 @@ export default function SharedBoardTeachingDesk({
         return
       }
       const restored = hydrateBoardMemory(result.data)
+      setFollowEnabled(restored.followEnabled)
       setSheets(restored.sheets)
       setActiveId(restored.activeId)
       setResourceInk(restored.resourceInk)
@@ -187,6 +189,7 @@ export default function SharedBoardTeachingDesk({
       uncertainWriteRef.current = false
       checkpointSchedule.reset()
       acknowledgedRef.current = JSON.stringify(assembleBoardMemory({
+        followEnabled: restored.followEnabled,
         sheets: restored.sheets,
         resourceInk: restored.resourceInk,
         resourcePages: restored.resourcePages,
@@ -240,8 +243,8 @@ export default function SharedBoardTeachingDesk({
     setVisits(current => appendViewportSnapshot(current, key, geometry, ink, seconds))
   }
   const snapshot = useMemo(() => assembleBoardMemory({
-    sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId,
-  }), [sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId])
+    sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId, followEnabled,
+  }), [sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId, followEnabled])
   // Keep the immutable snapshot and its comparison encoding together. The
   // save loop can reuse this encoding instead of traversing all ink again.
   const checkpoint = useMemo(() => ({ snapshot, encoded: JSON.stringify(snapshot) }), [snapshot])
@@ -505,6 +508,9 @@ export default function SharedBoardTeachingDesk({
   const canFinish = !busy && !offline && memoryReady && !finishing && saveState !== 'error'
   const elapsedLabel = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
   const boardOptions = {
+    followEnabled,
+    onToggleFollow: () => setFollowEnabled(value => !value),
+    followDisabled: offline || busy || finishing || !memoryReady,
     onHelp: () => setHelpOpen(true),
     onFullscreen: presentationFocus ? exitPresentationFocus : enterPresentationFocus,
     fullscreen: presentationFocus,
