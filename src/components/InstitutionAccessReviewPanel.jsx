@@ -79,7 +79,7 @@ function ReviewDetail({ item, busy, onReview }) {
             <span className="text-[#475569]">Not provided</span>
           )}
         </div>
-        
+
       </header>
       <div className="space-y-5 px-5 py-5 sm:px-6">
         <section aria-label="Applicant identity" className="rounded-xl bg-subtle p-4">
@@ -136,7 +136,7 @@ function ReviewDetail({ item, busy, onReview }) {
               <h4 id="grant-title" className="text-[15px] font-semibold text-ink">
                 Proposed access
               </h4>
-              
+
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <label className="text-[12px] font-semibold text-ink">Access type
                   <select className={input} value={plan} onChange={(event) => setPlan(event.target.value)}>
