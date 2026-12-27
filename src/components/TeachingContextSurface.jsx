@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { safeSnapshotResourceUrl } from '../lib/resourceNavigation'
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
@@ -142,6 +143,7 @@ function TeachingDiagram({ snapshot }) {
 }
 
 function GenericResourceSurface({ snapshot, markCount = 0 }) {
+  const originalFileUrl = safeSnapshotResourceUrl(snapshot.resourceKind, snapshot.sourceUrl)
   const label =
     snapshot.resourceKind === 'slides'
       ? 'Slide ' + snapshot.page
@@ -172,11 +174,11 @@ function GenericResourceSurface({ snapshot, markCount = 0 }) {
               {markCount} teacher mark{markCount === 1 ? '' : 's'} recorded. Marks are not drawn over this placeholder because the original content is unavailable.
             </p>
           ) : null}
-          {snapshot.sourceUrl ? (
+          {originalFileUrl ? (
             <a
-              href={snapshot.sourceUrl}
+              href={originalFileUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="focus-ring mt-3 inline-flex rounded-[6px] ui-label font-semibold text-brand hover:underline"
             >
               Open original file ↗

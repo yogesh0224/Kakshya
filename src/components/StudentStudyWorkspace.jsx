@@ -1,4 +1,6 @@
 import { readableStudentMaterialName } from '../lib/studentClassOverview'
+import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
+import { safeResourceFileUrl } from '../lib/resourceNavigation'
 import '../styles/ClassMemory.css'
 import FeedbackToast from './FeedbackToast'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -425,7 +427,8 @@ export default function StudentStudyWorkspace({
     ? lessonSections.length > 1
     : fullMemoryMode || showingMemory || navigation.pages.length > 1
   const externalUrl = resource.type === 'link'
-    ? (resource.sourceUrl || resource.detail || '') : ''
+    ? safeExternalHttpUrl(resource.sourceUrl || resource.detail || '') : ''
+  const originalFileUrl = safeResourceFileUrl(fileUrl)
 
   return (
     <WorkspaceShell mode="study" label="Study workspace"
@@ -746,7 +749,7 @@ export default function StudentStudyWorkspace({
                   <WifiOff size={15} aria-hidden="true" />
                   Offline · The in-app preview may need a connection.
                   {cached && offlineFileUrl ? (
-                    <a href={offlineFileUrl} target="_blank" rel="noreferrer"
+                    <a href={offlineFileUrl} target="_blank" rel="noopener noreferrer"
                       className="focus-ring ml-auto font-semibold underline">Open saved copy</a>
                   ) : null}
                 </div>
@@ -792,7 +795,7 @@ export default function StudentStudyWorkspace({
                       <div className="resource-reference">
                         <div>
                           <h2 className="text-base font-semibold text-ink">{readableStudentMaterialName(resource.name)}</h2>
-                          <a href={externalUrl} target="_blank" rel="noreferrer"
+                          <a href={externalUrl} target="_blank" rel="noopener noreferrer"
                             className="focus-ring mt-4 inline-flex items-center gap-1.5 rounded-[8px] bg-brand px-4 py-2 text-[12px] font-semibold text-white">
                             <ExternalLink size={14} /> Open link
                           </a>
@@ -830,13 +833,13 @@ export default function StudentStudyWorkspace({
                     </button>
                   ) : null}
                   {view === 'clean' && downloadable && offlineFileUrl && online ? (
-                    <a href={offlineFileUrl} target="_blank" rel="noreferrer"
+                    <a href={offlineFileUrl} target="_blank" rel="noopener noreferrer"
                       className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
                       <ExternalLink size={13} aria-hidden="true" /> Open saved copy
                     </a>
                   ) : null}
-                  {view === 'clean' && downloadable && fileUrl && online ? (
-                    <a href={fileUrl} target="_blank" rel="noreferrer"
+                  {view === 'clean' && downloadable && originalFileUrl && online ? (
+                    <a href={originalFileUrl} target="_blank" rel="noopener noreferrer"
                       className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
                       <ExternalLink size={13} /> Original file
                     </a>

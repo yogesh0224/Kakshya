@@ -18,6 +18,7 @@ const institutionMemoryFile = new RegExp(
 
 export function isAllowedProtectedPdfUrl(fileUrl) {
   return typeof fileUrl === 'string' &&
+    !/[\s\\]/.test(fileUrl) &&
     (classFile.test(fileUrl) ||
       institutionMemoryFile.test(fileUrl) ||
       boardTeacherFile.test(fileUrl))

@@ -49,3 +49,90 @@ test('resource viewers and all link creation paths independently reject unsafe h
   assert.match(resource, /kind === 'link'[\s\S]*?safeExternalHttpUrl\(linkUrl\(resource\)\)/)
   assert.match(compose, /!safeExternalHttpUrl\(url\)/)
 })
+
+test('saved and online resource hyperlinks accept only supported file routes or explicit safe reference links', async () => {
+  const { safeResourceFileUrl, safeSnapshotResourceUrl, isAllowedOfflineResourceUrl } =
+    await import('../src/lib/resourceNavigation.js')
+  const id = '11111111-1111-4111-8111-111111111111'
+  const file = '/api/resources/' + id + '/file/'
+  const board = '/api/classroom-access/shifts/' + id + '/teaching/materials/' + id + '/file/'
+  assert.equal(safeResourceFileUrl(file), file)
+  assert.equal(safeResourceFileUrl(board), board)
+  assert.equal(safeResourceFileUrl('/resources/dbms-notes-v2.pdf'), '/resources/dbms-notes-v2.pdf')
+  assert.equal(safeSnapshotResourceUrl('link', 'https://example.org/lesson'), 'https://example.org/lesson')
+  assert.equal(isAllowedOfflineResourceUrl(file), true)
+  assert.equal(isAllowedOfflineResourceUrl(board), false)
+  for (const url of [
+    'javascript:alert(1)', 'data:text/html,example', 'blob:https://example.org/id',
+    'https://example.org/file.pdf', '//example.org/file.pdf', '/admin/',
+    file + '?next=1', file + '#page=2', file + '\n', file + '\r', file + ' ',
+    '/resources/unknown.pdf', '/resources/../admin/', null, {},
+  ]) {
+    assert.equal(safeResourceFileUrl(url), '', String(url))
+    assert.equal(safeSnapshotResourceUrl('pdf', url), '', String(url))
+    assert.equal(isAllowedOfflineResourceUrl(url), false, String(url))
+  }
+  assert.equal(safeSnapshotResourceUrl('link', 'javascript:alert(1)'), '')
+  const student = read('src/components/StudentStudyWorkspace.jsx')
+  const memory = read('src/components/TeachingContextSurface.jsx')
+  assert.match(student, /safeExternalHttpUrl\(resource\.sourceUrl \|\| resource\.detail \|\| ''\)/)
+  assert.match(student, /const originalFileUrl = safeResourceFileUrl\(fileUrl\)/)
+  assert.match(student, /href=\{originalFileUrl\}/)
+  assert.doesNotMatch(student, /href=\{fileUrl\}/)
+  assert.match(memory, /safeSnapshotResourceUrl\(snapshot\.resourceKind, snapshot\.sourceUrl\)/)
+  assert.match(memory, /href=\{originalFileUrl\}/)
+  assert.doesNotMatch(memory, /href=\{snapshot\.sourceUrl\}/)
+})
+
+test('offline cache rejects external URLs, non-document content and unsafe historic cached responses', async () => {
+  const { cacheResourceFile, hasCachedResourceFile, readCachedResourceFile } =
+    await import('../src/lib/offlineResourceCache.js')
+  const file = '/api/resources/11111111-1111-4111-8111-111111111111/file/'
+  const descriptors = Object.fromEntries(['window', 'caches', 'fetch'].map(key =>
+    [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
+  const records = new Map()
+  let fetched = []
+  let response
+  const store = {
+    match: async key => records.get(key)?.clone(),
+    put: async (key, value) => { records.set(key, value.clone()) },
+    delete: async key => records.delete(key),
+  }
+  const install = (key, value) => Object.defineProperty(globalThis, key, {
+    value, writable: true, configurable: true,
+  })
+  const materialResponse = type => new Response('synthetic bytes', {
+    headers: { 'content-type': type },
+  })
+  try {
+    install('window', { caches: true, localStorage: { getItem: () => '{"userId":"synthetic"}' } })
+    install('caches', { open: async () => store })
+    install('fetch', async (url, options) => { fetched.push({ url, options }); return response.clone() })
+    for (const url of ['https://example.org/file.pdf', '//example.org/file.pdf', '/api/auth/csrf/', file + '\n']) {
+      assert.equal((await cacheResourceFile(url)).ok, false)
+    }
+    assert.equal(fetched.length, 0)
+    for (const type of ['text/html', 'image/svg+xml', 'application/xhtml+xml', 'application/javascript',
+      'application/octet-stream', 'text/plain']) {
+      response = materialResponse(type)
+      assert.deepEqual(await cacheResourceFile(file), { ok: false, reason: 'invalid-file' })
+      records.set(file, response.clone())
+      assert.equal(await hasCachedResourceFile(file), false)
+      assert.equal(await readCachedResourceFile(file), null)
+    }
+    for (const type of ['application/pdf', 'image/png', 'image/jpeg', 'image/webp',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation']) {
+      response = materialResponse(type)
+      assert.deepEqual(await cacheResourceFile(file), { ok: true })
+      assert.equal(await hasCachedResourceFile(file), true)
+      assert.equal((await readCachedResourceFile(file)).type, type)
+    }
+    assert.ok(fetched.every(({ url, options }) => url === file &&
+      options.credentials === 'same-origin' && options.redirect === 'error'))
+  } finally {
+    for (const [key, descriptor] of Object.entries(descriptors)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+  }
+})

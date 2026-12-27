@@ -1,6 +1,23 @@
+import { isAllowedOfflineResourceUrl } from './resourceNavigation.js'
+
 export const RESOURCE_CACHE_NAME = 'kakshya-resource-files-v1'
 const PRIVATE_CACHE_PREFIX = 'kakshya-resource-files-private-v2-'
 const AUTH_SESSION_KEY = 'kakshya:auth-session:v2'
+
+const SAFE_OFFLINE_TYPES = new Set([
+  'application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+])
+
+function mediaType(value) {
+  return String(value || '').split(';', 1)[0].trim().toLowerCase()
+}
+
+function safeOfflineResponse(response, seed = false) {
+  if (!response?.ok || response.redirected) return false
+  const type = mediaType(response.headers.get('content-type'))
+  return seed ? type === 'application/pdf' : SAFE_OFFLINE_TYPES.has(type)
+}
 
 const seedUrls = [
   '/resources/dbms-notes-v1.pdf',
@@ -43,14 +60,15 @@ export function supportsOfflineFileCache() {
 
 export async function cacheResourceFile(url) {
   if (!url) return { ok: false, reason: 'missing-url' }
+  if (!isAllowedOfflineResourceUrl(url)) return { ok: false, reason: 'invalid-file-url' }
   if (!supportsOfflineFileCache()) return { ok: false, reason: 'cache-unavailable' }
   const cacheName = resourceCacheNameForUrl(url)
   if (!cacheName) return { ok: false, reason: 'not-authenticated' }
 
   try {
-    const response = await fetch(url, { cache: 'no-store', credentials: 'include' })
+    const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', redirect: 'error' })
     if (!response.ok) return { ok: false, reason: 'fetch-failed' }
-    if (response.headers.get('content-type')?.includes('text/html')) {
+    if (!safeOfflineResponse(response, seedUrls.includes(url))) {
       return { ok: false, reason: 'invalid-file' }
     }
     const bytes = await response.clone().blob()
@@ -65,7 +83,7 @@ export async function cacheResourceFile(url) {
 }
 
 export async function removeCachedResourceFile(url) {
-  if (!url || !supportsOfflineFileCache()) return false
+  if (!isAllowedOfflineResourceUrl(url) || !supportsOfflineFileCache()) return false
   const cacheName = resourceCacheNameForUrl(url)
   if (!cacheName) return false
   const cache = await caches.open(cacheName)
@@ -73,11 +91,11 @@ export async function removeCachedResourceFile(url) {
 }
 
 export async function hasCachedResourceFile(url) {
-  if (!url || !supportsOfflineFileCache()) return false
+  if (!isAllowedOfflineResourceUrl(url) || !supportsOfflineFileCache()) return false
   const cacheName = resourceCacheNameForUrl(url)
   if (!cacheName) return false
   const cache = await caches.open(cacheName)
-  return Boolean(await cache.match(url))
+  return safeOfflineResponse(await cache.match(url), seedUrls.includes(url))
 }
 
 export async function ensureSeedOfflineFiles() {
@@ -86,11 +104,13 @@ export async function ensureSeedOfflineFiles() {
   const cache = await caches.open(RESOURCE_CACHE_NAME)
   await Promise.all(
     seedUrls.map(async (url) => {
-      if (await cache.match(url)) return
+      const existing = await cache.match(url)
+      if (safeOfflineResponse(existing, true)) return
+      if (existing) await cache.delete(url)
 
       try {
-        const response = await fetch(url, { cache: 'no-store', credentials: 'include' })
-        if (response.ok) await cache.put(url, response)
+        const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', redirect: 'error' })
+        if (safeOfflineResponse(response, true)) await cache.put(url, response)
       } catch {
         // Seed hydration is best-effort. The UI will explain unavailable offline files.
       }
@@ -99,15 +119,15 @@ export async function ensureSeedOfflineFiles() {
 }
 
 export async function readCachedResourceFile(url) {
-  if (!url || !supportsOfflineFileCache()) return null
+  if (!isAllowedOfflineResourceUrl(url) || !supportsOfflineFileCache()) return null
   const cacheName = resourceCacheNameForUrl(url)
   if (!cacheName) return null
   try {
     const cache = await caches.open(cacheName)
     const response = await cache.match(url)
-    if (!response?.ok) return null
+    if (!safeOfflineResponse(response, seedUrls.includes(url))) return null
     const blob = await response.blob()
-    return blob.size ? blob : null
+    return blob.size && SAFE_OFFLINE_TYPES.has(mediaType(blob.type)) ? blob : null
   } catch {
     return null
   }
