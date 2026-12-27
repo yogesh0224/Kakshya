@@ -1,11 +1,12 @@
 # Exact versions observed in successful Linux CPython 3.12 x86_64 backend build
 # 324b20bd15b6d9c0d78f8413a1302dee4083c58b (2026-12-01).
+# Security maintenance candidate: Django 5.2.20 and pypdf 7.2.0.
 # Constraints + installed inventory parity; version pins, NOT wheel hashes.
 # Bootstrap packages inherited from the digest-pinned base are inventoried separately.
 asgiref==3.13.0
 boto3==1.44.16
 botocore==1.44.16
-django==5.2.19
+django==5.2.20
 django-cors-headers==4.9.0
 django-storages==1.14.6
 djangorestframework==3.18.3
@@ -13,7 +14,7 @@ gunicorn==27.0.1
 jmespath==1.1.0
 psycopg==3.3.9
 psycopg-binary==3.3.9
-pypdf==6.21.4
+pypdf==7.2.0
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.4
 redis==6.4.0
