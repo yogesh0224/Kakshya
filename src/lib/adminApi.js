@@ -103,14 +103,13 @@ export function resolveAdminTeachingRequest(requestId, status) {
   )
 }
 
-export function fetchAdminSupportCases({ status = 'active', query = '' } = {}) {
-  const params = new URLSearchParams()
-  if (status !== 'all') params.set('status', status)
+export function fetchAdminSupportCases({
+  status = 'active', query = '', owner = 'all', order = 'newest', page = 1, limit = 200,
+} = {}) {
+  const params = new URLSearchParams({ status, owner, order, page, limit })
   if (query.trim()) params.set('q', query.trim())
-  const suffix = params.toString() ? '?' + params.toString() : ''
-
   return adminRequest(
-    '/api/admin/support-cases/' + suffix,
+    '/api/admin/support-cases/?' + params.toString(),
     undefined,
     'Kakshya could not load support cases.',
   )
