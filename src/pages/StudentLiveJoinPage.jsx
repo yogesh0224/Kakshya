@@ -1,6 +1,8 @@
-import { ArrowLeft, Check, Radio, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Clock, Lock, Radio, RefreshCw, WifiOff, CheckCircle2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
+import BrandMark from '../components/BrandMark'
+import '../styles/StudentLiveJoin.css'
 import { getStudentClass } from '../data/studentExperience'
 import StudentClassAccessMessage from '../components/StudentClassAccessMessage'
 import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
@@ -70,7 +72,7 @@ export default function StudentLiveJoinPage() {
     }
   }, [classId, item?.serverBacked, refreshCount])
 
-  const demoLive = !item?.serverBacked && roomState?.status === 'live' && Boolean(roomState.liveSessionId)
+  const demoLive = !item?.serverBacked && roomState?.classId === classId && roomState?.status === 'live' && Boolean(roomState.liveSessionId)
   const confirmedLive = Boolean(item?.serverBacked
     ? status.classId === classId && status.phase === 'live' && status.liveSessionId
     : demoLive)
@@ -126,88 +128,64 @@ export default function StudentLiveJoinPage() {
       onRetry={() => { void refreshClassroomDirectory() }} />
   }
 
-  const waiting = item.serverBacked ? status.phase === 'waiting' : !confirmedLive
-  const ended = item.serverBacked && status.phase === 'ended'
-  const checking = item.serverBacked && status.phase === 'checking'
-  const unavailable = item.serverBacked && ['denied', 'unavailable'].includes(status.phase)
+  const classPath = '/student/classes/' + item.id
+  const classInfo = [
+    item.subject !== item.title && !['Class', 'No subject selected'].includes(item.subject) && item.subject,
+    item.teacher !== 'Teacher' && item.teacher,
+  ].filter(Boolean).join(' · ')
+  const phase = item.serverBacked
+    ? status.classId === classId ? status.phase : 'checking'
+    : confirmedLive ? 'live' : roomState?.classId === classId && roomState.status === 'ended' ? 'ended' : 'waiting'
+  const states = {
+    checking: { icon: RefreshCw, label: 'Checking session…' },
+    waiting: { icon: Clock, label: 'Waiting for teacher' },
+    live: { icon: Radio, label: classroom ? 'Teacher is live' : mode.label + ' · Live' },
+    ended: { icon: CheckCircle2, label: 'Teaching session finished' },
+    denied: { icon: Lock, label: 'Class access denied' },
+    unavailable: { icon: WifiOff, label: 'Session unavailable' },
+  }
+  const { icon: StatusIcon, label } = states[phase]
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] px-4 py-5 sm:py-8">
-      <div className="app-page-enter mx-auto max-w-[520px]">
-        <div className="flex items-center justify-between">
-          <Link to={'/student/classes/' + item.id}
-            className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-meta font-medium text-muted hover:text-brand">
-            <ArrowLeft size={15} aria-hidden="true" /> Back to class
-          </Link>
-          <span className="ui-meta font-semibold text-brand">Kakshya</span>
-        </div>
-        <section className="mt-5 rounded-panel border border-line bg-surface p-4 shadow-panel sm:p-5">
-          <div className="text-center">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand">
-              <Radio size={21} aria-hidden="true" />
-            </span>
-            <p role="status" className="mt-3 ui-meta font-semibold uppercase tracking-[0.05em] text-muted">
-              {confirmedLive ? 'Teacher is live' : checking ? 'Checking teaching status'
-                : ended ? 'Teaching session finished' : unavailable ? 'Status unavailable' : 'Waiting for teacher'}
-            </p>
-            <h1 className="mt-1 break-words text-[22px] font-semibold tracking-[-0.03em] text-ink">{item.title}</h1>
-            <p className="mt-1 ui-meta text-muted">{item.teacher} · {item.subject}</p>
+    <main className="student-live-entry">
+      <div className="entry-shell">
+        <Link to="/app" aria-label="Kakshya home" className="entry-brand"><BrandMark /></Link>
+        <section aria-labelledby="entry-class" className="entry-panel">
+          <h1 id="entry-class">{item.title}</h1>
+          {classInfo && <p className="entry-meta">{classInfo}</p>}
+
+          <div role="status" aria-atomic="true">
+            <div key={phase} className="entry-status" data-state={phase}>
+              <StatusIcon size={18} aria-hidden="true" />
+              <span>{label}</span>
+            </div>
+            {phase === 'unavailable' && status.error && <p className="entry-detail">{status.error}</p>}
           </div>
 
-          {confirmedLive ? (
+          {confirmedLive && (
             <>
-              <div className="mt-5 rounded-row border border-brand/20 bg-brand-soft/55 p-4">
-                <p className="ui-label text-ink">{classroom ? 'Follow the teaching desk' : mode.label + ' · follow teaching'}</p>
-                <p className="mt-1 ui-meta leading-5 text-muted">
-                  See your teacher’s current slide, page or whiteboard. No microphone or camera is needed to follow class.
-                </p>
-              </div>
-              <button type="button" disabled={joining}
-                aria-busy={joining}
-                onClick={() => { void followClass() }}
-                className="ui-control ui-control-lg ui-button ui-priority-action focus-ring mt-4 w-full disabled:opacity-60">
-                {joining ? 'Checking session…' : 'Follow class'}
+              <button type="button" disabled={joining} aria-busy={joining}
+                onClick={followClass} className="entry-primary">
+                {joining ? 'Checking session…' : mode.studentAction}
               </button>
-              <p className="mt-3 text-center ui-meta leading-5 text-muted">
-                Following is optional. Your saved Class Memory remains in the notebook after the lesson ends.
-              </p>
+              {classroom && <p className="entry-detail">Camera and microphone stay off.</p>}
             </>
-          ) : (
-            <div className="mt-5 rounded-row border border-brand/20 bg-brand-soft p-4 text-center">
-              <Check size={19} className="mx-auto text-brand" aria-hidden="true" />
-              <p className="mt-2 ui-meta font-semibold text-ink">
-                {checking ? 'Checking your class' : ended ? 'This live session has ended'
-                  : unavailable ? 'Unable to verify classroom access' : 'You’re in the right place'}
-              </p>
-              <p className="mt-1 ui-meta leading-5 text-muted">
-                {unavailable
-                  ? status.phase === 'denied'
-                    ? 'Your classroom permission was denied. Return to classes or contact your teacher.'
-                    : status.error || 'Could not reach the teaching service. You are not connected.'
-                  : ended ? 'Return to the class notebook to review what your teacher saved.'
-                    : checking ? 'Contacting the teaching service…'
-                      : 'Your teacher has not started a session. This page checks again while the tab is open.'}
-              </p>
-              {unavailable || ended ? (
-                <button type="button" onClick={() => setRefreshCount((count) => count + 1)}
-                  className="ui-control ui-control-md ui-button focus-ring mt-3 bg-white text-brand">
-                  <RefreshCw size={15} aria-hidden="true" /> Retry checking session
-                </button>
-              ) : null}
-              {ended ? (
-                <Link to={'/student/classes/' + item.id + '/notebook'}
-                  className="focus-ring mt-3 inline-flex min-h-10 items-center gap-2 text-[12px] font-semibold text-brand hover:underline">
-                  View saved lessons
-                </Link>
-              ) : null}
-            </div>
+          )}
+          {phase === 'ended' && (
+            <Link to={classPath + '/notebook'} className="entry-primary">View saved lessons</Link>
+          )}
+          {phase === 'denied' && <Link to="/classes?view=learning" className="entry-primary">My classes</Link>}
+          {item.serverBacked && ['ended', 'unavailable', 'denied'].includes(phase) && (
+            <button type="button" className={phase === 'unavailable' ? 'entry-primary' : 'entry-retry'}
+              onClick={() => setRefreshCount(count => count + 1)}>
+              <RefreshCw size={16} aria-hidden="true" /> Retry checking session
+            </button>
           )}
         </section>
-        <p className="mt-3 text-center ui-meta leading-5 text-muted">
-          In-person Follow Class is a read-only view of the teacher’s teaching materials.
-          It never requires camera or microphone permissions.
-        </p>
+        <Link to={classPath} className="entry-back">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to class
+        </Link>
       </div>
-    </div>
+    </main>
   )
 }
