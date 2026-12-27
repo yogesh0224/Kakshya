@@ -405,6 +405,7 @@ function AppRouteContent() {
         <Route path="/staff-console-9f3c2a71/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/classes/plans" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage plansOnly /></RequireAdmin></RequireAuth>} />
 
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
         <Route path="/institutions" element={<RequireAuth><InstitutionPage /></RequireAuth>} />

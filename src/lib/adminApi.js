@@ -63,8 +63,11 @@ export function recoverEmergencyBoardLesson(sessionId, reason) {
     'Could not recover the acknowledged board checkpoint.')
 }
 
-export function fetchAdminClasses({ query = '', status = 'all', order, page, limit } = {}) {
+export function fetchAdminClasses({ query = '', status = 'all', order, page, limit, org, tutor, directory, focus, sort } = {}) {
   const params = new URLSearchParams()
+  for (const [key, value] of Object.entries({ org, tutor, directory, focus, sort })) {
+    if (value != null) params.set(key, value)
+  }
   if (status !== 'all') params.set('status', status)
   if (order) params.set('order', order)
   if (page) params.set('page', page)
@@ -202,8 +205,9 @@ export function reviewAdminInstitutionAccessRequest(requestId, action, values) {
   )
 }
 
-export function fetchAdminInstitutions({ query = '' } = {}) {
+export function fetchAdminInstitutions({ query = '', org } = {}) {
   const params = new URLSearchParams()
+  if (org) params.set('org', org)
   if (query.trim()) params.set('q', query.trim())
   const suffix = params.toString() ? '?' + params.toString() : ''
 
@@ -269,8 +273,9 @@ export function removeInstitutionTeacher(institutionId, membershipId) {
   )
 }
 
-export function fetchAdminSubscriptions({ targetType = '' } = {}) {
+export function fetchAdminSubscriptions({ targetType = '', org } = {}) {
   const params = new URLSearchParams()
+  if (org) params.set('org', org)
   if (targetType) params.set('target_type', targetType)
   const suffix = params.toString() ? '?' + params.toString() : ''
 

@@ -7,6 +7,10 @@ import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 
 const root = '/staff-console-9f3c2a71'
 const zone = 'Asia/Kathmandu'
+function classPath(item) {
+  return item.organization_id ? root + '/subscriptions?org=' + item.organization_id : root + '/classes?tutor=' + item.tutor_id
+}
+
 const series = { sessions: 'Sessions started', accounts: 'New accounts', classes: 'New classes' }
 const number = value => value == null ? '—' : value.toLocaleString()
 function timestamp(value, clockOnly = false) {
@@ -75,7 +79,7 @@ function Overview({ data, received }) {
     <section className="ops-metrics" aria-label="Platform totals">
       <Metric label="Accounts" value={t.users} detail={number(t.active_users) + ' active'} to={root + '/users'} />
       <Metric label="Institutions" value={t.institutions} detail="Institution records" to="/staff-console-9f3c2a71/subscriptions" />
-      <Metric label="Classes" value={t.classrooms} detail={number(t.active_studentships) + ' student memberships'} to={root + '/classes'} />
+      <Metric label="Classes" value={t.classrooms} detail={number(t.active_studentships) + ' student memberships'} />
       <Metric label="Open sessions" value={t.active_sessions}
         detail={t.open_over_day == null ? 'Reported by server' : number(t.open_over_day) + ' open for 24h+'} />
     </section>
@@ -99,7 +103,7 @@ function Overview({ data, received }) {
         </header>
         <ul>{data.active_sessions.map(session => (
           <li key={session.id}>
-            <Link className="ops-record" to={root + '/classes'} state={{ classCode: session.class_code || session.classroom_name }}>
+            <Link className="ops-record" to={classPath(session)} state={{ classCode: session.class_code || session.classroom_name }}>
               <div><strong>{session.classroom_name}</strong><small>{session.started_by?.name} · {session.mode}</small></div>
               <span>Started {timestamp(session.started_at)}</span>
               <strong className={Date.parse(now) - Date.parse(session.started_at) >= 86400000 ? 'ops-due' : ''}>
@@ -117,7 +121,7 @@ function Overview({ data, received }) {
           <button aria-pressed={accounts} onClick={() => setList('accounts')}>Recent accounts</button>
           <button aria-pressed={!accounts} onClick={() => setList('classes')}>Recent classes</button>
         </div>
-        <Link to={root + (accounts ? '/users' : '/classes')}>View all {list}</Link>
+        <Link to={root + (accounts ? '/users' : '/classes')}>{accounts ? 'View all accounts' : 'Independent tutors'}</Link>
       </header>
       <ul key={list} className="ops-recent">
         {accounts ? data.recent_users.map(user => (
@@ -128,7 +132,7 @@ function Overview({ data, received }) {
             <ChevronRight size={16} aria-hidden="true" />
           </Link></li>
         )) : data.recent_classes.length > 0 && data.recent_classes.map(item => (
-          <li key={item.id}><Link className="ops-record" to={root + '/classes'} state={{ classCode: item.class_code || item.name }}>
+          <li key={item.id}><Link className="ops-record" to={classPath(item)} state={{ classCode: item.class_code || item.name }}>
             <div><strong>{item.name}</strong><small>{[item.created_by?.name, item.subject, item.institution].filter(Boolean).join(' · ')}</small></div>
             <span>Created {timestamp(item.created_at)}</span>
             <span>{number(item.student_count)} students · {number(item.resource_count)} resources</span>

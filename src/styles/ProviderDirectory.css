@@ -1,0 +1,36 @@
+.portfolios { container-type: inline-size; scroll-margin-top: 90px; margin-top: 16px; }
+.org-console .portfolios .request-tools { padding: 14px 18px; }
+.portfolios .request-tools { flex-wrap: wrap; }
+.portfolio-grid {
+  display: grid; grid-template-columns: minmax(150px,2fr) 82px 62px 52px minmax(120px,1fr) 156px;
+  gap: 12px; align-items: center; border-top: 1px solid var(--ui-line);
+  padding: 15px 18px; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.portfolio-head { padding-block: 10px; color: var(--ui-muted); background: #f8fafd; font-size: 13px; font-weight: 600; }
+.portfolio-grid small { display: block; color: var(--ui-muted); margin-top: 3px; font-size: 13px; }
+.portfolio-grid b { display: none; }
+.portfolio-grid a, .portfolio-back { font-weight: 600; }
+.portfolio-actions a:first-child, .portfolio-back { color: var(--ui-brand); }
+.portfolio-actions, .portfolio-actions a, .portfolio-back { display: inline-flex; align-items: center; gap: 4px; }
+.portfolio-actions { justify-content: space-between; }
+.portfolio-actions a, .portfolio-back { min-height: 40px; font-size: 14px; }
+.portfolio-live { color: #07694d; font-weight: 600; }
+.portfolio-warn { color: #91430a; }
+.portfolio-grid a:hover, .portfolio-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.portfolio-grid:focus-within, li.portfolio-grid:hover { background: #f6f9ff; }
+@container (max-width: 800px) {
+  .portfolio-head { display: none; }
+  li.portfolio-grid { grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 16px; }
+  .portfolio-grid > :is(div,span:nth-child(5)) { grid-column: 1/-1; }
+  .portfolio-grid b { display: block; font-weight: 500; font-size: 13px; color: var(--ui-muted); }
+  .portfolio-grid b:only-child { margin-bottom: 2px; }
+  .portfolio-grid > span:nth-child(5) b { display: inline; margin-right: 6px; }
+  .portfolio-grid small { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion="true"]) li.portfolio-grid { transition: background-color 140ms ease-out; }
+  html:not([data-reduced-motion="true"]) .portfolio-actions svg { transition: transform 160ms cubic-bezier(.2,0,0,1); }
+  html:not([data-reduced-motion="true"]) .portfolio-actions a:is(:hover,:focus-visible) svg { transform: translateX(2px); }
+  html:not([data-reduced-motion="true"]) .portfolios ul { animation: portfolio-in 170ms cubic-bezier(.2,0,0,1); }
+}
+@keyframes portfolio-in { from { opacity: .55; transform: translateY(3px); } }

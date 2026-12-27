@@ -2,7 +2,7 @@ import '../styles/AdminConsole.css'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
-  BookOpen,
+  UserRound,
   ChevronDown,
   ClipboardList,
   GraduationCap,
@@ -23,7 +23,7 @@ const navItems = [
   { label: 'Support cases', to: '/staff-console-9f3c2a71/support', icon: ClipboardList },
   { label: 'Accounts', to: '/staff-console-9f3c2a71/users', icon: UsersRound },
   { label: 'Institutions', to: '/staff-console-9f3c2a71/subscriptions', icon: School },
-  { label: 'Classes', to: '/staff-console-9f3c2a71/classes', icon: BookOpen },
+  { label: 'Independent Tutors', to: '/staff-console-9f3c2a71/classes', icon: UserRound },
   { label: 'Audit log', to: '/staff-console-9f3c2a71/audit', icon: History },
 ]
 

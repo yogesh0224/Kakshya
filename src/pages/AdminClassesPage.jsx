@@ -1,6 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import ProviderDirectory from '../components/ProviderDirectory'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
 import AdminShell from '../components/AdminShell'
@@ -40,7 +41,8 @@ function ClassRow({ item, expanded, toggle, locked, save, setActionError }) {
           {!!item.active_session_count && <span className="class-live">Live</span>}
           <small>{[item.subject, item.class_code].filter(Boolean).join(' · ')}</small>
         </span>
-        <span>{item.created_by.name || item.created_by.email}<small>{item.institution}</small></span>
+        <span>{item.teachers?.slice(0, 2).join(', ') || 'No assigned teacher'}
+          {item.teachers?.length > 2 && <small>+{item.teachers.length - 2} more</small>}</span>
         <span className="class-members">{item.student_count} {item.student_count === 1 ? 'student' : 'students'}
           <small>{item.teacher_count} {item.teacher_count === 1 ? 'teacher' : 'teachers'}</small>
         </span>
@@ -50,7 +52,8 @@ function ClassRow({ item, expanded, toggle, locked, save, setActionError }) {
       <section id={panel} hidden={!expanded} aria-label={'Details for ' + item.name}>
         {expanded && <div className="request-details">
           <dl>
-            <div><dt>Owner</dt><dd><Link to={'/staff-console-9f3c2a71/users/' + item.created_by.id}>
+            <div><dt>Teachers</dt><dd>{item.teachers?.join(', ') || 'None assigned'}</dd></div>
+            <div><dt>Created by</dt><dd><Link to={'/staff-console-9f3c2a71/users/' + item.created_by.id}>
               {item.created_by.email || item.created_by.name}</Link></dd></div>
             <div><dt>Last session</dt><dd>{date(item.latest_session_started_at)}</dd></div>
             <div><dt>Sessions</dt><dd>{item.session_count}</dd></div>
@@ -92,9 +95,9 @@ function ClassRow({ item, expanded, toggle, locked, save, setActionError }) {
   )
 }
 
-function ClassDirectory() {
-  const [filter, setFilter] = useState('all')
+export function ClassDirectory({ org, tutor, back }) {
   const { state: routeState } = useLocation()
+  const [filter, setFilter] = useState(() => routeState?.classFilter || 'all')
   const [query, setQuery] = useState(() => routeState?.classCode || '')
   const [order, setOrder] = useState('newest')
   const [page, setPage] = useState(1)
@@ -102,12 +105,17 @@ function ClassDirectory() {
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [name, setName] = useState('')
   const queue = useRef(null)
   const term = query.trim()
   const { payload, state, error, reload } = useAdminDirectory({
-    queryKey: JSON.stringify([filter, term, order, page]),
+    queryKey: JSON.stringify([org, tutor, filter, term, order, page]),
     delayMs: term ? 180 : 0,
-    fetchRecords: () => fetchAdminClasses({ status: filter, query: term, order, page, limit: 20 }),
+    fetchRecords: () => fetchAdminClasses({ org, tutor, status: filter, query: term, order, page, limit: 20 }).then(data => {
+      if (data.scope?.id !== (org ?? tutor)) throw new Error('Could not verify the class owner.')
+      return data
+    }),
+    onPayload: data => setName(data.scope.name),
   })
   const ready = state === 'ready'
   const locked = Boolean(busyId)
@@ -154,7 +162,7 @@ function ClassDirectory() {
   }
 
   return (
-    <AdminShell title="Classes" actions={
+    <AdminShell title={name || 'Classes'} actions={
       <div className="ops-refresh">
         <span>Nepal time</span>
         <button disabled={!ready || locked} onClick={() => { setActionError(''); reload() }}>
@@ -162,6 +170,7 @@ function ClassDirectory() {
         </button>
       </div>
     }>
+      <Link className="portfolio-back" to={back}><ChevronLeft size={16} /> {org ? 'Institutions' : 'Independent Tutors'}</Link>
       {actionError && <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />}
       {success && <FeedbackToast message={success} tone="success" onDismiss={() => setSuccess('')} />}
       <section className="requests class-directory" aria-label="Class directory" tabIndex={-1} ref={queue}>
@@ -181,7 +190,7 @@ function ClassDirectory() {
           <label>
             <Search size={17} aria-hidden="true" />
             <input type="search" value={query} maxLength={160} disabled={locked}
-              aria-label="Search classes" placeholder="Search classes or codes"
+              aria-label="Search classes" placeholder="Class, code or teacher"
               onChange={event => { setQuery(event.target.value); resetPage() }} />
           </label>
           <select aria-label="Sort classes" disabled={locked} value={order}
@@ -228,5 +237,16 @@ function ClassDirectory() {
 
 export default function AdminClassesPage() {
   const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
-  return <ClassDirectory key={revision} />
+  const { search } = useLocation()
+  const [version, setVersion] = useState(0)
+  const params = new URLSearchParams(search)
+  const tutor = params.get('tutor')
+  params.delete('tutor')
+  if (tutor !== null) return <ClassDirectory key={revision + search} tutor={tutor} back={'/staff-console-9f3c2a71/classes?' + params} />
+  return <AdminShell title="Independent tutors and classes" actions={<div className="ops-refresh">
+    <Link className="portfolio-back" to="/staff-console-9f3c2a71/classes/plans">Teacher plans</Link>
+    <button onClick={() => setVersion(n => n + 1)}><RefreshCw size={15} /> Refresh</button>
+  </div>}>
+    <ProviderDirectory key={revision} revision={version} />
+  </AdminShell>
 }
