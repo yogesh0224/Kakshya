@@ -153,7 +153,7 @@ function TeachingQueue() {
           <label>
             <Search size={17} aria-hidden="true" />
             <input type="search" ref={search} value={query} maxLength={160} disabled={locked}
-              placeholder="Search name, email or subject" aria-label="Search teaching requests"
+              placeholder="Search requests" aria-label="Search teaching requests"
               onChange={event => { setQuery(event.target.value); resetPage() }} />
           </label>
           <select value={order} disabled={locked} aria-label="Sort by request date"

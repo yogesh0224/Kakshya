@@ -41,6 +41,7 @@ function AdminShell({ title, description, actions, children }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const currentSection = navItems.find(({ to, end }) => pathname === to || (!end && pathname.startsWith(to + '/')))
+  const parent = currentSection && pathname !== currentSection.to && pathname !== currentSection.to + '/'
   const [session, setSession] = useState(() => getAuthSession())
   const [menuOpen, setMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -60,9 +61,11 @@ function AdminShell({ title, description, actions, children }) {
       setMenuOpen(false)
       menuButtonRef.current?.focus()
     }
+    document.addEventListener('focusin', close)
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      document.removeEventListener('focusin', close)
       document.removeEventListener('pointerdown', close)
       document.removeEventListener('keydown', onKeyDown)
     }
@@ -72,7 +75,7 @@ function AdminShell({ title, description, actions, children }) {
     if (signingOut) return
     setSigningOut(true)
     setSignOutError('')
-    const result = await logoutFromKakshya()
+    const result = await logoutFromKakshya().catch(() => ({ ok: false }))
     setSigningOut(false)
     if (!result.ok) {
       setSignOutError(result.error || 'Sign-out could not be confirmed.')
@@ -110,7 +113,7 @@ function AdminShell({ title, description, actions, children }) {
                 end={end}
                 className={({ isActive }) =>
                   [
-                    'focus-ring flex h-[44px] items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium',
+                    'focus-ring flex h-[44px] items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium',
                     isActive
                       ? 'bg-white/10 text-white'
                       : 'text-[#AAB7CB] hover:bg-white/5 hover:text-white',
@@ -126,7 +129,7 @@ function AdminShell({ title, description, actions, children }) {
           <div className="mt-auto border-t border-white/10 p-3">
             <Link
               to="/app"
-              className="focus-ring flex h-[42px] items-center gap-3 rounded-[10px] px-3 text-[12px] font-medium text-[#AAB7CB] hover:bg-white/5 hover:text-white"
+              className="focus-ring flex h-[42px] items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium text-[#AAB7CB] hover:bg-white/5 hover:text-white"
             >
               <ArrowLeft size={16} strokeWidth={1.8} />
               Back to workspace
@@ -151,25 +154,26 @@ function AdminShell({ title, description, actions, children }) {
                 type="button"
                 aria-label="Platform account menu"
                 aria-expanded={menuOpen}
+                aria-controls={menuOpen ? "admin-account-menu" : undefined}
                 onClick={() => setMenuOpen((value) => !value)}
                 className="focus-ring flex min-h-9 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
               >
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-[#17243A] text-[11px] font-semibold text-white">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-[#17243A] text-[12px] font-semibold text-white">
                   {initials(session?.name)}
                 </span>
                 <div className="hidden text-left sm:block">
-                  <p className="max-w-[150px] truncate text-[12px] font-semibold text-ink">{session?.name}</p>
-                  <p className="text-[11px] text-muted">Platform operator</p>
+                  <p className="max-w-[150px] truncate text-[13px] font-semibold text-ink">{session?.name}</p>
+                  <p className="text-[12px] text-muted">Platform operator</p>
                 </div>
                 <ChevronDown size={13} className="text-muted" />
               </button>
 
               {menuOpen ? (
-                <div className="admin-popover absolute right-0 top-[46px] z-50 w-[230px] rounded-[12px] border border-line bg-white p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+                <div id="admin-account-menu" className="admin-popover absolute right-0 top-[46px] z-50 w-[230px] rounded-[12px] border border-line bg-white p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
                   <Link
                     to="/app"
                     onClick={() => setMenuOpen(false)}
-                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 text-[12px] font-medium text-[#42516A] hover:bg-subtle"
+                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 text-[14px] font-medium text-[#42516A] hover:bg-subtle"
                   >
                     <ArrowLeft size={15} strokeWidth={1.8} />
                     Workspace
@@ -178,13 +182,13 @@ function AdminShell({ title, description, actions, children }) {
                     type="button"
                     onClick={signOut}
                     disabled={signingOut}
-                    className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[12px] font-medium text-danger hover:bg-danger-soft disabled:opacity-60"
+                    className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[13px] font-medium text-danger hover:bg-danger-soft disabled:opacity-60"
                   >
                     <LogOut size={15} strokeWidth={1.8} />
                     {signingOut ? 'Signing out…' : 'Sign out'}
                   </button>
                   {signOutError ? (
-                    <p role="alert" className="px-3 py-2 text-[12px] text-danger">
+                    <p role="alert" className="px-3 py-2 text-[13px] text-danger">
                       {signOutError}
                     </p>
                   ) : null}
@@ -204,9 +208,12 @@ function AdminShell({ title, description, actions, children }) {
             </label>
           </nav>
 
-          <div className="ui-container-workspace ui-page">
+          <div className="ui-container-workspace ui-page" data-admin-detail={parent || undefined}>
             <section className="admin-title">
               <div>
+                {parent && <Link className="admin-parent" to={currentSection.to}>
+                  <ArrowLeft size={15} aria-hidden="true" /> Back to {currentSection.label.toLowerCase()}
+                </Link>}
                 <h1 className="ui-page-title text-ink">{title}</h1>
                 {description && <p className="mt-1 max-w-[760px] text-[13px] leading-5 text-muted">{description}</p>}
               </div>

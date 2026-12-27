@@ -91,3 +91,72 @@
   }
   html:not([data-reduced-motion="true"]) .admin-console :is(.ops-switch button,.ops-refresh button):active { transform:translateY(1px); }
 }
+
+/* Keep the sticky header clear of keyboard focus and anchored controls. */
+.admin-console #staff-main-content :is(a,button,input,textarea,select,summary,[tabindex]) { scroll-margin-block: 76px 16px; }
+.admin-console :is(input:not([type=search]),textarea):focus-visible {
+  outline: 2px solid var(--ui-brand); outline-offset: 1px;
+}
+.admin-console .admin-popover { max-width: calc(100vw - 32px); }
+.admin-console .admin-popover :is(a,button) { min-height: 42px; }
+.admin-console .admin-title > div { min-width: 0; overflow-wrap: anywhere; }
+.admin-console .ops-refresh button { font-size: 14px; min-height: 42px; }
+.admin-console .request-tools select { min-width: 0; max-width: 100%; }
+.admin-console .request-summary[disabled] { cursor: wait; }
+.admin-console .request-summary > span { min-width: 0; }
+.admin-console .request-summary > span.request-status { width: fit-content; }
+.admin-parent, .admin-link {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+  font-size: 14px; font-weight: 600; color: var(--ui-brand);
+}
+.admin-parent { margin: -8px 0 6px; }
+.admin-link { padding-inline: 10px; }
+.admin-parent:hover, .admin-link:hover { text-decoration: underline; }
+.admin-create { max-width: 720px; }
+.admin-message { font-size: 14px; color: var(--ui-muted); padding: 14px 0; }
+.admin-message[role=alert] { color: #ad301f; }
+.admin-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; align-content: start; }
+.admin-field :is(input,textarea,select) { width: 100%; font-weight: 400; }
+.admin-console [data-admin-detail] { overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.admin-console [data-admin-detail] :is(label,form,section,article,aside,select,input,textarea) { min-width: 0; max-width: 100%; }
+.admin-console [data-admin-detail] :is(p,.ui-field-label) { font-size: 13px; line-height: 1.55; }
+.admin-console [data-admin-detail] h2 { font-size: 16px; letter-spacing: -.015em; }
+.admin-console [data-admin-detail] :is(input:not([type=checkbox]),select,textarea,button:not([aria-label]),summary) {
+  font-size: 14px; min-height: 42px;
+}
+.admin-console [data-admin-detail] summary { align-content: center; }
+.admin-console [data-admin-detail] .admin-roster input { min-width: 0; }
+.admin-console [data-admin-detail] button[aria-label^="Remove "] { min-width: 28px; min-height: 28px; }
+@container admin (max-width: 800px) {
+  .admin-console .requests .request-tools label { flex-basis: 100%; max-width: none; }
+  .admin-console .requests .request-tools select { flex: 1 1 145px; }
+  .admin-console .requests .request-tools > span { flex-shrink: 0; }
+}
+@container admin (max-width: 580px) {
+  .admin-console [data-admin-detail] :is(input:not([type=checkbox]),select,textarea),
+  .admin-console .ops select, .admin-console .requests textarea { font-size: 16px; }
+  .admin-console .admin-create > :is(section,aside) { padding: 14px; }
+  .admin-console .admin-roster { padding: 0; flex-wrap: wrap; }
+  .admin-console [data-admin-detail] .admin-roster input { flex-basis: 100%; }
+  .admin-console .admin-roster button { flex: 1; }
+  .admin-console .ops-refresh { width: 100%; }
+  .admin-console .ops-refresh span { flex: 1; }
+  .admin-console .requests .request-filters button { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  .admin-console select.ui-control { font-size: 16px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-reduced-motion=true]) .admin-console :is(.admin-create > aside,[data-admin-detail] details[open] > div) {
+    animation: ops-in 180ms var(--ops-ease);
+  }
+  html:not([data-reduced-motion=true]) .admin-console button[aria-label="Platform account menu"] svg {
+    transition: transform 180ms var(--ops-ease);
+  }
+  html:not([data-reduced-motion=true]) .admin-console button[aria-label="Platform account menu"][aria-expanded=true] svg {
+    transform: rotate(180deg);
+  }
+  html:not([data-reduced-motion=true]) .admin-console :is(.request-pages button,[data-admin-detail] button):enabled:active {
+    transform: translateY(1px);
+  }
+}

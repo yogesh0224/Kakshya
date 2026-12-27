@@ -1,3 +1,4 @@
+import { adminDate, adminDay, endOfAdminDay } from '../lib/adminDates'
 import { confirmAction } from '../lib/feedback.js'
 import { useEffect, useState } from 'react'
 import {
@@ -10,12 +11,6 @@ import { institutionReadiness } from '../lib/institutionReadiness'
 const input = 'focus-ring mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-[13px] text-ink'
 const subtleButton = 'focus-ring inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-white px-4 text-[12px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
 const primaryButton = 'focus-ring inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50'
-
-function formattedDay(iso) {
-  if (!iso) return 'Not specified'
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? 'Invalid date' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
-}
 
 export default function InstitutionDetailPanel({ institution, subscriptions, busy, onAction }) {
   const [ownerEmail, setOwnerEmail] = useState('')
@@ -50,7 +45,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
   useEffect(() => {
     setEditStatus(grant?.status || 'active')
     setEditSeats(String(grant?.teacher_seats || 1))
-    setEditEnd(grant?.ends_at ? String(grant.ends_at).slice(0, 10) : '')
+    setEditEnd(adminDay(grant?.ends_at))
   }, [grant?.id, grant?.status, grant?.teacher_seats, grant?.ends_at])
 
   async function assignOwner(event) {
@@ -97,11 +92,11 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     const seatNumber = Number(editSeats)
     if (!Number.isInteger(seatNumber) || seatNumber < Math.max(1, health.teacherCount) ||
         seatNumber > 500) return
-    const iso = editEnd ? new Date(editEnd + 'T23:59:59').toISOString() : null
+    const iso = endOfAdminDay(editEnd)
     if (iso && new Date(iso) <= new Date(grant.starts_at)) return
     const patch = {
       status: editStatus, teacher_seats: seatNumber,
-      ...(editEnd !== (grant.ends_at || '').slice(0, 10) && { ends_at: iso }),
+      ...(editEnd !== adminDay(grant.ends_at) && { ends_at: iso }),
     }
     if (!await confirmAction(
       'Update recorded plan for ' + institution.name + '? ' +
@@ -176,7 +171,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
             {!institution.owner
               ? 'Confirm the authorized school representative before granting management access.'
               : health.accessKind === 'recorded'
-                ? (grant.plan || health.accessLabel) + ' · ' + grant.status + (grant.ends_at ? ' · Ends ' + formattedDay(grant.ends_at) : ' · No end date')
+                ? (grant.plan || health.accessLabel) + ' · ' + grant.status + (grant.ends_at ? ' · Ends ' + adminDate(grant.ends_at) : ' · No end date')
                 : health.accessLabel + '. A subscription record is not proof of payment or enforced access.'}
           </p>
           {institution.owner ? (
@@ -231,7 +226,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
                 <input className={input} type="number" min={Math.max(1, health.teacherCount)} max="500" step="1"
                   value={editSeats} onChange={(e) => setEditSeats(e.target.value)} required/>
               </label>
-              <label className="text-[12px] font-semibold text-ink">End date
+              <label className="text-[12px] font-semibold text-ink">End date (Nepal time)
                 <input className={input} type="date" value={editEnd} onChange={(e) => setEditEnd(e.target.value)}/>
               </label>
             </div>

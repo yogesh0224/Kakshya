@@ -102,10 +102,10 @@ function AccountDirectory() {
     if (locked) return
     const revision = getAuthRevision()
     const identity = (user.name || user.username) + ' (' + (user.email || '@' + user.username) + ')'
-    const message = patch.is_active === false ? 'Deactivate ' + identity + '? They will lose access to Kakshya.'
+    const message = patch.is_active === false ? 'Deactivate ' + identity + '? They will lose access to Kakshya and their institution teaching PINs will be revoked.'
       : patch.is_active === true ? 'Reactivate ' + identity + '?'
       : patch.teaching_enabled ? 'Enable teaching access for ' + identity + '?'
-      : 'Disable teaching access for ' + identity + '?'
+      : 'Disable teaching access for ' + identity + '? Institution teaching PINs will be revoked.'
     if (!await confirmAction(message) || revision !== getAuthRevision() || !queue.current) return
     setBusyId(user.id)
     setActionError('')
@@ -151,7 +151,7 @@ function AccountDirectory() {
           <label>
             <Search size={17} aria-hidden="true" />
             <input type="search" value={query} maxLength={160} disabled={locked}
-              aria-label="Search accounts" placeholder="Search name, email or username"
+              aria-label="Search accounts" placeholder="Search accounts"
               onChange={event => { setQuery(event.target.value); resetPage() }} />
           </label>
           <select aria-label="Filter by teaching" disabled={locked} value={teaching}

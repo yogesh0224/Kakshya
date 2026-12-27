@@ -1,9 +1,10 @@
+import { adminDate, adminDay, endOfAdminDay } from '../lib/adminDates'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
-import { useEffect, useState } from 'react'
+import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
+import { useSyncExternalStore, useEffect, useState } from 'react'
 import { Building2, CreditCard, Plus, UserPlus, X } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
-import { Link } from 'react-router-dom'
 import { describeAdminImpact } from '../lib/adminImpactReview'
 import {
   addInstitutionTeacher,
@@ -23,12 +24,12 @@ function readable(value) {
   return String(value || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-function formatDate(value) {
-  if (!value) return 'No end date'
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value))
+function AdminSubscriptionsLegacyPage() {
+  const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <Panel key={revision} />
 }
 
-function AdminSubscriptionsLegacyPage() {
+function Panel() {
   const [institutions, setInstitutions] = useState([])
   const [subscriptions, setSubscriptions] = useState([])
   const [users, setUsers] = useState([])
@@ -47,18 +48,25 @@ function AdminSubscriptionsLegacyPage() {
   const [busy, setBusy] = useState(false)
   const [success, setSuccess] = useState('')
 
+  const [loadState, setLoadState] = useState('loading')
+  const [partial, setPartial] = useState(false)
   async function load() {
+    setLoadState('loading')
+    setError('')
     try {
       const [institutionPayload, subscriptionPayload, userPayload] = await Promise.all([
         fetchAdminInstitutions(),
         fetchAdminSubscriptions(),
         fetchAdminUsers(),
       ])
-      setInstitutions(institutionPayload.results || [])
+      setPartial([institutionPayload, subscriptionPayload, userPayload].some(data => data.count > data.results.length))
+      setInstitutions(institutionPayload.results)
+      setLoadState('ready')
       setSubscriptions(subscriptionPayload.results || [])
       setUsers((userPayload.results || []).filter((item) => !item.is_staff))
       setError('')
     } catch (err) {
+      setLoadState('error')
       setError(err.message)
     }
   }
@@ -110,7 +118,7 @@ function AdminSubscriptionsLegacyPage() {
         ...subscriptionForm,
         teacher_seats: Number(subscriptionForm.teacher_seats) || 1,
         ...(subscriptionForm.ends_at
-          ? { ends_at: new Date(subscriptionForm.ends_at + 'T23:59:59').toISOString() }
+          ? { ends_at: endOfAdminDay(subscriptionForm.ends_at) }
           : {}),
       })
       setSubscriptionForm((current) => ({
@@ -120,7 +128,7 @@ function AdminSubscriptionsLegacyPage() {
         notes: '',
       }))
       await load()
-      setSuccess('Subscription creation accepted. Check the subscription list for the new record.')
+      setSuccess('Subscription created.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -155,7 +163,7 @@ function AdminSubscriptionsLegacyPage() {
     try {
       await removeInstitutionTeacher(institutionId, membershipId)
       await load()
-      setSuccess('Institution roster change accepted by Django.')
+      setSuccess('Teacher removed.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -169,7 +177,7 @@ function AdminSubscriptionsLegacyPage() {
     if (!field || String(item[field] ?? '') === String(patch[field] ?? '')) return
     const nextStatus = patch.status
     if (nextStatus && nextStatus !== item.status &&
-      !await confirmAction(`Change subscription for ${item.target_name || item.name || 'this account'} from ${item.status} to ${nextStatus}? Pausing, canceling or expiring a subscription can remove teaching privileges. Continue?`)) return
+      !await confirmAction(`Change subscription for ${item.target?.name || item.target?.username || 'this account'} from ${item.status} to ${nextStatus}? Pausing, canceling or expiring a subscription can remove teaching privileges. Continue?`)) return
     if (patch.teacher_seats !== undefined && Number(patch.teacher_seats) < Number(item.teacher_seats) &&
       !await confirmAction('Reduce teacher seat capacity? Existing institution teachers may lose covered seats. Continue?')) return
     if (nextStatus === undefined && (patch.teacher_seats === undefined ||
@@ -184,7 +192,7 @@ function AdminSubscriptionsLegacyPage() {
     try {
       await updateAdminSubscription(item.id, patch)
       await load()
-      setSuccess('Subscription update accepted by Django.')
+      setSuccess('Subscription updated.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -194,72 +202,72 @@ function AdminSubscriptionsLegacyPage() {
 
   return (
     <AdminShell
-      title="Advanced institution & plan tools"
-      description="Legacy manual controls. Use Institution operations for reviewed onboarding and institution-specific changes. Some controls here remain separate and may bypass the application workflow."
+      title="Manual tools"
+      description="Manual creation skips representative review and does not assign an owner."
     >
-      {error ? <div role="alert" className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
-      {success && !error ? <FeedbackToast message={success} onDismiss={() => setSuccess('')} /> : null}
-
-      <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-[12px] leading-5 text-amber-900">
-        These are legacy separate creation and plan tools. They do not perform the institution
-        representative review or atomically establish an owner. Prefer the{' '}
-        <Link to="/staff-console-9f3c2a71/subscriptions" className="font-semibold underline">
-          Institution operations workspace
-        </Link> for regular onboarding and administration.
-      </p>
+      {loadState === 'loading' ? <p role="status" className="admin-message">Loading records…</p>
+        : loadState === 'error' ? (
+          <div role="alert" className="admin-message">{error} <button className="admin-link" onClick={load}>Retry</button></div>
+        ) : <>
+      {partial && <p className="admin-message">Only a subset of accounts, institutions or subscriptions is available here.</p>}
+      {error && <FeedbackToast tone="error" message={error} onDismiss={() => setError('')} />}
+      {success && !error && <FeedbackToast message={success} onDismiss={() => setSuccess('')} />}
 
       <details className="mt-5 rounded-[14px] border border-line bg-white p-4">
         <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-ink">
           Advanced: manually create institution or subscription records
         </summary>
-        <p className="mt-2 text-[12px] leading-5 text-muted">
-          These legacy actions are separate and do not automatically assign an institutional owner.
-          For new institutions with a verified representative, use the review workflow above.
-        </p>
         <div className="mt-4 grid gap-4 xl:grid-cols-2 xl:items-start">
-        <section className="rounded-[14px] border border-line bg-white p-5 shadow-panel">
+        <section className="rounded-[14px] border border-line bg-white p-5">
           <div className="flex items-center gap-2">
             <Building2 size={17} className="text-brand" />
             <h2 className="text-[15px] font-semibold text-ink">Create institution</h2>
           </div>
           <form onSubmit={createInstitution} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <input
+            <label className="admin-field">Institution name
+              <input
               value={institutionForm.name}
               onChange={(event) => setInstitutionForm((current) => ({ ...current, name: event.target.value }))}
               required
-              placeholder="Institution name"
+
               className="ui-control ui-control-md focus-ring w-full"
             />
-            <input
+            </label>
+            <label className="admin-field">Code (optional)
+              <input
               value={institutionForm.code}
               onChange={(event) => setInstitutionForm((current) => ({ ...current, code: event.target.value }))}
-              placeholder="Code (optional)"
+
               className="ui-control ui-control-md focus-ring w-full"
             />
-            <input
+            </label>
+            <label className="admin-field sm:col-span-2">Contact email
+              <input
               type="email"
               value={institutionForm.contact_email}
               onChange={(event) => setInstitutionForm((current) => ({ ...current, contact_email: event.target.value }))}
-              placeholder="Contact email"
-              className="ui-control ui-control-md focus-ring w-full sm:col-span-2"
+
+              className="ui-control ui-control-md focus-ring w-full"
             />
+            </label>
             <button
               type="submit"
               disabled={busy || !institutionForm.name.trim()}
-              className="focus-ring inline-flex h-9 items-center justify-center gap-1.5 rounded-control bg-brand px-3 text-[11px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
+              className="focus-ring inline-flex min-h-10 items-center justify-center gap-1.5 rounded-control bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
             >
               <Plus size={14} /> Add institution
             </button>
           </form>
         </section>
 
-        <section className="rounded-[14px] border border-line bg-white p-5 shadow-panel">
+        <section className="rounded-[14px] border border-line bg-white p-5">
           <div className="flex items-center gap-2">
             <CreditCard size={17} className="text-brand" />
             <h2 className="text-[15px] font-semibold text-ink">Create subscription</h2>
           </div>
           <form onSubmit={createSubscription} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <select
+            <label className="admin-field">Account type
+              <select
               value={subscriptionForm.target_type}
               onChange={(event) => setSubscriptionForm((current) => ({ ...current, target_type: event.target.value }))}
               className="ui-control ui-control-md focus-ring w-full"
@@ -267,7 +275,9 @@ function AdminSubscriptionsLegacyPage() {
               <option value="user">Independent teacher</option>
               <option value="institution">Institution</option>
             </select>
-            <select
+            </label>
+            <label className="admin-field">Account or institution
+              <select
               value={subscriptionForm.target_id}
               onChange={(event) => setSubscriptionForm((current) => ({ ...current, target_id: event.target.value }))}
               required
@@ -278,7 +288,9 @@ function AdminSubscriptionsLegacyPage() {
                 ? institutions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)
                 : users.map((item) => <option key={item.id} value={item.id}>{item.name || item.username} · {item.email || item.username}</option>)}
             </select>
-            <select
+            </label>
+            <label className="admin-field">Plan
+              <select
               value={subscriptionForm.plan}
               onChange={(event) => setSubscriptionForm((current) => ({ ...current, plan: event.target.value }))}
               className="ui-control ui-control-md focus-ring w-full"
@@ -288,40 +300,49 @@ function AdminSubscriptionsLegacyPage() {
               <option value="teacher_annual">Teacher annual</option>
               <option value="institution">Institution</option>
             </select>
-            <select
+            </label>
+            <label className="admin-field">Status
+              <select
               value={subscriptionForm.status}
               onChange={(event) => setSubscriptionForm((current) => ({ ...current, status: event.target.value }))}
               className="ui-control ui-control-md focus-ring w-full"
             >
               {statusOptions.map((item) => <option key={item} value={item}>{readable(item)}</option>)}
             </select>
+            </label>
             {subscriptionForm.target_type === 'institution' ? (
+              <label className="admin-field">Teacher seats
               <input
                 type="number"
                 min="1"
                 value={subscriptionForm.teacher_seats}
                 onChange={(event) => setSubscriptionForm((current) => ({ ...current, teacher_seats: event.target.value }))}
                 className="ui-control ui-control-md focus-ring w-full"
-                placeholder="Teacher seats"
+
               />
+            </label>
             ) : null}
-            <input
+            <label className="admin-field">End date (Nepal time)
+              <input
               type="date"
               value={subscriptionForm.ends_at}
               onChange={(event) => setSubscriptionForm((current) => ({ ...current, ends_at: event.target.value }))}
               className="ui-control ui-control-md focus-ring w-full"
             />
-            <textarea
+            </label>
+            <label className="admin-field sm:col-span-2">Internal notes
+              <textarea
               rows={2}
               value={subscriptionForm.notes}
               onChange={(event) => setSubscriptionForm((current) => ({ ...current, notes: event.target.value }))}
-              placeholder="Internal notes"
-              className="focus-ring rounded-control border border-line bg-white px-3 py-2 text-[11px] text-ink outline-none sm:col-span-2"
+
+              className="focus-ring rounded-control border border-line bg-white px-3 py-2 text-[13px] text-ink outline-none"
             />
+            </label>
             <button
               type="submit"
               disabled={busy || !subscriptionForm.target_id}
-              className="focus-ring inline-flex h-9 items-center justify-center gap-1.5 rounded-control bg-brand px-3 text-[11px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
+              className="focus-ring inline-flex min-h-10 items-center justify-center gap-1.5 rounded-control bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50"
             >
               <Plus size={14} /> Create subscription
             </button>
@@ -330,10 +351,10 @@ function AdminSubscriptionsLegacyPage() {
         </div>
       </details>
 
-      <section className="mt-4 overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
+      <section className="mt-4 overflow-hidden rounded-[14px] border border-line bg-white">
         <div className="border-b border-line px-4 py-3.5">
           <h2 className="text-[15px] font-semibold text-ink">Institutions</h2>
-          <p className="text-[11px] text-muted">Teacher roster and active seat capacity.</p>
+          <p className="text-[13px] text-muted">Teacher roster and seat limits.</p>
         </div>
         {institutions.length ? (
           <div className="divide-y divide-line">
@@ -343,12 +364,12 @@ function AdminSubscriptionsLegacyPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-[13px] font-semibold text-ink">{institution.name}</h3>
-                      <span className={'rounded-full px-2 py-1 text-[10px] font-semibold ' + (institution.active ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger')}>
+                      <span className={'rounded-full px-2 py-1 text-[12px] font-semibold ' + (institution.active ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger')}>
                         {institution.active ? 'Active' : 'Inactive'}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted">{institution.code} · {institution.contact_email || 'No contact email'}</p>
-                    <p className="mt-1 text-[11px] text-[#42516A]">
+                    <p className="mt-1 text-[13px] text-muted">{institution.code} · {institution.contact_email || 'No contact email'}</p>
+                    <p className="mt-1 text-[13px] text-[#42516A]">
                       {institution.teacher_count} teacher{institution.teacher_count === 1 ? '' : 's'}
                       {institution.current_subscription ? ' · ' + institution.current_subscription.teacher_seats + ' seats · ' + readable(institution.current_subscription.status) : ' · No active subscription'}
                     </p>
@@ -356,7 +377,7 @@ function AdminSubscriptionsLegacyPage() {
                     {institution.teachers.length ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {institution.teachers.map((teacher) => (
-                          <span key={teacher.membership_id} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-[#F8FAFD] px-2.5 py-1 text-[10px] text-[#42516A]">
+                          <span key={teacher.membership_id} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-[#F8FAFD] px-2.5 py-1 text-[12px] text-[#42516A]">
                             {teacher.name || teacher.username}
                             <button
                               type="button"
@@ -373,18 +394,19 @@ function AdminSubscriptionsLegacyPage() {
                     ) : null}
                   </div>
 
-                  <div className="flex w-full shrink-0 gap-2 lg:w-[360px]">
+                  <div className="admin-roster flex w-full shrink-0 gap-2 lg:w-[360px]">
                     <input
                       value={teacherIdentifiers[institution.id] || ''}
                       onChange={(event) => setTeacherIdentifiers((current) => ({ ...current, [institution.id]: event.target.value }))}
-                      placeholder="Teacher email or username"
-                      className="ui-control h-9 min-w-0 flex-1 focus-ring"
+                      aria-label={'Teacher email or username for ' + institution.name}
+                      placeholder="Email or username"
+                      className="ui-control min-h-10 min-w-0 flex-1 focus-ring"
                     />
                     <button
                       type="button"
                       disabled={busy || !(teacherIdentifiers[institution.id] || '').trim()}
                       onClick={() => addTeacher(institution)}
-                      className="focus-ring inline-flex h-9 items-center gap-1 rounded-control border border-line bg-white px-2.5 text-[10px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-50"
+                      className="focus-ring inline-flex min-h-10 items-center gap-1 rounded-control border border-line bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-50"
                     >
                       <UserPlus size={13} /> Add
                     </button>
@@ -402,14 +424,14 @@ function AdminSubscriptionsLegacyPage() {
                         try {
                           await updateAdminInstitution(institution.id, { active: !institution.active })
                           await load()
-                          setSuccess('Institution status update accepted by Django.')
+                          setSuccess('Institution status updated.')
                         } catch (err) {
                           setError(err.message)
                         } finally {
                           setBusy(false)
                         }
                       }}
-                      className="focus-ring h-9 rounded-control border border-line bg-white px-2.5 text-[10px] font-semibold text-[#42516A] hover:bg-subtle disabled:opacity-50"
+                      className="focus-ring min-h-10 rounded-control border border-line bg-white px-2.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle disabled:opacity-50"
                     >
                       {institution.active ? 'Pause' : 'Activate'}
                     </button>
@@ -423,14 +445,14 @@ function AdminSubscriptionsLegacyPage() {
         )}
       </section>
 
-      <section className="mt-4 overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
+      <section className="mt-4 overflow-hidden rounded-[14px] border border-line bg-white">
         <div className="border-b border-line px-4 py-3.5">
           <h2 className="text-[15px] font-semibold text-ink">Subscriptions</h2>
-          <p className="text-[11px] text-muted">Operator-managed commercial state. Teaching permission remains explicit in Accounts.</p>
+          <p className="text-[13px] text-muted">Teaching access is managed in Accounts. Dates use Nepal time.</p>
         </div>
         <div className="overflow-x-auto">
           <table role="table" className="staff-records min-w-[900px] w-full text-left">
-            <thead role="rowgroup" className="bg-[#F8FAFD] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+            <thead role="rowgroup" className="bg-[#F8FAFD] text-[13px] font-semibold uppercase tracking-[0.06em] text-muted">
               <tr role="row">
                 <th role="columnheader" scope="col" className="px-4 py-2.5">Target</th>
                 <th role="columnheader" scope="col" className="px-4 py-2.5">Plan</th>
@@ -444,14 +466,15 @@ function AdminSubscriptionsLegacyPage() {
                 <tr role="row" key={item.id}>
                   <td role="cell" data-label="Target" className="px-4 py-3">
                     <p className="text-[13px] font-semibold text-ink">{item.target.name || item.target.username}</p>
-                    <p className="mt-0.5 text-[11px] text-muted">{item.target_type}</p>
+                    <p className="mt-0.5 text-[13px] text-muted">{item.target_type}</p>
                   </td>
                   <td role="cell" data-label="Plan" className="px-4 py-3">
                     <select
                       value={item.plan}
+                      aria-label={'Plan for ' + (item.target.name || item.target.username)}
                       disabled={busy}
                       onChange={(event) => changeSubscription(item, { plan: event.target.value })}
-                      className="focus-ring min-h-9 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
+                      className="focus-ring min-h-10 rounded-control border border-line bg-white px-2 text-[13px] text-[#42516A]"
                     >
                       <option value="pilot">Pilot</option>
                       <option value="teacher_monthly">Teacher monthly</option>
@@ -462,9 +485,10 @@ function AdminSubscriptionsLegacyPage() {
                   <td role="cell" data-label="Status" className="px-4 py-3">
                     <select
                       value={item.status}
+                      aria-label={'Status for ' + (item.target.name || item.target.username)}
                       disabled={busy}
                       onChange={(event) => changeSubscription(item, { status: event.target.value })}
-                      className="focus-ring min-h-9 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
+                      className="focus-ring min-h-10 rounded-control border border-line bg-white px-2 text-[13px] text-[#42516A]"
                     >
                       {statusOptions.map((value) => <option key={value} value={value}>{readable(value)}</option>)}
                     </select>
@@ -473,6 +497,7 @@ function AdminSubscriptionsLegacyPage() {
                     {item.target_type === 'institution' ? (
                       <input
                         key={item.id + '-seats-' + item.teacher_seats}
+                      aria-label={'Seats for ' + (item.target.name || item.target.username)} disabled={busy}
                         type="number"
                         min="1"
                         defaultValue={item.teacher_seats}
@@ -481,26 +506,27 @@ function AdminSubscriptionsLegacyPage() {
                           event.currentTarget.value = String(item.teacher_seats)
                           if (nextSeats >= 1 && nextSeats !== item.teacher_seats) void changeSubscription(item, { teacher_seats: nextSeats })
                         }}
-                        className="focus-ring min-h-9 w-20 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
+                        className="focus-ring min-h-10 w-20 rounded-control border border-line bg-white px-2 text-[13px] text-[#42516A]"
                       />
                     ) : (
                       <span className="text-[12px] text-muted">1</span>
                     )}
                   </td>
-                  <td role="cell" data-label="Period" className="px-4 py-3 text-[11px] text-muted">
-                    <p>Started {formatDate(item.starts_at)}</p>
+                  <td role="cell" data-label="Period" className="px-4 py-3 text-[13px] text-muted">
+                    <p>Started {adminDate(item.starts_at)}</p>
                     <input
                       key={item.id + '-ends-' + item.ends_at}
+                      aria-label={'End date for ' + (item.target.name || item.target.username)} disabled={busy}
                       type="date"
-                      defaultValue={item.ends_at ? new Date(item.ends_at).toISOString().slice(0, 10) : ''}
+                      defaultValue={adminDay(item.ends_at)}
                       onBlur={(event) => {
                         const value = event.target.value
-                        const nextValue = value ? new Date(value + 'T23:59:59').toISOString() : ''
-                        const currentValue = item.ends_at ? new Date(item.ends_at).toISOString().slice(0, 10) : ''
+                        const nextValue = value ? endOfAdminDay(value) : ''
+                        const currentValue = adminDay(item.ends_at)
                         event.currentTarget.value = currentValue
                         if (value !== currentValue) void changeSubscription(item, { ends_at: nextValue })
                       }}
-                      className="focus-ring mt-1 h-8 rounded-control border border-line bg-white px-2 text-[11px] text-[#42516A]"
+                      className="focus-ring mt-1 h-8 rounded-control border border-line bg-white px-2 text-[13px] text-[#42516A]"
                     />
                   </td>
                 </tr>
@@ -510,6 +536,7 @@ function AdminSubscriptionsLegacyPage() {
         </div>
         {!subscriptions.length ? <div className="px-4 py-8 text-[12px] text-muted">No managed subscriptions yet.</div> : null}
       </section>
+      </>}
     </AdminShell>
   )
 }
