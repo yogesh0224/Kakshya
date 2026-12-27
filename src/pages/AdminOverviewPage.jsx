@@ -1,213 +1,187 @@
-import { useEffect, useState } from 'react'
-import {
-  BookOpen,
-  Building2,
-  Database,
-  FileText,
-  ClipboardList,
-  GraduationCap,
-  Radio,
-  School,
-  UsersRound,
-} from 'lucide-react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { ChevronRight, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import AdminShell from '../components/AdminShell'
 import { fetchAdminOverview, formatAdminBytes } from '../lib/adminApi'
+import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 
-function formatDate(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value))
+const root = '/staff-console-9f3c2a71'
+const zone = 'Asia/Kathmandu'
+const series = { sessions: 'Sessions started', accounts: 'New accounts', classes: 'New classes' }
+const number = value => value == null ? '—' : value.toLocaleString()
+function timestamp(value, clockOnly = false) {
+  if (!value || !Number.isFinite(Date.parse(value))) return '—'
+  return new Date(value).toLocaleString('en-GB', {
+    timeZone: zone, dateStyle: clockOnly ? undefined : 'medium', timeStyle: 'short',
+  })
 }
 
-function MetricCard({ label, value, detail, icon: Icon, to }) {
-  const Surface = to ? Link : 'div'
-  return (
-    <Surface to={to}
-      className={'rounded-[14px] border border-line bg-white p-4 shadow-panel ' +
-        (to ? 'focus-ring transition-colors hover:border-brand/40 hover:bg-brand-soft/20' : '')}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[12px] font-medium text-muted">{label}</p>
-          <p className="mt-2 text-[26px] font-semibold tracking-[-0.04em] text-ink">{value}</p>
-          <p className="mt-1 text-[11px] leading-4 text-muted">{detail}</p>
+function elapsed(start, now) {
+  const minutes = Math.floor((Date.parse(now) - Date.parse(start)) / 60000)
+  if (!Number.isFinite(minutes) || minutes < 0) return '—'
+  if (minutes < 60) return minutes + ' min'
+  if (minutes < 1440) return Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm'
+  return Math.floor(minutes / 1440) + 'd ' + Math.floor(minutes / 60) % 24 + 'h'
+}
+
+function Metric({ label, value, detail, to }) {
+  const Tag = to ? Link : 'div'
+  return <Tag to={to} className="ops-metric">
+    <span>{label}{to && <ChevronRight size={15} aria-hidden="true" />}</span>
+    <strong>{number(value)}</strong>
+    <small>{detail}</small>
+  </Tag>
+}
+
+function Activity({ days }) {
+  const [key, setKey] = useState('sessions')
+  const max = Math.max(1, ...days.map(day => day[key]))
+  const total = days.reduce((sum, day) => sum + day[key], 0)
+  return <section className="ops-panel ops-activity">
+    <header>
+      <h2>Last 7 days</h2>
+      <select aria-label="Activity metric" value={key} onChange={event => setKey(event.target.value)}>
+        {Object.entries(series).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+    </header>
+    <p role="status"><strong>{number(total)}</strong> {series[key].toLowerCase()}</p>
+    <ol aria-label={series[key] + ' by day, Nepal time'}>
+      {days.map(day => {
+        const date = new Date(day.date + 'T12:00:00')
+        const label = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+        return <li key={day.date} title={label + ' · ' + number(day[key])}>
+          <span>{number(day[key])}</span>
+          <div aria-hidden="true"><i style={{ transform: 'scaleY(' + day[key] / max + ')' }} /></div>
+          <time dateTime={day.date}>{label}</time>
+        </li>
+      })}
+    </ol>
+  </section>
+}
+
+function Queue({ to, label, value, state }) {
+  return <Link className="ops-queue" to={to} state={state}>
+    {label}<strong className={value > 0 ? 'ops-due' : ''}>{number(value)}</strong>
+    <ChevronRight size={16} aria-hidden="true" />
+  </Link>
+}
+
+function Overview({ data, received }) {
+  const { totals: t } = data
+  const now = data.as_of || received
+  const [list, setList] = useState('accounts')
+  const accounts = list === 'accounts'
+  return <div className="ops">
+    <section className="ops-metrics" aria-label="Platform totals">
+      <Metric label="Accounts" value={t.users} detail={number(t.active_users) + ' active'} to={root + '/users'} />
+      <Metric label="Institutions" value={t.institutions} detail="Institution records" to="/staff-console-9f3c2a71/subscriptions" />
+      <Metric label="Classes" value={t.classrooms} detail={number(t.active_studentships) + ' student memberships'} to={root + '/classes'} />
+      <Metric label="Open sessions" value={t.active_sessions}
+        detail={t.open_over_day == null ? 'Reported by server' : number(t.open_over_day) + ' open for 24h+'} />
+    </section>
+    <div className="ops-grid">
+      {data.activity?.length > 0 && <Activity days={data.activity} />}
+      <section aria-label="Platform priorities" className="ops-panel ops-priorities">
+        <header><h2>Review queues</h2></header>
+        <Queue label="Teaching requests" value={t.pending_teaching_requests} to="/staff-console-9f3c2a71/teaching" />
+        <Queue label="Institution requests" value={t.pending_institution_requests}
+          to="/staff-console-9f3c2a71/subscriptions" state={{ reviewRequests: true }} />
+        <Queue label="Open support cases" value={t.open_support_cases} to="/staff-console-9f3c2a71/support" />
+      </section>
+    </div>
+    {data.active_sessions.length > 0 && (
+      <section className="ops-panel">
+        <header>
+          <h2>Open sessions</h2>
+          <span>{t.active_sessions > data.active_sessions.length
+            ? data.as_of ? '10 oldest of ' + number(t.active_sessions) : '10 of ' + number(t.active_sessions)
+            : 'Nepal time'}</span>
+        </header>
+        <ul>{data.active_sessions.map(session => (
+          <li key={session.id}>
+            <Link className="ops-record" to={root + '/classes'} state={{ classCode: session.class_code || session.classroom_name }}>
+              <div><strong>{session.classroom_name}</strong><small>{session.started_by?.name} · {session.mode}</small></div>
+              <span>Started {timestamp(session.started_at)}</span>
+              <strong className={Date.parse(now) - Date.parse(session.started_at) >= 86400000 ? 'ops-due' : ''}>
+                {elapsed(session.started_at, now)}
+              </strong>
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          </li>
+        ))}</ul>
+      </section>
+    )}
+    <section className="ops-panel">
+      <header>
+        <div className="ops-switch" role="group" aria-label="Recent additions">
+          <button aria-pressed={accounts} onClick={() => setList('accounts')}>Recent accounts</button>
+          <button aria-pressed={!accounts} onClick={() => setList('classes')}>Recent classes</button>
         </div>
-        <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-brand-soft text-brand">
-          <Icon size={17} strokeWidth={1.8} />
-        </span>
+        <Link to={root + (accounts ? '/users' : '/classes')}>View all {list}</Link>
+      </header>
+      <ul key={list} className="ops-recent">
+        {accounts ? data.recent_users.map(user => (
+          <li key={user.id}><Link className="ops-record" to={root + '/users/' + user.id}>
+            <div><strong>{user.name || user.username}</strong><small>{user.email}</small></div>
+            <span>Joined {timestamp(user.date_joined)}</span>
+            <span>{!user.is_active ? 'Inactive' : user.teaching_enabled ? 'Teaching enabled' : 'Active'}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </Link></li>
+        )) : data.recent_classes.length > 0 && data.recent_classes.map(item => (
+          <li key={item.id}><Link className="ops-record" to={root + '/classes'} state={{ classCode: item.class_code || item.name }}>
+            <div><strong>{item.name}</strong><small>{[item.created_by?.name, item.subject, item.institution].filter(Boolean).join(' · ')}</small></div>
+            <span>Created {timestamp(item.created_at)}</span>
+            <span>{number(item.student_count)} students · {number(item.resource_count)} resources</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </Link></li>
+        ))}
+      </ul>
+      {!(accounts ? data.recent_users : data.recent_classes).length && <p className="ops-message">No recent {list}</p>}
+    </section>
+    <details className="ops-panel">
+      <summary>More platform statistics</summary>
+      <div className="ops-metrics">
+        <Metric label="Teaching access" value={t.teaching_enabled} detail={number(t.staff_users) + ' platform operators'} />
+        <Metric label="Resources" value={t.resources} detail={number(t.library_assets) + ' library assets'} />
+        <Metric label="Class Memories" value={t.class_memories} detail="Saved lessons" />
+        <Metric label="Stored files" value={formatAdminBytes(t.asset_bytes)} detail="Resource storage" />
       </div>
-    </Surface>
-  )
+      <Link className="ops-queue" to={root + '/audit'}>Audit log<strong>{number(t.audit_events)}</strong><ChevronRight size={16} /></Link>
+    </details>
+  </div>
 }
 
-function AdminOverviewPage() {
-  const [data, setData] = useState(null)
+function Dashboard() {
+  const [snapshot, setSnapshot] = useState(null)
   const [error, setError] = useState('')
-
+  const [loading, setLoading] = useState(true)
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
     let active = true
-    fetchAdminOverview()
-      .then((payload) => {
-        if (active) setData(payload)
-      })
-      .catch((err) => {
-        if (active) setError(err.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+    setLoading(true)
+    setError('')
+    fetchAdminOverview().then(data => {
+      if (active) setSnapshot({ data, received: new Date().toISOString() })
+    }).catch(err => {
+      if (active) setError(err.message || 'Could not load the overview.')
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [revision])
 
-  const totals = data?.totals || {}
-
-  return (
-    <AdminShell
-      title="Platform overview"
-      description="Operational visibility across Kakshya accounts, classes, live teaching and stored learning context."
-    >
-      {error ? (
-        <div className="rounded-[12px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">
-          {error}
-        </div>
-      ) : null}
-
-      {!data && !error ? (
-        <div className="rounded-[14px] border border-line bg-white p-6 text-[13px] text-muted shadow-panel">Loading platform activity…</div>
-      ) : null}
-
-      {data ? (
-        <>
-          <section aria-label="Platform priorities" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Pending teacher requests" value={totals.pending_teaching_requests ?? 0}
-              detail="Review teaching access" icon={GraduationCap}
-              to="/staff-console-9f3c2a71/teaching" />
-            <MetricCard label="Open support cases" value={totals.open_support_cases ?? 0}
-              detail="Open support queue" icon={ClipboardList}
-              to="/staff-console-9f3c2a71/support" />
-            <MetricCard label="Institutions" value={totals.institutions ?? 0}
-              detail="Manage institution records" icon={Building2}
-              to="/staff-console-9f3c2a71/subscriptions" />
-            <MetricCard label="Live now" value={totals.active_sessions ?? 0}
-              detail="Active teaching sessions" icon={Radio} />
-          </section>
-
-          <details className="mt-3 rounded-xl border border-line bg-white">
-            <summary className="focus-ring cursor-pointer px-4 py-3 text-[12px] font-semibold text-ink">
-              More platform statistics
-            </summary>
-            <div className="grid gap-3 border-t border-line p-3 sm:grid-cols-2 xl:grid-cols-3">
-              <MetricCard label="Accounts" value={totals.users ?? 0}
-                detail={(totals.active_users ?? 0) + ' active accounts'} icon={UsersRound} />
-              <MetricCard label="Teaching access" value={totals.teaching_enabled ?? 0}
-                detail={(totals.staff_users ?? 0) + ' platform operators'} icon={GraduationCap} />
-              <MetricCard label="Classes" value={totals.classrooms ?? 0}
-                detail={(totals.active_studentships ?? 0) + ' active student memberships'} icon={School} />
-              <MetricCard label="Resources" value={totals.resources ?? 0}
-                detail={(totals.library_assets ?? 0) + ' reusable library assets'} icon={FileText} />
-              <MetricCard label="Class Memories" value={totals.class_memories ?? 0}
-                detail="Committed teaching memories" icon={BookOpen} />
-              <MetricCard label="Stored files" value={formatAdminBytes(totals.asset_bytes)}
-                detail="Uploaded resource storage" icon={Database} />
-            </div>
-          </details>
-
-          <div className={'mt-4 grid gap-4 ' +
-            (data.active_sessions.length ? 'xl:grid-cols-[1.08fr_.92fr]' : '')}>
-            <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
-              <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
-                <div>
-                  <h2 className="text-[15px] font-semibold text-ink">Recent accounts</h2>
-                  <p className="text-[11px] text-muted">Newest Kakshya registrations</p>
-                </div>
-                <Link to="/staff-console-9f3c2a71/users" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">View accounts</Link>
-              </div>
-              <div className="divide-y divide-line">
-                {data.recent_users.map((user) => (
-                  <div key={user.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-subtle text-[11px] font-semibold text-[#42516A]">
-                      {(user.name || user.email || '?').slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12px] font-semibold text-ink">{user.name || user.username}</p>
-                      <p className="truncate text-[11px] text-muted">{user.email}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[11px] font-medium text-[#42516A]">{user.teaching_enabled ? 'Teaching enabled' : 'Account'}</p>
-                      <p className="mt-0.5 text-[10px] text-muted">{formatDate(user.date_joined)}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {data.active_sessions.length > 0 ? (
-            <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
-              <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
-                <div>
-                  <h2 className="text-[15px] font-semibold text-ink">Live teaching</h2>
-                  <p className="text-[11px] text-muted">Sessions active right now</p>
-                </div>
-              </div>
-              <div className="divide-y divide-line">
-                  {data.active_sessions.map((session) => (
-                    <div key={session.id} className="px-4 py-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="truncate text-[12px] font-semibold text-ink">{session.classroom_name}</p>
-                        <span className="rounded-full bg-success-soft px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.04em] text-success-strong">Live</span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-muted">{session.started_by.name} · {session.mode}</p>
-                      <p className="mt-0.5 text-[10px] text-muted">Started {formatDate(session.started_at)}</p>
-                    </div>
-                  ))}
-              </div>
-            </section>
-            ) : null}
-          </div>
-
-          {data.recent_classes.length > 0 ? (
-          <section className="mt-4 overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
-            <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
-              <div>
-                <h2 className="text-[15px] font-semibold text-ink">Recent classes</h2>
-                <p className="text-[11px] text-muted">Newest teaching spaces on the platform</p>
-              </div>
-              <Link to="/staff-console-9f3c2a71/classes" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">View classes</Link>
-            </div>
-            <div className="overflow-x-auto">
-              <table role="table" className="staff-records min-w-full text-left">
-                <thead role="rowgroup" className="bg-[#F8FAFD] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
-                  <tr role="row">
-                    <th role="columnheader" scope="col" className="px-4 py-2.5">Class</th>
-                    <th role="columnheader" scope="col" className="px-4 py-2.5">Teacher</th>
-                    <th role="columnheader" scope="col" className="px-4 py-2.5">Students</th>
-                    <th role="columnheader" scope="col" className="px-4 py-2.5">Resources</th>
-                    <th role="columnheader" scope="col" className="px-4 py-2.5">Created</th>
-                  </tr>
-                </thead>
-                <tbody role="rowgroup" className="divide-y divide-line text-[13px]">
-                  {data.recent_classes.map((item) => (
-                    <tr role="row" key={item.id}>
-                      <td role="cell" data-label="Class" className="px-4 py-3">
-                        <p className="font-semibold text-ink">{item.name}</p>
-                        <p className="mt-0.5 text-[12px] text-muted">{item.subject || item.institution || item.class_code}</p>
-                      </td>
-                      <td role="cell" data-label="Teacher" className="px-4 py-3 text-[#42516A]">{item.created_by.name}</td>
-                      <td role="cell" data-label="Students" className="px-4 py-3 text-[#42516A]">{item.student_count}</td>
-                      <td role="cell" data-label="Resources" className="px-4 py-3 text-[#42516A]">{item.resource_count}</td>
-                      <td role="cell" data-label="Created" className="px-4 py-3 text-[12px] text-muted">{formatDate(item.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          ) : null}
-        </>
-      ) : null}
-    </AdminShell>
-  )
+  const refresh = <div className="ops-refresh">
+    {snapshot && <span role="status">Updated {timestamp(snapshot.data.as_of || snapshot.received)} · Nepal time</span>}
+    <button disabled={loading} onClick={() => setRevision(v => v + 1)}>
+      <RefreshCw size={15} aria-hidden="true" />{loading ? 'Updating…' : error ? 'Retry' : 'Refresh'}
+    </button>
+  </div>
+  return <AdminShell title="Platform overview" actions={refresh}>
+    {error && <p role="alert" className="ops-message text-danger">{error}{snapshot && ' Showing the last successful update.'}</p>}
+    {!snapshot && loading && <p role="status" className="ops-message">Loading platform activity…</p>}
+    {snapshot && <Overview {...snapshot} />}
+  </AdminShell>
 }
 
-export default AdminOverviewPage
+export default function AdminOverviewPage() {
+  const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <Dashboard key={revision} />
+}

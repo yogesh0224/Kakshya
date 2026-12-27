@@ -1,0 +1,59 @@
+.routine.ui-page { container:routine / inline-size; font-size:14px; color:var(--ui-ink); padding-top:12px; }
+.routine > header, .routine-plan > header, .routine > footer, .routine-actions, .routine-back {
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+}
+.routine > header, .routine-plan > header, .routine > footer { justify-content:space-between; }
+.routine-back { width:fit-content; min-height:36px; gap:6px; margin-bottom:5px; }
+.routine > footer, .routine-back, .routine-plan > header > span, .routine small { font-size:13px; color:var(--ui-muted); }
+.routine > footer { margin-top:12px; padding-inline:4px; }
+.routine a:not(.routine-back) { color:var(--ui-brand); font-weight:600; }
+.routine-actions :is(button,a) { min-height:42px; padding-inline:12px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; font-weight:600; font-size:14px; }
+.routine-actions .routine-primary { gap:6px; color:white; background:var(--ui-brand); padding-inline:16px; }
+.routine button:disabled { opacity:.55; cursor:wait; }
+.routine-plan { margin-top:18px; border:1px solid var(--ui-line); border-radius:14px; background:white; }
+.routine-plan > header { padding:14px 18px; }
+.routine-switch { display:flex; gap:3px; background:var(--ui-subtle); padding:3px; border-radius:10px; }
+.routine-switch button, .routine-week button { padding:9px 13px; font-size:14px; font-weight:600; border-radius:7px; color:var(--ui-muted); }
+.routine-switch [aria-pressed=true] { color:var(--ui-brand); background:white; box-shadow:0 1px 4px #1523391c; }
+.routine-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border-top:1px solid var(--ui-line); }
+.routine-week button { border-radius:0; padding:12px 0; }
+.routine-week [aria-pressed=true] { background:var(--ui-brand-soft,#eff5ff); color:var(--ui-brand); box-shadow:inset 0 -2px currentColor; }
+.routine small { display:block; margin-top:3px; font-weight:500; }
+.routine-agenda li, .routine-empty { border-top:1px solid var(--ui-line); padding:15px 20px; }
+.routine-agenda li { display:grid; grid-template-columns:160px minmax(0,1fr) auto; align-items:center; gap:16px; overflow-wrap:anywhere; }
+.routine-time { font-weight:600; font-variant-numeric:tabular-nums; }
+.routine-agenda .routine-actions { gap:2px; color:var(--ui-muted); }
+.routine-empty { padding-block:40px; text-align:center; color:var(--ui-muted); }
+.routine-editor { margin:auto; width:min(94vw,540px); border-radius:16px; padding:24px; max-height:92dvh; overflow:auto; color:inherit; }
+.routine-editor::backdrop { background:#10182866; }
+.routine-editor form { display:grid; gap:20px; }
+.routine-editor h2 { font-size:20px; font-weight:650; letter-spacing:-.025em; }
+.routine-editor :is(fieldset,label,select,input) { min-width:0; }
+.routine-editor :is(select,input) { min-height:44px; }
+.routine :is(a,button,input,select):focus-visible { outline:2px solid var(--ui-brand); outline-offset:2px; }
+@container routine (max-width:710px) {
+  .routine-week button span { display:none; }
+  .routine-agenda li { grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:14px; }
+  .routine-time { grid-column:1/-1; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+  .routine-time small { margin:0; }
+  .routine-plan > header { padding:12px; }
+  .routine-switch { width:100%; }
+  .routine-switch button { flex:1 1 auto; font-size:13px; padding:10px 4px; }
+}
+@container routine (max-width:420px) {
+  .routine-agenda li { grid-template-columns:minmax(0,1fr); }
+  .routine > header .routine-actions { gap:6px; }
+  .routine > header button { font-size:13px; padding-inline:8px; }
+}
+@media (hover:hover) {
+  .routine-actions .routine-primary:hover { background:#114cc6; }
+  .routine-week [aria-pressed=false]:hover, .routine-agenda .routine-actions button:hover { background:var(--ui-subtle); color:var(--ui-brand); }
+  .routine-agenda .routine-actions button:last-child:hover { color:#bd291d; background:#fff2ef; }
+  .routine a:hover { text-decoration:underline; text-underline-offset:3px; }
+}
+@keyframes routine-enter { from { opacity:0; transform:translateY(4px); } }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-reduced-motion="true"]) .routine :is(.routine-agenda,.routine-editor[open]) { animation:routine-enter 180ms cubic-bezier(.22,.8,.2,1); }
+  html:not([data-reduced-motion="true"]) .routine button { transition:color 150ms,background-color 150ms,box-shadow 150ms,transform 110ms; }
+  html:not([data-reduced-motion="true"]) .routine-actions button:enabled:active { transform:translateY(1px); }
+}
