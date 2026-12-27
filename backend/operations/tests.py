@@ -139,6 +139,40 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual(item["teacher_count"], 1)
         self.assertEqual(item["active_session_count"], 1)
 
+    def test_teaching_queue_filters_counts_and_pages(self):
+        url = "/api/admin/teaching-requests/"
+        self.client.force_authenticate(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        older = TeachingAccessRequest.objects.create(
+            user=self.teacher, teaching_context="School", subjects="Computer science",
+            requested_at=timezone.now() - timedelta(days=2),
+        )
+        newer = TeachingAccessRequest.objects.create(
+            user=self.student, teaching_context="Tutor", subjects="Data science",
+            status=TeachingAccessRequest.Status.DECLINED,
+        )
+        params = {"q": "SCIENCE", "status": "all", "order": "oldest", "limit": 1}
+        first = self.client.get(url, params).data
+        self.assertEqual(first["counts"], {"pending": 1, "approved": 0, "declined": 1, "all": 2})
+        self.assertEqual(first["results"][0]["id"], str(older.id))
+        second = self.client.get(url, {**params, "page": 2}).data
+        self.assertEqual(second["results"][0]["id"], str(newer.id))
+        self.assertEqual(self.client.get(url, {"status": "all"}).data["results"][0]["id"], str(newer.id))
+        self.assertEqual(self.client.get(url, {"q": "student@example.com"}).data["count"], 0)
+        self.assertEqual(self.client.get(url, {"q": "School"}).data["count"], 1)
+        self.assertEqual(self.client.get(url, {"page": 99}).data["page"], 1)
+        for params in ({"limit": 201}, {"page": "x"}, {"order": "x"}, {"status": "unknown"}):
+            self.assertEqual(self.client.get(url, params).status_code, 400)
+
+    def test_declining_request_does_not_grant_access_or_allow_second_decision(self):
+        self.client.force_authenticate(self.admin)
+        item = TeachingAccessRequest.objects.create(user=self.teacher, subjects="Algebra", teaching_context="School")
+        url = f"/api/admin/teaching-requests/{item.id}/"
+        self.assertEqual(self.client.patch(url, {"status": "declined"}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(url, {"status": "approved"}, format="json").status_code, 400)
+        self.assertFalse(TeachingEntitlement.objects.filter(user=self.teacher, enabled=True).exists())
+
     def test_staff_can_review_teaching_request(self):
         teaching_request = TeachingAccessRequest.objects.create(
             user=self.teacher,

@@ -1,174 +1,203 @@
+import { useRef, useState, useSyncExternalStore } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import FeedbackToast from '../components/FeedbackToast'
 import { confirmAction } from '../lib/feedback.js'
-import { useState } from 'react'
-import { CheckCircle2, GraduationCap, XCircle } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
 import AdminListState from '../components/AdminListState'
 import { useAdminDirectory } from '../lib/useAdminDirectory'
+import { getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import { fetchAdminTeachingRequests, resolveAdminTeachingRequest } from '../lib/adminApi'
+import '../styles/TeachingRequests.css'
 
+const filters = { pending: 'Pending', approved: 'Approved', declined: 'Declined', all: 'All' }
+const formatter = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kathmandu',
+})
 function formatDate(value) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value))
+  return value && Number.isFinite(Date.parse(value)) ? formatter.format(new Date(value)) : '—'
+}
+function applicant(user) {
+  return user.name || user.username || user.email
 }
 
-function statusTone(status) {
-  if (status === 'approved') return 'bg-success-soft text-success-strong'
-  if (status === 'declined') return 'bg-danger-soft text-danger'
-  return 'bg-attention-soft text-attention-strong'
+function RequestRow({ item, expanded, toggle, busyId, resolve }) {
+  const { user, status } = item
+  const pending = status === 'pending'
+  const busy = busyId === item.id
+  const name = applicant(user)
+  const panelId = 'review-' + item.id
+  return (
+    <li className="request-row">
+      <button className="request-summary" aria-expanded={expanded} aria-controls={panelId}
+        disabled={Boolean(busyId)} onClick={toggle}>
+        <span>
+          <strong>{name}</strong>
+          <small>{user.email || '@' + user.username}</small>
+          {!user.is_active && <small className="request-inactive">Inactive account</small>}
+        </span>
+        <span>
+          <strong>{item.subjects}</strong>
+          <small>{item.teaching_context}</small>
+        </span>
+        <span className="request-date">
+          <small>Requested</small>
+          {formatDate(item.requested_at)}
+        </span>
+        <span className="request-status" data-status={status}>{filters[status]}</span>
+        <ChevronDown size={17} aria-hidden="true" />
+      </button>
+      <section id={panelId} hidden={!expanded} aria-label={'Request from ' + name}>
+        {expanded && <div className="request-details">
+          <dl>
+            <div><dt>Account</dt><dd><Link to={'/staff-console-9f3c2a71/users/' + user.id}>@{user.username}</Link></dd></div>
+            <div><dt>Students per class</dt><dd>{item.student_count || 'Not specified'}</dd></div>
+            {item.phone && <div><dt>Contact</dt><dd>{item.phone}</dd></div>}
+            {!pending && <div><dt>Resolved</dt><dd>{formatDate(item.resolved_at)}</dd></div>}
+            {item.note && <div className="request-note"><dt>Applicant note</dt><dd>{item.note}</dd></div>}
+          </dl>
+          {pending && <div className="request-actions">
+            {!user.is_active && <span>Approval requires an active account.</span>}
+            <button disabled={Boolean(busyId)} onClick={() => resolve(item, 'declined')}>Decline</button>
+            <button disabled={Boolean(busyId) || !user.is_active} onClick={() => resolve(item, 'approved')}>Approve</button>
+          </div>}
+          {busy && <p role="status">Saving decision…</p>}
+        </div>}
+      </section>
+    </li>
+  )
 }
 
-function AdminTeachingRequestsPage() {
+function TeachingQueue() {
   const [filter, setFilter] = useState('pending')
+  const [query, setQuery] = useState('')
+  const [order, setOrder] = useState('oldest')
+  const [page, setPage] = useState(1)
+  const [expanded, setExpanded] = useState(null)
   const [busyId, setBusyId] = useState('')
-  const [actionError, setActionError] = useState('')
+  const [notice, setNotice] = useState(null)
+  const search = useRef(null)
+  const queue = useRef(null)
+  const term = query.trim()
   const { payload, state, error, reload } = useAdminDirectory({
-    queryKey: filter,
-    fetchRecords: () => fetchAdminTeachingRequests({ status: filter }),
+    queryKey: JSON.stringify([filter, term, order, page]),
+    delayMs: term ? 200 : 0,
+    fetchRecords: () => fetchAdminTeachingRequests({ status: filter, query: term, order, page, limit: 20 }),
   })
-  const filtered = filter !== 'all'
+  const ready = state === 'ready'
+  const current = payload.page || 1
+  const limit = payload.limit || 200
+  const start = (current - 1) * limit
+  const end = start + payload.results.length
+  const locked = Boolean(busyId)
 
+  function resetPage() {
+    setExpanded(null)
+    setPage(1)
+  }
+  function changePage(next) {
+    setExpanded(null)
+    setPage(next)
+    queue.current.focus({ preventScroll: true })
+    queue.current.scrollIntoView({ block: 'start' })
+  }
   async function resolve(item, decision) {
-    if (busyId) return
-    if (decision === 'declined' && !await confirmAction('Decline the teaching request from ' + item.user.name + '?')) return
-    if (decision === 'approved' && !await confirmAction('Approve teaching access for ' + item.user.name + '? This enables teacher-only class operations.')) return
-
+    if (locked || item.status !== 'pending' || (decision === 'approved' && !item.user.is_active)) return
+    const revision = getAuthRevision()
+    const name = applicant(item.user)
+    const identity = name + ' (' + (item.user.email || '@' + item.user.username) + ')'
+    if (decision === 'declined' && !await confirmAction('Decline the teaching request from ' + identity + '?')) return
+    if (decision === 'approved' && !await confirmAction('Approve teaching access for ' + identity + '? This enables teacher-only class operations.')) return
+    if (revision !== getAuthRevision()) return
     setBusyId(item.id)
-    setActionError('')
+    setNotice(null)
     try {
       await resolveAdminTeachingRequest(item.id, decision)
+      if (revision !== getAuthRevision()) return
+      setNotice({ message: 'Teaching request ' + decision + ' for ' + name + '.', tone: 'success' })
+      setExpanded(null)
+      queue.current?.focus({ preventScroll: true })
       reload()
     } catch (err) {
-      setActionError(err.message)
+      setNotice({ message: err.message || 'Could not save this decision.', tone: 'error' })
     } finally {
       setBusyId('')
     }
   }
 
   return (
-    <AdminShell
-      title="Teaching requests"
-      description="Review teacher onboarding requests and issue teaching entitlement from the same operational workflow."
-    >
-      <section className="rounded-[14px] border border-line bg-white shadow-panel">
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-brand-soft text-brand">
-              <GraduationCap size={17} strokeWidth={1.8} />
-            </span>
-            <div>
-              <p className="text-[13px] font-semibold text-ink">Teacher onboarding queue</p>
-              <p className="text-[11px] text-muted">{state === 'ready' ? payload.count + ' requests in this view' : state === 'error' ? 'Request count unavailable' : 'Checking requests…'}</p>
-            </div>
-          </div>
-          <select
-            value={filter}
-            onChange={(event) => { setFilter(event.target.value); setActionError('') }}
-            aria-label="Filter teaching requests"
-            className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]"
-          >
-            <option value="pending">Pending review</option>
-            <option value="approved">Approved</option>
-            <option value="declined">Declined</option>
-            <option value="all">All requests</option>
-          </select>
+    <AdminShell title="Teaching requests" actions={
+      <div className="ops-refresh">
+        <span>Nepal time</span>
+        <button disabled={locked || !ready} onClick={() => { setExpanded(null); reload() }}>
+          <RefreshCw size={15} aria-hidden="true" /> Refresh
+        </button>
+      </div>
+    }>
+      {notice && <FeedbackToast {...notice} onDismiss={() => setNotice(null)} />}
+      <section className="requests" aria-label="Teaching access requests" ref={queue} tabIndex={-1}>
+        <div className="request-filters" role="group" aria-label="Filter teaching requests">
+          {Object.entries(filters).map(([key, label]) => (
+            <button key={key} disabled={locked} aria-pressed={filter === key}
+              onClick={() => {
+                if (filter === key) return
+                setFilter(key)
+                setOrder(key === 'pending' ? 'oldest' : 'newest')
+                resetPage()
+              }}>
+              {label}<span>{ready ? payload.counts?.[key] : null}</span>
+            </button>
+          ))}
         </div>
-
-        {actionError ? (
-          <FeedbackToast message={actionError} tone="error" onDismiss={() => setActionError('')} />
-        ) : null}
-
-        {state === 'ready' && payload.results.length ? (
-          <div className="divide-y divide-line">
-            {payload.results.map((item) => {
-              const busy = busyId === item.id
-              return (
-                <article key={item.id} className="p-4 sm:p-5">
-                  <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-[14px] font-semibold text-ink">{item.user.name}</h2>
-                        <span className={'rounded-full px-2 py-1 text-[10px] font-semibold capitalize ' + statusTone(item.status)}>
-                          {item.status}
-                        </span>
-                        {!item.user.is_active ? (
-                          <span className="rounded-full bg-[#EEF1F5] px-2 py-1 text-[10px] font-semibold text-muted">Account inactive</span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 text-[11px] text-muted">{item.user.email} · @{item.user.username}</p>
-
-                      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Teaching context</p>
-                          <p className="mt-1 text-[12px] font-medium text-[#42516A]">{item.teaching_context}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Subjects</p>
-                          <p className="mt-1 text-[12px] font-medium text-[#42516A]">{item.subjects}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Learner count</p>
-                          <p className="mt-1 text-[12px] font-medium text-[#42516A]">{item.student_count || 'Not provided'}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Contact</p>
-                          <p className="mt-1 text-[12px] font-medium text-[#42516A]">{item.phone || item.user.email}</p>
-                        </div>
-                      </div>
-
-                      {item.note ? (
-                        <div className="mt-3 rounded-[10px] bg-[#F8FAFD] px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Note</p>
-                          <p className="mt-1 text-[12px] leading-5 text-[#42516A]">{item.note}</p>
-                        </div>
-                      ) : null}
-
-                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted">
-                        <span>Requested {formatDate(item.requested_at)}</span>
-                        {item.resolved_at ? <span>Resolved {formatDate(item.resolved_at)}</span> : null}
-                      </div>
-                    </div>
-
-                    {item.status === 'pending' ? (
-                      <div className="flex shrink-0 gap-2 xl:flex-col">
-                        <button
-                          type="button"
-                          disabled={busy || !item.user.is_active}
-                          onClick={() => resolve(item, 'approved')}
-                          className="focus-ring inline-flex h-9 items-center justify-center gap-1.5 rounded-control bg-brand px-3 text-[11px] font-semibold text-white hover:bg-brand-strong disabled:opacity-45"
-                        >
-                          <CheckCircle2 size={14} />
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => resolve(item, 'declined')}
-                          className="focus-ring inline-flex h-9 items-center justify-center gap-1.5 rounded-control border border-danger/20 bg-white px-3 text-[11px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-45"
-                        >
-                          <XCircle size={14} />
-                          Decline
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                </article>
-              )
-            })}
+        <div className="request-tools">
+          <label>
+            <Search size={17} aria-hidden="true" />
+            <input type="search" ref={search} value={query} maxLength={160} disabled={locked}
+              placeholder="Search name, email or subject" aria-label="Search teaching requests"
+              onChange={event => { setQuery(event.target.value); resetPage() }} />
+          </label>
+          <select value={order} disabled={locked} aria-label="Sort by request date"
+            onChange={event => { setOrder(event.target.value); resetPage() }}>
+            <option value="oldest">Oldest first</option>
+            <option value="newest">Newest first</option>
+          </select>
+          {ready && <span role="status">
+            {payload.count > limit && (start + 1) + '–' + end + ' of '}
+            {payload.count} {term ? payload.count === 1 ? 'match' : 'matches' : payload.count === 1 ? 'request' : 'requests'}
+          </span>}
+        </div>
+        {ready && payload.results.length > 0 ? (
+          <ul>
+            {payload.results.map(item => (
+              <RequestRow key={item.id} item={item} busyId={busyId} resolve={resolve}
+                expanded={expanded === item.id}
+                toggle={() => setExpanded(expanded === item.id ? null : item.id)} />
+            ))}
+          </ul>
+        ) : ready ? (
+          <div className="request-empty" role="status">
+            <p>{term ? 'No matching requests' : filter === 'pending' ? 'No requests awaiting review'
+              : filter === 'all' ? 'No teaching requests yet' : 'No ' + filter + ' requests'}</p>
+            {term && <button onClick={() => { setQuery(''); resetPage(); search.current.focus() }}>Clear search</button>}
           </div>
-        ) : (
-          <AdminListState state={state === 'ready' ? 'empty' : state} error={error}
-            filtered={filtered} filteredTitle={filter === 'pending' ? 'No requests awaiting review' : 'No requests in this view'}
-            emptyTitle="No teaching requests yet"
-            emptyDescription="New teaching access requests will appear here."
-            onRetry={reload} onClear={() => setFilter('all')} clearLabel="Show all requests" />
+        ) : <AdminListState state={state} error={error} onRetry={reload} />}
+        {ready && payload.count > limit && (
+          <nav aria-label="Request pages" className="request-pages">
+            <button disabled={locked || current === 1} onClick={() => changePage(current - 1)}>
+              <ChevronLeft size={16} /> Previous
+            </button>
+            <span>{current} / {Math.ceil(payload.count / limit)}</span>
+            <button disabled={locked || end >= payload.count} onClick={() => changePage(current + 1)}>
+              Next <ChevronRight size={16} />
+            </button>
+          </nav>
         )}
       </section>
     </AdminShell>
   )
 }
 
-export default AdminTeachingRequestsPage
+export default function AdminTeachingRequestsPage() {
+  const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
+  return <TeachingQueue key={revision} />
+}

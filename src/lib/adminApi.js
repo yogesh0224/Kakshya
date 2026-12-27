@@ -81,13 +81,11 @@ export function formatAdminBytes(value) {
 }
 
 
-export function fetchAdminTeachingRequests({ status = 'pending' } = {}) {
-  const params = new URLSearchParams()
-  if (status !== 'all') params.set('status', status)
-  const suffix = params.toString() ? '?' + params.toString() : ''
-
+export function fetchAdminTeachingRequests({ status = 'pending', query = '', order = 'newest', page = 1, limit = 200 } = {}) {
+  const params = new URLSearchParams({ status, order, page, limit })
+  if (query.trim()) params.set('q', query.trim())
   return adminRequest(
-    '/api/admin/teaching-requests/' + suffix,
+    '/api/admin/teaching-requests/?' + params.toString(),
     undefined,
     'Kakshya could not load teaching requests.',
   )
