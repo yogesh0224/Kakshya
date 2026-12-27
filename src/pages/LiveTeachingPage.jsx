@@ -1,3 +1,5 @@
+import BoardSessionDock from '../components/BoardSessionDock'
+import { BOARD_MAX_ZOOM, fitBoardDocumentViewport } from '../lib/presentationViewport'
 import '../styles/LiveTeaching.css'
 import { createPortal } from 'react-dom'
 import { boardPalmEraserRadius, smoothBoardInkPoints } from '../lib/inkStroke'
@@ -18,7 +20,6 @@ import {
   Link2,
   Laptop,
   Maximize2,
-  Minimize2,
   Mic,
   MicOff,
   Minus,
@@ -649,6 +650,7 @@ function ResourceStage({
   page,
   focusMode = false,
   workspaceOverlay,
+  boardPresentation = false, onStageBounds,
   legacyStrokes,
   onDocumentInfo,
   viewport,
@@ -678,6 +680,7 @@ function ResourceStage({
   return (
     <PresentationWorkspace
       focusMode={focusMode}
+      boardPresentation={boardPresentation} onStageBounds={onStageBounds}
       viewport={viewport}
       panEnabled={panEnabled}
       onViewportChange={onViewportChange}
@@ -693,6 +696,7 @@ function ResourceStage({
         resource={resource}
         page={page}
         strokes={legacyStrokes}
+        boardPresentation={boardPresentation} rasterZoom={viewport?.zoom}
         onDocumentInfo={handleInfo}
       />
     </PresentationWorkspace>
@@ -1385,6 +1389,8 @@ export function PresenterToolbar({
           {boardMenuAction(boardOptions?.fullscreen ? 'Exit full screen' : 'Full screen', boardOptions?.onFullscreen)}
           {boardMenuAction('Shortcuts', boardOptions?.onHelp)}
         </div>
+        {boardOptions?.onAdd && boardMenuAction('Add material', boardOptions.onAdd)}
+        {imageReadingAvailable && boardMenuAction(imageReading ? 'Return to board' : 'Read image', onToggleImageReading)}
         {boardOptions?.onToggleFollow && boardMenuAction(
           'Student following · ' + (boardOptions.followEnabled ? 'On' : 'Off'),
           boardOptions.onToggleFollow, boardOptions.followDisabled, boardOptions.followEnabled)}
@@ -1948,7 +1954,7 @@ function LiveTeachingPage() {
     location.state?.teachingMode ||
     teachingAccess.activeSession?.teachingMode ||
     latestSession?.teachingMode ||
-    'online',
+    'classroom',
   )
   const classroomTeaching = isClassroomTeaching(teachingMode)
   const baseResources = useMemo(() => buildResources(item), [item])
@@ -2038,7 +2044,7 @@ function LiveTeachingPage() {
     document.addEventListener('fullscreenchange', syncFullscreenExit)
     return () => document.removeEventListener('fullscreenchange', syncFullscreenExit)
   }, [])
-  // Moving from the normal header to the focus header unmounts the active
+  // Switching fullscreen state replaces the active dock
   // button. Give keyboard users a predictable focus target in either mode.
   useEffect(() => {
     if (!presentationFocus && !focusRestorePendingRef.current) return undefined
@@ -2177,13 +2183,18 @@ function LiveTeachingPage() {
   const [usedIds, setUsedIds] = useState(
     () => new Set(memoryDraft?.usedIds || (initialResource ? [initialResource.id] : [])),
   )
-  const [activeTool, setActiveTool] = useState('pointer')
+  const [dockTarget, setDockTarget] = useState(null)
+  const [palmErase, setPalmErase] = useState(true)
+  const [activeTool, setActiveTool] = useState(classroomTeaching ? 'pen' : 'pointer')
+  useEffect(() => {
+    if (classroomTeaching && mode === 'whiteboard' && activeTool === 'pan') setActiveTool('pen')
+  }, [mode, activeTool, classroomTeaching])
   const [penColor, setPenColor] = useState(memoryDraft?.annotationTools?.penColor || '#155EEF')
   const [highlightColor, setHighlightColor] = useState(memoryDraft?.annotationTools?.highlightColor || '#FEC84B')
-  const [penSize, setPenSize] = useState(Number(memoryDraft?.annotationTools?.penSize || 5))
+  const [penSize, setPenSize] = useState(Number(memoryDraft?.annotationTools?.penSize || (classroomTeaching ? 3 : 5)))
   const [highlightSize, setHighlightSize] = useState(Number(memoryDraft?.annotationTools?.highlightSize || 22))
   const [eraserRadius, setEraserRadius] = useState(() =>
-    normalizeEraserRadius(memoryDraft?.annotationTools?.eraserRadius))
+    normalizeEraserRadius(memoryDraft?.annotationTools?.eraserRadius ?? 12, classroomTeaching ? BOARD_MAX_ERASER_RADIUS : MAX_ERASER_RADIUS))
   const [boards, setBoards] = useState(
     Array.isArray(memoryDraft?.boards) && memoryDraft.boards.length
       ? memoryDraft.boards
@@ -2531,7 +2542,7 @@ function LiveTeachingPage() {
         if (stage.viewport) {
           setPresentationViewports((current) => ({
             ...current,
-            [stageResourceId + ':' + stagePage]: normalizePresentationViewport(stage.viewport),
+            [stageResourceId + ':' + stagePage]: normalizePresentationViewport(stage.viewport, classroomTeaching),
           }))
         }
       }
@@ -2910,10 +2921,14 @@ function LiveTeachingPage() {
 
   const currentViewportKey =
     mode === 'resource' && activeResource ? String(activeResource.id) + ':' + Number(page || 1) : ''
-  const currentViewport = normalizePresentationViewport(
-    currentViewportKey ? presentationViewports?.[currentViewportKey] : null,
-  )
   const [documentRatios, setDocumentRatios] = useState({})
+  const [stageBounds, setStageBounds] = useState(null)
+  const [boardFits, setBoardFits] = useState({})
+  const boardFit = boardFits[currentViewportKey] ||
+    (presentationViewports?.[currentViewportKey] ? 'manual' : 'page')
+  const currentViewport = classroomTeaching && currentViewportKey && boardFit !== 'manual'
+    ? fitBoardDocumentViewport(stageBounds, documentRatios[currentViewportKey], activeResource.kind, boardFit)
+    : normalizePresentationViewport(presentationViewports?.[currentViewportKey], classroomTeaching)
   const captureTargetKey = mode === 'resource' && (!serverBacked || serverHydrated)
     ? currentMaterialVisit(teachingTrace, activeResource?.id, page) : ''
   function recordSettledView(key, geometry, ink) {
@@ -2930,9 +2945,10 @@ function LiveTeachingPage() {
   [mode, currentStrokes])
   function updateCurrentViewport(nextViewport) {
     if (!currentViewportKey) return
+    if (classroomTeaching) setBoardFits(current => ({ ...current, [currentViewportKey]: 'manual' }))
     setPresentationViewports((current) => ({
       ...current,
-      [currentViewportKey]: normalizePresentationViewport(nextViewport),
+      [currentViewportKey]: normalizePresentationViewport(nextViewport, classroomTeaching),
     }))
   }
 
@@ -2944,11 +2960,20 @@ function LiveTeachingPage() {
   }
 
   function fitPresentationView() {
+    if (classroomTeaching) {
+      setBoardFits(current => ({ ...current, [currentViewportKey]: 'page' }))
+      return
+    }
     updateCurrentViewport({ zoom: 1, panX: 0, panY: 0 })
   }
 
   function fitPresentationWidthView() {
     if (!activeResource || !currentViewportKey) return
+    if (classroomTeaching) {
+      setBoardFits(current => ({ ...current, [currentViewportKey]: 'width' }))
+      setActiveTool('pan')
+      return
+    }
     const width = presentationContentWidth(documentRatios[currentViewportKey], activeResource.kind)
     updateCurrentViewport(fitPresentationViewportToWidth(width))
   }
@@ -3807,9 +3832,7 @@ function LiveTeachingPage() {
         case 'present': showPresentation(); break
         case 'whiteboard': showWhiteboard(); break
         case 'materials':
-          // Focus mode hides the sidebar. Open the material choices rather
-          // than merely focusing a closed button.
-          if (presentationFocus) focusMaterialSelectRef.current?.click()
+          if (classroomTeaching) focusMaterialSelectRef.current?.click()
           else toggleMaterials()
           break
         case 'fit': fitPresentationView(); break
@@ -3840,20 +3863,21 @@ function LiveTeachingPage() {
         tool={activeTool}
         color={activeTool === 'highlight' ? highlightColor : penColor}
         width={activeTool === 'highlight' ? highlightSize : penSize}
-        opacity={activeTool === 'highlight' ? 0.3 : 0.95}
+        opacity={activeTool === 'highlight' ? (classroomTeaching ? 0.32 : 0.3) : 0.95}
         strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
         space={mode === 'resource' ? 'workspace-v2' : null}
         targetKey={currentAnnotationKey}
         onAddStroke={addStroke}
         onEraseCommit={commitEraserGesture}
-        eraserRadius={eraserRadius}
+        eraserRadius={eraserRadius} boardTouch={classroomTeaching} palmErase={palmErase}
       />
     ) : null
 
   return (
     <div ref={focusRootRef} className="teaching-room live-room-enter flex h-screen supports-[height:100dvh]:h-dvh w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {!(presentationFocus && classroomTeaching) ? <LiveTopBar
+        {classroomTeaching && <h1 className="sr-only">{item.name || item.title}</h1>}
+        {!classroomTeaching ? <LiveTopBar
           item={item}
           elapsed={elapsed}
           participantCount={participants.length}
@@ -3904,12 +3928,10 @@ function LiveTeachingPage() {
         <div
           className={
             'grid min-h-0 flex-1 overflow-hidden grid-cols-1 ' +
-            (classroomTeaching
-              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[256px_minmax(0,1fr)]' : ''
-              : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
+            (classroomTeaching ? '' : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
           }
         >
-        {(!classroomTeaching || (materialsOpen && !presentationFocus)) ? <DeskRail
+        {!classroomTeaching ? <DeskRail
           resources={resources}
           positions={positions}
           activeId={activeId}
@@ -3925,51 +3947,26 @@ function LiveTeachingPage() {
         /> : null}
 
         <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA] ' +
-          (presentationFocus && classroomTeaching ? 'pb-0' : classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
+          (classroomTeaching ? 'pb-0' : 'pb-[74px]')}>
           <PresenterToolbar
             mode={mode}
             classroom={classroomTeaching}
             focusMode={presentationFocus && classroomTeaching}
-            focusSurfaceControls={presentationFocus && classroomTeaching ? (
-              <>
-                <TeachingSurfaceSwitcher
-                  compact
-                  triggerRef={focusMaterialSelectRef}
-                  resources={resources}
-                  boards={boards}
-                  mode={mode}
-                  activeId={activeId}
-                  activeBoardId={activeBoardId}
-                  onSelectResource={selectResource}
-                  onSelectBoard={openWhiteboard}
-                  disabled={!stageNavigationReady || !resources.length}
-                />
-                <button type="button" onClick={showWhiteboard}
-                  disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
-                  aria-label="Switch to whiteboard"
-                  className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border px-2 text-[12px] font-semibold ' +
-                    (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
-                  <Pencil size={14} aria-hidden="true" />
-                  <span>Board</span>
-                </button>
-                <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
-                  className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
-                  <Keyboard size={16} aria-hidden="true" />
-                </button>
-              </>
-            ) : null}
-            focusPinnedControls={presentationFocus && classroomTeaching ? (
-              <div role="group" aria-label="Focus teaching controls"
-                className="flex shrink-0 items-center gap-1 border-l border-line pl-1.5">
-                <TeachingSaveIndicator state={memorySaveState} compact />
-                <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
-                  aria-label="Exit presentation focus" title="Exit presentation focus (Esc)"
-                  className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-ink hover:bg-subtle">
-                  <Minimize2 size={15} aria-hidden="true" />
-                  <span className="hidden sm:inline">Exit focus</span>
-                </button>
-              </div>
-            ) : null}
+            boardDock={classroomTeaching} dockTarget={dockTarget}
+            boardActive={stageNavigationReady} boardFit={boardFit}
+            palmErase={palmErase} onPalmEraseChange={setPalmErase}
+            maxViewZoom={classroomTeaching ? BOARD_MAX_ZOOM : 2.5}
+            onGoToPage={value => changePage(value - page)}
+            boardOptions={{
+              onHelp: showShortcutHelp,
+              fullscreen: presentationFocus,
+              onFullscreen: presentationFocus ? exitPresentationFocus : enterPresentationFocus,
+              followEnabled, onToggleFollow: () => setFollowEnabled(value => !value),
+              followDisabled: !stageNavigationReady || endSaving,
+              saveState: memorySaveState,
+              presentOnly: mode === 'resource' && activeResource?.visibility === 'present-only',
+              onAdd: !serverBacked ? () => setResourceModalOpen(true) : undefined,
+            }}
             imageReadingAvailable={classroomTeaching && activeResource?.kind === 'image' && isServerUuid(activeResource?.id)}
             imageReading={imageReading}
             onToggleImageReading={() => setImageReading((current) => !current)}
@@ -4100,7 +4097,7 @@ function LiveTeachingPage() {
             (mode === 'whiteboard'
               ? 'overflow-hidden p-0 '
               : (imageReading && mode === 'resource' ? 'overflow-auto ' : 'overflow-hidden ') +
-                (presentationFocus && classroomTeaching ? 'p-0 ' : 'p-2 sm:p-3 ')) +
+                (classroomTeaching ? 'p-0 ' : 'p-2 sm:p-3 ')) +
             (mode === 'whiteboard'
               ? 'items-stretch justify-stretch'
               : imageReading && mode === 'resource'
@@ -4142,6 +4139,7 @@ function LiveTeachingPage() {
                   page={page}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
+                  boardPresentation={classroomTeaching} onStageBounds={setStageBounds}
                   viewport={currentViewport}
                   panEnabled={activeTool === 'pan'}
                   onViewportChange={updateCurrentViewport}
@@ -4156,6 +4154,7 @@ function LiveTeachingPage() {
                   focusMode={presentationFocus && classroomTeaching}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
+                  boardPresentation={classroomTeaching} onStageBounds={setStageBounds}
                   viewport={currentViewport}
                   panEnabled={activeTool === 'pan'}
                   onViewportChange={updateCurrentViewport}
@@ -4170,6 +4169,7 @@ function LiveTeachingPage() {
                   focusMode={presentationFocus && classroomTeaching}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
+                  boardPresentation={classroomTeaching} onStageBounds={setStageBounds}
                   viewport={currentViewport}
                   panEnabled={activeTool === 'pan'}
                   onViewportChange={updateCurrentViewport}
@@ -4182,6 +4182,7 @@ function LiveTeachingPage() {
                   page={page}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
+                  boardPresentation={classroomTeaching} onStageBounds={setStageBounds}
                   viewport={currentViewport}
                   panEnabled={activeTool === 'pan'}
                   onViewportChange={updateCurrentViewport}
@@ -4207,6 +4208,23 @@ function LiveTeachingPage() {
           />
         ) : null}
         </div>
+        {classroomTeaching && <BoardSessionDock
+          materialsPicker={<TeachingSurfaceSwitcher compact touch
+            triggerRef={focusMaterialSelectRef}
+            resources={resources} boards={boards} mode={mode}
+            activeId={activeId} activeBoardId={activeBoardId}
+            onSelectResource={selectResource} onSelectBoard={openWhiteboard}
+            emptyResourceMessage="No materials in this lesson."
+            disabled={!stageNavigationReady}
+          />}
+          mode={mode} disabled={!stageNavigationReady} onWhiteboard={showWhiteboard}
+          setDockTarget={setDockTarget} presentOnly={mode === 'resource' && activeResource?.visibility === 'present-only'}
+          elapsedLabel={formatDuration(elapsed)} saveIndicator={<TeachingSaveIndicator state={memorySaveState} compact />}
+          presentationFocus={presentationFocus} focusExitButtonRef={focusExitButtonRef}
+          focusEnterButtonRef={focusEnterButtonRef}
+          enterPresentationFocus={enterPresentationFocus} exitPresentationFocus={exitPresentationFocus}
+          canFinish={stageNavigationReady && !endSaving} onFinish={() => setEndOpen(true)} finishLabel="Finish lesson"
+        />}
       </div>
 
       {/* Floating Teacher Video Tile (Picture-in-Picture) */}
@@ -4236,7 +4254,7 @@ function LiveTeachingPage() {
         </div>
       ) : null}
 
-      {!presentationFocus ? <div className={classroomTeaching ? 'lg:hidden' : ''}>
+      {!classroomTeaching ? <div>
       <ControlDock
         micOn={micOn}
         camOn={camOn}

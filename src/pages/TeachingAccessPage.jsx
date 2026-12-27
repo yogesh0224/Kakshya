@@ -1,9 +1,11 @@
+import '../styles/WorkspaceTasks.css'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
   Clock3,
+  ChevronDown,
   GraduationCap,
   Library,
   Plus,
@@ -21,21 +23,6 @@ import {
   requestTeachingAccess,
 } from '../lib/localTeachingAccess'
 import { fetchServerTeachingAccess, submitServerTeachingAccess } from '../lib/teachingAccessApi'
-
-function AccessOverview() {
-  return (
-    <aside className="border-t border-line bg-gradient-to-br from-brand-soft to-[#F8FAFD] p-6 sm:p-8 lg:border-l lg:border-t-0">
-      <GraduationCap className="text-brand" size={28} aria-hidden="true" />
-      <h2 className="mt-4 ui-section-title text-ink">After you apply</h2>
-      <p className="mt-3 ui-body-sm leading-relaxed text-[#42516A]">
-        Our team reviews your request. Once approved, you can teach two live classes free before choosing a plan.
-      </p>
-      <p className="mt-5 border-t border-brand/10 pt-4 ui-meta text-muted">
-        You can still attend your classes while you wait.
-      </p>
-    </aside>
-  )
-}
 
 function RequestForm({ session, onRequested }) {
   const [teachingContext, setTeachingContext] = useState('')
@@ -89,9 +76,8 @@ function RequestForm({ session, onRequested }) {
   }
 
   return (
-    <section className="min-w-0 p-6 sm:p-8">
-      <h2 className="ui-section-title text-ink">Teaching details</h2>
-      <form onSubmit={submit} className="mt-5 grid grid-cols-1 gap-5">
+    <section className="min-w-0 p-5 sm:p-6">
+      <form onSubmit={submit} className="task-form grid grid-cols-1 gap-5">
         <label className="block">
           <span className="ui-field-label">Where do you teach?</span>
           <select
@@ -120,11 +106,12 @@ function RequestForm({ session, onRequested }) {
           />
         </label>
 
-        <details className="border-y border-line py-3">
-          <summary className="focus-ring cursor-pointer rounded ui-label text-brand">
-            Class size and contact <span className="font-normal text-muted">(optional)</span>
+        <details className="border-y border-line py-1">
+          <summary className="task-toggle focus-ring cursor-pointer rounded ui-label text-ink">
+            <span>Class size and contact <span className="font-normal text-muted">(optional)</span></span>
+            <ChevronDown size={18} aria-hidden="true" />
           </summary>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="task-fields my-3 grid gap-4 sm:grid-cols-2">
             <label className="min-w-0">
               <span className="ui-field-label">Students per class</span>
               <input value={studentCount} maxLength={120} placeholder="e.g. 20–30"
@@ -142,11 +129,12 @@ function RequestForm({ session, onRequested }) {
 
         {error ? <p role="alert" className="ui-field-error">{error}</p> : null}
 
-        <div>
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
+          <p className="ui-meta text-muted">Approval includes two free live classes.</p>
           <button
             type="submit"
             disabled={submitting}
-            className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto disabled:cursor-wait disabled:opacity-60"
+            className="focus-ring inline-flex shrink-0 min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto disabled:cursor-wait disabled:opacity-60"
           >
             {submitting ? 'Sending request…' : 'Send teaching request'}
             <ArrowRight size={15.5} strokeWidth={2} />
@@ -171,7 +159,7 @@ function RequestedState() {
             Your account stays in learning mode until we approve your request. You can still attend classes.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/classes" className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
+            <Link to="/classes" className="focus-ring inline-flex shrink-0 min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
               <BookOpen size={15} strokeWidth={1.8} />
               Back to classes
             </Link>
@@ -229,7 +217,7 @@ function TrialState({ access, creationAvailable, liveAvailable }) {
           <div className="mt-4 flex flex-wrap gap-2">
             <Link
               to={creationAvailable ? '/classes/new' : '/classes?view=teaching'}
-              className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto"
+              className="focus-ring inline-flex shrink-0 min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto"
             >
               {creationAvailable ? <Plus size={15.5} strokeWidth={2} /> : <GraduationCap size={15.5} strokeWidth={1.8} />}
               {creationAvailable ? 'Create trial class' : 'Open teaching class'}
@@ -260,12 +248,12 @@ function ApprovedState({ creationAvailable }) {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {creationAvailable ? (
-              <Link to="/classes/new" className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
+              <Link to="/classes/new" className="focus-ring inline-flex shrink-0 min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
                 <Plus size={15.5} strokeWidth={2} />
                 Create class
               </Link>
             ) : (
-              <Link to="/classes?view=teaching" className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
+              <Link to="/classes?view=teaching" className="focus-ring inline-flex shrink-0 min-h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong sm:w-auto">
                 <BookOpen size={15.5} strokeWidth={2} />
                 View teaching classes
               </Link>
@@ -335,7 +323,7 @@ function TeachingAccessPage() {
 
   return (
     <WorkspaceShell label="Teaching" hideClassShortcuts>
-      <div className="app-page-enter ui-page mx-auto w-full max-w-[960px] px-4 sm:px-8">
+      <div className="app-page-enter ui-page workspace-task">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="ui-page-title text-ink">{status === 'none' ? 'Teach on Kakshya' : 'Teaching access'}</h1>
           {/* The server returns an entitlement, with no subscription record.
@@ -364,12 +352,11 @@ function TeachingAccessPage() {
         {status === 'none' || status === 'declined' ? (
           <div className="mt-5">
             {status === 'declined' ? <DeclinedState /> : null}
-            <div className="grid grid-cols-1 overflow-hidden rounded-[20px] border border-line bg-surface shadow-panel lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
+            <div className="rounded-panel border border-line bg-surface shadow-panel">
               <RequestForm session={session} onRequested={(next) => {
                 setAccess(next)
                 if (isDjango) setCheck({ userId, status: 'ready' })
               }} />
-              <AccessOverview />
             </div>
           </div>
         ) : null}

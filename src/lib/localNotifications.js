@@ -178,6 +178,7 @@ export function getNotifications(role = 'account') {
     const prefs = getPreferences('account').notifications
     return serverState.items.filter((item) => matchesPreferences(item, prefs)).map((item) => ({
       ...item,
+      createdAt: item.time,
       time: item.time ? new Date(item.time).toLocaleString() : '',
     }))
   }
