@@ -4680,8 +4680,11 @@ test('ported readability tokens and student material filters are present', () =>
   for (const token of ['--ui-text-meta: 13px', '--ui-text-label: 14px', '--ui-text-body: 15px']) {
     assert.ok(section.includes(token), 'Missing readable page token: ' + token)
   }
-  assert.match(materials, /text-\[13px\] font-semibold uppercase tracking-wider/)
-  assert.match(materials, /flex flex-wrap items-center gap-2 self-start sm:self-auto/)
+  assert.match(materials, /aria-label="Filter materials by class" value=\{selectedClass\}/)
+  assert.match(materials, /aria-label="Filter materials by type" value=\{typeFilter\}/)
+  assert.match(materials, /onClick=\{clearFilters\}/)
+  assert.match(materials, /<div className="files-row" aria-disabled="true"/)
+  assert.match(materials, /<Link className="files-row" to=\{materialHref\}/)
 })
 
 test('Security settings use authenticated server APIs and preserve failed logout', () => {

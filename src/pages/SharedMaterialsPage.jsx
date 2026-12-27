@@ -1,15 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  BookOpen,
-  ChevronRight,
-  FileImage,
-  FileText,
-  FolderOpen,
-  Layers3,
-  Presentation,
-  School,
-  Search,
-} from 'lucide-react'
+import { ChevronRight, FileImage, FileText, Link2, Plus, Presentation, Search, WifiOff } from 'lucide-react'
+import '../styles/StudentClassResources.css'
+import '../styles/SharedMaterials.css'
+import { readableStudentMaterialName } from '../lib/studentClassOverview'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass, getStudentVisibleResources } from '../data/studentExperience'
@@ -18,25 +11,59 @@ import { getLearningClassIds } from '../lib/localMemberships'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { verifyOfflineResource } from '../lib/localDownloads'
-import { useClassroomDirectory } from '../lib/useClassroomDirectory'
+import { retryClassroomDirectory, useClassroomDirectory } from '../lib/useClassroomDirectory'
 
-const typeFilters = [
-  ['all', 'All'],
-  ['pdf', 'PDF'],
-  ['slides', 'Slides'],
-  ['image', 'Images'],
-]
-
-function iconFor(resource) {
-  if (resource.type === 'slides') return Presentation
-  if (resource.type === 'image') return FileImage
-  return FileText
+const types = {
+  pdf: ['PDF', FileText],
+  slides: ['Slides', Presentation],
+  image: ['Image', FileImage],
+  link: ['Link', Link2],
+  other: ['Other', FileText],
 }
 
-function typeLabel(resource) {
-  if (resource.type === 'slides') return 'Slides'
-  if (resource.type === 'image') return 'Image'
-  return 'PDF'
+function materialType(resource) {
+  const type = String(resource.type || '').toLowerCase()
+  if (type === 'pptx' || type === 'ppt') return 'slides'
+  return Object.hasOwn(types, type) ? type : 'other'
+}
+
+function MaterialRow({ resource, state, online }) {
+  const [label, Icon] = types[materialType(resource)]
+  const materialHref = '/student/resources/' + encodeURIComponent(resource.id) +
+    '?class=' + encodeURIComponent(resource.classId)
+  const saved = state === 'downloaded' || state === 'update-available'
+  const disabled = !online && !saved
+  let status = online ? 'Online only' : 'Unavailable offline'
+  let tone = 'text-muted'
+  if (state === 'downloaded') {
+    status = 'Offline ready'
+    tone = 'text-success-strong'
+  } else if (state === 'update-available' || state === 'unavailable') {
+    status = state === 'unavailable' ? 'Saved file missing' : 'Saved · update available'
+    tone = 'text-attention-strong'
+  } else if (!state && resource.access === 'downloadable') {
+    status = 'Checking offline copy…'
+  }
+
+  const content = (
+    <>
+      <Icon size={19} aria-hidden="true" />
+      <span className="files-info">
+        <span className="files-name" title={resource.name}>{readableStudentMaterialName(resource.name)}</span>
+        <span className="files-meta">{resource.meta || label}</span>
+        <span className="sr-only">From {resource.classTitle}</span>
+      </span>
+      <span className={'files-access ' + tone}>{status}</span>
+      {!disabled && <ChevronRight size={16} aria-hidden="true" />}
+    </>
+  )
+  return (
+    <li>
+      {disabled
+        ? <div className="files-row" aria-disabled="true">{content}</div>
+        : <Link className="files-row" to={materialHref}>{content}</Link>}
+    </li>
+  )
 }
 
 function SharedMaterialsPage() {
@@ -56,7 +83,8 @@ function SharedMaterialsPage() {
   const [typeFilter, setTypeFilter] = useState('all')
   const [classFilter, setClassFilter] = useState('all')
   const classIds = getLearningClassIds(session?.userId)
-  const classKey = classIds.join('|')
+  const classKey = directoryVerified ? classIds.join('|') : ''
+  const directoryError = !directoryVerified && directory.status === 'error'
 
   useEffect(() => {
     function sync() { setOnline(navigator.onLine) }
@@ -91,9 +119,13 @@ function SharedMaterialsPage() {
         setMaterialStatus({
           loading: false,
           error: failures.length
-            ? failures.length + ' class material list(s) could not be verified. Unconfirmed links are hidden.'
+            ? 'Could not verify materials for ' + failures.length + (failures.length === 1 ? ' class.' : ' classes.') + ' Unconfirmed links are hidden.'
             : '',
           verifiedClassIds: serverIds.filter((id, index) => results[index].ok),
+        })
+      } catch {
+        if (active) setMaterialStatus({
+          loading: false, error: 'Could not verify shared materials. Unconfirmed links are hidden.', verifiedClassIds: [],
         })
       } finally { checking = false }
     }
@@ -114,7 +146,7 @@ function SharedMaterialsPage() {
     () => directoryVerified
       ? classIds.map((classId) => getStudentClass(classId)).filter(Boolean)
       : [],
-    [classKey, revision, directoryVerified],
+    [classKey, revision, directoryVerified, directory.revision],
   )
 
   const materials = useMemo(() => {
@@ -151,368 +183,110 @@ function SharedMaterialsPage() {
     return () => { active = false }
   }, [materials])
 
-  const filtered = materials.filter((item) => {
-    const needle = query.trim().toLowerCase()
-    const textMatch =
-      !needle ||
-      [item.name, item.classTitle, item.meta, item.type]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(needle))
+  const needle = query.trim().toLowerCase()
+  const selectedClass = classes.some(item => item.id === classFilter) ? classFilter : 'all'
+  const filtering = Boolean(needle || typeFilter !== 'all' || selectedClass !== 'all')
+  const checking = !directoryVerified || materialStatus.loading
+  const error = directoryError ? 'Could not load your classes.' : materialStatus.error
+  const availableTypes = new Set()
+  const groups = new Map()
+  let count = 0
+  for (const item of materials) {
+    const type = materialType(item)
+    availableTypes.add(type)
+    if (selectedClass !== 'all' && selectedClass !== item.classId) continue
+    if (typeFilter !== 'all' && typeFilter !== type) continue
+    if (needle && ![item.name, readableStudentMaterialName(item.name), item.classTitle, item.meta, item.type, type]
+      .some(value => String(value || '').toLowerCase().includes(needle))) continue
+    if (!groups.has(item.classId)) groups.set(item.classId, [])
+    groups.get(item.classId).push(item)
+    count++
+  }
 
-    const typeMatch = typeFilter === 'all' || item.type === typeFilter
-    const classMatch = classFilter === 'all' || item.classId === classFilter
-
-    return textMatch && typeMatch && classMatch
-  })
-
-  // Group materials by class for a dedicated, structured class-wise layout
-  const classGroups = useMemo(() => {
-    const relevantClasses = classFilter === 'all'
-      ? classes
-      : classes.filter((c) => c.id === classFilter)
-
-    const groups = []
-    const processedClassIds = new Set()
-
-    relevantClasses.forEach((classItem) => {
-      processedClassIds.add(classItem.id)
-      const classMaterials = filtered.filter((item) => item.classId === classItem.id)
-      if (classMaterials.length > 0) {
-        groups.push({
-          classItem,
-          classId: classItem.id,
-          classTitle: classItem.title,
-          subject: classItem.subject || '',
-          institution: classItem.institution || '',
-          materials: classMaterials,
-        })
-      }
-    })
-
-    // Handle any materials that belong to classes outside the current directory list
-    filtered.forEach((item) => {
-      if (!processedClassIds.has(item.classId)) {
-        processedClassIds.add(item.classId)
-        groups.push({
-          classItem: { id: item.classId, title: item.classTitle },
-          classId: item.classId,
-          classTitle: item.classTitle,
-          subject: '',
-          institution: '',
-          materials: filtered.filter((m) => m.classId === item.classId),
-        })
-      }
-    })
-
-    return groups
-  }, [classes, filtered, classFilter])
+  function clearFilters() {
+    setQuery('')
+    setClassFilter('all')
+    setTypeFilter('all')
+  }
 
   return (
     <WorkspaceShell>
-      <div className="app-page-enter ui-container-standard ui-page">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="ui-page-title text-ink">Materials</h1>
-            <p className="mt-1 ui-body text-muted">
-              Find everything your classes have shared with you, organized class by class.
-            </p>
-          </div>
+      <div className="shared-materials class-files ui-container-standard ui-page">
+        <header className="files-heading">
+          <h1 className="ui-page-title">Shared Materials</h1>
+          <Link to="/join"><Plus size={16} aria-hidden="true" /> Join a class</Link>
+        </header>
+        {!online && <p role="status" className="files-offline"><WifiOff size={16} aria-hidden="true" /> You’re offline</p>}
 
-          <Link
-            to="/join"
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            <BookOpen size={15.5} strokeWidth={1.8} />
-            Join another class
-          </Link>
-        </div>
-
-        {materialStatus.error ? (
-          <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
-            Could not verify all shared materials: {materialStatus.error}
-            <button type="button" onClick={() => setReload((value) => value + 1)}
-              className="focus-ring ml-2 font-semibold underline">Retry loading</button>
-          </div>
-        ) : null}
-
-        {/* Filter & Search Bar */}
-        <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
-          <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_220px] lg:items-center">
-            <label className="relative block">
-              <span className="sr-only">Search materials or classes</span>
-              <Search size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search materials or classes"
-                className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
-              />
-            </label>
-
-            <label>
-              <span className="sr-only">Filter materials by class</span>
-              <select
-                value={classFilter}
-                onChange={(event) => setClassFilter(event.target.value)}
-                className="ui-control ui-control-md focus-ring w-full"
-              >
-                <option value="all">All classes</option>
-                {classes.map((classItem) => (
-                  <option key={classItem.id} value={classItem.id}>
-                    {classItem.title}
-                  </option>
-                ))}
+        <section className="files-panel" aria-label="Shared materials">
+          {(classes.length > 0 || filtering) && (
+            <div className="files-toolbar">
+              <label className="files-search">
+                <Search size={17} aria-hidden="true" />
+                <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+                  aria-label="Search materials or classes" placeholder="Search materials or classes" />
+              </label>
+              {classes.length > 1 && (
+                <select aria-label="Filter materials by class" value={selectedClass}
+                  onChange={event => setClassFilter(event.target.value)}>
+                  <option value="all">All classes</option>
+                  {classes.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+                </select>
+              )}
+              <select aria-label="Filter materials by type" value={typeFilter}
+                onChange={event => setTypeFilter(event.target.value)}>
+                <option value="all">All types</option>
+                {Object.entries(types).map(([id, [label]]) =>
+                  (availableTypes.has(id) || typeFilter === id) && <option key={id} value={id}>{label}</option>)}
               </select>
-            </label>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Filter materials by type">
-            {typeFilters.map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={typeFilter === key}
-                onClick={() => setTypeFilter(key)}
-                className={
-                  'focus-ring rounded-full border px-3 py-1.5 ui-label transition-colors ' +
-                  (typeFilter === key
-                    ? 'border-brand bg-brand-soft text-brand'
-                    : 'border-line bg-white text-muted hover:bg-subtle hover:text-ink')
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Quick Class Navigator Pills */}
-          {classes.length > 1 ? (
-            <div className="mt-3.5 border-t border-line/70 pt-3">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[13px] font-semibold uppercase tracking-wider text-muted">
-                  Class filter
+              {filtering && <button type="button" onClick={clearFilters}>Clear filters</button>}
+              {!checking && !error && (
+                <span className="files-count" role="status">
+                  {count !== materials.length && count + ' of '}
+                  {materials.length} {materials.length === 1 ? 'material' : 'materials'}
                 </span>
-                {classFilter !== 'all' ? (
-                  <button
-                    type="button"
-                    onClick={() => setClassFilter('all')}
-                    className="focus-ring text-[13px] font-medium text-brand hover:underline"
-                  >
-                    Reset to all classes
-                  </button>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Class selection tabs">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={classFilter === 'all'}
-                  onClick={() => setClassFilter('all')}
-                  className={
-                    'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[13px] font-medium transition-colors ' +
-                    (classFilter === 'all'
-                      ? 'border-brand bg-brand-soft text-brand font-semibold shadow-xs'
-                      : 'border-line bg-white text-[#42516A] hover:bg-subtle hover:text-ink')
-                  }
-                >
-                  <Layers3 size={13} aria-hidden="true" />
-                  <span>All classes</span>
-                  <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[12px]">
-                    {materials.length}
-                  </span>
-                </button>
-                {classes.map((c) => {
-                  const count = materials.filter((m) => m.classId === c.id).length
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={classFilter === c.id}
-                      onClick={() => setClassFilter(c.id)}
-                      className={
-                        'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[13px] font-medium transition-colors ' +
-                        (classFilter === c.id
-                          ? 'border-brand bg-brand-soft text-brand font-semibold shadow-xs'
-                          : 'border-line bg-white text-[#42516A] hover:bg-subtle hover:text-ink')
-                      }
-                    >
-                      <School size={13} aria-hidden="true" />
-                      <span className="max-w-[150px] truncate">{c.title}</span>
-                      <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[12px]">
-                        {count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+              )}
             </div>
-          ) : null}
-        </section>
-
-        {/* Section Header */}
-        <div className="mt-5 flex min-h-[44px] items-center justify-between gap-3 px-1">
-          <div>
-            <h2 className="ui-panel-title text-ink">Shared with you</h2>
-            <p className="mt-0.5 ui-meta text-muted">
-              {filtered.length} {filtered.length === 1 ? 'material' : 'materials'}
-              {classFilter !== 'all' ? ' in this class' : classGroups.length > 0 ? ` across ${classGroups.length} ${classGroups.length === 1 ? 'class' : 'classes'}` : ''}
-            </p>
-          </div>
-        </div>
-
-        {/* Class-wise Content */}
-        {classGroups.length ? (
-          <div className="mt-3 space-y-4">
-            {classGroups.map((group) => (
-              <section
-                key={group.classId}
-                aria-label={`Materials for ${group.classTitle}`}
-                className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel"
-              >
-                {/* Class Group Header */}
-                <div className="flex flex-col gap-2.5 border-b border-line bg-subtle/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand shadow-xs">
-                      <School size={18} strokeWidth={1.8} aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Link
-                          to={'/student/classes/' + group.classId}
-                          className="focus-ring rounded-[6px] text-[15px] font-semibold text-ink hover:text-brand transition-colors truncate"
-                        >
-                          {group.classTitle}
-                        </Link>
-                        {group.subject ? (
-                          <span className="inline-flex rounded-full bg-surface px-2 py-0.5 text-[12px] font-medium text-muted border border-line">
-                            {group.subject}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-0.5 text-[13px] text-muted truncate">
-                        {group.institution ? `${group.institution} · ` : ''}
-                        {group.materials.length} {group.materials.length === 1 ? 'material' : 'materials'} in this class
-                      </p>
-                    </div>
+          )}
+          {error && (
+            <div role="alert" className="files-message">
+              <p>{error}</p>
+              <button type="button" onClick={() => directoryError ? retryClassroomDirectory() : setReload(value => value + 1)}>
+                Retry loading
+              </button>
+            </div>
+          )}
+          {classes.map(item => {
+            const rows = groups.get(item.id)
+            if (!rows) return null
+            const path = '/student/classes/' + encodeURIComponent(item.id)
+            const context = [item.subject, item.institution].filter(value => value && value !== item.title).join(' · ')
+            return (
+              <section key={item.id} aria-label={'Materials for ' + item.title} className="shared-group">
+                <header>
+                  <div>
+                    <h2><Link to={path}>{item.title}</Link></h2>
+                    {context && <p>{context}</p>}
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                    <Link
-                      to={'/student/classes/' + group.classId + '/resources'}
-                      className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-[7px] border border-line bg-white px-3 text-[13px] font-medium text-[#42516A] hover:bg-subtle hover:text-ink transition-colors"
-                    >
-                      <FolderOpen size={14} strokeWidth={1.8} aria-hidden="true" />
-                      <span>Class files</span>
-                    </Link>
-                    <Link
-                      to={'/student/classes/' + group.classId}
-                      className="focus-ring inline-flex min-h-10 items-center gap-1 rounded-[7px] border border-brand/20 bg-brand-soft px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft/80 transition-colors"
-                    >
-                      <span>Open class</span>
-                      <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
-                    </Link>
-                  </div>
-                </div>
-
-                {/* Materials List for this Class */}
-                <div className="divide-y divide-line">
-                  {group.materials.map((resource) => {
-                    const Icon = iconFor(resource)
-                    const offlineState = offlineStates[resource.classId + ':' + resource.id]
-                    const offlineReady = offlineState === 'downloaded' || offlineState === 'update-available'
-                    const materialHref = '/student/resources/' + encodeURIComponent(resource.id) +
-                      '?class=' + encodeURIComponent(resource.classId)
-                    const offlineUnavailable = !online && !offlineReady
-
-                    return (
-                      <div
-                        key={resource.classId + ':' + resource.id}
-                        className="app-row-interactive grid gap-3 px-4 py-3.5 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1fr)_190px_110px_auto] sm:items-center"
-                      >
-                        <Link
-                          to={offlineUnavailable ? '#' : materialHref}
-                          onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
-                          aria-disabled={offlineUnavailable}
-                          className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]"
-                        >
-                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
-                            <Icon size={19} strokeWidth={1.8} />
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block truncate text-[14px] font-semibold text-ink group-hover:text-brand">
-                              {resource.name}
-                            </span>
-                            <span className="mt-0.5 block truncate ui-meta text-muted">
-                              From {resource.classTitle} · {resource.meta || typeLabel(resource)}
-                            </span>
-                          </span>
-                        </Link>
-
-                        <Link
-                          to={'/student/classes/' + resource.classId}
-                          className="focus-ring ml-[56px] truncate rounded-[6px] ui-label text-[#42516A] hover:text-brand sm:ml-0"
-                        >
-                          {resource.classTitle}
-                        </Link>
-
-                        <div className="ml-[56px] sm:ml-0">
-                          <span role="status" className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
-                            {offlineState === 'downloaded' ? 'Saved on this device'
-                              : offlineState === 'update-available' ? 'Saved · update available'
-                                : offlineState === 'unavailable' ? 'Saved file missing'
-                                  : offlineState === undefined ? 'Checking offline file…'
-                                    : !online ? 'Unavailable offline' : 'Online only'}
-                          </span>
-                        </div>
-
-                        <Link
-                          to={offlineUnavailable ? '#' : materialHref}
-                          onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
-                          aria-disabled={offlineUnavailable}
-                          className="ui-control ui-control-sm ui-button focus-ring ml-[56px] border-line bg-white text-brand hover:bg-brand-soft sm:ml-0"
-                        >
-                          Open
-                        </Link>
-                      </div>
-                    )
-                  })}
-                </div>
+                  <Link to={path + '/resources'} aria-label={'Class files for ' + item.title}>
+                    Class files <ChevronRight size={15} aria-hidden="true" />
+                  </Link>
+                </header>
+                <ul>
+                  {rows.map(resource => (
+                    <MaterialRow key={resource.id} resource={resource} online={online}
+                      state={offlineStates[resource.classId + ':' + resource.id]} />
+                  ))}
+                </ul>
               </section>
-            ))}
-          </div>
-        ) : (
-          <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-            <div className="px-5 py-11 text-center">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-[12px] bg-brand-soft text-brand">
-                <FileText size={22} strokeWidth={1.8} />
-              </span>
-              <h2 className="mt-3 ui-panel-title text-ink">
-                {materials.length ? 'No materials match these filters' :
-                  !directoryVerified || materialStatus.loading ? 'Checking shared materials…'
-                    : materialStatus.error ? 'Shared materials unavailable' : 'No shared materials yet'}
-              </h2>
-              <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
-                {materials.length
-                  ? 'Try a different search, class, or file type.'
-                  : !directoryVerified || materialStatus.loading
-                    ? 'Loading and verifying your joined classes and shared files.'
-                    : materialStatus.error
-                      ? 'Django could not confirm the current materials. Try again when connected.'
-                      : 'Resources shared in your learning classes will appear here automatically.'}
-              </p>
-              {!materials.length && directoryVerified && !materialStatus.loading && !materialStatus.error ? (
-                <Link
-                  to="/join"
-                  className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
-                >
-                  <BookOpen size={15.5} strokeWidth={1.8} />
-                  Join a class
-                </Link>
-              ) : null}
-            </div>
-          </section>
-        )}
+            )
+          })}
+          {!count && !error && (
+            <p className="files-message" role="status">
+              {checking ? 'Checking shared materials…' : filtering ? 'No matching materials' : 'No shared materials yet'}
+            </p>
+          )}
+        </section>
       </div>
     </WorkspaceShell>
   )
