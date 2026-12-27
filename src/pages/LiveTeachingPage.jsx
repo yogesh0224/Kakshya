@@ -949,6 +949,7 @@ export function AnnotationLayer({
       const rect = contactRect
       const pt = pointFromEvent(event, rect)
       if (!pt) return
+      event.preventDefault()
       event.currentTarget.setPointerCapture?.(event.pointerId)
       const draft = {
         pointerId: event.pointerId, pointerType: event.pointerType, rect,
@@ -969,6 +970,7 @@ export function AnnotationLayer({
     if (!firstPoint) return
 
     const id = 'stroke-' + Date.now() + '-' + event.pointerId
+    event.preventDefault()
     event.currentTarget.setPointerCapture?.(event.pointerId)
     const captureGeometry = space === 'workspace-v2' ? writingFrame?.captureGeometry?.() : null
     const stroke = {
@@ -1096,6 +1098,7 @@ export function AnnotationLayer({
         strokeLinejoin="round"
         opacity={style.opacity}
         vectorEffect="non-scaling-stroke"
+        pointerEvents="none"
       />
     )
   }), [visibleStrokes])
@@ -1106,7 +1109,7 @@ export function AnnotationLayer({
       viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
       preserveAspectRatio="none"
       className={
-        'absolute inset-0 z-20 h-full w-full touch-none ' +
+        'absolute inset-0 z-20 h-full w-full touch-none select-none ' +
         (tool === 'pointer'
           ? 'cursor-default'
           : tool === 'pan'
@@ -1115,6 +1118,7 @@ export function AnnotationLayer({
               ? 'cursor-cell'
               : 'cursor-crosshair')
       }
+      onDragStart={event => event.preventDefault()}
       onPointerDown={handlePointerDown}
       onPointerEnter={observePen}
       onPointerMove={handlePointerMove}
@@ -1137,6 +1141,7 @@ export function AnnotationLayer({
           strokeLinejoin="round"
           opacity={preview.opacity}
           vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
         />
       ) : null}
       {(tool === 'eraser' || eraserRef.current?.palm) && pointer ? (
@@ -1330,10 +1335,18 @@ export function PresenterToolbar({
     aria-label={label} aria-pressed={activeTool === id} title={label}
     className={'board-tool-button focus-ring ' + (id === 'pan' || id === 'highlight' ? 'board-secondary-direct ' : '')}
     onClick={() => onToolChange(id)}><Icon size={21}/></button>
-  const boardMenuAction = (label, action, disabled = false, pressed = undefined) => <button type="button"
+  const boardMenuAction = (label, action, disabled = false, pressed = undefined, opensDialog = false) => <button type="button"
     disabled={disabled} aria-pressed={pressed}
     className="focus-ring min-h-11 rounded-lg border border-line px-2 py-1 text-sm font-medium text-ink hover:bg-subtle disabled:opacity-40"
-    onClick={() => { optionsPopover.close(true); action?.() }}>{label}</button>
+    onClick={() => {
+      if (opensDialog) {
+        optionsPopover.triggerRef.current?.focus()
+        optionsPopover.close(false)
+      } else {
+        optionsPopover.close(true)
+      }
+      action?.()
+    }}>{label}</button>
   const boardPageControls = (compact = false) => <div className={compact ? "board-page-controls" : "flex items-center justify-between gap-2"}>
     <button type="button" className="board-tool-button focus-ring" aria-label={paged ? 'Previous page' : 'Previous whiteboard sheet'}
       onClick={paged ? onPrevious : onPreviousBoard} disabled={paged ? page <= 1 : boardIndex <= 0}><ChevronLeft size={20}/></button>
@@ -1387,9 +1400,9 @@ export function PresenterToolbar({
         {(paged || boardPaged) && <div className="board-menu-page-controls border-t border-line pt-2">{boardPageControls()}</div>}
         <div className="grid grid-cols-2 gap-1.5 border-t border-line pt-3">
           {boardMenuAction(boardOptions?.fullscreen ? 'Exit full screen' : 'Full screen', boardOptions?.onFullscreen)}
-          {boardMenuAction('Shortcuts', boardOptions?.onHelp)}
+          {boardMenuAction('Shortcuts', boardOptions?.onHelp, false, undefined, true)}
         </div>
-        {boardOptions?.onAdd && boardMenuAction('Add material', boardOptions.onAdd)}
+        {boardOptions?.onAdd && boardMenuAction('Add material', boardOptions.onAdd, false, undefined, true)}
         {imageReadingAvailable && boardMenuAction(imageReading ? 'Return to board' : 'Read image', onToggleImageReading)}
         {boardOptions?.onToggleFollow && boardMenuAction(
           'Student following · ' + (boardOptions.followEnabled ? 'On' : 'Off'),
