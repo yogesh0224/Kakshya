@@ -2683,7 +2683,7 @@ test('student study workspace puts focused viewer and study navigation in one la
   assert.match(workspace, /ref=\{viewerRef\}/)
   assert.match(workspace, /onDocumentPageCount/)
   assert.match(workspace, /hideSidebar hideTopbar>/)
-  assert.match(workspace, /mainLabel=\{fullMemoryMode \? 'Class Memory reader' : undefined\}/)
+  assert.match(workspace, /mainLabel=\{fullMemoryMode \? 'Class Memory reader' : 'Resource viewer'\}/)
   assert.match(workspace, /mainTabIndex=\{fullMemoryMode \? 0 : -1\}/)
   assert.match(shell, /<main id=\{contentId\} aria-label=\{mainLabel\} tabIndex=\{mainTabIndex\}/)
   assert.doesNotMatch(workspace, /Hide saved teacher writing|Show saved teacher writing/)
@@ -4705,12 +4705,12 @@ test('Security settings use authenticated server APIs and preserve failed logout
   assert.match(component, /clearAuthenticatedSession\(\)/)
   assert.match(api, /'\/api\/auth\/change-password\/'/)
   const change = backend.split('class ChangePasswordView(')[1].split('\nclass ')[0]
-  assert.match(change, /if not request\.user\.check_password\(current_password\):\s+return Response\(/)
-  assert.match(change, /if current_password == new_password:\s+return Response\([\s\S]*?status=status\.HTTP_400_BAD_REQUEST/)
-  const verify = change.indexOf('if not request.user.check_password(current_password)')
-  const reuse = change.indexOf('if current_password == new_password')
-  const validate = change.indexOf('validate_password(new_password, user=request.user)')
-  assert.ok(verify >= 0 && verify < reuse && reuse < validate && validate < change.indexOf('request.user.set_password(new_password)'))
+  assert.match(change, /if not current_account_authority\(request.user, user\) or not user\.check_password\(current_password\):\s+return Response\(/)
+  assert.match(change, /if user\.check_password\(new_password\):\s+return Response\([\s\S]*?status=status\.HTTP_400_BAD_REQUEST/)
+  const verify = change.indexOf('if not current_account_authority(request.user, user) or not user.check_password(current_password)')
+  const reuse = change.indexOf('if user.check_password(new_password)')
+  const validate = change.indexOf('validate_password(new_password, user=user)')
+  assert.ok(verify >= 0 && verify < reuse && reuse < validate && validate < change.indexOf('user.set_password(new_password)'))
 })
 
 test('stored Nepali preferences do not enable a retired language setting', () => {
