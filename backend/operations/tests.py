@@ -95,6 +95,27 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual([row["sessions"] for row in series], [0, 0, 0, 0, 0, 0, 1])
         self.assertEqual(weekly_activity(midnight + timedelta(days=7))[0]["sessions"], 0)
 
+    def test_account_directory_pages_and_filters(self):
+        url = "/api/admin/users/"
+        self.client.force_authenticate(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.admin)
+        User.objects.filter(pk=self.student.pk).update(is_active=False)
+        TeachingEntitlement.objects.update_or_create(user=self.teacher, defaults={"enabled": True})
+        first = self.client.get(url, {"limit": 1, "order": "username"}).data
+        self.assertEqual(first["counts"], {"all": 3, "active": 2, "inactive": 1, "staff": 1})
+        last = self.client.get(url, {"limit": 1, "page": 9, "order": "username"}).data
+        self.assertEqual(last["page"], 3)
+        self.assertEqual(last["results"][0]["created_class_count"], 1)
+        self.assertEqual(last["results"][0]["id"], str(self.teacher.id))
+        staff = self.client.get(url, {"status": "staff", "order": "login"}).data
+        self.assertEqual([r["id"] for r in staff["results"]], [str(self.admin.id)])
+        result = self.client.get(url, {"q": "one", "teaching": "disabled", "status": "inactive"}).data
+        self.assertEqual(result["counts"]["all"], 1)
+        self.assertEqual(result["results"][0]["id"], str(self.student.id))
+        for params in ({"limit": 201}, {"page": 0}, {"order": "unknown"}):
+            self.assertEqual(self.client.get(url, params).status_code, 400)
+
     def test_staff_can_enable_teaching_and_deactivate_regular_account(self):
         self.client.force_authenticate(self.admin)
 

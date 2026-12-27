@@ -3,8 +3,8 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Count, Max, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models import Count, F, Max, Q, Sum
+from django.db.models.functions import Lower, TruncDate
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
@@ -288,7 +288,7 @@ class AdminUserListView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        queryset = admin_user_queryset().order_by("-date_joined")
+        queryset = User.objects.all()
         query = str(request.query_params.get("q", "")).strip()
         account_status = str(request.query_params.get("status", "all")).strip().lower()
         teaching = str(request.query_params.get("teaching", "all")).strip().lower()
@@ -300,10 +300,22 @@ class AdminUserListView(APIView):
                 | Q(username__icontains=query)
             )
 
-        if account_status == "active":
-            queryset = queryset.filter(is_active=True)
-        elif account_status == "inactive":
-            queryset = queryset.filter(is_active=False)
+        order = request.query_params.get("order", "newest")
+        ordering = {
+            "newest": "-date_joined", "oldest": "date_joined",
+            "login": F("last_login").desc(nulls_last=True),
+            "username": Lower("username"),
+        }
+        if (account_status not in ("all", "active", "inactive", "staff")
+                or teaching not in ("all", "enabled", "disabled") or order not in ordering):
+            return Response({"detail": "Invalid account filter."}, status=400)
+        try:
+            page = int(request.query_params.get("page", "1"))
+            limit = int(request.query_params.get("limit", "200"))
+        except ValueError:
+            return Response({"detail": "Invalid page or limit."}, status=400)
+        if page < 1 or not 1 <= limit <= 200:
+            return Response({"detail": "Invalid page or limit."}, status=400)
 
         if teaching == "enabled":
             queryset = queryset.filter(teaching_entitlement__enabled=True)
@@ -312,13 +324,27 @@ class AdminUserListView(APIView):
                 Q(teaching_entitlement__isnull=True) | Q(teaching_entitlement__enabled=False)
             )
 
-        count = queryset.count()
-        return Response(
-            {
-                "count": count,
-                "results": [serialize_admin_user(user) for user in queryset[:200]],
-            }
+        counts = queryset.aggregate(
+            all=Count("pk"), active=Count("pk", filter=Q(is_active=True)),
+            staff=Count("pk", filter=Q(is_staff=True)),
         )
+        counts["inactive"] = counts["all"] - counts["active"]
+        if account_status == "staff":
+            queryset = queryset.filter(is_staff=True)
+        elif account_status != "all":
+            queryset = queryset.filter(is_active=account_status == "active")
+
+        count = counts[account_status]
+        page = min(page, max(1, (count + limit - 1) // limit))
+        offset = (page - 1) * limit
+        # Restrict membership and classroom aggregates to the requested page.
+        sort = (ordering[order], "pk")
+        ids = queryset.order_by(*sort).values("pk")[offset:offset + limit]
+        records = admin_user_queryset().filter(pk__in=ids).order_by(*sort)
+        return Response({
+            "count": count, "counts": counts, "page": page, "limit": limit,
+            "results": [serialize_admin_user(user) for user in records],
+        })
 
 
 class AdminUserDetailView(APIView):

@@ -1,0 +1,47 @@
+.account-header a, .account-actions button, .account-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: 13px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.account-header a { background: var(--ui-brand); color: white; }
+.account-directory .request-summary { grid-template-columns: minmax(0, 1fr) 16% 18% 85px 18px; }
+.account-directory .request-status[data-active=true] { color: #09684c; background: #e9f8f1; }
+.account-directory .request-status[data-active=false] { color: #465166; background: #eef1f5; }
+.account-staff { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--ui-brand); }
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.account-actions a { margin-right: auto; padding-inline: 0; }
+.account-actions button { background: white; border: 1px solid var(--ui-line-strong); }
+.account-actions button[data-danger=true] { color: #b42318; }
+.account-directory .request-tools select { min-width: 0; max-width: 100%; }
+@container admin (max-width: 800px) {
+  .account-directory .request-summary { grid-template-columns: minmax(0,1fr) auto 18px; gap: 8px; }
+  .account-directory .account-login { grid-column: 1 / -1; }
+  .account-directory :is(.account-login,.account-access) small { display: inline; margin-right: 6px; }
+  .account-directory .request-tools label { flex-basis: 100%; max-width: none; }
+}
+@container admin (max-width: 580px) {
+  .account-directory .request-details dl { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 6px; }
+  .account-directory .request-details dl > div { grid-column: span 2; }
+  .account-directory .request-details dl > div:nth-child(-n+2) { grid-column: span 3; }
+  .account-directory .request-summary .request-status { grid-area: 2 / 2 / 3 / 4; }
+  .account-directory .request-summary .account-access { grid-area: 2 / 1; }
+  .account-directory .request-tools select, .account-actions button { flex: 1 1 auto; }
+  .account-actions a { flex-basis: 100%; justify-content: start; }
+}
+@media (hover:hover) {
+  .account-header a:hover { background: #114cc6; }
+  .account-actions button:enabled:hover { border-color: var(--ui-brand); color: var(--ui-brand); }
+  .account-actions button[data-danger=true]:enabled:hover { background: #fff3f1; border-color: #eda39e; color: #b42318; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-reduced-motion=true]) :is(.account-actions button,.account-header a,.account-directory .request-summary) {
+    transition: background-color 150ms, border-color 150ms, color 150ms, transform 140ms var(--ops-ease);
+  }
+  html:not([data-reduced-motion=true]) :is(.account-actions button:enabled,.account-header a):active { transform: translateY(1px); }
+}
