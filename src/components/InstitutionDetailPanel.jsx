@@ -6,7 +6,7 @@ import {
   createAdminSubscription, removeInstitutionTeacher,
   updateAdminInstitution, updateAdminSubscription,
 } from '../lib/adminApi'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import InstitutionRoster from './InstitutionRoster'
 
@@ -144,7 +144,8 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     )
   }
 
-  const [view, setView] = useState('Overview')
+  const { state } = useLocation()
+  const [view, setView] = useState(state?.showPlans ? 'Subscription' : 'Overview')
   const [scope, setScope] = useState({})
   const [adding, setAdding] = useState(false)
   const remaining = health.seatCount === null ? null : health.seatCount - health.teacherCount

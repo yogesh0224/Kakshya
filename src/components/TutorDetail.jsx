@@ -167,7 +167,7 @@ function Records({ info, students, open, version, saved, busy, setBusy }) {
 
 export default function TutorDetail({ tutor, back, ClassDirectory }) {
   const { state } = useLocation()
-  const [view, select] = useState(state?.classFilter || state?.classCode ? 'Classes' : 'Overview')
+  const [view, select] = useState(state?.showPlans ? 'Subscriptions' : state?.classFilter || state?.classCode ? 'Classes' : 'Overview')
   const [scope, setScope] = useState({ status: state?.classFilter, query: state?.classCode })
   const [version, setVersion] = useState(0)
   const [info, setInfo] = useState(null)

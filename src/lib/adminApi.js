@@ -286,6 +286,11 @@ export function removeInstitutionTeacher(institutionId, membershipId) {
   )
 }
 
+export function fetchPlanDirectory(filters) {
+  const params = new URLSearchParams({ ...filters, directory: 'plans' })
+  return adminRequest('/api/admin/subscriptions/?' + params, undefined, 'Could not load subscriptions.')
+}
+
 export function fetchAdminSubscriptions({ targetType = '', org } = {}) {
   const params = new URLSearchParams()
   if (org) params.set('org', org)
