@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum
-from django.db.models.functions import Coalesce, Lower, TruncDate
+from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
@@ -18,6 +18,7 @@ from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsse
 from teaching.models import ClassMemory, TeachingSession
 
 from .models import AdminAuditEvent, Institution, InstitutionAccessRequest, InstitutionMembership, Subscription, SupportCase
+from .overview_analytics import overview_analytics
 from .provider_directory import directory, matching_classes
 from .services import record_admin_action
 from .support_views import serialize_support_case
@@ -183,27 +184,7 @@ def admin_class_queryset():
 
 
 def weekly_activity(now):
-    zone = ZoneInfo("Asia/Kathmandu")
-    first = now.astimezone(zone).date() - timedelta(days=6)
-    start = datetime.combine(first, time.min, tzinfo=zone)
-    days = {}
-    for offset in range(7):
-        day = first + timedelta(days=offset)
-        days[day] = {"date": day.isoformat(), "accounts": 0, "classes": 0, "sessions": 0}
-    for model, field, key in (
-        (User, "date_joined", "accounts"),
-        (Classroom, "created_at", "classes"),
-        (TeachingSession, "started_at", "sessions"),
-    ):
-        counts = (
-            model.objects.filter(**{f"{field}__range": (start, now)})
-            .order_by()
-            .values(activity_day=TruncDate(field, tzinfo=zone))
-            .annotate(total=Count("pk"))
-        )
-        for row in counts:
-            days[row["activity_day"]][key] = row["total"]
-    return list(days.values())
+    return overview_analytics(now)[1]
 
 
 class AdminOverviewView(APIView):
@@ -212,6 +193,7 @@ class AdminOverviewView(APIView):
     def get(self, request):
         now = timezone.now()
         open_sessions = TeachingSession.objects.filter(status=TeachingSession.Status.ACTIVE)
+        portfolios, activity = overview_analytics(now)
         asset_bytes = ResourceAsset.objects.aggregate(total=Sum("size_bytes"))["total"] or 0
         recent_users = admin_user_queryset().order_by("-date_joined")[:5]
         recent_classes = admin_class_queryset().order_by("-created_at")[:5]
@@ -223,7 +205,8 @@ class AdminOverviewView(APIView):
         return Response(
             {
                 "as_of": now,
-                "activity": weekly_activity(now),
+                "activity": activity,
+                "portfolios": portfolios,
                 "totals": {
                     "pending_institution_requests": InstitutionAccessRequest.objects.filter(
                         status=InstitutionAccessRequest.Status.PENDING
@@ -239,16 +222,16 @@ class AdminOverviewView(APIView):
                         status=SupportCase.Status.RESOLVED
                     ).count(),
                     "audit_events": AdminAuditEvent.objects.count(),
-                    "institutions": Institution.objects.count(),
+                    "institutions": portfolios["institutions"]["providers"],
                     "active_subscriptions": Subscription.objects.filter(
                         status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
                     ).count(),
-                    "classrooms": Classroom.objects.count(),
-                    "active_studentships": ClassMembership.objects.filter(
-                        role=ClassMembership.Role.STUDENT,
-                        status=ClassMembership.Status.ACTIVE,
-                    ).count(),
-                    "active_sessions": open_sessions.count(),
+                    "classrooms": sum(group["classes"] for group in portfolios.values()),
+                    "unique_students": ClassMembership.objects.filter(
+                        role="student", status="active",
+                    ).order_by().values("user_id").distinct().count(),
+                    "active_studentships": sum(group["enrollments"] for group in portfolios.values()),
+                    "active_sessions": sum(group["live"] for group in portfolios.values()),
                     "open_over_day": open_sessions.filter(started_at__lte=now - timedelta(days=1)).count(),
                     "resources": Resource.objects.count(),
                     "class_memories": ClassMemory.objects.count(),
@@ -867,7 +850,7 @@ class AdminClassListView(APIView):
         params = request.query_params
         if "directory" in params:
             if (params["directory"] not in ("institutions", "tutors")
-                    or params.get("focus", "all") not in ("all", "attention", "live", "suspended", "empty")
+                    or params.get("focus", "all") not in ("all", "attention", "live", "suspended", "empty", "expiring")
                     or params.get("sort", "name") not in ("name", "classes", "live")):
                 return Response({"detail": "Invalid directory filter."}, status=400)
             return Response(directory(params["directory"], params, page, limit))

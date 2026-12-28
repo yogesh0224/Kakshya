@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 """Staff class portfolios. Only organization_id establishes institutional ownership."""
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.db.models.functions import Lower
@@ -16,6 +18,24 @@ def matching_classes(term):
              | Q(user__username__icontains=term))
     return (Q(name__icontains=term) | Q(subject__icontains=term)
             | Q(class_code__icontains=term) | Q(Exists(teachers)))
+
+
+def independent_tutors():
+    personal = Classroom.objects.filter(organization_id=None, created_by_id=OuterRef("pk"))
+    eligible = Q(teaching_entitlement__enabled=True, teaching_entitlement__personal_class_creation_allowed=True)
+    return User.objects.filter(eligible | Q(Exists(personal))).annotate(
+        enabled=Exists(User.objects.filter(pk=OuterRef("pk"), is_active=True).filter(eligible)))
+
+
+def current_terms(org, now):
+    target = {"institution_id": OuterRef("pk")} if org else {"user_id": OuterRef("pk"), "institution": None}
+    return Subscription.objects.filter(
+        **target, status__in=["active", "trialing"], starts_at__lte=now,
+    ).filter(Q(ends_at=None) | Q(ends_at__gt=now))
+
+
+def expiring_terms(org, now):
+    return current_terms(org, now).filter(ends_at__lte=now + timedelta(days=30)).order_by("ends_at")
 
 
 def directory(kind, params, page, limit):
@@ -46,9 +66,7 @@ def directory(kind, params, page, limit):
         owned = Q(classrooms__pk__isnull=False)
     else:
         personal = Classroom.objects.filter(organization_id=None, created_by_id=OuterRef("pk"))
-        eligible = Q(teaching_entitlement__enabled=True, teaching_entitlement__personal_class_creation_allowed=True)
-        rows = User.objects.filter(eligible | Q(Exists(personal))).annotate(
-            label=F("display_name"), enabled=Exists(User.objects.filter(pk=OuterRef("pk"), is_active=True).filter(eligible)))
+        rows = independent_tutors().annotate(label=F("display_name"))
         if term:
             rows = rows.filter(Q(display_name__icontains=term) | Q(email__icontains=term)
                                | Q(username__icontains=term) | Q(Exists(personal.filter(matching_classes(term)))))
@@ -56,13 +74,16 @@ def directory(kind, params, page, limit):
         relation = "created_classrooms"
         owned = Q(created_classrooms__organization_id=None)
 
+    if params.get("focus") == "expiring":
+        terms = expiring_terms(org, now)
+        rows = rows.filter(Exists(terms)).annotate(expiry=Subquery(terms.values("ends_at")[:1]))
     live = TeachingSession.objects.filter(status="active").order_by().values("classroom_id")
     rows = rows.annotate(
         total=Count(relation, filter=owned),
         live=Count(relation, filter=owned & Q(**{relation + "__pk__in": live})),
         suspended=Count(relation, filter=owned & Q(**{relation + "__operational_status": "suspended"})),
     )
-    filters = {"all": Q(), "attention": attention, "live": Q(live__gt=0),
+    filters = {"all": Q(), "expiring": Q(), "attention": attention, "live": Q(live__gt=0),
                "suspended": Q(suspended__gt=0), "empty": Q(total=0)}
     orders = {"name": (), "classes": ("-total",), "live": ("-live",)}
     rows = rows.filter(filters[params.get("focus", "all")]).order_by(
@@ -79,5 +100,7 @@ def directory(kind, params, page, limit):
                                   teacher_seats=row.teacher_seats) if row.status else None)
         else:
             data.update(name=row.label or row.username, contact=row.email or row.username, enabled=row.enabled)
+        if params.get("focus") == "expiring":
+            data["expiry"] = row.expiry
         results.append(data)
     return dict(count=count, page=page, limit=limit, results=results, directory=kind)
