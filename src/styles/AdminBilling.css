@@ -1,0 +1,24 @@
+.ledger .plan-totals { margin: 0; }
+.ledger .plan-totals div { background: white; padding: 16px; overflow-wrap: anywhere; }
+.ledger dt { color: var(--ui-muted); font-size: 13px; }
+.ledger dd { margin: 6px 0 0; font-size: clamp(16px, 2cqi, 23px); font-weight: 650; letter-spacing: -.03em; }
+.ledger .plan-summary [data-state=Paid] { color: #076847; background: #e8f8f1; }
+.ledger .plan-summary [data-state=Partial] { color: #194ebc; background: #eaf2ff; }
+.ledger .plan-summary [data-state=Overdue] { color: #a53422; background: #fff0ec; }
+.ledger .ledger-value { text-align: right; font-weight: 600; }
+.ledger .ledger-value small { font-weight: 400; }
+.ledger .terms-panel { overflow-wrap: anywhere; }
+.ledger-entry, .ledger-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.ledger-entry { padding-block: 10px; border-top: 1px solid var(--ui-line); }
+.ledger-entry strong { margin-left: auto; }
+.ledger-actions { justify-content: flex-end; }
+.ledger-actions button, .ledger-entry button { min-height: 42px; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
+.ledger :is(.ledger-actions,.ledger-entry) button:not(.plan-primary) { color: #a53422; }
+.ledger .ledger-actions button.plan-primary { color: white; background: var(--ui-brand); }
+.ledger .ledger-actions button.plan-primary:hover { background: #1049c4; }
+@container admin (max-width: 680px) {
+  .ledger .plan-totals div { padding: 12px; }
+  .ledger .terms-form label { flex-basis: 100%; }
+  .ledger .terms-form > div { gap: 4px; }
+  .ledger .ledger-value { justify-content: space-between; }
+}

@@ -300,3 +300,32 @@ class Subscription(models.Model):
         target = self.institution or self.user
         return f"{target} · {self.plan} · {self.status}"
 
+
+
+class Invoice(models.Model):
+    """Manual NPR ledger. Amounts are integer paisa."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subscription = models.ForeignKey(Subscription, on_delete=models.PROTECT)
+    number = models.CharField(max_length=48, unique=True)
+    plan = models.CharField(max_length=32)
+    amount = models.PositiveBigIntegerField()
+    due = models.DateField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    void_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="invoice_positive")]
+
+
+class Payment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
+    reference = models.CharField(max_length=64, unique=True)
+    method = models.CharField(max_length=16)
+    amount = models.PositiveBigIntegerField()
+    received = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversal_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_positive")]

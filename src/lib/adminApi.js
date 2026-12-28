@@ -343,3 +343,10 @@ export function moderateAdminClass(classId, operationalStatus, reason) {
   )
 }
 
+export function fetchBilling(filters) {
+  return adminRequest('/api/admin/billing/?' + new URLSearchParams(filters), undefined, 'Could not load invoices.')
+}
+
+export function recordBilling(body) {
+  return adminRequest('/api/admin/billing/', { method: 'POST', csrf: true, body }, 'Could not update the ledger. Refresh to verify the record.')
+}

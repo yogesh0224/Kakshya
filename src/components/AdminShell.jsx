@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ClipboardList,
   CalendarRange,
+  ReceiptText,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -26,6 +27,7 @@ const navItems = [
   { label: 'Institutions', to: '/staff-console-9f3c2a71/subscriptions', icon: School },
   { label: 'Independent Tutors', to: '/staff-console-9f3c2a71/classes', icon: UserRound },
   { label: 'Subscriptions', to: '/staff-console-9f3c2a71/plans', icon: CalendarRange },
+  { label: "Billing and payments", to: "/staff-console-9f3c2a71/billing", icon: ReceiptText },
   { label: 'Audit log', to: '/staff-console-9f3c2a71/audit', icon: History },
 ]
 
