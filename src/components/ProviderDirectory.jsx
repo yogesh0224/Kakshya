@@ -73,7 +73,7 @@ export default function ProviderDirectory({ institutions = false, revision = 0 }
       <ul>{payload.results.map(row => {
         const health = institutions ? institutionReadinessFromGrant({ ...row, teacher_count: row.teachers }, row.plan) : null
         const classes = destination(institutions ? 'org' : 'tutor', row.id)
-        const manage = institutions ? destination('manage', row.id) : '/staff-console-9f3c2a71/users/' + row.id
+        const manage = institutions ? destination('manage', row.id) : classes
         return <li className="portfolio-grid" key={row.id}>
           <div><strong>{row.name}</strong>
             <small>{institutions ? [row.code, row.owner || row.contact].filter(Boolean).join(' · ') : row.contact}</small>
@@ -87,8 +87,8 @@ export default function ProviderDirectory({ institutions = false, revision = 0 }
               {!!row.suspended && <small>{row.suspended} suspended</small>}</> : <><b>Suspended</b>{row.suspended}</>}
           </span>
           <div className="portfolio-actions">
-            <Link to={classes} aria-label={'View classes for ' + row.name}>Classes <ChevronRight size={15} /></Link>
-            <Link to={manage} aria-label={'Manage ' + row.name}>{institutions ? 'Manage' : 'Account'}</Link>
+            <Link to={classes} state={{ classFilter: 'all' }} aria-label={'View classes for ' + row.name}>Classes <ChevronRight size={15} /></Link>
+            <Link to={manage} aria-label={'Manage ' + row.name}>Manage</Link>
           </div>
         </li>
       })}</ul>
