@@ -12,9 +12,14 @@
     "check": "npm test && npm run build"
   },
   "dependencies": {
+    "@fontsource/caveat": "^6.0.1",
     "@fontsource/ibm-plex-mono": "^5.1.1",
     "@fontsource/manrope": "^5.1.1",
     "@fontsource/noto-sans-devanagari": "^5.1.1",
+    "d3-ease": "^3.0.2",
+    "d3-selection": "^3.0.1",
+    "d3-shape": "^3.2.1",
+    "d3-transition": "^3.0.2",
     "lucide-react": "^0.468.0",
     "pdfjs-dist": "4.10.38",
     "qrcode.react": "^4.2.0",

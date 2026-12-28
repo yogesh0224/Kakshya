@@ -1,4 +1,5 @@
 import test, { beforeEach } from 'node:test'
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 
@@ -209,7 +210,7 @@ test('login clears the pre-login CSRF token before the next protected mutation',
   try {
     const login = await (await import('../src/lib/authenticateApi.js')).loginWithKakshya({
       identifier: 'operator@example.com',
-      password: 'Correct-Horse-71!',
+      password: randomUUID(),
     })
     assert.equal(login.ok, true)
 
@@ -615,12 +616,15 @@ test('a new browser never receives shared-password demo account fixtures', () =>
 
   // Older versions may already have written fake accounts. Remove only
   // unchanged built-in fixtures; do not destroy separately created records.
+  // Reuse the retired offline demo marker from the migration under test.
+  const legacySample = readFileSync(new URL('../src/lib/localAuth.js', import.meta.url), 'utf8')
+    .match(/function isUnchangedSampleAccount\(account\)[^}]+account\.password === '([^']+)'/)[1]
   const personal = {
     id: 'user-local-kept', name: 'Personal Local Record', username: 'local',
-    email: 'local@example.test', password: 'private-record',
+    email: 'local@example.test', password: randomUUID(),
   }
   localStorage.setItem('kakshya:auth-accounts:v2', JSON.stringify([
-    { id: 'teacher-suresh', name: 'Suresh Adhikari', username: 'suresh', password: 'Kakshya123' },
+    { id: 'teacher-suresh', name: 'Suresh Adhikari', username: 'suresh', password: legacySample },
     personal,
   ]))
   assert.equal(auth.getAccount('teacher-suresh'), null)
@@ -634,13 +638,13 @@ test('old browser registration cannot create a local account or bypass email con
   const result = auth.registerAccount({
     name: 'New User',
     email: 'new-user@example.com',
-    password: 'password123',
+    password: randomUUID(),
   })
   assert.equal(result.ok, false)
   assert.match(result.error, /Browser-only accounts are no longer supported/)
   assert.equal(localStorage.getItem('kakshya:auth-accounts:v2'), null)
-  assert.equal(auth.loginAccount({ identifier: 'new-user@example.com', password: 'password123' }).ok, false)
-  assert.equal(auth.resetPassword({ password: 'Another-Horse-81!' }).ok, false)
+  assert.equal(auth.loginAccount({ identifier: 'new-user@example.com', password: randomUUID() }).ok, false)
+  assert.equal(auth.resetPassword({ password: randomUUID() }).ok, false)
 })
 
 test('Library sharing creates a class-scoped resource association', () => {
@@ -3042,13 +3046,14 @@ test('student study experience offers a consistent last-position return path', (
 
 
 test('student and teacher notebook filters only visible lesson history', () => {
-  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  const notebook = ['pages/ClassNotebookPage.jsx', 'components/NotebookLessons.jsx', 'lib/notebookLessons.js']
+    .map(path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')).join('\n')
   assert.match(notebook, /const normalizedQuery = lessonQuery\.trim\(\)\.toLocaleLowerCase\(\)/)
   assert.match(notebook, /getReadableMemoryTitle\(memory, classItem\?\.subject\)/)
   assert.match(notebook, /dateLabel\(memory\.endedAt\)/)
   assert.match(notebook, /const grouped = visibleMemories\.reduce/)
   assert.match(notebook, /id="student-lesson-search"/)
-  assert.match(notebook, /placeholder="Search lesson titles or class dates"/)
+  assert.match(notebook, /placeholder = 'Search lesson titles or class dates'/)
   assert.match(notebook, /No lessons found/)
   assert.match(notebook, /setLessonQuery\(''\)/)
 })
@@ -3079,7 +3084,8 @@ test('Class Notebook calendar uses local class dates, leap years and month bound
 })
 
 test('student Class Notebook has day-based calendar controls without exposing other classes', () => {
-  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  const notebook = ['pages/ClassNotebookPage.jsx', 'components/NotebookLessons.jsx', 'lib/notebookLessons.js']
+    .map(path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')).join('\n')
   assert.match(notebook, /!teacherView && memories\.length/)
   assert.match(notebook, /const allMemories = memoriesVerified\s*\?\s*teacherServerHistory[\s\S]*?: getClassMemories\(classId\)\s*:\s*\[\]/)
   assert.match(notebook, /const dayLessonCounts = new Map\(\)/)
@@ -3087,7 +3093,7 @@ test('student Class Notebook has day-based calendar controls without exposing ot
   assert.match(notebook, /classMemoryCalendarDays\(calendarMonth\)/)
   assert.match(notebook, /dateKey\(memory\.endedAt\) === selectedDay/)
   assert.match(notebook, /Find class notes by date/)
-  assert.match(notebook, /type="month" value=\{calendarMonth\}/)
+  assert.match(notebook, /type="month"\s+value=\{calendarMonth\}/)
   assert.match(notebook, /aria-label="Previous month"/)
   assert.match(notebook, /aria-label="Next month"/)
   assert.match(notebook, /disabled=\{!count\}/)
@@ -3098,9 +3104,9 @@ test('student Class Notebook has day-based calendar controls without exposing ot
   assert.match(notebook, /document.addEventListener\('pointerdown', dismissOutside\)/)
   assert.match(notebook, /document.addEventListener\('keydown', dismissEscape\)/)
   assert.match(notebook, /setCalendarOpen\(false\)/)
-  assert.match(notebook, /role="region" aria-label="Saved lesson results"/)
+  assert.match(notebook, /role="region"\s+aria-label="Saved lesson results"/)
   assert.match(notebook, /Clear date/)
-  assert.match(notebook, /selectedDay && !teacherView/)
+  assert.match(notebook, /!teacherView && classMemoryCalendarDayLabel/)
   assert.match(notebook, /searchParams\.get\('day'\)/)
   assert.match(notebook, /setCalendarDayFilter\(''\)/)
   assert.match(notebook, /setSearchParams\(\(current\) =>/)
@@ -3145,31 +3151,32 @@ test('student class overview puts study first, materials immediately below, and 
 })
 
 
-test('public landing restores the established animated pre-October-19 homepage', () => {
+test('public landing pairs the teaching board with a local notebook and keeps account routing', () => {
   const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
   const css = readFileSync(new URL('../src/styles/PublicLandingPage.css', import.meta.url), 'utf8')
+  const demo = readFileSync(new URL('../src/components/landing/LessonDemo.jsx', import.meta.url), 'utf8')
+  const board = readFileSync(new URL('../src/components/landing/SampleBoard.jsx', import.meta.url), 'utf8')
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 
   assert.match(page, /function LandingHeader\(/)
-  assert.match(page, /function HeroOrbit\(/)
-  assert.match(page, /<HeroOrbit side="left"/)
-  assert.match(page, /<HeroOrbit side="right"/)
-  assert.match(page, /A calmer way to teach\./)
-  assert.match(page, /Teach · Connect · Continue/)
+  assert.match(page, /Take the/)
+  assert.match(page, /Start teaching/)
   assert.match(page, /getAuthSession\(\)/)
   assert.match(page, /canCreateClass\(/)
   assert.match(page, /getLearningClassIds\(/)
   assert.match(page, /to=\{teacherHref\}/)
   assert.match(page, /to=\{studentHref\}/)
   assert.match(page, /aria-expanded=\{menuOpen\}/)
-  assert.match(page, /href="#how-it-works"/)
-  assert.match(page, /href="#teachers"/)
-  assert.match(page, /href="#students"/)
-  assert.match(page, /prefers-reduced-motion: reduce/)
-  assert.match(css, /\.landing-v6-hero/)
+  assert.match(page, /href="#lesson"/)
+  assert.match(page, /href="#notebook"/)
+  assert.match(page, /href="#schools"/)
+  assert.match(board, /<BoardSessionDock/)
+  assert.match(demo, /<NotebookLessons/)
+  assert.match(demo, /temporaryBoardSheet\(1\)/)
+  assert.doesNotMatch(demo + board, /localStorage|sessionStorage|localSessions|teachingApi|fetch\(/)
+  assert.match(css, /\.public-landing/)
   assert.match(css, /@media \(max-width:/)
   assert.match(css, /prefers-reduced-motion: reduce/)
-  assert.doesNotMatch(page, /landing-v7|demoSlides/)
   assert.match(html, /Kakshya — one classroom workspace for learning/)
   assert.match(html, /<title>Kakshya<\/title>/)
 })
@@ -4192,14 +4199,15 @@ test('auth form validation handles invalid names, emails and passwords before hi
   assert.equal(validateEmail('   '), 'Enter your email address.')
   assert.equal(validateEmail('not-an-email'), 'Enter a valid email address.')
   assert.equal(validateEmail(' valid@example.com '), '')
-  assert.equal(validateLogin({ identifier: '', password: 'password123' }), 'Enter your email or username.')
-  assert.equal(validateLogin({ identifier: ' student ', password: 'password123' }), '')
-  assert.equal(validateRegistration({ name: ' ', email: 'a@b.co', password: 'password123' }), 'Enter your full name.')
-  assert.equal(validateRegistration({ name: 'Student', email: 'wrong', password: 'password123' }), 'Enter a valid email address.')
-  assert.equal(validateRegistration({ name: 'Student', email: 's@b.co', password: 'short' }), 'Use at least 8 characters for your password.')
-  assert.equal(validateRegistration({ name: 'Student', email: 's@b.co', password: 'password123' }), '')
-  assert.equal(validatePasswordPair({ password: 'password123', confirm: 'password321' }), 'Passwords do not match.')
-  assert.equal(validatePasswordPair({ password: 'password123', confirm: 'password123' }), '')
+  const password = randomUUID().slice(0, 8)
+  assert.equal(validateLogin({ identifier: '', password }), 'Enter your email or username.')
+  assert.equal(validateLogin({ identifier: ' student ', password }), '')
+  assert.equal(validateRegistration({ name: ' ', email: 'a@b.co', password }), 'Enter your full name.')
+  assert.equal(validateRegistration({ name: 'Student', email: 'wrong', password }), 'Enter a valid email address.')
+  assert.equal(validateRegistration({ name: 'Student', email: 's@b.co', password: password.slice(0, 7) }), 'Use at least 8 characters for your password.')
+  assert.equal(validateRegistration({ name: 'Student', email: 's@b.co', password }), '')
+  assert.equal(validatePasswordPair({ password, confirm: randomUUID() }), 'Passwords do not match.')
+  assert.equal(validatePasswordPair({ password, confirm: password }), '')
 })
 
 test('public/mobile keyboard navigation and auth forms preserve honest failure/retry UX', () => {
@@ -4257,12 +4265,41 @@ test('staff keeps explicit confirmation in both redesigned and legacy operations
   assert.match(toast, /role=\{tone === 'error' \? 'alert' : 'status'\}/)
 })
 
-test('public landing animations never measure SVG paths hidden at mobile widths', () => {
-  const src = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
-  assert.match(src, /orbitPaths\.forEach\(\(path, index\) => \{/)
-  assert.match(src, /if \(!path\.getClientRects\(\)\.length\) return/)
-  assert.match(src, /length = path\.getTotalLength\?\.\(\) \|\| 900/)
-  assert.match(src, /catch \{\s*return\s*\}/)
+test('public lesson motion respects both preferences and uses normalized SVG lengths', () => {
+  const motion = readFileSync(new URL('../src/components/landing/lessonMotion.js', import.meta.url), 'utf8')
+  const art = readFileSync(new URL('../src/components/landing/LessonArt.jsx', import.meta.url), 'utf8')
+  assert.match(motion, /prefers-reduced-motion: reduce/)
+  assert.match(motion, /root.dataset.reducedMotion === 'true'/)
+  assert.match(motion, /\.interrupt\(\)/)
+  assert.match(art, /pathLength="1"/)
+  assert.doesNotMatch(art + motion, /getTotalLength/)
+})
+
+test('sample lesson keeps annotations visible and erases between point samples', async () => {
+  const { boardView, readerView, touchesStroke } = await import('../src/components/landing/lessonGeometry.js')
+  for (const [width, height, expanded] of [[390, 287, false], [1280, 400, false], [390, 780, true]]) {
+    const [x, y, w, h] = boardView(width, height, expanded)
+    assert.ok(x <= 408 && x + w >= 835 && y <= 39 && y + h >= 286)
+    const stroke = { points: [[x, y], [x+w, y+h]], weight: 4 }
+    const [left, top, span, tall] = readerView(width < 700, [stroke])
+    assert.ok(left < x && top < y && left + span > x + w && top + tall > y + h)
+    assert.ok(touchesStroke(stroke, [x+w/2, y+h/2]))
+    assert.equal(touchesStroke(stroke, [x, y+h]), false)
+  }
+})
+
+test('shared notebook combines search and local dates without changing source records', async () => {
+  const { notebookResults } = await import('../src/lib/notebookLessons.js')
+  const list = [
+    { topic: 'Heights and distances', endedAt: '2026-12-18T10:00:00' },
+    { topic: 'Right triangles', endedAt: '2026-12-18T09:00:00' },
+    { topic: 'The tangent ratio', endedAt: '2026-12-17T10:00:00' },
+  ]
+  const results = (query, day) => notebookResults(list, item => item.topic, query, day)
+  assert.deepEqual(results('', '').grouped.map(g => g.memories.length), [2, 1])
+  assert.deepEqual(results('heights', '2026-12-18').visibleMemories, [list[0]])
+  assert.deepEqual(results('heights', '2026-12-17').visibleMemories, [])
+  assert.equal(list.length, 3)
 })
 
 test('staff-impact review requires explicit consequence copy', async () => {
@@ -4668,8 +4705,9 @@ test('material management separates viewing from changes and makes class attachm
 
 test('ported homepage text describes the supported in-person classroom workflow', () => {
   const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
-  assert.match(page, /In-person teaching/)
-  assert.match(page, /Teach in person with slides, PDFs and whiteboards/)
+  assert.match(page, /Write on slides, PDFs or a whiteboard/)
+  assert.match(page, /students can revisit every mark in Class Notebook/)
+  assert.match(page, /Teaching on a shared screen/)
   assert.doesNotMatch(page, /Teach in the room, online, or both/)
 })
 
