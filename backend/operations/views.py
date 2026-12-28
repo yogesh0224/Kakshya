@@ -888,6 +888,16 @@ class AdminClassListView(APIView):
             scope = {"id": str(key), "name": provider.name if org else str(provider)}
             queryset = (queryset.filter(organization_id=key) if org else
                         queryset.filter(organization_id=None, created_by_id=key))
+        if "student" in params:
+            try:
+                student_id = UUID(params["student"])
+            except ValueError:
+                return Response({"detail": "Invalid student."}, status=400)
+            enrollment = params.get("enrollment", "active")
+            if "tutor" not in params or enrollment not in ClassMembership.Status.values:
+                return Response({"detail": "Invalid tutor enrollment filter."}, status=400)
+            queryset = queryset.filter(memberships__user_id=student_id, memberships__role="student",
+                                       memberships__status=enrollment)
         if "member" in params or "unstaffed" in params:
             if "org" not in params:
                 return Response({"detail": "Institution required."}, status=400)

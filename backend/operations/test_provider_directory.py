@@ -92,3 +92,42 @@ class DirectoryTests(TestCase):
             teachers = self.detail(role="teacher", page=3).data
         self.assertEqual(len(teachers["results"]), 10)
         self.assertEqual(self.detail(role="teacher", q="teacher49").data["results"][0]["classes"], 6)
+
+    def tutor_detail(self, tutor=None, actor=None, **params):
+        from .tutor_views import AdminTutorDetailView
+        request = APIRequestFactory().get("/", params)
+        force_authenticate(request, user=actor or self.admin)
+        return AdminTutorDetailView.as_view()(request, tutor_id=(tutor or self.tutors[0]).pk)
+
+    def test_tutor_students_and_sessions_are_personal_only(self):
+        tutor = self.tutors[0]
+        learner = User.objects.create(username="learner")
+        personal = Classroom.objects.create(name="Second", created_by=tutor)
+        school = Classroom.objects.create(name="School", created_by=tutor, organization=self.org)
+        for room in (personal, self.personal, school):
+            ClassMembership.objects.create(user=learner, role="student", classroom=room)
+            TeachingSession.objects.create(classroom=room, started_by=tutor, mode="classroom")
+        ClassMembership.objects.create(user=self.tutors[1], role="student", classroom=personal, status="paused")
+        info = self.tutor_detail().data
+        self.assertEqual((info["classes"], info["students"], info["enrollments"], info["live"]), (2, 1, 2, 2))
+        self.assertEqual(len(info["week"]), 7)
+        self.assertEqual(sum(day["sessions"] for day in info["week"]), 2)
+        data = self.tutor_detail(section="students", q="learner").data
+        self.assertEqual((data["count"], data["results"][0]["classes"]), (1, 2))
+        self.assertEqual(self.get(tutor=tutor.pk, student=learner.pk).data["count"], 2)
+        self.assertEqual(self.get(tutor=tutor.pk, student=self.tutors[1].pk, enrollment="paused").data["count"], 1)
+        self.assertEqual(self.get(student=learner.pk).status_code, 400)
+
+    def test_tutor_plan_history_and_access(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Subscription
+        now = timezone.now()
+        for user in self.tutors[:2]:
+            Subscription.objects.create(user=user, plan="teacher_monthly", starts_at=now)
+        Subscription.objects.create(user=self.tutors[0], plan="teacher_annual", starts_at=now + timedelta(days=1))
+        self.assertEqual(self.tutor_detail().data["plan"]["plan"], "teacher_monthly")
+        self.assertEqual(self.tutor_detail(section="plans").data["count"], 2)
+        self.assertEqual(self.tutor_detail(tutor=self.tutors[1]).status_code, 404)
+        self.assertEqual(self.tutor_detail(actor=self.tutors[0]).status_code, 403)
+        self.assertEqual(self.tutor_detail(section="students", page=0).status_code, 400)
