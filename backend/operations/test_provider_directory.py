@@ -131,3 +131,48 @@ class DirectoryTests(TestCase):
         self.assertEqual(self.tutor_detail(tutor=self.tutors[1]).status_code, 404)
         self.assertEqual(self.tutor_detail(actor=self.tutors[0]).status_code, 403)
         self.assertEqual(self.tutor_detail(section="students", page=0).status_code, 400)
+
+    def test_overview_separates_personal_and_institution_activity(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Subscription
+        from .views import AdminOverviewView
+        tutor = self.tutors[0]
+        student = User.objects.create(username="shared")
+        room = Classroom.objects.create(name="Other", created_by=tutor)
+        for item in (room, self.personal, self.org.classrooms.first()):
+            ClassMembership.objects.create(classroom=item, user=student, role="student")
+        TeachingSession.objects.create(classroom=room, started_by=tutor, mode="classroom")
+        now = timezone.now()
+        for delta in (3, 5, -1):
+            Subscription.objects.create(user=tutor, starts_at=now - timedelta(days=10),
+                                        ends_at=now + timedelta(days=delta), plan="teacher_monthly")
+        Subscription.objects.create(institution=self.org, plan="institution", starts_at=now)
+        request = APIRequestFactory().get("/")
+        force_authenticate(request, user=self.admin)
+        result = AdminOverviewView.as_view()(request).data
+        self.assertEqual(result["totals"]["unique_students"], 1)
+        self.assertEqual(result["totals"]["active_studentships"], 3)
+        tutors, orgs = (result["portfolios"][key] for key in ("tutors", "institutions"))
+        self.assertEqual((tutors["classes"], orgs["classes"]), (2, 300))
+        self.assertEqual((tutors["students"], tutors["enrollments"], orgs["students"]), (1, 2, 1))
+        self.assertEqual((tutors["live"], orgs["live"]), (1, 1))
+        self.assertEqual((tutors["current"], tutors["expiring"], orgs["current"], orgs["expiring"]), (1, 1, 1, 0))
+        self.assertEqual(self.get(directory="tutors", focus="expiring").data["count"], 1)
+        self.assertEqual(self.get(directory="institutions", focus="expiring").data["count"], 0)
+        for index, day in enumerate(result["activity"]):
+            for metric in ("classes", "sessions"):
+                self.assertEqual(day[metric], tutors["days"][index][metric] + orgs["days"][index][metric])
+
+    def test_overview_compares_matching_nepal_days(self):
+        from datetime import datetime, timedelta, timezone
+        from .overview_analytics import overview_analytics
+        now = datetime(2026, 1, 15, 18, 16, tzinfo=timezone.utc)
+        session = TeachingSession.objects.first()
+        TeachingSession.objects.filter(pk=session.pk).update(started_at=now - timedelta(days=7))
+        with self.assertNumQueries(8):
+            groups, days = overview_analytics(now)
+        self.assertEqual(days[-1]["date"], "2026-01-16")
+        self.assertEqual(groups["institutions"]["previous"]["sessions"], 1)
+        TeachingSession.objects.filter(pk=session.pk).update(started_at=now - timedelta(days=7) + timedelta(seconds=1))
+        self.assertEqual(overview_analytics(now)[0]["institutions"]["previous"]["sessions"], 0)

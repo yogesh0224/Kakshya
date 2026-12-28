@@ -1,3 +1,4 @@
+import { adminDate } from '../lib/adminDates'
 import { useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
@@ -55,6 +56,7 @@ export default function ProviderDirectory({ institutions = false, revision = 0 }
         <option value="live">Live now</option>
         <option value="suspended">Suspended classes</option>
         <option value="empty">No classes</option>
+        <option value="expiring">Plans ending within 30 days</option>
         <option value="attention">{institutions ? 'Needs attention' : 'Access off'}</option>
       </select>
       <select aria-label={'Sort ' + directory} value={sort} onChange={e => change('sort', e.target.value)}>
@@ -76,6 +78,7 @@ export default function ProviderDirectory({ institutions = false, revision = 0 }
         const manage = institutions ? destination('manage', row.id) : classes
         return <li className="portfolio-grid" key={row.id}>
           <div><strong>{row.name}</strong>
+            {row.expiry && <small className="portfolio-warn">Plan ends {adminDate(row.expiry)}</small>}
             <small>{institutions ? [row.code, row.owner || row.contact].filter(Boolean).join(' · ') : row.contact}</small>
           </div>
           <span><b>{institutions ? 'Teachers' : 'Access'}</b>{institutions ? row.teachers : row.enabled ? 'Enabled' : 'Off'}</span>
