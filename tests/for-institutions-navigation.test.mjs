@@ -125,7 +125,10 @@ test('For Institutions is public, accessible by desktop and mobile, and retains 
 
   assert.match(app, /path="\/for-institutions" element=\{<ForInstitutionsPage/)
   assert.match(app, /path="\/institutions" element=\{<RequireAuth>/)
-  assert.ok((landing.match(/to="\/for-institutions"/g) || []).length >= 3)
+  assert.match(landing, /href="#schools"/)
+  assert.match(landing, /<section id="schools">[\s\S]*to="\/for-institutions"/)
+  assert.match(landing, /aria-label="Public navigation">\s*<SectionLinks/)
+  assert.match(landing, /aria-label="Mobile navigation">\s*<SectionLinks/)
   assert.match(publicPage, /For Institutions/)
   assert.match(publicPage, /Request institution access/)
   assert.match(publicPage, /A clear way to begin/)
