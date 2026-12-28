@@ -17,6 +17,7 @@ from classroom_access.revocation import unfinished_board_turn_exists, UNFINISHED
 
 from .models import Institution, InstitutionMembership, Subscription
 from .services import record_admin_action
+from .plan_directory import plan_directory
 
 
 ACTIVE_SUBSCRIPTION_STATUSES = {
@@ -459,6 +460,9 @@ class AdminSubscriptionListCreateView(APIView):
         elif target_type:
             return Response({"detail": "Unknown subscription target type."}, status=status.HTTP_400_BAD_REQUEST)
 
+        if request.query_params.get("directory") == "plans":
+            return plan_directory(queryset, request.query_params, serialize_subscription)
+
         return Response(
             {
                 "count": queryset.count(),
@@ -549,7 +553,14 @@ class AdminSubscriptionDetailView(APIView):
             return Response({"detail": "Subscription not found."}, status=status.HTTP_404_NOT_FOUND)
         if scope["institution_id"]:
             Institution.objects.select_for_update().get(id=scope["institution_id"])
-        item = Subscription.objects.select_related("user", "institution").get(id=subscription_id)
+        item = Subscription.objects.select_for_update().get(id=subscription_id)
+        if "expected_updated_at" in request.data:
+            try:
+                expected = parse_timestamp(request.data["expected_updated_at"])
+            except ValueError:
+                return Response({"detail": "Invalid record version."}, status=400)
+            if expected != item.updated_at:
+                return Response({"detail": "This plan changed. Refresh before editing it again."}, status=409)
 
         changes = {}
         if "status" in request.data:

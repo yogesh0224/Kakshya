@@ -176,3 +176,47 @@ class DirectoryTests(TestCase):
         self.assertEqual(groups["institutions"]["previous"]["sessions"], 1)
         TeachingSession.objects.filter(pk=session.pk).update(started_at=now - timedelta(days=7) + timedelta(seconds=1))
         self.assertEqual(overview_analytics(now)[0]["institutions"]["previous"]["sessions"], 0)
+
+    def plans(self, target="user", **params):
+        from .billing_views import AdminSubscriptionListCreateView
+        request = APIRequestFactory().get("/", {"directory": "plans", "target_type": target, **params})
+        force_authenticate(request, user=self.admin)
+        return AdminSubscriptionListCreateView.as_view()(request)
+
+    def test_plan_directory_bounds_and_scope(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Subscription
+        now = timezone.now()
+        Subscription.objects.create(user=self.tutors[1], plan="teacher_annual", starts_at=now)
+        Subscription.objects.bulk_create([
+            Subscription(user=self.tutors[0], plan="teacher_monthly", starts_at=now, status="paused")
+            for _ in range(301)])
+        Subscription.objects.create(institution=self.org, plan="institution", starts_at=now,
+                                    ends_at=now + timedelta(days=4), teacher_seats=60)
+        self.assertEqual(self.plans(q="teacher1").data["count"], 1)
+        self.assertEqual(len(self.plans(focus="paused", page=16).data["results"]), 1)
+        with self.assertNumQueries(2):
+            row = self.plans("institution", focus="expiring").data["results"][0]
+        self.assertEqual(row["used"], 50)
+        self.assertEqual(self.plans("bad").status_code, 400)
+        self.assertEqual(self.plans(page=0).status_code, 400)
+
+    def test_plan_terms_and_stale_edit(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .billing_views import AdminSubscriptionDetailView
+        from .models import Subscription
+        now = timezone.now()
+        for start, end in [(-1, 3), (-3, 42), (-2, -1), (2, 9)]:
+            plan = Subscription.objects.create(user=self.tutors[0], plan="pilot", status="trialing",
+                starts_at=now + timedelta(days=start), ends_at=now + timedelta(days=end))
+        data = self.plans(focus="expiring").data
+        self.assertEqual(data["counts"], dict(all=4, current=2, expiring=1, trial=2,
+                                              expired=1, scheduled=1, paused=0, canceled=0))
+        self.assertTrue(data["results"][0]["overlap"])
+        version = plan.updated_at.isoformat()
+        for status, code in [("paused", 200), ("active", 409)]:
+            request = APIRequestFactory().patch("/", {"status": status, "expected_updated_at": version}, format="json")
+            force_authenticate(request, user=self.admin)
+            self.assertEqual(AdminSubscriptionDetailView.as_view()(request, subscription_id=plan.pk).status_code, code)

@@ -250,7 +250,7 @@ export default function AdminClassesPage() {
   params.delete('tutor')
   if (tutor !== null) return <TutorDetail key={revision + search} ClassDirectory={ClassDirectory} tutor={tutor} back={'/staff-console-9f3c2a71/classes?' + params} />
   return <AdminShell title="Independent tutors and classes" actions={<div className="ops-refresh">
-    <Link className="portfolio-back" to="/staff-console-9f3c2a71/classes/plans">Teacher plans</Link>
+    <Link className="portfolio-back" to="/staff-console-9f3c2a71/plans">Subscriptions</Link>
     <button onClick={() => setVersion(n => n + 1)}><RefreshCw size={15} /> Refresh</button>
   </div>}>
     <ProviderDirectory key={revision} revision={version} />
