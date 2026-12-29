@@ -9,6 +9,7 @@ import '../styles/PublicLandingPage.css'
 import '../styles/TeachingHero.css'
 
 // Other routes shouldn't pay for the interactive board or its fonts.
+const SharedBoardDemo = lazy(() => import('../components/landing/SharedBoardDemo'))
 const LessonDemo = lazy(() => import('../components/landing/LessonDemo'))
 
 function Brand() {
@@ -196,27 +197,23 @@ export default function PublicLandingPage() {
             </Link>
           </LessonDemo>
         </Suspense>
-        <div className="public-landing">
-          <section id="schools">
-            <div className="bound school">
-              <h2>Teaching on a shared screen?</h2>
-              <div>
-                <p>
-                  Use a daily PIN for your own class, or connect the room’s board to your institution’s
-                  timetable.
-                </p>
-                <div className="cta">
-                  <Link className="primary" to="/board">
-                    Open board
-                  </Link>
-                  <Link className="quiet" to="/for-institutions">
-                    For institutions
-                  </Link>
-                </div>
+        <section id="schools">
+          <Suspense
+            fallback={
+              <div className="shared-demo">
+                <h2>Teaching on a shared screen?</h2>
+                <Link to="/board">Open board</Link>
               </div>
-            </div>
-          </section>
-        </div>
+            }
+          >
+            <SharedBoardDemo>
+              <Link to="/board">
+                Open board <ArrowRight />
+              </Link>
+              <Link to="/for-institutions">For institutions</Link>
+            </SharedBoardDemo>
+          </Suspense>
+        </section>
       </main>
       <div className="public-landing">
         <footer className="bound">

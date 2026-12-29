@@ -36,7 +36,7 @@ function point(event) {
   return [x, y]
 }
 
-function BoardCanvas({ canvas, page, sheet, tool, commit }) {
+export function BoardCanvas({ canvas, page, sheet, tool, commit }) {
   const [draft, setDraft] = useState(null)
   const pointer = useRef(null)
   const sequence = useRef(sheet.strokes.at(-1)?.id ?? 0)
