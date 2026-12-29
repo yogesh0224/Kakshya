@@ -113,3 +113,15 @@ class EmailVerificationState(models.Model):
 
     def __str__(self):
         return f"email verification for {self.user_id}"
+
+
+class GoogleIdentity(models.Model):
+    """A single Google account binding; email alone is never an identity key."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="google_identity",
+    )
+    subject = models.CharField(max_length=255, unique=True, editable=False)
+    credential_fence = models.CharField(max_length=64, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
