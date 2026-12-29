@@ -1,13 +1,34 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState, useLayoutEffect, useEffect } from 'react'
+
 import { createPortal } from 'react-dom'
-import { Pen, Highlighter, Eraser, Undo2, Redo2, Presentation, RotateCcw } from 'lucide-react'
+import {
+  Monitor,
+  Pen,
+  Highlighter,
+  Eraser,
+  Undo2,
+  Redo2,
+  NotebookTabs,
+  Pause,
+  Play,
+  ChevronLeft,
+  CheckCircle2,
+  Presentation,
+  FileText,
+  Check,
+} from 'lucide-react'
+import { select } from 'd3-selection'
+import { timer } from 'd3-timer'
+import { easeCubicOut as ease } from 'd3-ease'
+import { Lesson } from './BinarySearch'
+import { touchesStroke } from './lessonGeometry'
 import BoardSessionDock from '../BoardSessionDock'
+import { Marks } from './LessonArt'
+
 import { commitTemporaryStrokes, undoTemporaryStrokes, redoTemporaryStrokes } from '../../lib/sharedBoardInk'
-import { boardView, touchesStroke } from './lessonGeometry'
-import { MountainLesson, Marks, problem } from './LessonArt'
-
-const tools = { Pen, Highlighter, Eraser, Undo: Undo2, Redo: Redo2 }
-
+const titles = ['Present slides', 'Use a whiteboard', 'Review class notes'],
+  icons = [Presentation, Pen, NotebookTabs]
+const clamp = (x) => Math.max(0, Math.min(1, x))
 function point(event) {
   const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(
     event.currentTarget.getScreenCTM().inverse(),
@@ -15,23 +36,10 @@ function point(event) {
   return [x, y]
 }
 
-function BoardCanvas({ canvas, expanded, page, sheet, tool, commit, replay, reduced }) {
-  const [size, setSize] = useState({ width: 1280, height: 412 })
+function BoardCanvas({ canvas, page, sheet, tool, commit }) {
   const [draft, setDraft] = useState(null)
   const pointer = useRef(null)
   const sequence = useRef(sheet.strokes.at(-1)?.id ?? 0)
-  useLayoutEffect(() => {
-    const el = canvas.current
-    const resize = () => {
-      if (el.clientWidth && el.clientHeight) setSize({ width: el.clientWidth, height: el.clientHeight })
-    }
-    resize()
-    const observer = new ResizeObserver(resize)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [canvas, expanded])
-  const { width, height } = size
-
   function start(event) {
     if (event.button !== 0 || pointer.current || !event.isPrimary) return
     event.preventDefault()
@@ -79,10 +87,10 @@ function BoardCanvas({ canvas, expanded, page, sheet, tool, commit, replay, redu
     <svg
       className="board-canvas"
       ref={canvas}
-      viewBox={boardView(width, height, expanded).join(' ')}
+      viewBox={'0 0 800 420'}
       preserveAspectRatio="xMidYMax meet"
       role="img"
-      aria-label={page ? 'Practice whiteboard' : problem}
+      aria-label={page ? 'Practice whiteboard' : 'Binary search'}
       data-tool={tool}
       onPointerDown={start}
       onPointerMove={extend}
@@ -91,143 +99,285 @@ function BoardCanvas({ canvas, expanded, page, sheet, tool, commit, replay, redu
       onLostPointerCapture={cancel}
       onDragStart={(event) => event.preventDefault()}
     >
-      {!page && <MountainLesson width={width} replay={replay} reduced={reduced} />}
+      <Lesson page={page} />
       <Marks strokes={draft ?? sheet.strokes} />
     </svg>
   )
 }
 
-export default function SampleBoard({ children, sheets, setSheets, canvas, reduced, onFinish, reading }) {
-  const [page, setPage] = useState(0)
-  const [tool, setTool] = useState('Pen')
-  const [replay, setReplay] = useState(0)
-  const [expanded, setExpanded] = useState(false)
-  const [dock, setDock] = useState(null)
-  const lesson = useRef(null)
-  const sheet = sheets[page]
-
-  function commit(next) {
-    setSheets((current) => current.map((item, i) => (i === page ? next : item)))
+export default function SampleBoard({
+  selection,
+  children,
+  canvas,
+  reduced,
+  sheets,
+  setSheets: save,
+  reading,
+}) {
+  const [manual, play] = useState(null),
+    [stage, set] = useState(0),
+    [tick, bump] = useState(0),
+    [review, view] = useState(0),
+    [full, expand] = useState(false),
+    [dock, mount] = useState(null),
+    [tool, pick] = useState('Pen')
+  const page = stage === 2 ? review : stage,
+    sheet = sheets[page],
+    clock = useRef(0),
+    panel = useRef(),
+    userPause = manual ?? reduced
+  function go(i, stop = false) {
+    clock.current = stop || userPause ? 5050 : 0
+    set(i)
+    view(0)
+    bump((v) => v + 1)
+    if (stop) play(true)
   }
-
-  function choose(key) {
-    if (key === 'Undo') commit(undoTemporaryStrokes(sheet))
-    else if (key === 'Redo') commit(redoTemporaryStrokes(sheet))
-    else setTool(key)
-  }
-
-  function showMaterial() {
-    setPage(0)
-    setReplay((value) => value + 1)
-  }
-
   useLayoutEffect(() => {
-    if (!expanded) return
-    const group = lesson.current
-    const outside = group
-      .closest('.public-landing')
-      .querySelectorAll('.skip, #top, .intro, .after, #schools, #notebook, footer')
-    outside.forEach((el) => {
-      el.inert = true
-    })
-    group.querySelector('.board-fullscreen-direct')?.focus({ preventScroll: true })
-    return () => {
-      outside.forEach((el) => {
-        el.inert = false
-      })
-      group.querySelector('.board-fullscreen-direct')?.focus({ preventScroll: true })
+    if (selection) {
+      clock.current = 0
+      set(selection.index)
+      view(0)
+      bump((v) => v + 1)
+      play(null)
     }
-  }, [expanded])
-
+  }, [selection])
+  function finish() {
+    expand(false)
+    go(2, true)
+    view(page)
+  }
+  function commit(next) {
+    save((old) => old.map((s, i) => (i === page ? next : s)))
+  }
+  function pause() {
+    clock.current = Math.max(clock.current, 5100)
+    play(true)
+  }
+  function choose(name) {
+    pause()
+    if (name === 'Undo') commit(undoTemporaryStrokes(sheet))
+    else if (name === 'Redo') commit(redoTemporaryStrokes(sheet))
+    else pick(name)
+  }
   useEffect(() => {
-    function shortcut(event) {
-      if (reading || event.defaultPrevented || event.target.closest('input,textarea,[contenteditable]')) return
-      if (event.key === 'Escape' && expanded) setExpanded(false)
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return
-      const rect = lesson.current.getBoundingClientRect()
-      if (rect.bottom <= 0 || rect.top >= window.innerHeight) return
-      event.preventDefault()
-      const edit = event.shiftKey ? redoTemporaryStrokes : undoTemporaryStrokes
-      setSheets((current) => current.map((item, i) => (i === page ? edit(item) : item)))
+    if (reduced) play(null)
+  }, [reduced])
+  useEffect(() => {
+    function key(e) {
+      if (e.key === 'Escape') {
+        expand(false)
+      }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'z' &&
+        !reading &&
+        stage !== 2 &&
+        e.target.tagName !== 'INPUT'
+      ) {
+        e.preventDefault()
+        choose(e.shiftKey ? 'Redo' : 'Undo')
+      }
     }
-    document.addEventListener('keydown', shortcut)
-    return () => document.removeEventListener('keydown', shortcut)
-  }, [expanded, page, reading, setSheets])
-
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  })
+  useLayoutEffect(() => {
+    const root = select(panel.current),
+      paths = root.selectAll('[data-line]'),
+      writes = root.selectAll('[data-write]'),
+      progress = root.select('.selected i'),
+      screens = root.selectAll('.scene'),
+      phone = root.select('.mobileSlide')
+    function draw(t) {
+      progress.style('transform', 'scaleX(' + clamp(t / 6000) + ')')
+      const time = stage === 2 || (reduced && manual === null) ? 6000 : t
+      paths.attr('stroke-dashoffset', function () {
+        return 1 - clamp((time - this.dataset.line) / this.dataset.span)
+      })
+      writes.style('clip-path', function () {
+        return 'inset(-50% ' + (100 - 110 * clamp((time - this.dataset.write) / 960)) + '% -50% -10%)'
+      })
+      const a = userPause ? 1 : ease(clamp(t / 380)) * clamp((6000 - t) / 265)
+      screens.style('opacity', a).style('transform', 'translateY(' + (1 - a) * 8 + 'px)')
+      phone.style('opacity', stage === 2 || userPause ? 1 : clamp((time - 90) / 425))
+    }
+    draw(clock.current)
+    if (userPause || reading) return
+    let last = performance.now()
+    const loop = timer(() => {
+      const now = performance.now()
+      if (!document.hidden) clock.current += Math.min(250, now - last)
+      last = now
+      draw(clock.current)
+      if (clock.current >= 6000) {
+        loop.stop()
+        go((stage + 1) % 3)
+      }
+    })
+    return () => loop.stop()
+  }, [stage, tick, userPause, review, full, reading, reduced, manual])
+  const graphic = (
+    <svg viewBox="0 0 800 420">
+      <Lesson page={page} />
+      <Marks strokes={sheet.strokes} />
+    </svg>
+  )
+  const notes = (
+    <div className="notes">
+      <strong>Class Notebook</strong>
+      <span>Grade 11 · Computer Science</span>
+      <h2>Binary search</h2>
+      <div className="sheet">{graphic}</div>
+      <div className="pages">
+        {['Slides', 'Whiteboard'].map((v, i) => (
+          <button
+            key={v}
+            aria-pressed={page === i}
+            onClick={() => {
+              pause()
+              view(i)
+            }}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
   return (
-    <>
-      <section className="opening" aria-labelledby="headline">
-        <div className="paper" />
+    <div ref={panel} className="demo">
+      <aside>
+        <div className="choices">
+          {titles.map((v, i) => {
+            let Icon = icons[i]
+            return (
+              <button
+                key={v}
+                className={stage === i ? 'selected' : ''}
+                aria-pressed={stage === i}
+                onClick={() => go(i)}
+              >
+                <Icon />
+                <span>{v}</span>
+                <i />
+              </button>
+            )
+          })}
+        </div>
         {children}
-        <div
-          id="lesson"
-          ref={lesson}
-          role="group"
-          aria-label="Sample maths lesson"
-          className={expanded ? 'expanded' : ''}
-        >
-          <div className="plane" id="how-it-works">
-            <BoardCanvas key={page} {...{ canvas, expanded, page, sheet, tool, commit, replay, reduced }} />
+      </aside>
+      <section className={'device ' + (full ? 'full' : '')}>
+        <div className="caption">
+          {stage === 2 ? 'Saved lesson' : 'Teacher’s board'}
+          <svg viewBox="0 0 40 35">
+            <path d="M1 2Q34 5 35 32M28 25L35 32L39 22" />
+          </svg>
+        </div>
+        <div className="monitor">
+          <div className="scene" onPointerDownCapture={pause}>
+            {stage === 2 ? notes : <BoardCanvas key={page} {...{ canvas, page, sheet, tool, commit }} />}
           </div>
-          <div className="lesson-dock">
-            <BoardSessionDock
-              materialsPicker={
-                <button
-                  type="button"
-                  className="board-nav-button board-material-trigger"
-                  aria-pressed={!page}
-                  title="Heights and distances"
-                  aria-label="Materials"
-                  onClick={showMaterial}
-                >
-                  <Presentation size={19} />
-                  <span>Materials</span>
-                </button>
-              }
-              mode={page ? 'whiteboard' : 'resource'}
-              onWhiteboard={() => setPage(1)}
-              setDockTarget={setDock}
-              presentationFocus={expanded}
-              enterPresentationFocus={() => setExpanded(true)}
-              exitPresentationFocus={() => setExpanded(false)}
-              canFinish
-              finishLabel="Finish example and view saved notes"
-              onFinish={() => {
-                setExpanded(false)
-                onFinish(page)
-              }}
-            />
-            {dock &&
-              createPortal(
-                <div className="board-primary-tools">
-                  {Object.entries(tools).map(([name, Icon]) => (
+          {stage !== 2 && (
+            <>
+              <BoardSessionDock
+                materialsPicker={
+                  <button
+                    className="board-nav-button"
+                    aria-label="Materials"
+                    aria-pressed={!page}
+                    onClick={() => go(0, true)}
+                  >
+                    <FileText />
+                    <span>Materials</span>
+                  </button>
+                }
+                mode={page ? 'whiteboard' : 'resource'}
+                onWhiteboard={() => go(1, true)}
+                setDockTarget={mount}
+                presentationFocus={full}
+                enterPresentationFocus={() => {
+                  pause()
+                  expand(true)
+                }}
+                exitPresentationFocus={() => expand(false)}
+                saveIndicator={
+                  <small>
+                    <CheckCircle2 /> Saved
+                  </small>
+                }
+                canFinish
+                onFinish={finish}
+                finishLabel="Finish"
+              />
+              {dock &&
+                createPortal(
+                  Object.entries({ Pen, Highlighter, Eraser, Undo: Undo2, Redo: Redo2 }).map(([n, Icon]) => (
                     <button
-                      type="button"
-                      className="board-tool-button"
-                      key={name}
-                      aria-label={name}
-                      title={name}
-                      aria-pressed={name === 'Undo' || name === 'Redo' ? undefined : tool === name}
-                      onClick={() => choose(name)}
-                      disabled={(name === 'Undo' && !sheet.undo.length) || (name === 'Redo' && !sheet.redo.length)}
+                      key={n}
+                      title={n}
+                      aria-label={n}
+                      disabled={(n === 'Undo' && !sheet.undo.length) || (n === 'Redo' && !sheet.redo.length)}
+                      aria-pressed={tool === n}
+                      onClick={() => choose(n)}
                     >
-                      <Icon size={20} />
+                      <Icon />
                     </button>
-                  ))}
-                </div>,
-                dock,
-              )}
+                  )),
+                  dock,
+                )}
+            </>
+          )}
+        </div>
+        <div className="phone" aria-hidden="true">
+          <div className="caption">
+            Student’s notebook
+            <svg viewBox="0 0 40 35">
+              <path d="M39 2Q6 5 5 32M1 23L5 32L12 25" />
+            </svg>
+          </div>
+          <div className="glass">
+            <div className="status">
+              10:24 <span>▴ ▮</span>
+            </div>
+            <div className="bar">
+              <ChevronLeft />
+              Class Notebook <span>•••</span>
+            </div>
+            <div className="scene">
+              <div className="mobileSlide">
+                <small>Fri, 18 Dec</small>
+                {!page && sheet.strokes.length ? (
+                  graphic
+                ) : (
+                  <>
+                    <h3>{page ? 'Whiteboard' : 'Binary search'}</h3>
+                    {!page && <div>Find 42 in a sorted array.</div>}
+                    <svg viewBox={page ? '0 0 800 420' : '0 182 800 238'} overflow="hidden">
+                      <Lesson page={page} />
+                      <Marks strokes={sheet.strokes} />
+                    </svg>
+                  </>
+                )}
+                <div className="saved">
+                  <Check /> {page ? 'Whiteboard' : 'Slides'} · Saved
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-      </section>
-      <div className="after bound">
-        <span>Sample lesson</span>
-        <span aria-live="polite">{page ? 'Whiteboard' : 'Heights and distances'}</span>
-        <button type="button" className="replay" onClick={showMaterial}>
-          <RotateCcw size={17} />
-          Replay
+        <button
+          className="play"
+          title={userPause ? 'Play demo' : 'Pause demo'}
+          aria-label={userPause ? 'Play demo' : 'Pause demo'}
+          onClick={() => {
+            if (reduced && manual === null) clock.current = 0
+            play(!userPause)
+          }}
+        >
+          {userPause ? <Play /> : <Pause />}
         </button>
-      </div>
-    </>
+      </section>
+    </div>
   )
 }
