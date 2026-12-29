@@ -16,7 +16,7 @@ class GoogleIdentityPolicyTests(TestCase):
     def existing(self, *, self_registered=True, **kwargs):
         user = User.objects.create_user(
             username="existing", email=self.identity.email,
-            password="test-only-password", **kwargs,
+            password="test-only-password", self_service_account=self_registered, **kwargs,
         )
         EmailVerificationState.objects.create(
             user=user, verified_email=user.email, verified_at=timezone.now(),

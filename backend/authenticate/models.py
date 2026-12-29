@@ -14,6 +14,8 @@ class User(AbstractUser):
     phone = models.CharField(max_length=80, blank=True)
     institution = models.CharField(max_length=180, blank=True)
     must_change_password = models.BooleanField(default=False)
+    # Explicit provenance: never assume an imported or managed account was self-registered.
+    self_service_account = models.BooleanField(default=False, editable=False)
     board_credential_epoch = models.UUIDField(default=uuid.uuid4, editable=False)
     # Empty for existing accounts so unaffected sessions survive migration.
     account_credential_epoch = models.CharField(max_length=32, blank=True, default="", editable=False)

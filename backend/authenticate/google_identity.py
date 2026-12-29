@@ -70,10 +70,8 @@ def _eligible(user, email, *, new_link=False):
         or proof.pending_email
     ):
         raise GoogleAccountDenied()
-    # Until managed-account provenance is explicit, only permit existing
-    # accounts with evidence of prior self-registration to attach Google.
-    # This intentionally excludes ambiguous legacy/managed accounts.
-    if new_link and not proof.required_for_activation:
+    # Require explicit self-service provenance for new/re-established links.
+    if new_link and not user.self_service_account:
         raise GoogleAccountDenied()
 
 
@@ -107,7 +105,9 @@ def link_google_identity(*, user_id, password, identity):
         if own.subject != identity.subject:
             raise GoogleAccountDenied()
         if not constant_time_compare(own.credential_fence, _fence(user)):
-            raise GoogleAccountDenied()
+            # Re-establish the same subject only after fresh provider and password proof.
+            own.credential_fence = _fence(user)
+            own.save(update_fields=["credential_fence"])
         return user
     try:
         with transaction.atomic():
@@ -151,6 +151,7 @@ def resolve_google_account(identity):
                 is_active=True,
                 is_staff=False,
                 is_superuser=False,
+                self_service_account=True,
             )
             EmailVerificationState.objects.create(
                 user=user, verified_at=timezone.now(), verified_email=email,

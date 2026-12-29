@@ -197,7 +197,7 @@ class RegisterView(APIView):
             with transaction.atomic():
                 user = User.objects.create_user(
                     username=username, email=email, display_name=name,
-                    password=password, is_active=False,
+                    password=password, is_active=False, self_service_account=True,
                 )
                 proof = EmailVerificationState.objects.create(
                     user=user, required_for_activation=True,

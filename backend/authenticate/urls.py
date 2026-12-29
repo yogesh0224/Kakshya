@@ -1,6 +1,8 @@
 from django.urls import path
 
 from .google_oauth import GoogleStatusView, GoogleStartView, GoogleCallbackView
+from .google_connections import (GoogleConnectionStatusView, GoogleLinkStartView, GoogleLinkCallbackView,
+                                 GoogleLinkConfirmView, GoogleDisconnectView)
 
 from .views import (
     ChangePasswordView,
@@ -18,6 +20,11 @@ from .views import (
 
 
 urlpatterns = [
+    path("google/connection/", GoogleConnectionStatusView.as_view(), name="auth-google-connection"),
+    path("google/link/start/", GoogleLinkStartView.as_view(), name="auth-google-link-start"),
+    path("google/link/callback/", GoogleLinkCallbackView.as_view(), name="auth-google-link-callback"),
+    path("google/link/confirm/", GoogleLinkConfirmView.as_view(), name="auth-google-link-confirm"),
+    path("google/disconnect/", GoogleDisconnectView.as_view(), name="auth-google-disconnect"),
     path("google/status/", GoogleStatusView.as_view(), name="auth-google-status"),
     path("google/start/", GoogleStartView.as_view(), name="auth-google-start"),
     path("google/callback/", GoogleCallbackView.as_view(), name="auth-google-callback"),
