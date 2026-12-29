@@ -69,7 +69,7 @@ function ClassCode({ footer = false }) {
       <input
         id="code"
         name="code"
-        placeholder="Enter code"
+        placeholder="Enter class code"
         required
         aria-invalid={invalid}
         onChange={() => setInvalid(false)}
@@ -77,16 +77,22 @@ function ClassCode({ footer = false }) {
       <button>
         Join class <ArrowRight />
       </button>
-      {invalid && <span role="alert">Check the class code</span>}
+      {invalid && <span role="alert">Use 3–12 letters or numbers.</span>}
     </form>
   )
 }
 function SectionLinks({ selectStage }) {
   return (
     <>
-      <button onClick={() => selectStage(0)}>For teachers</button>
-      <button onClick={() => selectStage(2)}>For students</button>
-      <a href="#schools">Institutions</a>
+      <a href="#lesson" onClick={() => selectStage(0)}>
+        For teachers
+      </a>
+      <a href="#notebook" onClick={() => selectStage(2)}>
+        For students
+      </a>
+      <a href="#schools" onClick={() => selectStage(3)}>
+        Institutions
+      </a>
     </>
   )
 }
@@ -198,7 +204,7 @@ export default function PublicLandingPage() {
         <LandingHeader signedIn={signedIn} onSelect={onSelect} />
         <ClassCode />
       </div>
-      <main id="main">
+      <main id="main" className="landing-content">
         <Suspense
           fallback={
             <div className="teaching-hero">
@@ -233,7 +239,7 @@ export default function PublicLandingPage() {
               </div>
             }
           >
-            <SharedBoardDemo>
+            <SharedBoardDemo selection={selection}>
               <Link to="/board">
                 Open board <ArrowRight />
               </Link>

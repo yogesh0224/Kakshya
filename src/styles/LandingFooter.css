@@ -112,7 +112,7 @@
 .landing-footer nav a {
   display: flex;
   align-items: center;
-  min-height: 37px;
+  min-height: 40px;
   position: relative;
   color: var(--muted);
   transition: color 0.15s;
@@ -197,7 +197,7 @@
   }
   .landing-footer nav a {
     font-size: clamp(14px, 3.85vw, 16px);
-    min-height: 42px;
+    min-height: 44px;
   }
   .landing-footer form button {
     padding: 0 12px;
@@ -231,4 +231,8 @@
     transition: none !important;
     transform: none !important;
   }
+}
+html[data-reduced-motion='true'] .landing-footer * {
+  transition: none !important;
+  transform: none !important;
 }

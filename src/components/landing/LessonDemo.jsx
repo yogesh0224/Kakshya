@@ -24,7 +24,7 @@ import { easeCubicOut } from 'd3-ease'
 import NotebookLessons from '../NotebookLessons'
 import { notebookResults, dateLabel } from '../../lib/notebookLessons'
 
-import { useReducedMotion } from './lessonMotion'
+import { useReducedMotion, useDemoVisibility } from './lessonMotion'
 const lessons = ['Binary search', 'Linear search', 'Array indexing'].map((topic, id) => ({
   id,
   topic,
@@ -46,7 +46,7 @@ export default function LessonDemo({ selection, studentHref, studentLabel, child
   return (
     <>
       <div className="teaching-hero">
-        <div className="hero-content" id="lesson">
+        <div className="hero-content" id="lesson" tabIndex={-1}>
           <h1>
             Teach on <span>your own slides.</span>
           </h1>
@@ -63,7 +63,7 @@ export default function LessonDemo({ selection, studentHref, studentLabel, child
 function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReading }) {
   const [manual, setManual] = useState(null)
   const running = manual ?? !reduced
-  const [visible, setVisible] = useState(false)
+
   const [step, setStep] = useState(0),
     [search, setSearch] = useState(''),
     [day, setDay] = useState(''),
@@ -77,6 +77,8 @@ function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReadin
     trigger = useRef(),
     id = Math.floor(step / 2),
     page = step % 2
+  const reader = useRef()
+  const visible = useDemoVisibility(reader)
   const results = notebookResults(lessons, title, search.trim().toLowerCase(), day)
   const stop = () => setManual(false)
   function choosePage(i) {
@@ -105,14 +107,16 @@ function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReadin
     if (reduced) setManual(null)
   }, [reduced])
   useEffect(() => {
-    if (!window.IntersectionObserver) {
-      setVisible(true)
-      return
+    if (!open) return
+    function escape(event) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !full) {
+        setOpen(false)
+        trigger.current.focus()
+      }
     }
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
-    observer.observe(canvas.current.parentElement)
-    return () => observer.disconnect()
-  }, [])
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [open, full])
   useEffect(() => setReading(full), [full, setReading])
   useLayoutEffect(() => {
     if (full) dialog.current.showModal()
@@ -132,7 +136,8 @@ function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReadin
       words.style('clip-path', function () {
         return 'inset(-50% ' + (100 - 110 * clamp((t - this.dataset.write) / 950)) + '% -50% -10%)'
       })
-      const alpha = running && !reduced ? easeCubicOut(clamp(t / 390)) * clamp((duration - t) / 260) : 1
+      const alpha =
+        running && !reduced ? easeCubicOut(clamp(t / 390)) * clamp((duration - t) / 260) : 1
       group.style('opacity', alpha).style('transform', 'translateY(' + (1 - alpha) * 7 + 'px)')
     }
     paint()
@@ -182,7 +187,13 @@ function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReadin
     </div>
   )
   return (
-    <section className="notebook-preview" id="notebook" aria-labelledby="notebook-title" ref={root}>
+    <section
+      className="notebook-preview"
+      id="notebook"
+      tabIndex={-1}
+      aria-labelledby="notebook-title"
+      ref={root}
+    >
       <h2 id="notebook-title">
         What did we do on <span key={id}>{days[id]}?</span>
       </h2>
@@ -230,7 +241,8 @@ function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReadin
             setCalendarDayFilter={(d) => {
               setDay(d)
               if (d) {
-                const l = notebookResults(lessons, title, search.trim().toLowerCase(), d).visibleMemories[0]
+                const l = notebookResults(lessons, title, search.trim().toLowerCase(), d)
+                  .visibleMemories[0]
                 if (l) choosePage(l.id * 2)
               }
             }}
@@ -238,7 +250,7 @@ function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReadin
             placeholder="Search lessons"
           />
         </div>
-        <section className="reader">
+        <section ref={reader} className="reader">
           <div className="head">
             <div>
               <strong>{lessons[id].topic}</strong>
@@ -258,7 +270,11 @@ function NotebookPreview({ sheets, reduced, studentHref, studentLabel, setReadin
           <div className="foot">
             {tabs}
             <div className="pager">
-              <button aria-label="Previous page" disabled={!page} onClick={() => choosePage(step - 1)}>
+              <button
+                aria-label="Previous page"
+                disabled={!page}
+                onClick={() => choosePage(step - 1)}
+              >
                 <ChevronLeft />
               </button>
               {page + 1} / 2

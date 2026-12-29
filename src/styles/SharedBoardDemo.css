@@ -14,15 +14,15 @@
     sans-serif;
 }
 .shared-demo {
-  width: min(92%, 1350px);
+  width: var(--landing-width);
   margin: auto;
-  padding: clamp(34px, 6vh, 84px) 0;
+  padding: var(--landing-space) 0;
 }
 .shared-demo > h2 {
-  font: 700 clamp(45px, 6.75vw, 102px)/1 BarlowHero;
+  font: var(--landing-heading);
   text-align: center;
   letter-spacing: -0.017em;
-  margin: 0 auto clamp(40px, 5vw, 82px);
+  margin: 0 auto clamp(30px, 3.5vw, 56px);
 }
 .shared-demo > h2 span {
   color: var(--blue);
@@ -497,12 +497,6 @@ body:has(.shared-demo .full) {
   }
 }
 @media (max-width: 560px) {
-  .shared-demo > h2 {
-    font-size: clamp(42px, 11.7vw, 64px);
-  }
-  .shared-demo > h2 span {
-    display: block;
-  }
   .shared-demo .routes {
     gap: 8px;
   }
@@ -517,7 +511,7 @@ body:has(.shared-demo .full) {
   }
   .shared-demo .actions {
     gap: 13px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .shared-demo .actions a:first-child {
     height: 46px;
@@ -578,4 +572,29 @@ body:has(.shared-demo .full) {
 }
 .shared-demo .desk nav button:disabled {
   cursor: default;
+}
+
+@media (max-width: 760px) {
+  .shared-demo > h2 span {
+    display: block;
+  }
+}
+.shared-demo .transport button:first-child {
+  color: #445471;
+}
+.shared-demo .desk .board-canvas:focus-visible {
+  outline-offset: -3px;
+}
+.shared-demo .actions a {
+  min-height: 44px;
+}
+@media (max-width: 360px) {
+  .shared-demo .actions a:first-child svg {
+    display: none;
+  }
+}
+html[data-reduced-motion='true'] .shared-demo *,
+html[data-reduced-motion='true'] .shared-demo *::after {
+  transition: none !important;
+  animation: none !important;
 }

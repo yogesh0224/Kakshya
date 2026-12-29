@@ -50,15 +50,15 @@
   outline-offset: 2px;
 }
 .notebook-preview {
-  width: min(91%, 1280px);
+  width: var(--landing-width);
   margin: auto;
-  padding: clamp(32px, 5vh, 76px) 0 44px;
+  padding: var(--landing-space) 0;
 }
 .notebook-preview #notebook-title {
   text-align: center;
-  font: 700 clamp(50px, 6.8vw, 101px)/1 BarlowHero;
+  font: var(--landing-heading);
   letter-spacing: -0.017em;
-  margin-bottom: clamp(31px, 3.5vw, 60px);
+  margin-bottom: clamp(30px, 3.5vw, 56px);
 }
 .notebook-preview #notebook-title span {
   color: var(--ui-brand);
@@ -202,7 +202,10 @@
   background: #e2edff;
   font-weight: 800;
 }
-.notebook-preview .notebook-calendar [role='group'] button:enabled:is(:hover, [aria-pressed='true']) {
+.notebook-preview
+  .notebook-calendar
+  [role='group']
+  button:enabled:is(:hover, [aria-pressed='true']) {
   background: var(--ui-brand);
   color: white;
 }
@@ -335,12 +338,10 @@ body:has(.notebook-preview dialog[open]) {
 }
 @media (max-width: 760px) {
   .notebook-preview {
-    width: 93%;
-    padding-top: 34px;
+    max-width: 720px;
   }
   .notebook-preview #notebook-title {
-    font-size: clamp(43px, 10.9vw, 67px);
-    margin-bottom: 36px;
+    margin-bottom: 28px;
   }
   .notebook-preview #notebook-title span {
     display: block;
@@ -631,4 +632,19 @@ html[data-reduced-motion='true'] .notebook-preview *::after {
 .notebook-preview .notebook-calendar button svg {
   height: 17px;
 }
-.notebook-preview .notebook-search input { cursor: text; }
+.notebook-preview .notebook-search input {
+  cursor: text;
+}
+
+.notebook-preview .notebook-search input {
+  font-size: 16px;
+}
+.notebook-preview .play {
+  color: #445471;
+  border-color: #cfd7e4;
+}
+@media (max-width: 760px) {
+  .notebook-preview #notebook-title {
+    min-height: 2em;
+  }
+}

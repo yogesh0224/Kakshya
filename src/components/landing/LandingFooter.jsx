@@ -6,7 +6,7 @@ import 'd3-transition'
 import { easeCubicOut } from 'd3-ease'
 
 import BrandMark from '../BrandMark'
-const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+import { useReducedMotion } from './lessonMotion'
 const guestGroups = [
   [
     'Boards',
@@ -21,17 +21,18 @@ const guestGroups = [
     ['Reset password', '/auth/forgot-password'],
   ],
 ]
-function stroke(el, active) {
+function stroke(el, active, reduced) {
   const path = select(el).select('path')
   path
     .interrupt()
     .transition()
-    .duration(reduced.matches ? 0 : active ? 350 : 155)
+    .duration(reduced ? 0 : active ? 350 : 155)
     .ease(easeCubicOut)
     .attr('opacity', active ? 1 : 0)
     .attr('stroke-dashoffset', active ? 0 : 1)
 }
 export default function LandingFooter({ signedIn, studentHref, studentLabel, children }) {
+  const reduced = useReducedMotion()
   const groups = signedIn
     ? [
         guestGroups[0],
@@ -45,7 +46,7 @@ export default function LandingFooter({ signedIn, studentHref, studentLabel, chi
     : guestGroups
   function toTop() {
     document.querySelector('#top .brand')?.focus({ preventScroll: true })
-    window.scrollTo({ top: 0, behavior: reduced.matches ? 'instant' : 'smooth' })
+    window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
   }
 
   const root = useRef()
@@ -57,7 +58,7 @@ export default function LandingFooter({ signedIn, studentHref, studentLabel, chi
     function animate() {
       entry.interrupt().style('opacity', 1).style('transform', 'none')
       arrow.interrupt().attr('stroke-dashoffset', 0)
-      if (reduced.matches) return
+      if (reduced) return
       entry
         .style('opacity', 0.12)
         .style('transform', 'translateY(9px)')
@@ -83,13 +84,13 @@ export default function LandingFooter({ signedIn, studentHref, studentLabel, chi
       { threshold: 0.1 },
     )
     observer.observe(root.current)
-    reduced.addEventListener('change', animate)
+
     return () => {
       observer.disconnect()
-      reduced.removeEventListener('change', animate)
+
       area.selectAll('*').interrupt()
     }
-  }, [])
+  }, [reduced])
   return (
     <footer className="landing-footer" ref={root}>
       <div className="inner">
@@ -114,12 +115,12 @@ export default function LandingFooter({ signedIn, studentHref, studentLabel, chi
                 <Link
                   key={url}
                   to={url}
-                  onPointerEnter={(e) => stroke(e.currentTarget, true)}
+                  onPointerEnter={(e) => stroke(e.currentTarget, true, reduced)}
                   onPointerLeave={(e) =>
-                    stroke(e.currentTarget, e.currentTarget.matches(':focus-visible'))
+                    stroke(e.currentTarget, e.currentTarget.matches(':focus-visible'), reduced)
                   }
-                  onFocus={(e) => stroke(e.currentTarget, true)}
-                  onBlur={(e) => stroke(e.currentTarget, false)}
+                  onFocus={(e) => stroke(e.currentTarget, true, reduced)}
+                  onBlur={(e) => stroke(e.currentTarget, false, reduced)}
                 >
                   {text}
                   <svg viewBox="0 0 100 7" preserveAspectRatio="none" aria-hidden="true">

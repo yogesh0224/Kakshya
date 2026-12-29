@@ -1,3 +1,4 @@
+import { useReducedMotion, useDemoVisibility, useBoardFocus } from './lessonMotion'
 import { useRef, useState, useEffect, useLayoutEffect } from 'react'
 import '../../pages/EntryForms.css'
 import '../../styles/SharedBoardDemo.css'
@@ -81,7 +82,7 @@ function SamplePin({ name, onContinue, back }) {
         </button>
       ) : (
         <p className="mt-3 text-xs leading-5 text-muted">
-          Starting class signs out personal accounts on this board.
+          On a real board, starting class signs out personal accounts.
         </p>
       )}
     </form>
@@ -159,7 +160,7 @@ function Room({ stage, go, who, teacher }) {
   )
 }
 const clamp = (t) => Math.max(0, Math.min(1, t))
-const media = matchMedia('(prefers-reduced-motion: reduce)')
+
 function Desk({ room, finish, stop, full, expand }) {
   const [page, flip] = useState(room ? 1 : 0),
     [tool, pick] = useState('Pen'),
@@ -177,7 +178,17 @@ function Desk({ room, finish, stop, full, expand }) {
     else pick(name)
   }
   return (
-    <div className="desk" onPointerDownCapture={stop} onKeyDownCapture={stop}>
+    <div
+      className="desk"
+      onPointerDownCapture={stop}
+      onKeyDownCapture={(event) => {
+        stop()
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+          event.preventDefault()
+          choose(event.shiftKey ? 'Redo' : 'Undo')
+        }
+      }}
+    >
       <Canvas key={page} {...{ page, sheet, commit, canvas, tool }} />
       <BoardSessionDock
         materialsPicker={
@@ -224,19 +235,13 @@ function Desk({ room, finish, stop, full, expand }) {
     </div>
   )
 }
-export default function SharedBoardDemo({ children }) {
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    if (!window.IntersectionObserver) {
-      setVisible(true)
-      return
-    }
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
-    observer.observe(root.current)
-    return () => observer.disconnect()
-  }, [])
+export default function SharedBoardDemo({ children, selection }) {
+  const reduced = useReducedMotion()
+  const preview = useRef()
+  const visible = useDemoVisibility(preview)
   const [stage, setStage] = useState(0),
-    [play, run] = useState(!media.matches),
+    [manual, run] = useState(null),
+    play = manual ?? !reduced,
     [who, teacher] = useState(0),
     [course, pick] = useState(0),
     [full, expand] = useState(false),
@@ -254,20 +259,13 @@ export default function SharedBoardDemo({ children }) {
     reset((i) => i + 1)
   }
   const stop = () => run(false)
+  useBoardFocus(preview, full, expand)
   useEffect(() => {
-    function key(e) {
-      if (e.key === 'Escape') expand(false)
-    }
-    const change = () => {
-      if (media.matches) stop()
-    }
-    document.addEventListener('keydown', key)
-    media.addEventListener('change', change)
-    return () => {
-      document.removeEventListener('keydown', key)
-      media.removeEventListener('change', change)
-    }
-  }, [])
+    if (reduced) run(null)
+  }, [reduced])
+  useLayoutEffect(() => {
+    if (selection?.index === 3) go(3, false)
+  }, [selection])
   useLayoutEffect(() => {
     const area = select(root.current),
       scene = area.select('.scene'),
@@ -280,8 +278,8 @@ export default function SharedBoardDemo({ children }) {
       digits = room ? 4 : 12
     function paint() {
       const t = time.current,
-        ink = play ? t : 6000
-      const alpha = play && !media.matches ? ease(clamp(t / 320)) * clamp((length - t) / 240) : 1
+        ink = !play && t === 0 ? 6000 : t
+      const alpha = play && !reduced ? ease(clamp(t / 320)) * clamp((length - t) / 240) : 1
       scene.style('opacity', alpha).style('transform', 'translateY(' + (1 - alpha) * 6 + 'px)')
       bar.style('transform', 'scaleX(' + ((stage % 3) + t / length) / 3 + ')')
       if (!field.empty())
@@ -325,7 +323,7 @@ export default function SharedBoardDemo({ children }) {
       }
     })
     return () => anim.stop()
-  }, [stage, play, rev, visible])
+  }, [stage, play, rev, visible, reduced])
   function finish() {
     go(room ? 3 : 0)
   }
@@ -348,14 +346,18 @@ export default function SharedBoardDemo({ children }) {
               <strong>{title}</strong>
               <span>
                 {i
-                  ? 'Teachers share one board, each with their own PIN.'
-                  : 'Use your daily PIN to open a class on any shared screen.'}
+                  ? 'Each teacher uses their own PIN on the classroom board.'
+                  : 'Open your class with your daily PIN.'}
               </span>
             </button>
           ))}
         </div>
         <div className="actions">{children}</div>
-        <section aria-label="Shared board demo" className={'preview ' + (full ? 'full' : '')}>
+        <section
+          ref={preview}
+          aria-label="Shared board demo"
+          className={'preview ' + (full ? 'full' : '')}
+        >
           <div className="display">
             <div className="statusline">
               <BrandMark compact />
@@ -382,7 +384,10 @@ export default function SharedBoardDemo({ children }) {
             <div className="progress" />
           </div>
           <div className="transport">
-            <button aria-label={play ? 'Pause demo' : 'Play demo'} onClick={() => run(!play)}>
+            <button
+              aria-label={play ? 'Pause shared board demo' : 'Play shared board demo'}
+              onClick={() => run(!play)}
+            >
               {play ? <Pause /> : <Play />}
             </button>
             <span>{scenes[stage]}</span>
