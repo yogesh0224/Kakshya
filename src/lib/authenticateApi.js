@@ -1,5 +1,7 @@
 import { acceptServerIdentity, clearAuthenticatedSession, getAuthRevision, getAuthSession } from './localAuth'
 
+import { googleAuthorizationUrl } from './googleAuthFlow'
+
 let csrfToken = ''
 const API_BASE_URL = (import.meta.env?.VITE_API_URL || '').replace(/\/+$/, '')
 
@@ -165,6 +167,51 @@ export async function loginWithKakshya({ identifier, password }) {
       ok: false,
       error: 'Kakshya could not reach the authentication service. Check that the backend is running and try again.',
     }
+  }
+}
+
+// Google OAuth remains entirely on the existing same-origin API/session path.
+export async function getGoogleSignInStatus() {
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/google/status/', { timeoutMs: 5000 })
+    return response.ok && payload?.enabled === true
+  } catch {
+    return false
+  }
+}
+
+export async function startGoogleSignIn() {
+  try {
+    const revision = getAuthRevision()
+    const { response, payload } = await requestKakshya('/api/auth/google/start/', {
+      method: 'POST', csrf: true, body: {}, timeoutMs: 10000, expectedAuthRevision: revision,
+    })
+    const url = response.ok && googleAuthorizationUrl(payload?.authorization_url, window.location.origin)
+    if (url && !getAuthSession()) return { ok: true, url }
+  } catch {
+    // No uncertain write retry. A new user gesture may start a fresh challenge.
+  }
+  return { ok: false, error: 'Unable to start Google sign-in. Please try again.' }
+}
+
+export async function finishGoogleSignIn(proof) {
+  const failed = { ok: false, error: 'Google sign-in could not be completed. Please try again or sign in with your Kakshya password.' }
+  if (getAuthSession()) return failed
+  try {
+    const revision = getAuthRevision()
+    const { response, payload } = await requestKakshya('/api/auth/google/callback/', {
+      method: 'POST', csrf: true, body: { code: proof.code, state: proof.state },
+      timeoutMs: 20000, expectedAuthRevision: revision,
+    })
+    if (!response.ok || typeof payload?.id !== 'string' || !payload.id ||
+        payload.is_active !== true || payload.email_verified !== true ||
+        payload.is_staff !== false || payload.is_superuser !== false || payload.must_change_password !== false) return failed
+    csrfToken = ''
+    const session = acceptServerIdentity(payload)
+    if (!session) return failed
+    return { ok: true, userId: session.userId }
+  } catch {
+    return failed
   }
 }
 
