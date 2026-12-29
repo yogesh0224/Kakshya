@@ -42,7 +42,7 @@ const courses = [
   { name: 'Programming', institution: 'Grade 12', id: 1 },
 ]
 const teachers = ['Anita Rai', 'Suman Shah']
-function SamplePin({ name, onContinue, back }) {
+export function SamplePin({ name, onContinue, back }) {
   return (
     <form
       onSubmit={(event) => {
@@ -161,7 +161,7 @@ function Room({ stage, go, who, teacher }) {
 }
 const clamp = (t) => Math.max(0, Math.min(1, t))
 
-function Desk({ room, finish, stop, full, expand }) {
+export function Desk({ room, finish, stop, full, expand }) {
   const [page, flip] = useState(room ? 1 : 0),
     [tool, pick] = useState('Pen'),
     [dock, mount] = useState(),
