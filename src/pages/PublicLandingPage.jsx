@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Link } from 'react-router-dom'
-import { Menu, Monitor, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Menu, ArrowRight, X } from 'lucide-react'
 import BrandIcon from '../components/BrandIcon'
 import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
-import { getLearningClassIds } from '../lib/localMemberships'
+import { getLearningClassIds, normalizeJoinCode } from '../lib/localMemberships'
 import { canCreateClass } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
+import '../styles/TeachingHero.css'
 
 // Other routes shouldn't pay for the interactive board or its fonts.
 const LessonDemo = lazy(() => import('../components/landing/LessonDemo'))
@@ -19,24 +20,61 @@ function Brand() {
   )
 }
 
-function SectionLinks() {
+function ClassCode() {
+  const navigate = useNavigate()
+  const [invalid, setInvalid] = useState(false)
+  function join(event) {
+    event.preventDefault()
+    const input = event.currentTarget.elements.code
+    const raw = input.value.trim()
+    const code = normalizeJoinCode(raw)
+    if (!/^[a-z0-9 -]+$/i.test(raw) || raw.replace(/[ -]/g, '').length > 12 || code.length < 3) {
+      setInvalid(true)
+      input.focus()
+      return
+    }
+    navigate('/join/' + code)
+  }
+  return (
+    <form onSubmit={join}>
+      <label htmlFor="code">Have a class code?</label>
+      <input
+        id="code"
+        name="code"
+        placeholder="Enter code"
+        required
+        aria-invalid={invalid}
+        onChange={() => setInvalid(false)}
+      />
+      <button>
+        Join class <ArrowRight />
+      </button>
+      {invalid && <span role="alert">Check the class code</span>}
+    </form>
+  )
+}
+function SectionLinks({ selectStage }) {
   return (
     <>
-      <a href="#lesson">Teaching board</a>
-      <a href="#notebook">Class Notebook</a>
+      <button onClick={() => selectStage(0)}>For teachers</button>
+      <button onClick={() => selectStage(2)}>For students</button>
       <a href="#schools">Institutions</a>
     </>
   )
 }
-
-function LandingHeader({ signedIn }) {
+function LandingHeader({ signedIn, onSelect }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButtonRef = useRef(null)
+  function selectStage(index) {
+    if (menuOpen) menuButtonRef.current?.focus()
+    setMenuOpen(false)
+    onSelect({ index })
+  }
   const headerRef = useRef(null)
 
   useEffect(() => {
     if (!menuOpen) return
-    const desktop = window.matchMedia('(min-width: 841px)')
+    const desktop = window.matchMedia('(min-width: 821px)')
     function close() {
       setMenuOpen(false)
     }
@@ -68,41 +106,38 @@ function LandingHeader({ signedIn }) {
         if (event.target.closest('a')) setMenuOpen(false)
       }}
     >
-      <div className="bound mast">
-        <Brand />
-        <nav className="desktop-links" aria-label="Public navigation">
-          <SectionLinks />
-        </nav>
-        <div className="actions">
-          {signedIn ? <Link to="/app">Workspace</Link> : <Link to="/auth/login">Sign in</Link>}
-          <Link to="/board" className="board-link">
-            <Monitor size={18} aria-hidden="true" />
-            Open board
-          </Link>
-          <button
-            type="button"
-            className="landing-v6-menu-button"
-            ref={menuButtonRef}
-            aria-expanded={menuOpen}
-            aria-controls="landing-mobile-navigation"
-            aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-            onClick={() => setMenuOpen((value) => !value)}
-          >
-            {menuOpen ? <X size={22} /> : <Menu size={22} />}
-          </button>
-        </div>
-        {menuOpen && (
-          <nav id="landing-mobile-navigation" aria-label="Mobile navigation">
-            <SectionLinks />
-            <Link to="/board">Open board</Link>
-          </nav>
-        )}
+      <Brand />
+      <nav className="desktop-links" aria-label="Public navigation">
+        <SectionLinks selectStage={selectStage} />
+      </nav>
+      <div className="actions">
+        {signedIn ? <Link to="/app">Workspace</Link> : <Link to="/auth/login">Sign in</Link>}
+        <Link to="/board" className="dark">
+          Open board
+        </Link>
+        <button
+          type="button"
+          className="menu"
+          ref={menuButtonRef}
+          aria-expanded={menuOpen}
+          aria-controls="landing-mobile-navigation"
+          aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
+          onClick={() => setMenuOpen((value) => !value)}
+        >
+          {menuOpen ? <X size={22} /> : <Menu size={22} />}
+        </button>
       </div>
+      {menuOpen && (
+        <nav className="shown" id="landing-mobile-navigation" aria-label="Mobile navigation">
+          <SectionLinks selectStage={selectStage} />
+        </nav>
+      )}
     </header>
   )
 }
 
 export default function PublicLandingPage() {
+  const [selection, onSelect] = useState(null)
   const revision = useSyncExternalStore(subscribeToAuthChanges, getAuthRevision, getAuthRevision)
   const session = getAuthSession()
   const signedIn = Boolean(session)
@@ -126,85 +161,80 @@ export default function PublicLandingPage() {
     }
   }, [])
 
-  const intro = (
-    <div className="intro" id="teachers">
-      <h1 id="headline">
-        Take the{' '}
-        <span>
-          board
-          <svg viewBox="0 0 218 18" aria-hidden="true">
-            <path d="M5 14 Q79 -1 211 9 Q213 10 210 12 Q110 5 7 18Z" />
-          </svg>
-        </span>{' '}
-        home.
-      </h1>
-      <p>Write on slides, PDFs or a whiteboard, and students can revisit every mark in Class Notebook.</p>
-      <div className="cta">
-        <Link to={teacherHref} className="primary">
-          {creationAvailable ? 'Create a class' : 'Start teaching'}
-        </Link>
-        <Link to={studentHref} className="secondary">
-          {studentLabel}
-        </Link>
-      </div>
-    </div>
-  )
-
   return (
-    <div className="public-landing">
-      <a href="#main" className="skip">
-        Skip to lesson
-      </a>
-      <LandingHeader signedIn={signedIn} />
+    <>
+      <div className="teaching-hero">
+        <a className="sr-only focus:not-sr-only" href="#main">
+          Skip to lesson
+        </a>
+        <LandingHeader signedIn={signedIn} onSelect={onSelect} />
+        <ClassCode />
+      </div>
       <main id="main">
         <Suspense
           fallback={
-            <div className="opening">
-              {intro}
-              <div className="lesson-placeholder" role="status">
-                <span className="sr-only">Loading sample lesson</span>
+            <div className="teaching-hero">
+              <div className="hero-content">
+                <h1>
+                  Teach on <span>your own slides.</span>
+                </h1>
+                <div role="status" className="loading-board">
+                  Loading sample lesson
+                </div>
               </div>
             </div>
           }
         >
-          <LessonDemo key={revision} studentHref={studentHref} studentLabel={studentLabel}>
-            {intro}
+          <LessonDemo
+            key={revision}
+            selection={selection}
+            studentHref={studentHref}
+            studentLabel={studentLabel}
+          >
+            <Link to={teacherHref} className="start">
+              {creationAvailable ? 'Create a class' : 'Start teaching'} <ArrowRight />
+            </Link>
           </LessonDemo>
         </Suspense>
-        <section id="schools">
-          <div className="bound school">
-            <h2>Teaching on a shared screen?</h2>
-            <div>
-              <p>
-                Use a daily PIN for your own class, or connect the room’s board to your institution’s timetable.
-              </p>
-              <div className="cta">
-                <Link className="primary" to="/board">
-                  Open board
-                </Link>
-                <Link className="quiet" to="/for-institutions">
-                  For institutions
-                </Link>
+        <div className="public-landing">
+          <section id="schools">
+            <div className="bound school">
+              <h2>Teaching on a shared screen?</h2>
+              <div>
+                <p>
+                  Use a daily PIN for your own class, or connect the room’s board to your institution’s
+                  timetable.
+                </p>
+                <div className="cta">
+                  <Link className="primary" to="/board">
+                    Open board
+                  </Link>
+                  <Link className="quiet" to="/for-institutions">
+                    For institutions
+                  </Link>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
       </main>
-      <footer className="bound">
-        <Brand />
-        <nav aria-label="Footer">
-          {signedIn ? (
-            <Link to="/app">Open workspace</Link>
-          ) : (
-            <>
-              <Link to="/auth/login">Sign in</Link>
-              <Link to="/auth/register">Create account</Link>
-            </>
-          )}
-          <Link to="/join">Join a class</Link>
-          <Link to="/classroom">Institution board</Link>
-        </nav>
-      </footer>
-    </div>
+      <div className="public-landing">
+        <footer className="bound">
+          <Brand />
+          <nav aria-label="Footer">
+            {signedIn ? (
+              <Link to="/app">Open workspace</Link>
+            ) : (
+              <>
+                <Link to="/auth/login">Sign in</Link>
+                <Link to="/auth/register">Create account</Link>
+              </>
+            )}
+            <Link to={studentHref}>{studentLabel}</Link>
+            <Link to="/classroom">Institution board</Link>
+          </nav>
+        </footer>
+      </div>
+    </>
   )
 }

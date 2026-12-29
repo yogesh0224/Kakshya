@@ -5,13 +5,13 @@ import NotebookLessons from '../NotebookLessons'
 import { notebookResults } from '../../lib/notebookLessons'
 import { temporaryBoardSheet } from '../../lib/sharedBoardInk'
 import SampleBoard from './SampleBoard'
-import { readerView } from './lessonGeometry'
+import { Lesson } from './BinarySearch'
 import { enterReader, useReducedMotion } from './lessonMotion'
-import { Marks, MountainLesson, TriangleLesson, problem } from './LessonArt'
+import { Marks, TriangleLesson } from './LessonArt'
 
 // Fixed local dates keep the Friday lesson on Friday in every time zone.
 // The sample has no classroom ID and never subscribes to private lesson data.
-const lessons = ['Heights and distances', 'The tangent ratio', 'Right triangles'].map((topic, index) => ({
+const lessons = ['Binary search', 'The tangent ratio', 'Right triangles'].map((topic, index) => ({
   topic,
   id: index,
   endedAt: `2026-12-${18 - index}T10:00:00`,
@@ -24,17 +24,12 @@ const titleFor = (lesson) => lesson.topic
 function LessonReader({ active, sheets, canvas, reduced, close, allLessons }) {
   const dialog = useRef(null)
   const [page, setPage] = useState(active.page)
-  const [narrow, setNarrow] = useState(() => window.innerWidth < 700)
   const isBoard = active.lesson === lessons[0]
   const strokes = sheets[page].strokes
   useLayoutEffect(() => {
     const el = dialog.current
-    const query = window.matchMedia('(max-width: 699px)')
-    const resize = () => setNarrow(query.matches)
-    query.addEventListener('change', resize)
     el.showModal()
     return () => {
-      query.removeEventListener('change', resize)
       el.close()
     }
   }, [])
@@ -60,12 +55,12 @@ function LessonReader({ active, sheets, canvas, reduced, close, allLessons }) {
       <svg
         className="reader-canvas"
         role="img"
-        aria-label={isBoard ? (page ? 'Whiteboard notes' : problem) : active.lesson.topic}
-        viewBox={isBoard ? readerView(narrow, strokes).join(' ') : '0 0 900 400'}
+        aria-label={isBoard ? (page ? 'Whiteboard notes' : 'Binary search') : active.lesson.topic}
+        viewBox={isBoard ? '0 0 800 420' : '0 0 900 400'}
       >
         {isBoard ? (
           <>
-            {!page && <MountainLesson width={narrow ? 390 : 1280} />}
+            <Lesson page={page} />
             <Marks strokes={strokes} />
           </>
         ) : (
@@ -74,9 +69,9 @@ function LessonReader({ active, sheets, canvas, reduced, close, allLessons }) {
       </svg>
       <div className="reader-foot">
         <span>Class Notebook</span>
-        {isBoard && sheets[1].strokes.length > 0 && (
+        {isBoard && (
           <button type="button" onClick={() => setPage(page ? 0 : 1)}>
-            {page ? 'Show example' : 'Show whiteboard'}
+            {page ? 'Show slides' : 'Show whiteboard'}
           </button>
         )}
         <button type="button" onClick={allLessons}>
@@ -87,7 +82,7 @@ function LessonReader({ active, sheets, canvas, reduced, close, allLessons }) {
   )
 }
 
-export default function LessonDemo({ children, studentHref, studentLabel }) {
+export default function LessonDemo({ selection, children, studentHref, studentLabel }) {
   const [sheets, setSheets] = useState(() => [temporaryBoardSheet(1), temporaryBoardSheet(2)])
   const [active, setActive] = useState(null)
   const [query, setQuery] = useState('')
@@ -111,59 +106,56 @@ export default function LessonDemo({ children, studentHref, studentLabel }) {
     setActive(null)
   }
 
-  function finish(page) {
-    const hasBoardNotes = page && sheets[1].strokes.length
-    setActive({ lesson: lessons[0], page: hasBoardNotes ? 1 : 0, fromBoard: true })
-  }
-
   return (
     <>
-      <SampleBoard
-        sheets={sheets}
-        setSheets={setSheets}
-        canvas={canvas}
-        reduced={reduced}
-        onFinish={finish}
-        reading={Boolean(active)}
-      >
-        {children}
-      </SampleBoard>
-      <section id="notebook" className="bound notebook-section" ref={notebook}>
-        <div id="students" className="copy">
-          <h2>What did we do on Friday?</h2>
-          <p>Open “Heights and distances” to see Friday’s board with your own marks still in place.</p>
-          <Link to={studentHref} className="quiet">
-            {studentLabel}
-          </Link>
+      <div className="teaching-hero">
+        <div className="hero-content" id="lesson">
+          <h1>
+            Teach on <span>your own slides.</span>
+          </h1>
+          <SampleBoard {...{ sheets, setSheets, canvas, reduced, selection }} reading={Boolean(active)}>
+            {children}
+          </SampleBoard>
         </div>
-        <div className="student-notebook ui-page">
-          <div className="notebook-heading">
-            <h3>Class Notebook</h3>
+      </div>
+      <div className="public-landing">
+        <section id="notebook" className="bound notebook-section" ref={notebook}>
+          <div id="students" className="copy">
+            <h2>What did we do on Friday?</h2>
+            <p>Open “Binary search” to see your annotated slides and whiteboard.</p>
+            <Link to={studentHref} className="quiet">
+              {studentLabel}
+            </Link>
           </div>
-          <NotebookLessons
-            headingLevel={4}
-            memories={lessons}
-            results={notebookResults(lessons, titleFor, query.trim().toLocaleLowerCase(), day)}
-            titleFor={titleFor}
-            lessonQuery={query}
-            setLessonQuery={setQuery}
-            selectedDay={day}
-            setCalendarDayFilter={setDay}
-            placeholder="Search lessons or dates"
-            onOpen={(lesson) => setActive({ lesson, page: 0, fromBoard: false })}
+          <div className="student-notebook ui-page">
+            <div className="notebook-heading">
+              <h3>Class Notebook</h3>
+            </div>
+            <NotebookLessons
+              headingLevel={4}
+              memories={lessons}
+              results={notebookResults(lessons, titleFor, query.trim().toLocaleLowerCase(), day)}
+              titleFor={titleFor}
+              lessonQuery={query}
+              setLessonQuery={setQuery}
+              selectedDay={day}
+              setCalendarDayFilter={setDay}
+              placeholder="Search lessons or dates"
+              onOpen={(lesson) => setActive({ lesson, page: 0, fromBoard: false })}
+            />
+          </div>
+        </section>
+        {active && (
+          <LessonReader
+            active={active}
+            sheets={sheets}
+            canvas={canvas}
+            reduced={reduced}
+            close={() => setActive(null)}
+            allLessons={showAll}
           />
-        </div>
-      </section>
-      {active && (
-        <LessonReader
-          active={active}
-          sheets={sheets}
-          canvas={canvas}
-          reduced={reduced}
-          close={() => setActive(null)}
-          allLessons={showAll}
-        />
-      )}
+        )}
+      </div>
     </>
   )
 }
