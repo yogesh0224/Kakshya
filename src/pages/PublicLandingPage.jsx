@@ -9,6 +9,7 @@ import '../styles/PublicLandingPage.css'
 import '../styles/TeachingHero.css'
 
 // Other routes shouldn't pay for the interactive board or its fonts.
+const LandingFooter = lazy(() => import('../components/landing/LandingFooter'))
 const SharedBoardDemo = lazy(() => import('../components/landing/SharedBoardDemo'))
 const LessonDemo = lazy(() => import('../components/landing/LessonDemo'))
 
@@ -21,7 +22,7 @@ function Brand() {
   )
 }
 
-function ClassCode() {
+function ClassCode({ footer = false }) {
   const navigate = useNavigate()
   const [invalid, setInvalid] = useState(false)
   function join(event) {
@@ -36,6 +37,32 @@ function ClassCode() {
     }
     navigate('/join/' + code)
   }
+  if (footer)
+    return (
+      <form onSubmit={join} noValidate>
+        <div className="codebox">
+          <input
+            name="code"
+            aria-label="Class code"
+            placeholder="Enter class code"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck="false"
+            aria-invalid={invalid}
+            aria-describedby={invalid ? 'footer-code-error' : undefined}
+            onChange={() => setInvalid(false)}
+          />
+          <button>
+            Join class <ArrowRight size={18} />
+          </button>
+        </div>
+        {invalid && (
+          <p role="alert" id="footer-code-error">
+            Use 3–12 letters or numbers.
+          </p>
+        )}
+      </form>
+    )
   return (
     <form onSubmit={join}>
       <label htmlFor="code">Have a class code?</label>
@@ -215,23 +242,17 @@ export default function PublicLandingPage() {
           </Suspense>
         </section>
       </main>
-      <div className="public-landing">
-        <footer className="bound">
-          <Brand />
-          <nav aria-label="Footer">
-            {signedIn ? (
-              <Link to="/app">Open workspace</Link>
-            ) : (
-              <>
-                <Link to="/auth/login">Sign in</Link>
-                <Link to="/auth/register">Create account</Link>
-              </>
-            )}
+      <Suspense
+        fallback={
+          <footer className="public-landing">
             <Link to={studentHref}>{studentLabel}</Link>
-            <Link to="/classroom">Institution board</Link>
-          </nav>
-        </footer>
-      </div>
+          </footer>
+        }
+      >
+        <LandingFooter signedIn={signedIn} studentHref={studentHref} studentLabel={studentLabel}>
+          <ClassCode footer />
+        </LandingFooter>
+      </Suspense>
     </>
   )
 }
