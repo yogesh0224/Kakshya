@@ -215,6 +215,93 @@ export async function finishGoogleSignIn(proof) {
   }
 }
 
+// Keep authenticated connection operations distinct from anonymous sign-in.
+const connectionFailed = () => ({
+  ok: false, error: 'Google connection could not be confirmed. Return to Settings and try again.',
+})
+const connectionStateFields = ['enabled', 'linked', 'can_connect', 'can_disconnect', 'needs_reconnect', 'has_password']
+function sameConnectionAccount(userId, revision) {
+  return Boolean(userId && getAuthSession()?.authSource === 'django' &&
+    getAuthSession()?.userId === userId && getAuthRevision() === revision)
+}
+
+export async function getGoogleConnectionStatus() {
+  const userId = getAuthSession()?.userId
+  const revision = getAuthRevision()
+  if (!sameConnectionAccount(userId, revision)) return connectionFailed()
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/google/connection/', {
+      timeoutMs: 5000, expectedAuthRevision: revision,
+    })
+    if (response.ok && sameConnectionAccount(userId, revision) &&
+        connectionStateFields.every(key => typeof payload?.[key] === 'boolean')) {
+      return { ok: true, status: Object.fromEntries(connectionStateFields.map(key => [key, payload[key]])) }
+    }
+  } catch { /* Never assume an unavailable status means disconnected. */ }
+  return connectionFailed()
+}
+
+export async function startGoogleConnection() {
+  const userId = getAuthSession()?.userId
+  const revision = getAuthRevision()
+  if (!sameConnectionAccount(userId, revision)) return connectionFailed()
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/google/link/start/', {
+      method: 'POST', csrf: true, body: {}, timeoutMs: 10000, expectedAuthRevision: revision,
+    })
+    const url = response.ok && googleAuthorizationUrl(payload?.authorization_url, window.location.origin)
+    if (url && sameConnectionAccount(userId, revision)) return { ok: true, url }
+  } catch { /* An uncertain write must not be retried automatically. */ }
+  return connectionFailed()
+}
+
+export async function finishGoogleConnection(proof) {
+  const account = getAuthSession()
+  const userId = account?.userId
+  const revision = getAuthRevision()
+  if (!sameConnectionAccount(userId, revision)) return connectionFailed()
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/google/link/callback/', {
+      method: 'POST', csrf: true, body: { code: proof.code, state: proof.state },
+      timeoutMs: 20000, expectedAuthRevision: revision,
+    })
+    if (response.ok && sameConnectionAccount(userId, revision) &&
+        payload?.status === 'password_confirmation_required' &&
+        typeof payload.confirmation_id === 'string' && /^[A-Za-z0-9_-]{43}$/.test(payload.confirmation_id) &&
+        typeof payload.email === 'string' && payload.email === account.email.trim().toLowerCase()) {
+      return { ok: true, userId, revision, confirmationId: payload.confirmation_id, email: payload.email }
+    }
+  } catch { /* The server owns the single-use proof. */ }
+  return connectionFailed()
+}
+
+export async function confirmGoogleConnection({ confirmationId, password, userId, revision }) {
+  if (!sameConnectionAccount(userId, revision)) return connectionFailed()
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/google/link/confirm/', {
+      method: 'POST', csrf: true, body: { confirmation_id: confirmationId, password },
+      timeoutMs: 15000, expectedAuthRevision: revision,
+    })
+    if (response.ok && payload?.linked === true && sameConnectionAccount(userId, revision)) {
+      return { ok: true }
+    }
+  } catch { /* A timeout does not authorize a retry of this proof. */ }
+  return connectionFailed()
+}
+
+export async function disconnectGoogleConnection({ password }) {
+  const userId = getAuthSession()?.userId
+  const revision = getAuthRevision()
+  if (!sameConnectionAccount(userId, revision)) return connectionFailed()
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/google/disconnect/', {
+      method: 'POST', csrf: true, body: { password }, timeoutMs: 15000, expectedAuthRevision: revision,
+    })
+    if (response.ok && payload?.linked === false && sameConnectionAccount(userId, revision)) return { ok: true }
+  } catch { /* Refresh server state before allowing another attempt. */ }
+  return connectionFailed()
+}
+
 // Verification success requires a recognizable JSON receipt, not just 2xx.
 // A misrouted proxy/SPA can otherwise render a false "Email verified" screen.
 function verificationReceipt(response, payload, expectedStatus) {

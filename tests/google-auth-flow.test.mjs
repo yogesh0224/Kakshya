@@ -101,3 +101,25 @@ test('route is public but bootstrap completes before code submission; no local t
   assert.doesNotMatch(flow + page, /localStorage|sessionStorage|document\.cookie/)
   assert.equal((auth.match(/<GoogleSignInOption /g) || []).length, 2)
 })
+
+test('discarded callback proof is never resubmitted', async () => {
+  const flow = createGoogleCallbackFlow()
+  flow.capture({ location: { pathname: GOOGLE_CALLBACK_PATH, search: '?code=x&state=' + state }, history: { replaceState() {} } })
+  flow.discard()
+  assert.equal((await flow.complete(() => assert.fail('discarded proof sent'))).ok, false)
+})
+
+test('authenticated linking stays separate from login and fences password confirmation', () => {
+  const api = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  const linked = api.slice(api.indexOf('export async function getGoogleConnectionStatus'), api.indexOf('// Verification success'))
+  for (const path of ['link/start/', 'link/callback/', 'link/confirm/', 'disconnect/']) {
+    assert.ok(linked.includes("requestKakshya('/api/auth/google/" + path + "', {"))
+  }
+  assert.doesNotMatch(linked, /acceptServerIdentity|localStorage|sessionStorage/)
+  assert.match(linked, /sameConnectionAccount\(userId, revision\)/)
+  assert.match(linked, /confirmation_id: confirmationId, password/)
+  assert.match(linked, /payload\?\.linked === false/)
+  const page = readFileSync(new URL('../src/pages/GoogleCallbackPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /complete\(linking \? finishGoogleConnection : finishGoogleSignIn\)/)
+  assert.match(page, /googleCallbackFlow\.discard\(\)/)
+})

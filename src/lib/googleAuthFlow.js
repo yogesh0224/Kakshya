@@ -58,6 +58,10 @@ export function createGoogleCallbackFlow() {
       }
       return true
     },
+    discard() {
+      pending = null
+      completion = Promise.resolve(failure())
+    },
     complete(send) {
       if (!completion) {
         const proof = pending

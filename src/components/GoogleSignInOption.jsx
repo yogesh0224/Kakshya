@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getGoogleSignInStatus, startGoogleSignIn } from '../lib/authenticateApi'
 
-function GoogleMark() {
+export function GoogleMark() {
   return (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
       <path fill="#4285F4" d="M43.61 24.46c0-1.42-.13-2.78-.36-4.1H24v7.78h11.01a9.41 9.41 0 0 1-4.09 6.09v5.06h6.63c3.88-3.57 6.06-8.83 6.06-14.83Z" />

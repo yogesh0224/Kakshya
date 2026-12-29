@@ -1,10 +1,11 @@
 import FeedbackToast from './FeedbackToast'
+import GoogleConnectionSettings from './GoogleConnectionSettings'
 import { confirmAction } from '../lib/feedback.js'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { changeKakshyaPassword, requestKakshya } from '../lib/authenticateApi'
-import { clearAuthenticatedSession, getAuthSession } from '../lib/localAuth'
+import { clearAuthenticatedSession, getAuthSession, getAuthRevision } from '../lib/localAuth'
 import { validatePasswordPair } from '../lib/authFormValidation'
 import { clearAccountLocalTeachingCopies } from '../lib/localSessions'
 import { clearTeachingRecoveryCopiesForUser } from '../lib/teachingConflictRecovery'
@@ -45,6 +46,7 @@ function PasswordField({ id, label, value, onChange, autoComplete, describedBy }
 export default function SecuritySettings() {
   const navigate = useNavigate()
   const account = getAuthSession()
+  const authRevision = getAuthRevision()
   const serverAccount = account?.authSource === 'django'
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -53,7 +55,11 @@ export default function SecuritySettings() {
   const [busy, setBusy] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
+  const [connectionBusy, setConnectionBusy] = useState(false)
+  const [passwordAvailable, setPasswordAvailable] = useState(null)
   const [privacyNotice, setPrivacyNotice] = useState({ type: '', text: '' })
+
+  useEffect(() => { setConnectionBusy(false) }, [authRevision])
 
   function updatePassword(setValue, value) {
     setValue(value)
@@ -62,7 +68,7 @@ export default function SecuritySettings() {
 
   async function changePassword(event) {
     event.preventDefault()
-    if (busy || signingOut || !serverAccount) return
+    if (busy || signingOut || connectionBusy || !serverAccount || passwordAvailable === false) return
     setNotice({ type: '', text: '' })
 
     if (!currentPassword) {
@@ -100,7 +106,7 @@ export default function SecuritySettings() {
   }
 
   async function signOut() {
-    if (signingOut || busy) return
+    if (signingOut || busy || connectionBusy) return
     setSigningOut(true)
     setSignOutError('')
     try {
@@ -122,7 +128,7 @@ export default function SecuritySettings() {
   }
 
   async function clearLocalTeachingData() {
-    if (!account?.userId || busy || signingOut) return
+    if (!account?.userId || busy || signingOut || connectionBusy) return
     if (!await confirmAction(
       'Remove this account’s locally saved teaching drafts and emergency recovery copies from this browser? ' +
       'This cannot be undone. Download any unsaved lessons you need before continuing.'
@@ -142,9 +148,11 @@ export default function SecuritySettings() {
     <div className="settings-view space-y-4">
       <section className="settings-panel">
         <h2 className="ui-section-title text-ink">Change password</h2>
-        {serverAccount ? (
+        {serverAccount && passwordAvailable === false ? (
+          <p className="mt-3 ui-body-sm text-muted">You do not have a Kakshya password. To set one, sign out and use Forgot password on the sign-in page with your verified email.</p>
+        ) : serverAccount ? (
           <form onSubmit={changePassword}>
-            <fieldset className="settings-fields" disabled={busy || signingOut}>
+            <fieldset className="settings-fields" disabled={busy || signingOut || connectionBusy}>
               <div className="settings-wide">
                 <PasswordField id="current-password" label="Current password"
                   value={currentPassword} onChange={value => updatePassword(setCurrentPassword, value)}
@@ -171,7 +179,7 @@ export default function SecuritySettings() {
             <FeedbackToast message={notice.text} tone={notice.type} onDismiss={() => setNotice({ type: '', text: '' })} />
             <div className="settings-actions border-line">
               <button type="submit" className="settings-primary bg-brand text-white hover:bg-brand-strong"
-                disabled={busy || signingOut || !currentPassword || newPassword.length < 8 || !confirmPassword || reused || mismatch}>
+                disabled={busy || signingOut || connectionBusy || !currentPassword || newPassword.length < 8 || !confirmPassword || reused || mismatch}>
                 {busy ? 'Saving…' : 'Save new password'}
               </button>
             </div>
@@ -181,13 +189,16 @@ export default function SecuritySettings() {
         )}
       </section>
 
+      {serverAccount && <GoogleConnectionSettings key={authRevision} disabled={busy || signingOut}
+        onBusyChange={setConnectionBusy} onPasswordAvailability={setPasswordAvailable} />}
+
       <div className="settings-panel settings-device divide-y divide-line">
         <section>
           <div>
             <h2 className="text-ink">Sign out of this device</h2>
             <p className="mt-1 ui-meta text-muted">Cached materials are cleared. Local teaching drafts stay on this device.</p>
           </div>
-          <button type="button" onClick={signOut} disabled={signingOut || busy}
+          <button type="button" onClick={signOut} disabled={signingOut || busy || connectionBusy}
             className="border border-line-strong text-ink hover:bg-subtle">
             {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
@@ -200,7 +211,7 @@ export default function SecuritySettings() {
                 Drafts and recovery copies may contain unsaved work. Download anything you need before clearing them.
               </p>
             </div>
-            <button type="button" onClick={clearLocalTeachingData} disabled={signingOut || busy}
+            <button type="button" onClick={clearLocalTeachingData} disabled={signingOut || busy || connectionBusy}
               className="border border-danger/30 text-danger hover:bg-danger-soft">
               Remove local copies
             </button>
