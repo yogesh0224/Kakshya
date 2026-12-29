@@ -12,14 +12,12 @@ import {
   Pause,
   Play,
   ChevronLeft,
-  CheckCircle2,
   Presentation,
   FileText,
   Check,
 } from 'lucide-react'
 import { select } from 'd3-selection'
 import { timer } from 'd3-timer'
-import { easeCubicOut as ease } from 'd3-ease'
 import { Lesson } from './BinarySearch'
 import { touchesStroke } from './lessonGeometry'
 import BoardSessionDock from '../BoardSessionDock'
@@ -135,11 +133,11 @@ export default function SampleBoard({
   }
   useLayoutEffect(() => {
     if (selection) {
-      clock.current = 0
+      clock.current = 5050
       set(selection.index)
       view(0)
       bump((v) => v + 1)
-      play(null)
+      play(true)
     }
   }, [selection])
   function finish() {
@@ -186,9 +184,7 @@ export default function SampleBoard({
     const root = select(panel.current),
       paths = root.selectAll('[data-line]'),
       writes = root.selectAll('[data-write]'),
-      progress = root.select('.selected i'),
-      screens = root.selectAll('.scene'),
-      phone = root.select('.mobileSlide')
+      progress = root.select('.selected i')
     function draw(t) {
       progress.style('transform', 'scaleX(' + clamp(t / 6000) + ')')
       const time = stage === 2 || (reduced && manual === null) ? 6000 : t
@@ -198,9 +194,8 @@ export default function SampleBoard({
       writes.style('clip-path', function () {
         return 'inset(-50% ' + (100 - 110 * clamp((time - this.dataset.write) / 960)) + '% -50% -10%)'
       })
-      const a = userPause ? 1 : ease(clamp(t / 380)) * clamp((6000 - t) / 265)
-      screens.style('opacity', a).style('transform', 'translateY(' + (1 - a) * 8 + 'px)')
-      phone.style('opacity', stage === 2 || userPause ? 1 : clamp((time - 90) / 425))
+      // Keep the board and phone anchored and readable throughout the loop.
+      // Only the actual teaching ink and the current step's progress move.
     }
     draw(clock.current)
     if (userPause || reading) return
@@ -246,7 +241,7 @@ export default function SampleBoard({
     </div>
   )
   return (
-    <div ref={panel} className="demo">
+    <div ref={panel} className="demo" role="group" aria-label="Interactive sample lesson; annotations are temporary" data-lesson-stage={stage}>
       <aside>
         <div className="choices">
           {titles.map((v, i) => {
@@ -256,7 +251,7 @@ export default function SampleBoard({
                 key={v}
                 className={stage === i ? 'selected' : ''}
                 aria-pressed={stage === i}
-                onClick={() => go(i)}
+                onClick={() => go(i, true)}
               >
                 <Icon />
                 <span>{v}</span>
@@ -268,74 +263,79 @@ export default function SampleBoard({
         {children}
       </aside>
       <section className={'device ' + (full ? 'full' : '')}>
-        <div className="caption">
-          {stage === 2 ? 'Saved lesson' : 'Teacher’s board'}
-          <svg viewBox="0 0 40 35">
-            <path d="M1 2Q34 5 35 32M28 25L35 32L39 22" />
-          </svg>
-        </div>
-        <div className="monitor">
-          <div className="scene" onPointerDownCapture={pause}>
-            {stage === 2 ? notes : <BoardCanvas key={page} {...{ canvas, page, sheet, tool, commit }} />}
+        <div className="teacher-device">
+          <div className="teacher-caption">
+            <div className="caption">{stage === 2 ? 'Saved lesson' : 'Teacher’s board'}</div>
+            <button
+              className="play"
+              title={userPause ? 'Play demo' : 'Pause demo'}
+              aria-label={userPause ? 'Play demo' : 'Pause demo'}
+              onClick={() => {
+                if (reduced && manual === null) clock.current = 0
+                play(!userPause)
+              }}
+            >
+              {userPause ? <Play /> : <Pause />}
+            </button>
           </div>
-          {stage !== 2 && (
-            <>
-              <BoardSessionDock
-                materialsPicker={
-                  <button
-                    className="board-nav-button"
-                    aria-label="Materials"
-                    aria-pressed={!page}
-                    onClick={() => go(0, true)}
-                  >
-                    <FileText />
-                    <span>Materials</span>
-                  </button>
-                }
-                mode={page ? 'whiteboard' : 'resource'}
-                onWhiteboard={() => go(1, true)}
-                setDockTarget={mount}
-                presentationFocus={full}
-                enterPresentationFocus={() => {
-                  pause()
-                  expand(true)
-                }}
-                exitPresentationFocus={() => expand(false)}
-                saveIndicator={
-                  <small>
-                    <CheckCircle2 /> Saved
-                  </small>
-                }
-                canFinish
-                onFinish={finish}
-                finishLabel="Finish"
-              />
-              {dock &&
-                createPortal(
-                  Object.entries({ Pen, Highlighter, Eraser, Undo: Undo2, Redo: Redo2 }).map(([n, Icon]) => (
+          <div className="monitor">
+            <div className="scene" onPointerDownCapture={pause}>
+              {stage === 2 ? notes : <BoardCanvas key={page} {...{ canvas, page, sheet, tool, commit }} />}
+            </div>
+            {stage !== 2 && (
+              <>
+                <BoardSessionDock
+                  materialsPicker={
                     <button
-                      key={n}
-                      title={n}
-                      aria-label={n}
-                      disabled={(n === 'Undo' && !sheet.undo.length) || (n === 'Redo' && !sheet.redo.length)}
-                      aria-pressed={tool === n}
-                      onClick={() => choose(n)}
+                      className="board-nav-button"
+                      aria-label="Materials"
+                      aria-pressed={!page}
+                      onClick={() => go(0, true)}
                     >
-                      <Icon />
+                      <FileText />
+                      <span>Materials</span>
                     </button>
-                  )),
-                  dock,
-                )}
-            </>
-          )}
+                  }
+                  mode={page ? 'whiteboard' : 'resource'}
+                  onWhiteboard={() => go(1, true)}
+                  setDockTarget={mount}
+                  presentationFocus={full}
+                  enterPresentationFocus={() => {
+                    pause()
+                    expand(true)
+                  }}
+                  exitPresentationFocus={() => expand(false)}
+                  saveIndicator={
+                    <small>
+                      <FileText /> Sample
+                    </small>
+                  }
+                  canFinish
+                  onFinish={finish}
+                  finishLabel="Finish"
+                />
+                {dock &&
+                  createPortal(
+                    Object.entries({ Pen, Highlighter, Eraser, Undo: Undo2, Redo: Redo2 }).map(([n, Icon]) => (
+                      <button
+                        key={n}
+                        title={n}
+                        aria-label={n}
+                        disabled={(n === 'Undo' && !sheet.undo.length) || (n === 'Redo' && !sheet.redo.length)}
+                        aria-pressed={tool === n}
+                        onClick={() => choose(n)}
+                      >
+                        <Icon />
+                      </button>
+                    )),
+                    dock,
+                  )}
+              </>
+            )}
+          </div>
         </div>
         <div className="phone" aria-hidden="true">
-          <div className="caption">
-            Student’s notebook
-            <svg viewBox="0 0 40 35">
-              <path d="M39 2Q6 5 5 32M1 23L5 32L12 25" />
-            </svg>
-          </div>
+          <div className="caption">Student’s notebook</div>
           <div className="glass">
             <div className="status">
               10:24 <span>▴ ▮</span>
@@ -360,23 +360,18 @@ export default function SampleBoard({
                   </>
                 )}
                 <div className="saved">
-                  <Check /> {page ? 'Whiteboard' : 'Slides'} · Saved
+                  {stage === 2 ? <Check /> : <FileText />} {stage === 2 ? 'Sample notes saved' : 'Lesson preview'}
                 </div>
               </div>
             </div>
           </div>
         </div>
-        <button
-          className="play"
-          title={userPause ? 'Play demo' : 'Pause demo'}
-          aria-label={userPause ? 'Play demo' : 'Pause demo'}
-          onClick={() => {
-            if (reduced && manual === null) clock.current = 0
-            play(!userPause)
-          }}
-        >
-          {userPause ? <Play /> : <Pause />}
-        </button>
+        {stage === 2 && !reduced && (
+          <div className="lesson-handoff" aria-hidden="true">
+            <FileText /> <span>Lesson saved</span>
+          </div>
+        )}
+
       </section>
     </div>
   )

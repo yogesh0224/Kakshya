@@ -3162,7 +3162,7 @@ test('public landing pairs the teaching board with a local notebook and keeps ac
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 
   assert.match(page, /function LandingHeader\(/)
-  assert.match(demo, /Teach on <span>your own slides/)
+  assert.match(demo, /Teach once, <span>revisit anytime\./)
   assert.match(board, /timer\(/)
   assert.match(board, /loop\.stop\(\)/)
   assert.match(board, /manual \?\? reduced/)

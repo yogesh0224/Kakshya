@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Menu, ArrowRight, X } from 'lucide-react'
+import { Menu, ArrowRight, X, ChevronDown } from 'lucide-react'
 import BrandIcon from '../components/BrandIcon'
 import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import { getLearningClassIds, normalizeJoinCode } from '../lib/localMemberships'
@@ -23,6 +23,31 @@ function Brand() {
 function ClassCode() {
   const navigate = useNavigate()
   const [invalid, setInvalid] = useState(false)
+  const [open, setOpen] = useState(false)
+  const group = useRef(null)
+  const trigger = useRef(null)
+  const field = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    field.current?.focus()
+    function dismiss(event) {
+      if (!group.current?.contains(event.target)) setOpen(false)
+    }
+    function escape(event) {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
   function join(event) {
     event.preventDefault()
     const input = event.currentTarget.elements.code
@@ -33,24 +58,38 @@ function ClassCode() {
       input.focus()
       return
     }
+    setOpen(false)
     navigate('/join/' + code)
   }
   return (
-    <form onSubmit={join}>
-      <label htmlFor="code">Have a class code?</label>
-      <input
-        id="code"
-        name="code"
-        placeholder="Enter code"
-        required
-        aria-invalid={invalid}
-        onChange={() => setInvalid(false)}
-      />
-      <button>
-        Join class <ArrowRight />
+    <div className="join-control" ref={group}>
+      <button
+        className="join-trigger"
+        type="button"
+        ref={trigger}
+        aria-expanded={open}
+        aria-controls="landing-join-panel"
+        onClick={() => { setInvalid(false); setOpen((value) => !value) }}
+      >
+        Join class <ChevronDown size={15} aria-hidden="true" />
       </button>
-      {invalid && <span role="alert">Check the class code</span>}
-    </form>
+      {open && (
+        <form id="landing-join-panel" className="join-panel" onSubmit={join}>
+          <label htmlFor="code">Class code</label>
+          <input
+            id="code"
+            name="code"
+            ref={field}
+            placeholder="Enter code"
+            required
+            aria-invalid={invalid}
+            onChange={() => setInvalid(false)}
+          />
+          <button type="submit">Join <ArrowRight aria-hidden="true" /></button>
+          {invalid && <span role="alert">Check the class code</span>}
+        </form>
+      )}
+    </div>
   )
 }
 function SectionLinks({ selectStage }) {
@@ -111,6 +150,7 @@ function LandingHeader({ signedIn, onSelect }) {
         <SectionLinks selectStage={selectStage} />
       </nav>
       <div className="actions">
+        <ClassCode />
         {signedIn ? <Link to="/app">Workspace</Link> : <Link to="/auth/login">Sign in</Link>}
         <Link to="/board" className="dark">
           Open board
@@ -130,6 +170,7 @@ function LandingHeader({ signedIn, onSelect }) {
       {menuOpen && (
         <nav className="shown" id="landing-mobile-navigation" aria-label="Mobile navigation">
           <SectionLinks selectStage={selectStage} />
+          <Link to="/board" className="mobile-board-link">Open board</Link>
         </nav>
       )}
     </header>
@@ -168,7 +209,6 @@ export default function PublicLandingPage() {
           Skip to lesson
         </a>
         <LandingHeader signedIn={signedIn} onSelect={onSelect} />
-        <ClassCode />
       </div>
       <main id="main">
         <Suspense
@@ -176,7 +216,7 @@ export default function PublicLandingPage() {
             <div className="teaching-hero">
               <div className="hero-content">
                 <h1>
-                  Teach on <span>your own slides.</span>
+                  Teach once, <span>revisit anytime.</span>
                 </h1>
                 <div role="status" className="loading-board">
                   Loading sample lesson

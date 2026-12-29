@@ -859,3 +859,307 @@ body:has(.teaching-hero .full) {
 html[data-reduced-motion='true'] .teaching-hero * {
   transition: none;
 }
+
+
+/* One calm, aligned navigation row. The join form is an on-demand popover. */
+.teaching-hero { font-size: 16px; line-height: 1.45; }
+.teaching-hero header {
+  height: 64px;
+  padding-inline: max(3%, calc((100% - 1480px) / 2));
+  gap: 20px;
+  font-size: 14px;
+  border-bottom: 1px solid #e6e8ec;
+}
+.teaching-hero .brand {
+  font-size: 24px;
+  gap: 8px;
+  white-space: nowrap;
+}
+.teaching-hero .brand img { width: 39px; }
+.teaching-hero header nav,
+.teaching-hero header > .actions { gap: clamp(12px, 1.7vw, 26px); }
+.teaching-hero header nav > *,
+.teaching-hero header .actions > a,
+.teaching-hero .join-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.teaching-hero header nav > *:after { bottom: 3px; }
+.teaching-hero .dark { height: 44px; border-radius: 8px; padding-inline: 15px; }
+.teaching-hero .join-control { position: static; }
+.teaching-hero .join-trigger { gap: 5px; padding: 0 9px; }
+.teaching-hero .join-trigger[aria-expanded='true'] svg { transform: rotate(180deg); }
+.teaching-hero .join-panel {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  right: max(3%, calc((100% - 1480px) / 2));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: min(330px, 94vw);
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #dce2ee;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 12px 36px #17243f17;
+}
+.teaching-hero .join-panel label,
+.teaching-hero .join-panel [role='alert'] { grid-column: 1 / -1; }
+.teaching-hero .join-panel input { width: 100%; min-width: 0; height: 44px; font-size: 16px; }
+.teaching-hero .join-panel button { height: 44px; padding-inline: 12px; }
+.teaching-hero header nav .mobile-board-link { display: none; }
+
+/* Keep the full width for the composition; constrain the teacher's device
+   independently against the available vertical room. No page-wide scaling. */
+.teaching-hero .hero-content {
+  width: 94%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 20px 0 24px;
+}
+.teaching-hero .hero-content h1 {
+  margin: 0 0 20px;
+  font-size: clamp(44px, 6.5vw, 90px);
+  line-height: 1.04;
+  letter-spacing: -0.027em;
+  transform: none;
+  text-wrap: balance;
+}
+.teaching-hero .demo {
+  display: grid;
+  grid-template-columns: minmax(168px, 18%) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(18px, 2.4vw, 38px);
+}
+.teaching-hero aside { padding: 0; }
+.teaching-hero .choices button {
+  font-size: clamp(14px, 1.4vw, 20px);
+  letter-spacing: -0.025em;
+  height: 58px;
+  gap: 10px;
+  line-height: 1.25;
+}
+.teaching-hero .choices i { height: 2px; bottom: -1px; }
+.teaching-hero .start {
+  height: 46px;
+  margin: 20px 0 0;
+  padding-inline: 15px;
+  font-size: 15px;
+  border-radius: 8px;
+  letter-spacing: 0;
+}
+.teaching-hero .device:not(.full) {
+  display: grid;
+  grid-template-columns: minmax(0, 2.8fr) minmax(0, 1fr);
+  align-items: end;
+  padding: 0;
+  gap: clamp(14px, 1.8vw, 28px);
+}
+.teaching-hero .teacher-device {
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  align-content: start;
+  justify-items: stretch;
+  gap: 8px;
+}
+.teaching-hero .teacher-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+}
+.teaching-hero .device:not(.full) .caption {
+  position: static;
+  font-size: 14px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  white-space: normal;
+}
+.teaching-hero .device:not(.full) .play {
+  position: static;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+.teaching-hero .device:not(.full) .monitor {
+  width: 100%;
+  container-type: inline-size;
+  border: 9px solid #152035;
+  border-radius: 12px;
+}
+.teaching-hero .device:not(.full) .phone {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: 240px;
+  container-type: inline-size;
+  justify-self: center;
+  display: grid;
+  gap: 8px;
+}
+.teaching-hero .phone .glass {
+  border: 5px solid #101829;
+  border-radius: 14cqw;
+  aspect-ratio: .636;
+}
+.teaching-hero .phone .status {
+  padding: 8px 12px 4px;
+  font-size: 10px;
+}
+.teaching-hero .phone .bar {
+  font-size: clamp(10px, 5.5cqw, 13px);
+  padding: 7px 9px;
+}
+.teaching-hero .phone .bar svg,
+.teaching-hero .phone .saved svg { width: 13px; height: 13px; flex-shrink: 0; }
+.teaching-hero .phone .mobileSlide { padding: 14px 10px; font-size: clamp(9px, 5.2cqw, 12px); }
+.teaching-hero .phone .mobileSlide h3 { font-size: clamp(14px, 7.5cqw, 19px); }
+.teaching-hero .phone .mobileSlide > div { font-size: clamp(9px, 5cqw, 12px); }
+.teaching-hero .phone .saved { font-size: 10px; padding-top: 9px; margin-top: 10px; }
+.teaching-hero .device:not(.full) .board-session-dock {
+  height: 44px;
+  padding: 3px 5px;
+  gap: 2px;
+}
+.teaching-hero .device:not(.full) .board-session-dock button {
+  min-width: 30px;
+  height: 36px;
+  min-height: 36px;
+  padding-inline: 4px;
+  border-radius: 6px;
+}
+.teaching-hero .device:not(.full) .board-session-dock svg { width: 17px; height: 17px; }
+.teaching-hero .device:not(.full) .board-session-dock button span,
+.teaching-hero .device:not(.full) .board-save-status { display: none; }
+.teaching-hero .device:not(.full) .board-session-actions button:last-child { font-size: 12px; min-width: 44px; }
+.teaching-hero .device:not(.full) .notes {
+  height: calc(52.5cqw + 44px);
+  padding: 12px 4%;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 5px;
+  font-size: clamp(10px, 1.8cqw, 14px);
+}
+.teaching-hero .device:not(.full) .notes strong { font-size: clamp(13px, 2.5cqw, 21px); }
+.teaching-hero .device:not(.full) .notes h2 { font-size: clamp(19px, 3.8cqw, 32px); }
+.teaching-hero .device:not(.full) .sheet {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  min-height: 0;
+  aspect-ratio: 800/420;
+  overflow: hidden;
+}
+.teaching-hero .device:not(.full) .sheet svg { width: 100%; height: 100%; }
+.teaching-hero .device.full .teacher-device { width: min(100vw, 155dvh); }
+.teaching-hero .device.full .teacher-caption { display: none; }
+.teaching-hero .device.full .monitor { width: 100%; }
+@media (min-width: 821px) {
+  .teaching-hero .hero-content h1 {
+    font-size: clamp(40px, min(6.5vw, 9.3svh), 90px);
+  }
+  .teaching-hero .device:not(.full) .teacher-device {
+    max-width: max(380px, calc((100svh - 245px) * 1.9));
+    justify-self: end;
+  }
+  .teaching-hero .device:not(.full) .phone {
+    max-width: min(240px, max(138px, calc((100svh - 168px) * .59)));
+  }
+}
+@media (min-width: 821px) and (max-height: 690px) {
+  .teaching-hero .hero-content { padding: 11px 0 15px; }
+  .teaching-hero .hero-content h1 { margin-bottom: 10px; }
+  .teaching-hero .choices button { height: 48px; font-size: 14px; }
+  .teaching-hero .start { margin-top: 14px; }
+}
+
+/* The sample note travels between the two stable, non-overlapping devices. */
+.teaching-hero .lesson-handoff {
+  position: absolute;
+  z-index: 2;
+  left: 61%;
+  top: 46%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #b8c9ef;
+  border-radius: 9px;
+  background: #f3f7ff;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 25px #11284a1a;
+  animation: lesson-handoff 1050ms cubic-bezier(.22,.8,.2,1) both;
+}
+.teaching-hero .lesson-handoff svg { width: 17px; height: 17px; }
+@keyframes lesson-handoff {
+  0% { opacity: 0; transform: translateX(-12cqw) scale(.9); }
+  15% { opacity: 1; }
+  70% { opacity: 1; transform: translateX(10cqw) scale(.92); }
+  100% { opacity: 0; transform: translateX(15cqw) scale(.78); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .teaching-hero .demo[data-lesson-stage='2'] .saved {
+    animation: lesson-saved-confirm 250ms 780ms both;
+  }
+  @keyframes lesson-saved-confirm {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .teaching-hero .lesson-handoff { display: none; }
+}
+html[data-reduced-motion='true'] .teaching-hero .lesson-handoff { display: none; }
+html[data-reduced-motion='true'] .teaching-hero .demo[data-lesson-stage='2'] .saved { animation: none; }
+@media (max-width: 820px) {
+  .teaching-hero header { padding-inline: 4%; gap: 10px; }
+  .teaching-hero .brand { font-size: 21px; }
+  .teaching-hero .brand img { width: 35px; }
+  .teaching-hero header > .actions { gap: 8px; }
+  .teaching-hero .menu { width: 44px; height: 44px; justify-content: center; }
+  .teaching-hero header nav.shown { flex-wrap: wrap; gap: 8px 20px; }
+  .teaching-hero .hero-content { padding-top: 20px; }
+  .teaching-hero .hero-content h1 { font-size: clamp(42px, 9vw, 65px); margin-bottom: 18px; }
+  .teaching-hero .demo { display: flex; flex-direction: column; gap: 16px; }
+  .teaching-hero .choices button { font-size: clamp(12px, 2vw, 16px); height: 48px; gap: 6px; }
+  .teaching-hero .start { order: 1; align-self: center; margin: 0; }
+  .teaching-hero .device:not(.full) { width: 100%; gap: 14px; }
+  .teaching-hero .device:not(.full) .play { width: 44px; height: 44px; }
+}
+@media (max-width: 540px) {
+  .teaching-hero header { padding-inline: 3%; gap: 6px; }
+  .teaching-hero header > .actions { gap: 4px; }
+  .teaching-hero .brand { font-size: 18px; gap: 5px; }
+  .teaching-hero .brand img { width: 30px; }
+  .teaching-hero .join-trigger { font-size: 12px; padding: 0 5px; }
+  .teaching-hero .join-trigger svg { display: none; }
+  .teaching-hero header .actions > .dark { display: none; }
+  .teaching-hero header nav.shown .mobile-board-link { display: inline-flex; }
+  .teaching-hero .device:not(.full) { grid-template-columns: 1fr; }
+  .teaching-hero .device:not(.full) .monitor { border-width: 6px; }
+  .teaching-hero .device:not(.full) .phone { max-width: 220px; }
+  .teaching-hero .device:not(.full) .board-session-dock,
+  .teaching-hero .full .board-session-dock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'navigation actions' 'drawing drawing';
+    height: 96px;
+    padding: 3px;
+  }
+  .teaching-hero .board-session-navigation { grid-area: navigation; }
+  .teaching-hero .board-session-actions { grid-area: actions; justify-content: end; }
+  .teaching-hero .board-drawing-controls { grid-area: drawing; justify-content: center; }
+  .teaching-hero .device:not(.full) .board-session-dock button,
+  .teaching-hero .full .board-session-dock button { min-width: 44px; height: 44px; min-height: 44px; }
+  .teaching-hero .device:not(.full) .notes { height: calc(52.5cqw + 96px); }
+  .teaching-hero .lesson-handoff { display: none; }
+}

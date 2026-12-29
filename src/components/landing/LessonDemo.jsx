@@ -111,7 +111,7 @@ export default function LessonDemo({ selection, children, studentHref, studentLa
       <div className="teaching-hero">
         <div className="hero-content" id="lesson">
           <h1>
-            Teach on <span>your own slides.</span>
+            Teach once, <span>revisit anytime.</span>
           </h1>
           <SampleBoard {...{ sheets, setSheets, canvas, reduced, selection }} reading={Boolean(active)}>
             {children}
