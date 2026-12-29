@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .google_oauth import GoogleStatusView, GoogleStartView, GoogleCallbackView
+
 from .views import (
     ChangePasswordView,
     EmailVerificationConfirmView,
@@ -16,6 +18,9 @@ from .views import (
 
 
 urlpatterns = [
+    path("google/status/", GoogleStatusView.as_view(), name="auth-google-status"),
+    path("google/start/", GoogleStartView.as_view(), name="auth-google-start"),
+    path("google/callback/", GoogleCallbackView.as_view(), name="auth-google-callback"),
     path("csrf/", CsrfView.as_view(), name="auth-csrf"),
     path("register/", RegisterView.as_view(), name="auth-register"),
     path("login/", LoginView.as_view(), name="auth-login"),

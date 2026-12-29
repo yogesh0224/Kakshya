@@ -125,3 +125,11 @@ class GoogleIdentity(models.Model):
     subject = models.CharField(max_length=255, unique=True, editable=False)
     credential_fence = models.CharField(max_length=64, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+
+class GoogleOAuthChallenge(models.Model):
+    """A short-lived, atomically consumed challenge shared across workers."""
+
+    state_digest = models.CharField(max_length=64, primary_key=True, editable=False)
+    expires_at = models.DateTimeField(db_index=True)

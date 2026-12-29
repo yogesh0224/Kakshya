@@ -10,6 +10,9 @@ from django.http import JsonResponse
 # After expiry, these public endpoints must still work so a teacher can
 # get a fresh CSRF token and sign in again without an extra failed attempt.
 SESSION_RECOVERY_PATHS = {
+    "/api/auth/google/status/",
+    "/api/auth/google/start/",
+    "/api/auth/google/callback/",
     "/api/auth/csrf/",
     "/api/auth/login/",
     "/api/auth/logout/",

@@ -389,11 +389,19 @@ KAKSHYA_EDGE_SECRET = os.environ.get("KAKSHYA_EDGE_SECRET", "")
 if KAKSHYA_EDGE_SECRET and not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", KAKSHYA_EDGE_SECRET):
     raise ImproperlyConfigured("KAKSHYA_EDGE_SECRET must be a random URL-safe 32-128 character secret.")
 
+# Google login is opt-in. Credentials belong only in backend environment variables.
+KAKSHYA_GOOGLE_AUTH_ENABLED = os.environ.get("KAKSHYA_GOOGLE_AUTH_ENABLED", "0") == "1"
+KAKSHYA_GOOGLE_CLIENT_ID = os.environ.get("KAKSHYA_GOOGLE_CLIENT_ID", "").strip()
+KAKSHYA_GOOGLE_CLIENT_SECRET = os.environ.get("KAKSHYA_GOOGLE_CLIENT_SECRET", "").strip()
+KAKSHYA_GOOGLE_REDIRECT_URI = os.environ.get("KAKSHYA_GOOGLE_REDIRECT_URI", "").strip()
+
 REST_FRAMEWORK = {
     # Never trust an arbitrary X-Forwarded-For chain. TrustedEdgeIdentityMiddleware
     # resolves the authenticated edge identity before DRF and board limits run.
     "NUM_PROXIES": 0,
     "DEFAULT_THROTTLE_RATES": {
+        "auth_google_start": os.environ.get("KAKSHYA_GOOGLE_START_RATE", "15/min"),
+        "auth_google_callback": os.environ.get("KAKSHYA_GOOGLE_CALLBACK_RATE", "20/min"),
         "auth_login": os.environ.get("KAKSHYA_AUTH_LOGIN_RATE", "60/min"),
         "auth_email_verification_resend": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_RATE", "5/hour"),
         "auth_email_verification_confirm": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_CONFIRM_RATE", "20/hour"),
