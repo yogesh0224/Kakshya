@@ -1,0 +1,293 @@
+@font-face {
+  font-family: BarlowHero;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./barlow-hero.woff') format('woff');
+}
+.sign-in {
+  --ink: #0b142d;
+  --blue: #0649ef;
+  --muted: #485872;
+  --line: #d0d7e3;
+  background: #faf9f6;
+  color: var(--ink);
+  font:
+    600 16px/1.5 Manrope,
+    sans-serif;
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+}
+.sign-in header a > span > span {
+  font: inherit;
+  letter-spacing: inherit;
+}
+.sign-in header {
+  background: white;
+}
+.sign-in .wrap,
+.sign-in .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sign-in .wrap {
+  width: min(92%, 1310px);
+  margin: auto;
+  height: 74px;
+}
+.sign-in header a > span {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font: 800 29px Manrope;
+  letter-spacing: -0.065em;
+}
+.sign-in button,
+.sign-in input {
+  font: inherit;
+  color: inherit;
+}
+.sign-in button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.sign-in button:disabled {
+  cursor: default;
+}
+.sign-in a,
+.sign-in button {
+  color: var(--blue);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  text-decoration: none;
+  font-weight: 700;
+  transition:
+    color 0.18s,
+    background 0.18s,
+    transform 0.16s;
+}
+.sign-in header a,
+.sign-in header button {
+  color: var(--ink);
+}
+.sign-in svg {
+  width: 19px;
+  height: 19px;
+  transition: transform 0.22s;
+}
+.sign-in .boards {
+  position: relative;
+  z-index: 2;
+}
+.sign-in .trigger {
+  background: var(--ink);
+  color: white;
+  font-size: 14px;
+  border-radius: 8px;
+  height: 44px;
+  padding: 0 16px;
+}
+.sign-in .trigger:hover,
+.sign-in .trigger[aria-expanded='true'] {
+  background: #233251;
+}
+.sign-in .trigger svg:last-child {
+  width: 16px;
+}
+.sign-in .trigger[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.sign-in nav {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  padding: 5px;
+  background: white;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  width: 214px;
+  box-shadow: 0 8px 24px #1823380d;
+}
+.sign-in nav a {
+  width: 100%;
+  height: 46px;
+  border-radius: 6px;
+  font-size: 14px;
+  padding: 0 12px;
+  gap: 12px;
+}
+.sign-in nav a:hover,
+.sign-in nav a:focus-visible,
+.sign-in .pass button:hover {
+  background: #eef4ff;
+  color: var(--blue);
+}
+.sign-in main {
+  width: min(88%, 422px);
+  margin: auto;
+  padding: 42px 0 65px;
+}
+.sign-in h1 {
+  font:
+    700 clamp(38px, 10.7vw, 62px)/1.04 BarlowHero,
+    sans-serif;
+  letter-spacing: -0.022em;
+  text-align: center;
+  margin-bottom: 14px;
+  outline: none;
+}
+.sign-in h1 span {
+  color: var(--blue);
+}
+.sign-in form {
+  display: grid;
+  gap: 21px;
+}
+.sign-in label {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sign-in .row a {
+  font-size: 14px;
+}
+.sign-in input {
+  background: white;
+  border: 1px solid #afbdd1;
+  width: 100%;
+  padding: 0 14px;
+  height: 50px;
+  border-radius: 8px;
+  margin-top: 8px;
+  transition:
+    box-shadow 0.18s,
+    border-color 0.18s;
+}
+.sign-in input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #0649ef22;
+}
+.sign-in .pass {
+  position: relative;
+}
+.sign-in .pass input {
+  padding-right: 54px;
+}
+.sign-in .pass button {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 42px;
+  height: 42px;
+  justify-content: center;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.sign-in .primary {
+  width: 100%;
+  height: 50px;
+  justify-content: center;
+  gap: 12px;
+  background: var(--blue);
+  border-radius: 8px;
+  color: white;
+  position: relative;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.sign-in .primary:hover {
+  background: #003ac7;
+}
+.sign-in .primary:hover svg {
+  transform: translateX(4px);
+}
+.sign-in button:active:enabled {
+  transform: scale(0.985);
+}
+.sign-in .primary i {
+  transform-origin: left;
+  height: 3px;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  background: #90ccff;
+}
+.sign-in p {
+  text-align: center;
+  font-size: 15px;
+  color: var(--muted);
+}
+.sign-in form a:hover,
+.sign-in footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sign-in [role='alert'] {
+  font-size: 14px;
+  color: #a22b1d;
+  margin-bottom: -8px;
+}
+.sign-in footer .wrap {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.sign-in button:focus-visible,
+.sign-in a:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+@media (max-width: 550px) {
+  .sign-in .wrap {
+    height: 62px;
+  }
+  .sign-in header a > span {
+    font-size: 21px;
+    gap: 6px;
+  }
+  .sign-in header img {
+    width: 37px;
+    height: auto;
+  }
+  .sign-in .trigger {
+    height: 40px;
+    font-size: 13px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .sign-in footer .wrap {
+    font-size: 12px;
+    gap: 10px;
+  }
+  .sign-in main {
+    padding: 32px 0 45px;
+  }
+  .sign-in form {
+    gap: 19px;
+  }
+  .sign-in h1 {
+    margin-bottom: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sign-in * {
+    transition: none !important;
+  }
+}
+
+.sign-in form button:has(svg[viewBox="0 0 48 48"]) {
+  border: 1px solid #747775;
+  color: #1f1f1f;
+  background: #fff;
+  min-height: 48px;
+  justify-content: center;
+  width: 100%;
+  border-radius: 10px;
+}
+.sign-in form button:has(svg[viewBox="0 0 48 48"]):hover:enabled { background: #f8f9fa; }
+.sign-in button:disabled { opacity: .6; }

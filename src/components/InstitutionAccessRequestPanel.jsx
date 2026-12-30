@@ -1,97 +1,56 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import {
-  ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown,
-  Clock3, Loader2, RefreshCw, ShieldCheck,
-} from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Building2, Check, Minus, Plus, Loader2, RefreshCw } from 'lucide-react'
 import { listMyInstitutionAccessRequests, requestInstitutionAccess } from '../lib/institutionApi'
 import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { InstitutionIntentChooser, JoinInstitutionGuide } from './InstitutionEntryChoice'
-import { getInstitutionApplicantState, normalizeContactPhone, validateInstitutionDraft } from '../lib/institutionOnboardingFlow'
+import {
+  getInstitutionApplicantState,
+  normalizeContactPhone,
+  validateInstitutionDraft,
+} from '../lib/institutionOnboardingFlow'
 
-const inputClass = 'focus-ring mt-2 block min-h-12 w-full rounded-xl border border-[#C6D3E5] bg-white px-4 text-[15px] font-medium text-ink placeholder:font-normal placeholder:text-[#64748B] transition-[border-color,box-shadow] duration-150 focus:border-brand'
-const labelClass = 'block text-[14px] font-semibold text-ink'
-const helpClass = 'mt-1.5 text-[13px] leading-5 text-[#475569]'
-const primaryClass = 'focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
-const secondaryClass = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
+import { select } from 'd3-selection'
+import 'd3-transition'
+import { easeCubicOut } from 'd3-ease'
+import { useReducedMotion } from './landing/lessonMotion'
+import '../styles/InstitutionRequest.css'
+
+const primaryClass =
+  'focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
+const secondaryClass =
+  'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
 
 function requestDate(value) {
   if (!value) return ''
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, {
-    year: 'numeric', month: 'short', day: 'numeric',
-  })
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      })
 }
 
-function ApplicationProgress({ step }) {
+function ApplicationProgress({ step, onEdit, busy }) {
+  const active = ['details', 'review', 'status'].indexOf(step)
   return (
-    <nav aria-label="Application progress" className="border-b border-line px-5 py-4 sm:px-8">
-      <div role="list" className="flex items-center gap-3 sm:gap-5">
-        <div role="listitem" className="flex min-w-0 flex-1 items-center gap-2.5" aria-current={step === 'details' ? 'step' : undefined}>
-          <span className={'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ' +
-            (step === 'review' ? 'bg-brand text-white' : 'bg-brand-soft text-brand')}>
-            {step === 'review' ? <Check size={16} aria-hidden="true"/> : '1'}
-          </span>
-          <span className={'truncate text-[14px] font-semibold ' + (step === 'details' ? 'text-ink' : 'text-muted')}>
-            School details
-          </span>
-        </div>
-        <span className="h-px w-5 shrink-0 bg-line sm:w-12" aria-hidden="true"/>
-        <div role="listitem" className="flex min-w-0 flex-1 items-center gap-2.5" aria-current={step === 'review' ? 'step' : undefined}>
-          <span className={'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ' +
-            (step === 'review' ? 'bg-brand text-white' : 'bg-subtle text-muted')}>2</span>
-          <span className={'truncate text-[14px] font-semibold ' + (step === 'review' ? 'text-ink' : 'text-muted')}>
-            Review & send
-          </span>
-        </div>
-      </div>
-    </nav>
-  )
-}
-
-function RequestStatus({ record, onRefresh, onApproved, working }) {
-  const approved = record.status === 'approved'
-  return (
-    <div className="institution-step-enter px-5 py-7 sm:px-8 sm:py-9">
-      <span className={'flex h-12 w-12 items-center justify-center rounded-2xl ' +
-        (approved ? 'bg-success-soft text-success-strong' : 'bg-brand-soft text-brand')}>
-        {approved ? <CheckCircle2 size={24}/> : <Clock3 size={24}/>}
-      </span>
-      <p className="mt-5 text-[13px] font-semibold uppercase tracking-[0.1em] text-[#475569]">
-        {approved ? 'Approved' : 'Awaiting review'}
-      </p>
-      <h2 className="mt-1 text-[22px] font-semibold tracking-tight text-ink">
-        {approved ? 'Your school application is approved' : 'Your application is with our team'}
-      </h2>
-      <p className="mt-2 text-[15px] leading-6 text-[#475569]">
-        {approved
-          ? 'Your institution has been approved. Open your workspace to set up classes, assign teachers and connect your first classroom board.'
-          : 'We received your request. Access will only be enabled after the review is complete.'}
-      </p>
-      <div className="mt-6 rounded-xl border border-line bg-subtle px-4 py-3.5">
-        <p className="text-[14px] font-semibold text-ink">{record.institution_name}</p>
-        <p className="mt-1 text-[13px] text-[#475569]">
-          {record.requested_teacher_seats} estimated teacher seats
-          {requestDate(record.created_at) ? ' · Submitted ' + requestDate(record.created_at) : ''}
-          {record.contact_phone ? ' · Phone ' + record.contact_phone : ''}
-        </p>
-      </div>
-      {approved ? (
-        <button type="button" onClick={() => onApproved?.()} className={primaryClass + ' mt-6'}>
-          Open school workspace <ArrowRight size={17}/>
+    <nav aria-label="Application progress">
+      {['Details', 'Review', 'Status'].map((label, index) => (
+        <button
+          type="button"
+          key={label}
+          aria-current={active === index ? 'step' : undefined}
+          disabled={busy || index !== 0 || step !== 'review'}
+          onClick={onEdit}
+        >
+          {index < active ? <Check /> : '0' + (index + 1)} <b>{label}</b>
         </button>
-      ) : (
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <button type="button" onClick={onRefresh} disabled={working} className={secondaryClass}>
-            <RefreshCw size={16}/> Check status
-          </button>
-          <Link className="focus-ring text-[13px] font-semibold text-brand hover:underline" to="/support">
-            Need to correct your request?
-          </Link>
-        </div>
-      )}
-    </div>
+      ))}
+      <i className="ink" />
+    </nav>
   )
 }
 
@@ -104,7 +63,9 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const [phone, setPhone] = useState('')
   const [seats, setSeats] = useState('')
   const [message, setMessage] = useState('')
+  const direct = useLocation().state?.requestAccess === true
   const [step, setStep] = useState('start')
+  const [noteOpen, setNoteOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [statusError, setStatusError] = useState('')
@@ -121,11 +82,15 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const seatsInputRef = useRef(null)
   const returnFocusRef = useRef(false)
 
-  useEffect(() => subscribeToAuthChanges(() => {
-    const session = getAuthSession()
-    setAccountId(session?.userId || '')
-    setEmailVerified(session?.emailVerified)
-  }), [])
+  useEffect(
+    () =>
+      subscribeToAuthChanges(() => {
+        const session = getAuthSession()
+        setAccountId(session?.userId || '')
+        setEmailVerified(session?.emailVerified)
+      }),
+    [],
+  )
 
   useEffect(() => {
     if (step === 'review') {
@@ -157,9 +122,12 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       setStatusError(result.error || 'Your application status could not be checked.')
       return
     }
-    if (!Array.isArray(result.data?.results) ||
-        !result.data.results.every((item) => item && typeof item === 'object' &&
-          ['pending', 'approved', 'declined'].includes(item.status))) {
+    if (
+      !Array.isArray(result.data?.results) ||
+      !result.data.results.every(
+        (item) => item && typeof item === 'object' && ['pending', 'approved', 'declined'].includes(item.status),
+      )
+    ) {
       setHistory([])
       setStatusError('The application status response was incomplete. Please retry.')
       return
@@ -191,7 +159,9 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     setPhone('')
     setSeats('')
     setMessage('')
-    setStep('start')
+    setStep(direct ? 'details' : 'start')
+    setNoteOpen(false)
+    returnFocusRef.current = false
     setSubmitError('')
     setFormErrors({})
     setStatusError('')
@@ -200,14 +170,15 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     setLoading(Boolean(accountId))
     if (accountId) {
       listMyInstitutionAccessRequests().then((result) => {
-        if (!active || sequence !== sequenceRef.current ||
-            getAuthSession()?.userId !== accountId) return
+        if (!active || sequence !== sequenceRef.current || getAuthSession()?.userId !== accountId) return
         applyStatus(result)
         setLoading(false)
       })
     }
-    return () => { active = false }
-  }, [accountId])
+    return () => {
+      active = false
+    }
+  }, [accountId, direct])
 
   function showReview(event) {
     event.preventDefault()
@@ -239,9 +210,17 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       editDetails()
       return
     }
-    if (busy || submissionInFlightRef.current || loading || statusError ||
-        emailVerified === false || step !== 'review' ||
-        !userId || getAuthSession()?.userId !== userId) return
+    if (
+      busy ||
+      submissionInFlightRef.current ||
+      loading ||
+      statusError ||
+      emailVerified === false ||
+      step !== 'review' ||
+      !userId ||
+      getAuthSession()?.userId !== userId
+    )
+      return
     // React state updates do not guard two clicks in the same event frame.
     submissionInFlightRef.current = true
     const sequence = ++sequenceRef.current
@@ -259,8 +238,11 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       setSubmitError(result.error || 'The request could not be submitted. Try again.')
       return
     }
-    if (!result.data || typeof result.data.id !== 'string' ||
-        !['pending', 'approved'].includes(result.data.status)) {
+    if (
+      !result.data ||
+      typeof result.data.id !== 'string' ||
+      !['pending', 'approved'].includes(result.data.status)
+    ) {
       // A successful write with malformed output must never fabricate a
       // confirmation. Recheck Django rather than submitting again.
       await refresh()
@@ -275,16 +257,406 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const state = getInstitutionApplicantState({ loading, error: statusError, history })
   const showForm = !loading && !statusError && Boolean(accountId) && state === 'applying'
 
+  const record = pending || (latest?.status === 'approved' ? latest : null)
+  const applying = showForm && (step === 'details' || step === 'review')
+  const stage = loading || statusError || !accountId ? null : record ? 'status' : applying ? step : null
+  const root = useRef(null)
+  const reduced = useReducedMotion()
+
+  const noteRef = useRef(null)
+  const statusHeading = useRef(null)
+  const previous = useRef(null)
+
+  useLayoutEffect(() => {
+    const forward = previous.current !== 'review' || stage !== 'details'
+    previous.current = stage
+    if (!stage) return
+    const panel = select(root.current)
+    const rows = panel.selectAll('.enter')
+    const line = panel.select('.ink')
+    const tick = panel.select('.tick')
+    const offset = { details: '0%', review: '33.333%', status: '66.667%' }[stage]
+    if (stage === 'status') statusHeading.current?.focus({ preventScroll: true })
+    if (reduced) {
+      rows.style('opacity', null).style('transform', null)
+      line.style('left', offset)
+      tick.attr('stroke-dashoffset', 0)
+      return
+    }
+    rows
+      .style('opacity', 0)
+      .style('transform', forward ? 'translateY(9px)' : 'translateY(-6px)')
+      .transition()
+      .delay((_, i) => 35 * i)
+      .duration(310)
+      .ease(easeCubicOut)
+      .style('opacity', 1)
+      .style('transform', 'translateY(0px)')
+    line.transition().duration(430).ease(easeCubicOut).style('left', offset)
+    tick.attr('stroke-dashoffset', 1).transition().delay(150).duration(440).attr('stroke-dashoffset', 0)
+    return () => {
+      rows.interrupt()
+      line.interrupt()
+      tick.interrupt()
+    }
+  }, [stage, reduced])
+
+  useLayoutEffect(() => {
+    const node = noteRef.current
+    if (!node || reduced) return
+    const box = select(node)
+    box
+      .style('height', '0px')
+      .transition()
+      .duration(240)
+      .ease(easeCubicOut)
+      .style('height', node.scrollHeight + 'px')
+      .on('end', () => box.style('height', null))
+    return () => box.interrupt().style('height', null)
+  }, [noteOpen, stage, reduced])
+
+  if (stage)
+    return (
+      <section ref={root} className="institution-request" aria-labelledby="request-institution-access-heading">
+        <div className="intro">
+          <h1 id="request-institution-access-heading">
+            Request
+            <br />
+            <span>institution access</span>
+          </h1>
+          <ApplicationProgress step={stage} onEdit={editDetails} busy={busy} />
+        </div>
+        <div className="sheet" key={stage}>
+          {record ? (
+            <>
+              <div className="title enter">
+                <h2 tabIndex={-1} ref={statusHeading}>
+                  {pending ? 'Awaiting review' : 'Access approved'}
+                </h2>
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                  <path
+                    className="tick"
+                    pathLength="1"
+                    strokeDasharray="1"
+                    d="M5 16L12 23L27 8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+              <p className="enter status">
+                <strong>{record.institution_name}</strong>
+                {pending ? ' is waiting for verification.' : ' is ready for setup.'}
+              </p>
+              <dl className="receipt">
+                <div className="enter">
+                  <dt>Submitted</dt>
+                  <dd>{requestDate(record.created_at) || '—'}</dd>
+                </div>
+                {record.contact_email && (
+                  <div className="enter">
+                    <dt>Contact email</dt>
+                    <dd>{record.contact_email}</dd>
+                  </div>
+                )}
+                {record.contact_phone && (
+                  <div className="enter">
+                    <dt>Contact phone</dt>
+                    <dd>{record.contact_phone}</dd>
+                  </div>
+                )}
+                <div className="enter">
+                  <dt>Teachers</dt>
+                  <dd>{record.requested_teacher_seats}</dd>
+                </div>
+                {record.message && (
+                  <div className="enter">
+                    <dt>Note</dt>
+                    <dd>{record.message}</dd>
+                  </div>
+                )}
+              </dl>
+              <div className="actions enter">
+                <Link className="link" to="/support">
+                  Contact support
+                </Link>
+                {pending ? (
+                  <button type="button" className="primary" onClick={refresh}>
+                    <RefreshCw /> Check status
+                  </button>
+                ) : (
+                  <button type="button" className="primary" onClick={onApproved}>
+                    Open workspace <ArrowRight />
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="title enter">
+                <h2 ref={reviewHeadingRef} tabIndex={-1}>
+                  {stage === 'details' ? 'Institution details' : 'Review request'}
+                </h2>
+                {stage === 'details' && (
+                  <button type="button" className="link" onClick={backToOptions}>
+                    <ArrowLeft />
+                    Options
+                  </button>
+                )}
+              </div>
+              {emailVerified === false && (
+                <p role="status" className="warning">
+                  <Link className="link" to="/settings/profile">
+                    Verify your account email in Settings
+                  </Link>{' '}
+                  before submitting.
+                </p>
+              )}
+              {stage === 'details' ? (
+                <form onSubmit={showReview} noValidate>
+                  {latest?.status === 'declined' && (
+                    <p role="status">
+                      Your last request was declined. Update the details to apply again or{' '}
+                      <Link className="link" to="/support">
+                        contact support
+                      </Link>
+                      .
+                    </p>
+                  )}
+                  <div className="enter">
+                    <label htmlFor="institution-request-name">Institution name</label>
+                    <input
+                      ref={firstInputRef}
+                      id="institution-request-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={180}
+                      autoComplete="organization"
+                      placeholder="Everest Academy"
+                      value={name}
+                      aria-invalid={Boolean(formErrors.name)}
+                      aria-describedby={formErrors.name ? 'school-name-error' : undefined}
+                      onChange={(event) => {
+                        setName(event.target.value)
+                        setFormErrors((old) => ({ ...old, name: '' }))
+                      }}
+                    />
+                    {formErrors.name ? (
+                      <p role="alert" id="school-name-error" className="mt-1 text-[12px] text-danger">
+                        {formErrors.name}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="enter">
+                    <label htmlFor="institution-request-email">Contact email</label>
+                    <input
+                      ref={emailInputRef}
+                      id="institution-request-email"
+                      type="email"
+                      required
+                      maxLength={254}
+                      autoComplete="off"
+                      placeholder="office@school.edu.np"
+                      value={email}
+                      aria-invalid={Boolean(formErrors.email)}
+                      aria-describedby={
+                        formErrors.email ? 'school-email-help school-email-error' : 'school-email-help'
+                      }
+                      onChange={(event) => {
+                        setEmail(event.target.value)
+                        setFormErrors((old) => ({ ...old, email: '' }))
+                      }}
+                    />
+                    <p id="school-email-help" className="sr-only">
+                      An address where your school can receive messages. It can differ from your Kakshya login
+                      email.
+                    </p>
+                    {formErrors.email ? (
+                      <p role="alert" id="school-email-error" className="mt-1 text-[13px] text-danger">
+                        {formErrors.email}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="pair enter">
+                    <div className="min-w-0">
+                      <label htmlFor="institution-request-phone">Phone number</label>
+                      <input
+                        ref={phoneInputRef}
+                        id="institution-request-phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        maxLength={40}
+                        required
+                        placeholder="+977 9812345678"
+                        value={phone}
+                        aria-invalid={Boolean(formErrors.phone)}
+                        aria-describedby={
+                          formErrors.phone ? 'school-phone-help school-phone-error' : 'school-phone-help'
+                        }
+                        onChange={(event) => {
+                          setPhone(event.target.value)
+                          setFormErrors((old) => ({ ...old, phone: '' }))
+                        }}
+                      />
+                      <p id="school-phone-help" className="sr-only">
+                        Include country code (+977 for Nepal). Our review team can call you about this application.
+                      </p>
+                      {formErrors.phone ? (
+                        <p role="alert" id="school-phone-error" className="mt-1 text-[13px] text-danger">
+                          {formErrors.phone}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="institution-request-teachers">Teachers</label>
+                      <input
+                        ref={seatsInputRef}
+                        id="institution-request-teachers"
+                        type="number"
+                        inputMode="numeric"
+                        min="1"
+                        max="500"
+                        step="1"
+                        required
+                        placeholder="12"
+                        value={seats}
+                        aria-invalid={Boolean(formErrors.seats)}
+                        aria-describedby={formErrors.seats ? 'teacher-help teacher-error' : 'teacher-help'}
+                        onChange={(event) => {
+                          setSeats(event.target.value)
+                          setFormErrors((old) => ({ ...old, seats: '' }))
+                        }}
+                      />
+                      <p id="teacher-help" className="sr-only">
+                        Estimate only (1–500).
+                      </p>
+                      {formErrors.seats ? (
+                        <p role="alert" id="teacher-error" className="mt-1 text-[13px] text-danger">
+                          {formErrors.seats}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="enter">
+                    <button
+                      type="button"
+                      className="link more"
+                      aria-expanded={noteOpen}
+                      onClick={() => setNoteOpen(!noteOpen)}
+                    >
+                      {noteOpen ? <Minus /> : <Plus />}
+                      {noteOpen
+                        ? 'Hide website or note'
+                        : message
+                          ? 'Show website or note'
+                          : 'Add website or note'}
+                    </button>
+                    {noteOpen && (
+                      <div className="note" ref={noteRef}>
+                        <label htmlFor="institution-request-note">Website or note</label>
+                        <textarea
+                          id="institution-request-note"
+                          maxLength={1000}
+                          value={message}
+                          onChange={(event) => setMessage(event.target.value)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="actions enter">
+                    <span>No payment required</span>
+                    <button type="submit" className="primary">
+                      Review details <ArrowRight />
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="review">
+                  <dl className="receipt">
+                    <div className="enter">
+                      <dt>Institution name</dt>
+                      <dd>{name.trim()}</dd>
+                    </div>
+                    <div className="enter">
+                      <dt>Contact email</dt>
+                      <dd>{email.trim()}</dd>
+                    </div>
+                    <div className="enter">
+                      <dt>Contact phone</dt>
+                      <dd>{normalizeContactPhone(phone)}</dd>
+                    </div>
+                    <div className="enter">
+                      <dt>Teachers</dt>
+                      <dd>{Number(seats)}</dd>
+                    </div>
+                    {message.trim() && (
+                      <div className="enter">
+                        <dt>Website or note</dt>
+                        <dd>{message.trim()}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <p className="enter">
+                    Kakshya checks your authority to represent this institution. No payment is taken.
+                  </p>
+                  {submitError && (
+                    <p role="alert">
+                      {submitError}{' '}
+                      {submitError.toLowerCase().includes('verify') && (
+                        <Link className="link" to="/settings/profile">
+                          Verify your account email in Settings
+                        </Link>
+                      )}
+                    </p>
+                  )}
+                  <div className="actions enter">
+                    <button type="button" className="link" disabled={busy} onClick={editDetails}>
+                      <ArrowLeft />
+                      Edit details
+                    </button>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy || emailVerified === false}
+                      onClick={submit}
+                    >
+                      {busy ? (
+                        <>
+                          <Loader2 className="motion-safe:animate-spin" />
+                          Sending…
+                        </>
+                      ) : (
+                        <>
+                          Send request <ArrowRight />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+    )
+
   return (
     <section aria-labelledby="request-institution-access-heading" className="mx-auto w-full max-w-[820px] pb-8">
       <header className="mb-7">
         <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
-          <Building2 size={16} aria-hidden="true"/>
+          <Building2 size={16} aria-hidden="true" />
           <span>Institutions on Kakshya</span>
         </div>
-        <h1 id="request-institution-access-heading"
-          ref={startHeadingRef} tabIndex={-1}
-          className="mt-3 text-[29px] font-semibold leading-tight tracking-[-0.035em] text-ink focus:outline-none sm:text-[36px]">
+        <h1
+          id="request-institution-access-heading"
+          ref={startHeadingRef}
+          tabIndex={-1}
+          className="mt-3 text-[29px] font-semibold leading-tight tracking-[-0.035em] text-ink focus:outline-none sm:text-[36px]"
+        >
           {showForm && (step === 'start' || step === 'join')
             ? 'How will you use Kakshya with your school?'
             : 'Request access for your school'}
@@ -292,14 +664,11 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         <p className="mt-2 max-w-[630px] text-[15px] leading-6 text-[#475569]">
           {showForm && (step === 'start' || step === 'join')
             ? 'Choose the right path. Your school may already have access.'
-            : 'For principals, owners and authorized school representatives. Applications are reviewed before access is granted.'}
+            : 'For principals, owners and authorized school representatives.'}
         </p>
       </header>
 
       <div className="overflow-hidden rounded-[20px] border border-[#DEE6F1] bg-white shadow-[0_16px_48px_rgba(27,49,87,0.055)]">
-        {showForm && (step === 'details' || step === 'review')
-          ? <ApplicationProgress step={step}/> : null}
-
         {loading ? (
           <p role="status" className="px-6 py-9 text-[14px] text-[#475569] sm:px-9">
             Checking for existing applications…
@@ -320,223 +689,34 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             <h2 className="text-[19px] font-semibold text-ink">Applications are temporarily unavailable</h2>
             <p className="mt-2 text-[14px] leading-6 text-[#475569]">{statusError}</p>
             <p className="mt-2 text-[14px] text-[#475569]">
-              We have paused new submissions to avoid duplicate applications.
-              Check the status before attempting to send a request.
+              Submissions are paused to prevent duplicate requests.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button type="button" onClick={refresh} className={primaryClass}>
-                <RefreshCw size={16}/> Try again
+                <RefreshCw size={16} /> Try again
               </button>
-              <Link to="/support" className={secondaryClass}>Contact support</Link>
-              <button type="button" onClick={() => setStep('join')}
-                className="focus-ring text-[13px] font-semibold text-brand hover:underline">
+              <Link to="/support" className={secondaryClass}>
+                Contact support
+              </Link>
+              <button
+                type="button"
+                onClick={() => setStep('join')}
+                className="focus-ring text-[13px] font-semibold text-brand hover:underline"
+              >
                 Joining an existing school?
               </button>
             </div>
           </div>
         ) : null}
 
-        {!loading && !statusError && pending ? (
-          <RequestStatus record={pending} onRefresh={refresh} working={loading || busy}/>
-        ) : null}
-
-        {!loading && !statusError && !pending && latest?.status === 'approved' ? (
-          <RequestStatus record={latest} onApproved={onApproved}/>
-        ) : null}
-
         {showForm && step === 'start' ? (
-          <InstitutionIntentChooser onApply={beginApplication}
-            onJoin={() => setStep('join')}/>
+          <InstitutionIntentChooser onApply={beginApplication} onJoin={() => setStep('join')} />
         ) : null}
 
         {(showForm || (!loading && statusError && Boolean(accountId))) && step === 'join' ? (
-          <JoinInstitutionGuide onBack={backToOptions} headingRef={joinHeadingRef}/>
-        ) : null}
-
-        {showForm && step === 'details' ? (
-          <form onSubmit={showReview} className="institution-step-enter px-5 py-6 sm:px-9 sm:py-8">
-            <button type="button" onClick={backToOptions}
-              className="focus-ring mb-6 inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline">
-              <ArrowLeft size={16} aria-hidden="true"/> Back to choices
-            </button>
-            <div className="mb-6">
-              <h2 className="text-[20px] font-semibold tracking-tight text-ink">Tell us about your school</h2>
-              <p className="mt-1 text-[14px] leading-5 text-[#475569]">Four short details to get started. No payment required.</p>
-            </div>
-            {emailVerified === false ? (
-              <div role="status" className="mb-6 flex items-start gap-3 rounded-xl border border-[#DCE6F6] bg-[#F6F9FE] p-4">
-                <ShieldCheck size={19} className="mt-0.5 shrink-0 text-brand"/>
-                <div className="text-[13px] leading-5 text-ink">
-                  <p className="font-semibold">Before you apply, verify your Kakshya account email.</p>
-                  <p className="mt-1 text-[#475569]">This is separate from the school's contact email below.</p>
-                  <Link to="/settings/profile" className="focus-ring mt-2 inline-block font-semibold text-brand underline">
-                    Verify your account email in Settings
-                  </Link>
-                </div>
-              </div>
-            ) : null}
-            {latest?.status === 'declined' ? (
-              <div role="status" className="mb-6 rounded-xl border border-line bg-subtle p-4 text-[14px] leading-6 text-[#475569]">
-                Your previous request was declined. You can apply again with corrected details,
-                or <Link to="/support" className="font-semibold text-brand underline">contact support</Link>.
-              </div>
-            ) : null}
-
-            <div className="space-y-5">
-              <div>
-                <label htmlFor="institution-request-name" className={labelClass}>School or college name</label>
-                <input ref={firstInputRef} id="institution-request-name" className={inputClass}
-                  type="text" required minLength={2} maxLength={180} autoComplete="organization"
-                  placeholder="e.g. Everest Academy" value={name}
-                  aria-invalid={Boolean(formErrors.name)} aria-describedby={formErrors.name ? 'school-name-error' : undefined}
-                  onChange={(event) => { setName(event.target.value); setFormErrors((old) => ({ ...old, name: '' })) }}/>
-                {formErrors.name ? <p role="alert" id="school-name-error" className="mt-1 text-[12px] text-danger">{formErrors.name}</p> : null}
-              </div>
-
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <label htmlFor="institution-request-email" className={labelClass}>School contact email</label>
-                  <input ref={emailInputRef} id="institution-request-email" className={inputClass}
-                    type="email" required maxLength={254} autoComplete="off"
-                    placeholder="e.g. office@school.edu.np" value={email}
-                    aria-invalid={Boolean(formErrors.email)}
-                    aria-describedby={formErrors.email ? 'school-email-help school-email-error' : 'school-email-help'}
-                    onChange={(event) => { setEmail(event.target.value); setFormErrors((old) => ({ ...old, email: '' })) }}/>
-                  <p id="school-email-help" className={helpClass}>
-                    An address where your school can receive messages. It can differ from your Kakshya login email.
-                  </p>
-                  {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[13px] text-danger">{formErrors.email}</p> : null}
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="institution-request-phone" className={labelClass}>School contact phone number</label>
-                  <input ref={phoneInputRef} id="institution-request-phone" className={inputClass}
-                    type="tel" inputMode="tel" autoComplete="tel" maxLength={40} required
-                    placeholder="+977 9812345678" value={phone}
-                    aria-invalid={Boolean(formErrors.phone)}
-                    aria-describedby={formErrors.phone ? 'school-phone-help school-phone-error' : 'school-phone-help'}
-                    onChange={(event) => { setPhone(event.target.value); setFormErrors((old) => ({ ...old, phone: '' })) }}/>
-                  <p id="school-phone-help" className={helpClass}>
-                    Include country code (+977 for Nepal). Our review team can call you about this application.
-                  </p>
-                  {formErrors.phone ? <p role="alert" id="school-phone-error" className="mt-1 text-[13px] text-danger">{formErrors.phone}</p> : null}
-                </div>
-              </div>
-              <div className="max-w-[260px]">
-                <label htmlFor="institution-request-teachers" className={labelClass}>Number of teachers</label>
-                <input ref={seatsInputRef} id="institution-request-teachers" className={inputClass}
-                    type="number" min="1" max="500" step="1" required
-                    placeholder="e.g. 12" value={seats}
-                    aria-invalid={Boolean(formErrors.seats)}
-                    aria-describedby={formErrors.seats ? 'teacher-help teacher-error' : 'teacher-help'}
-                    onChange={(event) => { setSeats(event.target.value); setFormErrors((old) => ({ ...old, seats: '' })) }}/>
-                  <p id="teacher-help" className={helpClass}>Estimate only (1–500). No payment now.</p>
-                {formErrors.seats ? <p role="alert" id="teacher-error" className="mt-1 text-[13px] text-danger">{formErrors.seats}</p> : null}
-              </div>
-            </div>
-
-            <details className="group mt-6 rounded-xl border border-line">
-              <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-                Add your school's website or a note
-                <span className="text-[13px] font-normal text-[#475569]">(optional)</span>
-                <ChevronDown size={16} aria-hidden="true" className="ml-auto shrink-0 text-muted transition-transform group-open:rotate-180"/>
-              </summary>
-              <div className="border-t border-line p-4">
-                <label className={labelClass} htmlFor="institution-request-note">Anything else we should know?</label>
-                <textarea id="institution-request-note" className={inputClass + ' min-h-[92px] py-3'}
-                  value={message} maxLength={1000}
-                  onChange={(event) => setMessage(event.target.value)}
-                  placeholder="Website, background or how your school plans to use Kakshya."/>
-              </div>
-            </details>
-
-            <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-              <p className="text-[13px] text-[#475569]">Step 1 of 2</p>
-              <button type="submit" className={primaryClass + ' w-full sm:w-auto'}>
-                Continue to review <ArrowRight size={17}/>
-              </button>
-            </div>
-          </form>
-        ) : null}
-
-        {showForm && step === 'review' ? (
-          <div className="institution-step-enter px-5 py-6 sm:px-9 sm:py-8">
-            <h2 tabIndex={-1} ref={reviewHeadingRef}
-              className="focus:outline-none text-[20px] font-semibold tracking-tight text-ink">
-              Review your request
-            </h2>
-            <p className="mt-1 text-[14px] leading-6 text-[#475569]">
-              Check that the school name and contact details are correct.
-            </p>
-            <dl className="mt-6 divide-y divide-line rounded-xl border border-line px-4 sm:px-5">
-              <div className="py-4">
-                <dt className="text-[13px] text-[#475569]">School or college</dt>
-                <dd className="mt-1 text-[14px] font-semibold text-ink">{name.trim()}</dd>
-              </div>
-              <div className="py-4">
-                <dt className="text-[13px] text-[#475569]">School contact email</dt>
-                <dd className="mt-1 break-all text-[14px] font-semibold text-ink">{email.trim()}</dd>
-              </div>
-              <div className="py-4">
-                <dt className="text-[13px] text-[#475569]">Contact phone</dt>
-                <dd className="mt-1 text-[15px] font-semibold text-ink">{normalizeContactPhone(phone)}</dd>
-              </div>
-              <div className="py-4">
-                <dt className="text-[13px] text-[#475569]">Teachers</dt>
-                <dd className="mt-1 text-[14px] font-semibold text-ink">{seats}</dd>
-              </div>
-              {message.trim() ? (
-                <div className="py-4">
-                  <dt className="text-[13px] text-[#475569]">Additional note</dt>
-                  <dd className="mt-1 whitespace-pre-wrap break-words text-[13px] text-ink">{message.trim()}</dd>
-                </div>
-              ) : null}
-            </dl>
-            <div className="mt-5 rounded-xl bg-subtle p-4">
-              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-                <ShieldCheck size={16} className="text-brand"/> What happens next
-              </p>
-              <p className="mt-1 text-[13px] leading-6 text-[#475569]">
-                Kakshya reviews your school and your authority to represent it. There is no payment
-                or immediate activation. Return to this page to check the decision.
-              </p>
-            </div>
-            {emailVerified === false ? (
-              <p role="status" className="mt-5 text-[13px] leading-6 text-ink">
-                Please <Link to="/settings/profile" className="font-semibold text-brand underline">
-                  Verify your account email in Settings
-                </Link> before you submit.
-              </p>
-            ) : null}
-            {submitError ? (
-              <div role="alert" className="mt-5 rounded-xl border border-danger/25 bg-danger-soft p-4">
-                <p className="text-[13px] font-semibold text-danger">{submitError}</p>
-                {submitError.toLowerCase().includes('verify') ? (
-                  <Link to="/settings/profile" className="mt-2 inline-block text-[13px] font-semibold text-brand underline">
-                    Verify your account email in Settings
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-              <button type="button" onClick={editDetails} disabled={busy} className={secondaryClass}>
-                <ArrowLeft size={16}/> Edit details
-              </button>
-              <button type="button" onClick={submit} disabled={busy || emailVerified === false}
-                className={primaryClass + ' w-full sm:w-auto'}>
-                {busy ? <Loader2 size={17} className="motion-safe:animate-spin" aria-hidden="true"/> : <ArrowRight size={17} aria-hidden="true"/>}
-                {busy ? 'Sending request…' : 'Submit request'}
-              </button>
-            </div>
-          </div>
+          <JoinInstitutionGuide onBack={backToOptions} headingRef={joinHeadingRef} />
         ) : null}
       </div>
-
-      {showForm ? (
-        <p className="mx-auto mt-5 max-w-[700px] text-center text-[13px] leading-5 text-[#475569]">
-          Already part of a school using Kakshya? Ask its administrator to invite your account.
-          You don't need to apply again.
-        </p>
-      ) : null}
     </section>
   )
 }

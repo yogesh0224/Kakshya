@@ -128,7 +128,7 @@ test('For Institutions is public, accessible by desktop and mobile, and retains 
   assert.match(landing, /href="#schools"/)
   assert.match(landing, /<section id="schools">[\s\S]*to="\/for-institutions"/)
   assert.match(landing, /aria-label="Public navigation">\s*<SectionLinks/)
-  assert.match(landing, /aria-label="Mobile navigation">\s*<SectionLinks/)
+  assert.match(landing, /aria-label="Mobile navigation"\s*>\s*\{login\}[\s\S]*?\{boards\}/)
   assert.match(publicPage, /For Institutions/)
   assert.match(publicPage, /Request institution access/)
   assert.match(publicPage, /A clear way to begin/)

@@ -25,6 +25,7 @@ export default function NotebookLessons({
   onOpen,
   placeholder = 'Search lesson titles or class dates',
   headingLevel = 2,
+  currentLessonId,
 }) {
   const Heading = 'h' + headingLevel
   const DayHeading = 'h' + (headingLevel + 1)
@@ -250,7 +251,13 @@ export default function NotebookLessons({
                   </>
                 )
                 return onOpen ? (
-                  <button type="button" key={memory.id} className="notebook-lesson" onClick={() => onOpen(memory)}>
+                  <button
+                    type="button"
+                    key={memory.id}
+                    className="notebook-lesson"
+                    aria-current={currentLessonId != null && currentLessonId === memory.id ? 'true' : undefined}
+                    onClick={() => onOpen(memory)}
+                  >
                     {contents}
                   </button>
                 ) : (
