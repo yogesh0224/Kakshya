@@ -1,6 +1,18 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Menu, ArrowRight, X } from 'lucide-react'
+import { Building2, ChevronDown, UserRound, Menu, ArrowRight, X } from 'lucide-react'
+import { select } from 'd3-selection'
+import 'd3-transition'
+import { easeCubicOut } from 'd3-ease'
+import { useReducedMotion } from '../components/landing/lessonMotion'
 import BrandIcon from '../components/BrandIcon'
 import { getAuthSession, getAuthRevision, subscribeToAuthChanges } from '../lib/localAuth'
 import { getLearningClassIds, normalizeJoinCode } from '../lib/localMemberships'
@@ -64,12 +76,16 @@ function ClassCode({ footer = false }) {
       </form>
     )
   return (
-    <form onSubmit={join}>
-      <label htmlFor="code">Have a class code?</label>
+    <form onSubmit={join} noValidate>
+      <label htmlFor="code">Class code</label>
       <input
         id="code"
         name="code"
-        placeholder="Enter class code"
+        placeholder="Enter your code"
+        autoCapitalize="characters"
+        autoComplete="off"
+        spellCheck="false"
+        aria-describedby={invalid ? 'header-code-error' : undefined}
         required
         aria-invalid={invalid}
         onChange={() => setInvalid(false)}
@@ -77,7 +93,11 @@ function ClassCode({ footer = false }) {
       <button>
         Join class <ArrowRight />
       </button>
-      {invalid && <span role="alert">Use 3–12 letters or numbers.</span>}
+      {invalid && (
+        <span role="alert" id="header-code-error">
+          Use 3–12 letters or numbers.
+        </span>
+      )}
     </form>
   )
 }
@@ -97,75 +117,132 @@ function SectionLinks({ selectStage }) {
   )
 }
 function LandingHeader({ signedIn, onSelect }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const menuButtonRef = useRef(null)
-  function selectStage(index) {
-    if (menuOpen) menuButtonRef.current?.focus()
-    setMenuOpen(false)
-    onSelect({ index })
+  const [panel, setPanel] = useState('')
+  const panelRef = useRef(null),
+    menuButtonRef = useRef(null)
+  const reduced = useReducedMotion()
+  function toggle(e, key) {
+    menuButtonRef.current = e.currentTarget
+    setPanel(panel === key ? '' : key)
   }
-  const headerRef = useRef(null)
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const desktop = window.matchMedia('(min-width: 821px)')
-    function close() {
-      setMenuOpen(false)
+  useLayoutEffect(() => {
+    if (!panel) return
+    const box = panelRef.current
+    if (panel === 'code') box.querySelector('input').focus({ preventScroll: true })
+    const group = select(box)
+    if (!reduced)
+      group
+        .style('opacity', 0)
+        .style('transform', 'translateY(-6px)')
+        .transition()
+        .duration(190)
+        .ease(easeCubicOut)
+        .style('opacity', 1)
+        .style('transform', 'translateY(0px)')
+    function out(e) {
+      if (!box.contains(e.target) && !menuButtonRef.current.contains(e.target)) setPanel('')
     }
-    function closeOutside(event) {
-      if (!headerRef.current?.contains(event.target)) close()
-    }
-    function closeWithEscape(event) {
+    function esc(event) {
       if (event.key !== 'Escape') return
-      close()
+      setPanel('')
       menuButtonRef.current?.focus()
     }
-    document.addEventListener('keydown', closeWithEscape)
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('focusin', closeOutside)
-    desktop.addEventListener('change', close)
-    return () => {
-      document.removeEventListener('keydown', closeWithEscape)
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('focusin', closeOutside)
-      desktop.removeEventListener('change', close)
+    function resize() {
+      setPanel('')
     }
-  }, [menuOpen])
+    const media = matchMedia('(max-width:559px)')
+    media.addEventListener('change', resize)
+    document.addEventListener('keydown', esc)
+    document.addEventListener('pointerdown', out)
+    document.addEventListener('focusin', out)
+    return () => {
+      group.interrupt().style('opacity', null).style('transform', null)
+      media.removeEventListener('change', resize)
+      document.removeEventListener('keydown', esc)
+      document.removeEventListener('pointerdown', out)
+      document.removeEventListener('focusin', out)
+    }
+  }, [panel, reduced])
+  function selectStage(index) {
+    setPanel('')
+    onSelect({ index })
+  }
+  const login = (
+    <Link to={signedIn ? '/app' : '/auth/login'}>{signedIn ? 'Workspace' : 'Sign in'}</Link>
+  )
+  const boards = (
+    <>
+      <Link to="/board">
+        <UserRound />
+        Personal board
+      </Link>
+      <Link to="/classroom">
+        <Building2 />
+        Institution board
+      </Link>
+    </>
+  )
 
   return (
     <header
       id="top"
-      ref={headerRef}
-      onClick={(event) => {
-        if (event.target.closest('a')) setMenuOpen(false)
+      className="mast"
+      onClick={(e) => {
+        if (e.target.closest('a')) setPanel('')
       }}
     >
-      <Brand />
-      <nav className="desktop-links" aria-label="Public navigation">
-        <SectionLinks selectStage={selectStage} />
-      </nav>
-      <div className="actions">
-        {signedIn ? <Link to="/app">Workspace</Link> : <Link to="/auth/login">Sign in</Link>}
-        <Link to="/board" className="dark">
-          Open board
-        </Link>
-        <button
-          type="button"
-          className="menu"
-          ref={menuButtonRef}
-          aria-expanded={menuOpen}
-          aria-controls="landing-mobile-navigation"
-          aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-          onClick={() => setMenuOpen((value) => !value)}
-        >
-          {menuOpen ? <X size={22} /> : <Menu size={22} />}
-        </button>
-      </div>
-      {menuOpen && (
-        <nav className="shown" id="landing-mobile-navigation" aria-label="Mobile navigation">
+      <div className="lineup">
+        <Brand />
+        <nav className="audiences" aria-label="Public navigation">
           <SectionLinks selectStage={selectStage} />
         </nav>
-      )}
+        <div className="slot join">
+          <button onClick={(e) => toggle(e, 'code')} aria-expanded={panel === 'code'}>
+            Join class
+          </button>
+          {panel === 'code' && (
+            <div ref={panelRef} className="popover">
+              <ClassCode />
+            </div>
+          )}
+        </div>
+        <div className="account wide">{login}</div>
+        <div className="slot wide">
+          <button
+            className="launch"
+            onClick={(e) => toggle(e, 'board')}
+            aria-expanded={panel === 'board'}
+          >
+            Open board <ChevronDown />
+          </button>
+          {panel === 'board' && (
+            <nav ref={panelRef} className="popover right" aria-label="Open board">
+              {boards}
+            </nav>
+          )}
+        </div>
+        <button
+          aria-controls="landing-mobile-navigation"
+          className="compact"
+          aria-label={panel === 'menu' ? 'Close navigation' : 'Open navigation'}
+          aria-expanded={panel === 'menu'}
+          onClick={(e) => toggle(e, 'menu')}
+        >
+          {panel === 'menu' ? <X /> : <Menu />}
+        </button>
+        {panel === 'menu' && (
+          <nav
+            ref={panelRef}
+            className="popover compact"
+            id="landing-mobile-navigation"
+            aria-label="Mobile navigation"
+          >
+            {login}
+            <hr />
+            {boards}
+          </nav>
+        )}
+      </div>
     </header>
   )
 }
@@ -202,7 +279,6 @@ export default function PublicLandingPage() {
           Skip to lesson
         </a>
         <LandingHeader signedIn={signedIn} onSelect={onSelect} />
-        <ClassCode />
       </div>
       <main id="main" className="landing-content">
         <Suspense

@@ -99,7 +99,10 @@ class KakshyaBrowserSmoke(unittest.TestCase):
                     12, f"Unexpected horizontal overflow at width={width}"
                 )
                 if width == 390:
-                    menu = page.locator(".landing-v6-menu-button")
+                    navigation = page.get_by_role("navigation", name="Public navigation")
+                    for label in ("For teachers", "For students", "Institutions"):
+                        expect(navigation.get_by_role("link", name=label)).to_be_visible()
+                    menu = page.locator('button[aria-controls="landing-mobile-navigation"]')
                     expect(menu).to_be_visible()
                     menu.click()
                     expect(page.get_by_role("navigation", name="Mobile navigation")).to_be_visible()
