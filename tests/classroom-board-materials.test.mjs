@@ -28,7 +28,7 @@ test('PIN-only resource endpoints never grant personal login or upload capabilit
   assert.match(views, /class BoardMaterialAPIView\(ClassOnlyAPIView\)/)
   assert.match(views, /def current_board_material_owner\(/)
   assert.match(views, /_require_board_binding\(state, now=now, \*\*board\)/)
-  assert.match(views, /eligible_teacher\(teacher, shift.classroom\)/)
+  assert.match(views, /shift_teacher\(teacher, shift\)/)
   assert.match(views, /pin_generation=issued\.generation/)
   assert.match(views, /revoked_at__isnull=True/)
   assert.match(views, /classroom=shift.classroom, uploaded_by=teacher/)

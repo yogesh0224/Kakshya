@@ -55,7 +55,7 @@ test('no cross-board or cross-shift PIN authorization from bulk launch alone', (
   assert.match(backend, /room_day_approved\(/)
   assert.match(backend, /paired_room_launch_ready\(/)
   assert.match(backend, /check_teacher_daily_pin\(/)
-  assert.match(backend, /eligible_teacher\(teacher, shift\.classroom\)/)
+  assert.match(backend, /shift_teacher\(teacher, shift\)/)
   assert.match(lobby, /record\.update\(planned_room_day_summary\(/)
   assert.match(read('backend/classroom_access/lobby_services.py'), /transaction\.on_commit\(lambda: approve_room_day\(/)
 })
