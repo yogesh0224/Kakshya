@@ -29,19 +29,14 @@ export default function ForInstitutionsPage() {
       return () => {
         active = false
       }
-    void Promise.all([listInstitutions(), listMyInstitutionAccessRequests()]).then(
-      ([directory, requests]) => {
-        if (!active || getAuthSession()?.userId !== session.userId) return
-        setInstitutionNavigation({
-          ...institutionNavFromDirectory(
-            directory.ok ? directory.data : null,
-            requests.ok ? requests.data : null,
-          ),
-          accountId: session.userId,
-          verified: directory.ok && requests.ok,
-        })
-      },
-    )
+    void Promise.all([listInstitutions(), listMyInstitutionAccessRequests()]).then(([directory, requests]) => {
+      if (!active || getAuthSession()?.userId !== session.userId) return
+      setInstitutionNavigation({
+        ...institutionNavFromDirectory(directory.ok ? directory.data : null, requests.ok ? requests.data : null),
+        accountId: session.userId,
+        verified: directory.ok && requests.ok,
+      })
+    })
     return () => {
       active = false
     }
@@ -87,7 +82,11 @@ export default function ForInstitutionsPage() {
         </h1>
         <p className="lede">Assign teachers and schedule lessons on your classroom boards.</p>
         {signedIn ? (
-          <Link className="primary request" to="/institutions">
+          <Link
+            className="primary request"
+            to="/institutions"
+            state={{ requestAccess: navigation.verified && !navigation.staff && !navigation.invitations }}
+          >
             {destinationLabel}
             <ArrowRight />
           </Link>
