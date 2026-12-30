@@ -1,3 +1,5 @@
+from authenticate.access import has_teaching_entitlement
+from operations.models import InstitutionMembership
 from django.db import transaction
 from rest_framework import status
 from rest_framework.response import Response
@@ -86,6 +88,25 @@ def real_classroom_events(user):
             session.classroom.name + " is teaching now",
             "Your teacher started the in-person class.",
             f"/student/classes/{session.classroom_id}/join", session.started_at)
+
+    from operations.models import AcademicNotice
+    from django.db.models import F
+    # Previous and substitute teachers can receive their own change notification
+    # without inheriting general access to that classroom.
+    teacher_orgs = set(InstitutionMembership.objects.filter(
+        user=user, active=True, role__in=['teacher','coordinator','owner'],
+    ).values_list('institution_id', flat=True)) if has_teaching_entitlement(user) else set()
+    for event in AcademicNotice.objects.filter(
+        recipients__user=user, recipients__active=True, recipients__user__is_active=True,
+        recipients__institution_id=F('institution_id'), institution__active=True,
+    ).select_related('subject__classroom').order_by('-created_at')[:60]:
+        if event.subject_id:
+            room = event.subject.classroom
+            if room.organization_id != event.institution_id or room.operational_status != 'active':
+                continue
+            if room.pk not in student_ids and event.institution_id not in teacher_orgs:
+                continue
+        add('class', 'academic:', event, event.title, event.detail, '/institution-routine', event.created_at)
 
     events.sort(key=lambda item: (item["sort_key"], item["id"]), reverse=True)
     result = events[:50]

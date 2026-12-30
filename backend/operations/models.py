@@ -79,6 +79,8 @@ class AdminAuditEvent(models.Model):
         return f"{self.actor} · {self.action} · {self.target_type}"
 
 class Institution(models.Model):
+    teacher_absences = models.JSONField(default=dict, blank=True)
+    academic_revision = models.PositiveBigIntegerField(default=0)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=180)
     code = models.CharField(max_length=40, unique=True, db_index=True)
@@ -300,3 +302,112 @@ class Subscription(models.Model):
         target = self.institution or self.user
         return f"{target} · {self.plan} · {self.status}"
 
+
+
+class Invoice(models.Model):
+    """Manual NPR ledger. Amounts are integer paisa."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subscription = models.ForeignKey(Subscription, on_delete=models.PROTECT)
+    number = models.CharField(max_length=48, unique=True)
+    plan = models.CharField(max_length=32)
+    amount = models.PositiveBigIntegerField()
+    due = models.DateField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    void_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="invoice_positive")]
+
+
+class Payment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
+    reference = models.CharField(max_length=64, unique=True)
+    method = models.CharField(max_length=16)
+    amount = models.PositiveBigIntegerField()
+    received = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversal_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_positive")]
+
+
+class AcademicGrade(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name="academic_grades")
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["institution", "name"], name="unique_institution_grade")]
+
+
+class AcademicSection(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    grade = models.ForeignKey(AcademicGrade, on_delete=models.CASCADE, related_name="sections")
+    name = models.CharField(max_length=50)
+    room = models.CharField(max_length=60, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["grade", "name"], name="unique_grade_section")]
+
+
+class AcademicSubject(models.Model):
+    # A link, not a new access boundary. Unlinking never deletes the teaching record.
+    classroom = models.OneToOneField(Classroom, primary_key=True, on_delete=models.CASCADE,
+                                    related_name="academic_subject")
+    section = models.ForeignKey(AcademicSection, on_delete=models.CASCADE, related_name="subjects")
+    name = models.CharField(max_length=70)
+    elective = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["section", "name"], name="unique_section_subject")]
+
+
+    lead = models.ForeignKey(InstitutionMembership, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name="lead_subjects")
+    managed_link = models.OneToOneField("classrooms.ClassMembership", null=True, blank=True,
+                                       on_delete=models.SET_NULL, related_name="lead_assignment")
+
+
+class SectionEnrollment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    section = models.ForeignKey(AcademicSection, on_delete=models.CASCADE, related_name="enrollments")
+    member = models.ForeignKey(InstitutionMembership, on_delete=models.CASCADE, related_name="enrollments")
+    electives = models.ManyToManyField(AcademicSubject, blank=True)
+    # Only links actually created by enrollment may be withdrawn by a transfer.
+    grants = models.ManyToManyField("classrooms.ClassMembership", blank=True, related_name="section_grants")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["section", "member"], name="one_section_enrollment")]
+
+
+class AcademicPlan(models.Model):
+    section = models.OneToOneField(AcademicSection, primary_key=True, on_delete=models.CASCADE, related_name="plan")
+    week = models.JSONField(default=dict)
+    draft = models.JSONField(null=True, blank=True)
+    changes = models.JSONField(default=dict)
+    starts = models.DateField(null=True, blank=True)
+
+
+class AcademicNotice(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE)
+    recipients = models.ManyToManyField(InstitutionMembership)
+    subject = models.ForeignKey(AcademicSubject, null=True, on_delete=models.CASCADE)
+    title = models.CharField(max_length=180)
+    detail = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SectionOpening(models.Model):
+    """Immutable binding to an individual dated board shift, never a general class grant."""
+    shift_id = models.UUIDField(primary_key=True)
+    section = models.ForeignKey(AcademicSection, on_delete=models.PROTECT)
+    classroom = models.ForeignKey(Classroom, on_delete=models.PROTECT)
+    day = models.DateField()
+    slot = models.PositiveSmallIntegerField()
+    teachers = models.ManyToManyField(InstitutionMembership)

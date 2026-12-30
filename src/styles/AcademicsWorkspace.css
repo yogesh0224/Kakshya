@@ -1,0 +1,842 @@
+.kk-academics {
+  --ink: #101828;
+  --text: #475467;
+  --muted: #606e82;
+  --line: #e1e6ed;
+  --hover: #f5f7fa;
+  --brand: #155eef;
+  --tint: #edf3ff;
+  --ease: cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+.kk-academics * {
+  box-sizing: border-box;
+}
+.kk-academics button,
+.kk-academics input,
+.kk-academics select {
+  font: inherit;
+  color: inherit;
+}
+.kk-academics input,
+.kk-academics select {
+  min-width: 0;
+}
+.kk-academics button {
+  border: 0;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  cursor: pointer;
+  background: none;
+  padding: 0 8px;
+  border-radius: 7px;
+  transition:
+    color 0.16s,
+    background 0.16s,
+    transform 0.15s var(--ease);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kk-academics button:hover,
+.kk-academics .pick:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.kk-academics button:active {
+  transform: scale(0.975);
+}
+.kk-academics button:disabled {
+  pointer-events: none;
+  opacity: 0.45;
+}
+.kk-academics :focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.kk-academics svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+  flex: none;
+}
+.kk-academics .row,
+.kk-academics .tabs,
+.kk-academics .grade,
+.kk-academics .crumb,
+.kk-academics .title,
+.kk-academics .pick,
+.kk-academics .record,
+.kk-academics .toast,
+.kk-academics .newrow,
+.kk-academics footer,
+.kk-academics .days,
+.kk-academics .tools label {
+  display: flex;
+  align-items: center;
+}
+.kk-academics [aria-current],
+.kk-academics .branch [aria-current]:hover {
+  background: var(--tint);
+  color: #1156dd;
+  font-weight: 700;
+}
+.kk-academics .mobile {
+  display: none;
+}
+.kk-academics .face {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: white;
+  width: 33px;
+  height: 33px;
+  font-size: 12px;
+  flex: none;
+}
+.kk-academics .push {
+  margin-left: auto;
+}
+.kk-academics h1,
+.kk-academics h2,
+.kk-academics h3,
+.kk-academics h4,
+.kk-academics p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kk-academics small,
+.kk-academics p,
+.kk-academics .tools span {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.kk-academics p {
+  margin: 16px 0;
+}
+.kk-academics .row {
+  justify-content: space-between;
+  gap: 10px;
+}
+.kk-academics .soft {
+  color: var(--muted);
+  font-size: 13px;
+}
+.kk-academics .tabs {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  margin: 14px 0 20px;
+}
+.kk-academics .tabs button {
+  height: 45px;
+  color: var(--muted);
+  padding: 0 15px;
+  border-radius: 6px 6px 0 0;
+}
+.kk-academics .tabs button:hover {
+  color: var(--ink);
+  background: #eef2f8;
+}
+.kk-academics .tabs [aria-current] {
+  color: #125adf;
+  background: none;
+  font-weight: 700;
+}
+.kk-academics .tabs i {
+  position: absolute;
+  height: 2px;
+  background: var(--brand);
+  bottom: -1px;
+  left: 0;
+  pointer-events: none;
+}
+.kk-academics .sheet {
+  display: flex;
+  align-items: stretch;
+  min-height: 475px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.kk-academics .desktopTree {
+  width: clamp(188px, 19vw, 232px);
+  border-right: 1px solid var(--line);
+  background: #fcfdff;
+  flex: none;
+}
+.kk-academics .directory {
+  padding: 14px 11px;
+}
+.kk-academics h4 {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  margin: 16px 0 8px;
+}
+.kk-academics .directory h4 {
+  margin: 0;
+  padding-left: 10px;
+  font-size: 13px;
+}
+.kk-academics .directory .row {
+  margin-bottom: 8px;
+}
+.kk-academics .directory button {
+  color: #435069;
+  font-size: 13px;
+}
+.kk-academics .grade {
+  min-height: 39px;
+  border-radius: 7px;
+}
+.kk-academics .grade button {
+  padding: 0 6px;
+}
+.kk-academics .grade:hover {
+  background: var(--hover);
+}
+.kk-academics .grade button:last-child {
+  opacity: 0;
+}
+.kk-academics .grade:is(:hover, :focus-within) button:last-child {
+  opacity: 1;
+}
+.kk-academics .grade svg,
+.kk-academics .branch svg {
+  width: 15px;
+  color: #728096;
+  transition: transform 0.2s var(--ease);
+}
+.kk-academics .grade [aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.kk-academics .grade .grow {
+  flex: 1;
+  justify-content: start;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  padding-left: 2px;
+}
+.kk-academics .branch {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s var(--ease);
+}
+.kk-academics .branch[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+.kk-academics .branch > div {
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+  margin-left: 13px;
+  padding-left: 8px;
+}
+.kk-academics .branch button {
+  width: 100%;
+  min-height: 36px;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 8px;
+  padding-left: 12px;
+  margin: 1px 0;
+}
+.kk-academics .branch [aria-current] {
+  color: #1053cc;
+}
+.kk-academics .branch [aria-current] svg {
+  color: inherit;
+}
+.kk-academics .branch button:focus-visible {
+  outline-offset: -2px;
+}
+.kk-academics .directory .soft {
+  margin-top: 9px;
+  width: 100%;
+  justify-content: start;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 10px 5px;
+}
+.kk-academics section {
+  flex: 1;
+  padding: 22px 26px 26px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.kk-academics h2,
+.kk-academics .crumb button:first-child {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+.kk-academics .crumb {
+  color: var(--muted);
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.kk-academics .crumb h2 {
+  color: var(--ink);
+}
+.kk-academics .crumb button:first-child {
+  padding: 0 3px;
+  margin-left: -3px;
+  font-weight: 600;
+}
+.kk-academics .primary,
+.kk-academics .red,
+.kk-academics .border {
+  min-height: 37px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 13px;
+  flex: none;
+}
+.kk-academics .primary,
+.kk-academics .primary:hover,
+.kk-academics .red,
+.kk-academics .red:hover {
+  background: var(--brand);
+  color: white;
+}
+.kk-academics .primary:hover {
+  background: #084aca;
+}
+.kk-academics .red,
+.kk-academics .red:hover {
+  background: #b42318;
+}
+.kk-academics .border {
+  border: 1px solid var(--line);
+}
+.kk-academics section .tabs {
+  margin: 12px 0 0;
+  gap: 24px;
+}
+.kk-academics section .tabs button {
+  height: 42px;
+  padding: 0;
+  font-size: 13px;
+}
+.kk-academics section .tabs button:hover {
+  background: none;
+  color: var(--brand);
+}
+.kk-academics .tabs small {
+  font-size: 12px;
+  color: inherit;
+  font-weight: 600;
+}
+.kk-academics .tools {
+  min-height: 55px;
+  justify-content: start;
+  color: var(--muted);
+  font-size: 13px;
+}
+.kk-academics .tools span {
+  margin-left: auto;
+  font-size: 12px;
+  max-width: 35%;
+  overflow-wrap: anywhere;
+}
+.kk-academics .tools label {
+  gap: 8px;
+  min-width: 0;
+}
+.kk-academics .tools input {
+  background: none;
+  border: 0;
+  color: var(--ink);
+  height: 33px;
+  width: 195px;
+  max-width: 90%;
+}
+.kk-academics input::placeholder {
+  color: #66758a;
+}
+.kk-academics .tools b {
+  color: var(--brand);
+}
+.kk-academics .tools button:last-child {
+  margin-left: auto;
+}
+.kk-academics .danger {
+  color: #b42318;
+}
+.kk-academics .line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, 1fr) minmax(94px, 0.5fr);
+  gap: 10px;
+  border-bottom: 1px solid #e9edf2;
+  min-height: 54px;
+  padding: 4px 8px;
+  transition: background 0.16s;
+  font-size: 13px;
+}
+.kk-academics .line:hover,
+.kk-academics .head {
+  background: #f8fafc;
+}
+.kk-academics .head {
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+.kk-academics .line[data-active='true'] {
+  background: #f2f7ff;
+}
+.kk-academics input[type='checkbox'] {
+  height: 15px;
+  width: 15px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+.kk-academics .title,
+.kk-academics .pick {
+  gap: 8px;
+  min-width: 0;
+}
+.kk-academics .title > svg,
+.kk-academics .pick > svg {
+  color: #5c6d84;
+}
+.kk-academics .inline {
+  padding: 0;
+  text-align: left;
+  justify-content: start;
+  font-weight: 700;
+}
+.kk-academics .inline:hover {
+  color: var(--brand);
+  background: none;
+}
+.kk-academics .title input,
+.kk-academics .newrow input {
+  border: 1px solid var(--line);
+  padding: 6px;
+  border-radius: 5px;
+  width: 100%;
+}
+.kk-academics .face {
+  width: 25px;
+  height: 25px;
+  font-size: 10px;
+  color: #36435b;
+}
+.kk-academics .pick {
+  position: relative;
+  color: #36435b;
+  min-height: 34px;
+  border-radius: 6px;
+}
+.kk-academics .pick:last-child {
+  color: var(--muted);
+}
+.kk-academics .pick select {
+  flex: 1;
+  appearance: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  height: 34px;
+  text-overflow: ellipsis;
+  padding-right: 13px;
+  font-size: 13px;
+}
+.kk-academics .pick svg:last-child {
+  position: absolute;
+  right: 3px;
+  width: 13px;
+  pointer-events: none;
+  opacity: 0;
+}
+.kk-academics .pick:is(:hover, :focus-within) svg:last-child {
+  opacity: 1;
+}
+.kk-academics .record {
+  width: 100%;
+  font-weight: 600;
+  gap: 12px;
+  text-align: left;
+  min-height: 51px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  justify-content: start;
+  overflow-wrap: anywhere;
+}
+.kk-academics .record small {
+  margin-left: auto;
+  text-align: right;
+}
+.kk-academics .newrow,
+.kk-academics .days {
+  gap: 6px;
+  margin-top: 12px;
+}
+.kk-academics .days {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.kk-academics .newrow input {
+  flex: 1;
+}
+.kk-academics .soft {
+  margin-top: 10px;
+}
+.kk-academics dialog {
+  width: min(410px, 94%);
+  border: none;
+  background: white;
+  color: inherit;
+  padding: 0;
+  border-radius: 13px;
+  max-height: 88dvh;
+}
+.kk-academics dialog::backdrop {
+  background: #0b19374a;
+}
+.kk-academics dialog > div {
+  padding: 20px 22px;
+}
+.kk-academics dialog .directory .row {
+  display: none;
+}
+.kk-academics h3 {
+  font-size: 19px;
+  letter-spacing: -0.6px;
+}
+.kk-academics dialog form {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+.kk-academics dialog form > label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.kk-academics dialog input:not([type='checkbox']),
+.kk-academics dialog select {
+  width: 100%;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid #cdd5e0;
+  background: white;
+  height: 41px;
+  font-weight: 500;
+}
+.kk-academics dialog p {
+  margin: 0;
+}
+.kk-academics footer {
+  gap: 5px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.kk-academics [role='alert'] {
+  color: #b42318;
+}
+.kk-academics .targets {
+  max-height: 42vh;
+  overflow: auto;
+}
+.kk-academics .targets label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 0;
+  cursor: pointer;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.kk-academics .toast {
+  position: fixed;
+  bottom: 18px;
+  left: 0;
+  right: 0;
+  margin: auto;
+  background: #12203a;
+  color: white;
+  padding: 7px 12px 7px 16px;
+  width: fit-content;
+  max-width: 95%;
+  gap: 9px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.kk-academics .toast button:hover {
+  background: #31415b;
+  color: white;
+}
+.kk-academics .toast button:first-of-type {
+  color: #aecfff;
+}
+@media (hover: none) {
+  .kk-academics .grade button:last-child,
+  .kk-academics .pick svg:last-child {
+    opacity: 1;
+  }
+}
+@media (max-width: 760px) {
+  .kk-academics .desktopTree {
+    display: none;
+  }
+  .kk-academics .chooser {
+    display: flex;
+    justify-content: start;
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: 0 14px;
+    min-height: 44px;
+    font-size: 13px;
+    color: #435069;
+    background: #fcfdff;
+  }
+  .kk-academics .chooser svg:last-child {
+    margin-left: auto;
+  }
+  .kk-academics .sheet {
+    display: block;
+  }
+  .kk-academics section {
+    padding: 15px;
+  }
+  .kk-academics .tabs {
+    justify-content: space-between;
+    gap: 0;
+    margin-bottom: 13px;
+  }
+  .kk-academics .grade {
+    height: 44px;
+  }
+  .kk-academics .branch button {
+    min-height: 42px;
+  }
+}
+@container (max-width:540px) {
+  .kk-academics .line {
+    grid-template-columns: 20px minmax(0, 1fr) 82px;
+    gap: 0 5px;
+    padding: 6px 0;
+  }
+  .kk-academics .line:not(.head) {
+    min-height: 71px;
+  }
+  .kk-academics .head span:nth-child(3) {
+    display: none;
+  }
+  .kk-academics .line > input {
+    grid-row: 1/3;
+    justify-self: center;
+  }
+  .kk-academics .line .pick:nth-child(3) {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .kk-academics .line .pick:last-child {
+    grid-row: 1/3;
+    grid-column: 3;
+  }
+  .kk-academics .face {
+    width: 20px;
+    height: 20px;
+    font-size: 9px;
+  }
+  .kk-academics .title svg {
+    display: none;
+  }
+  .kk-academics .inline,
+  .kk-academics .pick,
+  .kk-academics .pick select {
+    min-height: 29px;
+    height: auto;
+  }
+  .kk-academics .pick select {
+    font-size: 12px;
+  }
+  .kk-academics .heading {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .kk-academics .crumb {
+    gap: 3px;
+  }
+  .kk-academics h2,
+  .kk-academics .crumb button:first-child {
+    font-size: 17px;
+  }
+  .kk-academics .primary {
+    padding: 0 8px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .kk-academics .primary svg {
+    width: 14px;
+  }
+  .kk-academics section .tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .kk-academics section .tabs button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .kk-academics .tabs small {
+    display: none;
+  }
+  .kk-academics .tools {
+    gap: 0;
+    font-size: 12px;
+  }
+  .kk-academics .tools button {
+    padding: 0 5px;
+    gap: 4px;
+  }
+  .kk-academics .tools span {
+    font-size: 11px;
+  }
+  .kk-academics .days {
+    gap: 1px;
+  }
+  .kk-academics .days button {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .kk-academics .record {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .kk-academics .record small {
+    font-size: 11px;
+  }
+}
+@container (max-width:320px) {
+  .kk-academics .heading .primary {
+    width: 100%;
+  }
+  .kk-academics .tools {
+    flex-wrap: wrap;
+  }
+  .kk-academics .tools span {
+    display: none;
+  }
+  .kk-academics section .tabs button {
+    font-size: 11px;
+  }
+  .kk-academics .tools b {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kk-academics * {
+    transition: none !important;
+  }
+  .kk-academics button:active {
+    transform: none;
+  }
+}
+@container (min-width:460px) and (max-width:540px) {
+  .kk-academics .line {
+    grid-template-columns: 18px minmax(0, 1.2fr) minmax(0, 1fr) 80px;
+    gap: 6px;
+  }
+  .kk-academics .line:not(.head) {
+    min-height: 52px;
+  }
+  .kk-academics .line > input,
+  .kk-academics .line .pick:nth-child(3),
+  .kk-academics .line .pick:last-child {
+    grid-row: auto;
+    grid-column: auto;
+  }
+  .kk-academics .head span:nth-child(3) {
+    display: inline;
+  }
+  .kk-academics .title svg {
+    display: block;
+  }
+}
+.kk-academics .directory .row small {
+  margin-right: 10px;
+}
+
+.kk-academics {
+  margin-top: 20px;
+  color: var(--ink);
+  font:
+    500 14px/1.5 Manrope,
+    sans-serif;
+}
+.kk-academics dialog {
+  margin: auto;
+  overflow: auto;
+}
+.kk-academics dialog input,
+.kk-academics dialog select {
+  border-style: solid;
+}
+.kk-academics .toast {
+  z-index: 60;
+}
+.kk-academics button.pick {
+  justify-content: start;
+  padding: 0;
+  text-align: left;
+  font-weight: 500;
+}
+.kk-academics .pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kk-academics .empty {
+  text-align: center;
+  padding: 55px 0;
+}
+.kk-academics[aria-busy='true'] .sheet {
+  pointer-events: none;
+}
+@container institution (max-width:760px) {
+  .kk-academics .mobile {
+    display: block;
+  }
+  .kk-academics .desktopTree {
+    display: none;
+  }
+  .kk-academics .sheet {
+    display: block;
+  }
+}
+@container (max-width:459px) {
+  .kk-academics .tools {
+    flex-wrap: wrap;
+  }
+  .kk-academics .pick span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .kk-academics input,
+  .kk-academics select {
+    font-size: 16px;
+  }
+}
+
+html[data-reduced-motion='true'] .kk-academics * {
+  transition: none !important;
+}

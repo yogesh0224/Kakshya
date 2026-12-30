@@ -1,3 +1,4 @@
+import TutorDetail from '../components/TutorDetail'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
@@ -95,10 +96,10 @@ function ClassRow({ item, expanded, toggle, locked, save, setActionError }) {
   )
 }
 
-export function ClassDirectory({ org, tutor, back, embedded, member, unstaffed, initialFilter, onChanged, revision }) {
+export function ClassDirectory({ org, tutor, back, embedded, member, unstaffed, student, enrollment, initialQuery, initialFilter, onChanged, revision }) {
   const { state: routeState } = useLocation()
   const [filter, setFilter] = useState(() => initialFilter || routeState?.classFilter || 'all')
-  const [query, setQuery] = useState(() => routeState?.classCode || '')
+  const [query, setQuery] = useState(() => initialQuery ?? routeState?.classCode ?? '')
   const [order, setOrder] = useState('newest')
   const [page, setPage] = useState(1)
   const [expanded, setExpanded] = useState(null)
@@ -109,9 +110,9 @@ export function ClassDirectory({ org, tutor, back, embedded, member, unstaffed, 
   const queue = useRef(null)
   const term = query.trim()
   const { payload, state, error, reload } = useAdminDirectory({
-    queryKey: JSON.stringify([org, tutor, member, unstaffed, revision, filter, term, order, page]),
+    queryKey: JSON.stringify([org, tutor, member, unstaffed, student, enrollment, revision, filter, term, order, page]),
     delayMs: term ? 180 : 0,
-    fetchRecords: () => fetchAdminClasses({ org, tutor, member, unstaffed, status: filter, query: term, order, page, limit: 20 }).then(data => {
+    fetchRecords: () => fetchAdminClasses({ org, tutor, member, unstaffed, student, enrollment, status: filter, query: term, order, page, limit: 20 }).then(data => {
       if (data.scope?.id !== (org ?? tutor)) throw new Error('Could not verify the class owner.')
       return data
     }),
@@ -247,9 +248,9 @@ export default function AdminClassesPage() {
   const params = new URLSearchParams(search)
   const tutor = params.get('tutor')
   params.delete('tutor')
-  if (tutor !== null) return <ClassDirectory key={revision + search} tutor={tutor} back={'/staff-console-9f3c2a71/classes?' + params} />
+  if (tutor !== null) return <TutorDetail key={revision + search} ClassDirectory={ClassDirectory} tutor={tutor} back={'/staff-console-9f3c2a71/classes?' + params} />
   return <AdminShell title="Independent tutors and classes" actions={<div className="ops-refresh">
-    <Link className="portfolio-back" to="/staff-console-9f3c2a71/classes/plans">Teacher plans</Link>
+    <Link className="portfolio-back" to="/staff-console-9f3c2a71/plans">Subscriptions</Link>
     <button onClick={() => setVersion(n => n + 1)}><RefreshCw size={15} /> Refresh</button>
   </div>}>
     <ProviderDirectory key={revision} revision={version} />

@@ -1,0 +1,119 @@
+.plan-register {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+  font-size: 14px;
+  color: var(--ui-ink);
+  font-variant-numeric: tabular-nums;
+}
+.plan-register > .request-filters {
+  display: flex;
+  padding: 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.plan-register .request-filters button { min-height: 44px; }
+.plan-totals {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 1px;
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ui-line);
+}
+.plan-totals button {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: white;
+  color: var(--ui-muted);
+  padding: 16px 20px;
+  text-align: left;
+  gap: 6px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.plan-totals strong { font-size: 24px; color: var(--ui-ink); letter-spacing: -.03em; }
+.plan-totals button[aria-pressed=true] {
+  background: #f2f7ff;
+  box-shadow: inset 0 -2px var(--ui-brand);
+  color: var(--ui-brand);
+}
+.plan-totals [aria-pressed=true] strong { color: inherit; }
+.plan-register .requests > h2 { padding: 16px var(--request-pad); font-size: 16px; font-weight: 600; }
+.plan-register .request-tools:first-child { border: none; }
+.plan-register .request-tools select { max-width: 100%; }
+.plan-register ul { list-style: none; margin: 0; padding: 0; }
+.plan-summary, .plan-choice {
+  display: grid;
+  grid-template-columns: minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr) 154px 16px;
+  align-items: center;
+  width: 100%;
+  padding: 15px var(--request-pad);
+  gap: 14px;
+  text-align: left;
+  border-top: 1px solid var(--ui-line);
+  overflow-wrap: anywhere;
+}
+.plan-choice { grid-template-columns: minmax(0,1fr) auto; gap: 2px; }
+.plan-choice svg { grid-area: 1 / 2 / 3; }
+.plan-register small { display: block; color: var(--ui-muted); font-size: 13px; }
+.plan-summary small { margin-top: 3px; }
+.plan-register .plan-warning { color: #94520d; }
+.plan-summary b { display: inline-block; background: #edf1f6; color: #455569; border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 600; }
+.plan-summary [data-state=Active] { background: #e8f8f1; color: #076847; }
+.plan-summary :is([data-state=Trial],[data-state=Scheduled]) { color: #194ebc; background: #eaf2ff; }
+.plan-summary :is([data-state=Paused],[data-state="Term ended"]) { color: #894b00; background: #fff4db; }
+.plan-summary[aria-expanded=true] { background: #f4f8ff; }
+.plan-summary[aria-expanded=true] svg { transform: rotate(180deg); color: var(--ui-brand); }
+.plan-register :is(.plan-summary,.plan-choice,.plan-totals button):focus-visible { outline: 2px solid var(--ui-brand); outline-offset: -3px; }
+.terms-panel { padding: 12px var(--request-pad) 20px; }
+.terms-panel header, .terms-form, .terms-form > div, .terms-panel a { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.terms-panel header { justify-content: space-between; margin-bottom: 12px; }
+.terms-panel a { gap: 3px; min-height: 32px; font-weight: 600; color: var(--ui-brand); }
+.terms-form { align-items: flex-end; }
+.terms-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; flex: 1 1 160px; min-width: 0; }
+.terms-form > div { margin-left: auto; }
+.terms-form :is(input,select,button) {
+  background: white;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.admin-console .ops-refresh button.plan-primary, .terms-form button.plan-primary {
+  color: white;
+  background: var(--ui-brand);
+  border-color: transparent;
+  font-weight: 600;
+}
+.plan-register button:disabled { opacity: .6; cursor: default; }
+@container admin (max-width: 680px) {
+  .plan-totals { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .plan-totals button { padding: 12px; font-size: 13px; }
+  .plan-totals strong { font-size: 21px; }
+  .plan-summary { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+  .plan-summary > span:first-child { grid-area: 1 / 1 / 2 / -1; padding-right: 24px; }
+  .plan-summary > svg { grid-area: 1 / 2; justify-self: end; }
+  .plan-summary > span:nth-child(3) { text-align: right; max-width: 108px; }
+  .plan-summary > span:nth-child(4) { grid-column: 1 / -1; display: flex; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; }
+  .plan-summary small { margin: 0; }
+  .terms-form :is(input,select) { font-size: 16px; }
+  .plan-register .request-tools select { flex: 1 1 auto; }
+}
+@media (hover:hover) {
+  .plan-summary:hover, .plan-choice:hover, .plan-totals button[aria-pressed=false]:hover { background: #f7faff; }
+  .admin-console button.plan-primary:enabled:hover { background: #1049c4; color: white; }
+  .terms-panel a:hover { text-decoration: underline; }
+}
+@keyframes plan-open { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-reduced-motion=true]) .terms-panel { animation: plan-open 180ms var(--ops-ease,ease-out); }
+  html:not([data-reduced-motion=true]) .plan-register :is(button,.plan-choice,.plan-summary svg) {
+    transition: background-color 150ms, color 150ms, transform 160ms var(--ops-ease,ease-out), box-shadow 160ms;
+  }
+  html:not([data-reduced-motion=true]) .terms-form button:enabled:active { transform: translateY(1px); }
+}

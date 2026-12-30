@@ -63,9 +63,16 @@ export function recoverEmergencyBoardLesson(sessionId, reason) {
     'Could not recover the acknowledged board checkpoint.')
 }
 
-export function fetchAdminClasses({ query = '', status = 'all', order, page, limit, org, tutor, directory, focus, sort, member, unstaffed } = {}) {
+export function fetchAdminTutor(id, filters = {}) {
+  if (!id) throw new Error('Missing tutor ID.')
+  const params = new URLSearchParams(filters)
+  return adminRequest('/api/admin/tutors/' + encodeURIComponent(id) + '/' + (params.size ? '?' + params : ''),
+    undefined, 'Could not load tutor details.')
+}
+
+export function fetchAdminClasses({ query = '', status = 'all', order, page, limit, org, tutor, directory, focus, sort, member, unstaffed, student, enrollment } = {}) {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries({ org, tutor, directory, focus, sort, member, unstaffed })) {
+  for (const [key, value] of Object.entries({ org, tutor, directory, focus, sort, member, unstaffed, student, enrollment })) {
     if (value != null) params.set(key, value)
   }
   if (status !== 'all') params.set('status', status)
@@ -279,6 +286,11 @@ export function removeInstitutionTeacher(institutionId, membershipId) {
   )
 }
 
+export function fetchPlanDirectory(filters) {
+  const params = new URLSearchParams({ ...filters, directory: 'plans' })
+  return adminRequest('/api/admin/subscriptions/?' + params, undefined, 'Could not load subscriptions.')
+}
+
 export function fetchAdminSubscriptions({ targetType = '', org } = {}) {
   const params = new URLSearchParams()
   if (org) params.set('org', org)
@@ -331,3 +343,10 @@ export function moderateAdminClass(classId, operationalStatus, reason) {
   )
 }
 
+export function fetchBilling(filters) {
+  return adminRequest('/api/admin/billing/?' + new URLSearchParams(filters), undefined, 'Could not load invoices.')
+}
+
+export function recordBilling(body) {
+  return adminRequest('/api/admin/billing/', { method: 'POST', csrf: true, body }, 'Could not update the ledger. Refresh to verify the record.')
+}

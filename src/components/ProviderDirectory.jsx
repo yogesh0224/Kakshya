@@ -1,3 +1,4 @@
+import { adminDate } from '../lib/adminDates'
 import { useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
@@ -55,6 +56,7 @@ export default function ProviderDirectory({ institutions = false, revision = 0 }
         <option value="live">Live now</option>
         <option value="suspended">Suspended classes</option>
         <option value="empty">No classes</option>
+        <option value="expiring">Plans ending within 30 days</option>
         <option value="attention">{institutions ? 'Needs attention' : 'Access off'}</option>
       </select>
       <select aria-label={'Sort ' + directory} value={sort} onChange={e => change('sort', e.target.value)}>
@@ -73,9 +75,10 @@ export default function ProviderDirectory({ institutions = false, revision = 0 }
       <ul>{payload.results.map(row => {
         const health = institutions ? institutionReadinessFromGrant({ ...row, teacher_count: row.teachers }, row.plan) : null
         const classes = destination(institutions ? 'org' : 'tutor', row.id)
-        const manage = institutions ? destination('manage', row.id) : '/staff-console-9f3c2a71/users/' + row.id
+        const manage = institutions ? destination('manage', row.id) : classes
         return <li className="portfolio-grid" key={row.id}>
           <div><strong>{row.name}</strong>
+            {row.expiry && <small className="portfolio-warn">Plan ends {adminDate(row.expiry)}</small>}
             <small>{institutions ? [row.code, row.owner || row.contact].filter(Boolean).join(' · ') : row.contact}</small>
           </div>
           <span><b>{institutions ? 'Teachers' : 'Access'}</b>{institutions ? row.teachers : row.enabled ? 'Enabled' : 'Off'}</span>
@@ -87,8 +90,8 @@ export default function ProviderDirectory({ institutions = false, revision = 0 }
               {!!row.suspended && <small>{row.suspended} suspended</small>}</> : <><b>Suspended</b>{row.suspended}</>}
           </span>
           <div className="portfolio-actions">
-            <Link to={classes} aria-label={'View classes for ' + row.name}>Classes <ChevronRight size={15} /></Link>
-            <Link to={manage} aria-label={'Manage ' + row.name}>{institutions ? 'Manage' : 'Account'}</Link>
+            <Link to={classes} state={{ classFilter: 'all' }} aria-label={'View classes for ' + row.name}>Classes <ChevronRight size={15} /></Link>
+            <Link to={manage} aria-label={'Manage ' + row.name}>Manage</Link>
           </div>
         </li>
       })}</ul>

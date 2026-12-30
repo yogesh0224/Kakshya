@@ -4628,7 +4628,7 @@ test('institution workspace separates overview, people, and classes without expo
   assert.match(page, /mode="study"/, 'institution area should not display generic class-creation header')
   assert.match(page, /id: 'overview', text: 'Overview'/)
   assert.match(page, /id: 'people', text: 'People'/)
-  assert.match(page, /id: 'classes', text: 'Classes'/)
+  assert.match(page, /id: 'academics', text: 'Academics'/)
   assert.match(page, /activeTab === 'overview'/)
   assert.match(page, /activeTab === 'people'/)
   assert.match(page, /activeTab === 'classes'/)

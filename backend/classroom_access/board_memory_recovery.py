@@ -38,6 +38,15 @@ def verified_turn(session):
     return turn
 
 
+def assigned_turn(user, session):
+    if active_teacher_membership(user, session.classroom):
+        return True
+    from .section_shifts import shift_teacher
+    turn = verified_turn(session)
+    shift = turn and ClassShift.objects.filter(pk=turn['shift_id'], classroom_id=session.classroom_id).first()
+    return bool(shift and shift_teacher(user, shift))
+
+
 def can_recover_board_lesson(session, shift, state, now=None):
     now = now or timezone.now()
     turn = verified_turn(session)
@@ -96,7 +105,7 @@ class PersonalInterruptedBoardLessonsView(PrivateClassroomResponseMixin, APIView
         items = []
         for session in sessions:
             turn = verified_turn(session)
-            if turn is None or not active_teacher_membership(request.user, session.classroom):
+            if turn is None or not assigned_turn(request.user, session):
                 continue
             shift = ClassShift.objects.filter(pk=turn["shift_id"], classroom_id=session.classroom_id).first()
             if shift is None:
@@ -124,7 +133,7 @@ class PersonalInterruptedBoardLessonFinishView(PrivateClassroomResponseMixin, AP
             TeachingSession.objects.select_related("classroom"), pk=session_id,
         )
         if (candidate.started_by_id != request.user.pk
-                or not active_teacher_membership(request.user, candidate.classroom)):
+                or not assigned_turn(request.user, candidate)):
             raise PermissionDenied("Only the original assigned teacher can recover this lesson.")
         turn = verified_turn(candidate)
         if turn is None:
@@ -153,7 +162,7 @@ class PersonalInterruptedBoardLessonFinishView(PrivateClassroomResponseMixin, AP
         request.user.refresh_from_db(fields=["is_active"])
         if (not institution.active or not request.user.is_active
                 or session.started_by_id != request.user.pk
-                or not active_teacher_membership(request.user, session.classroom)):
+                or not assigned_turn(request.user, session)):
             raise PermissionDenied("Only the original assigned teacher can recover this lesson.")
         turn = verified_turn(session)
         if (turn is None or turn["shift_id"] != str(shift.pk)

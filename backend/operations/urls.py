@@ -1,4 +1,6 @@
+from .payments import BillingView
 from django.urls import path
+from .tutor_views import AdminTutorDetailView
 
 from .account_views import AdminManagedAccountCreateView, AdminManagedPasswordResetView
 from .billing_views import (
@@ -49,8 +51,10 @@ urlpatterns = [
     path("institutions/<uuid:institution_id>/owner/", AdminInstitutionOwnerProvisionView.as_view(), name="admin-institution-owner-provision"),
     path("institutions/<uuid:institution_id>/teachers/", AdminInstitutionTeacherView.as_view(), name="admin-institution-teachers"),
     path("institutions/<uuid:institution_id>/teachers/<uuid:membership_id>/", AdminInstitutionTeacherDetailView.as_view(), name="admin-institution-teacher-detail"),
+    path("billing/", BillingView.as_view(), name="admin-billing"),
     path("subscriptions/", AdminSubscriptionListCreateView.as_view(), name="admin-subscriptions"),
     path("subscriptions/<uuid:subscription_id>/", AdminSubscriptionDetailView.as_view(), name="admin-subscription-detail"),
+    path("tutors/<uuid:tutor_id>/", AdminTutorDetailView.as_view(), name="admin-tutor-detail"),
     path("classes/", AdminClassListView.as_view(), name="admin-classes"),
     path("classes/<uuid:class_id>/moderation/", AdminClassModerationView.as_view(), name="admin-class-moderation"),
 ]

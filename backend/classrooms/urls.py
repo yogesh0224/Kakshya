@@ -1,6 +1,6 @@
 from .notification_api import RealNotificationsView
 from .institution_views import (
-    InstitutionTeacherWorkspaceView,
+    InstitutionAcademicsView, InstitutionTeacherWorkspaceView,
     InstitutionListCreateView, InstitutionOverviewView,
     InstitutionMemberCreateView, InstitutionMemberDetailView,
     InstitutionClassListCreateView, InstitutionClassAssignmentView, InstitutionClassUnassignmentView,
@@ -35,7 +35,10 @@ from .views import (
 )
 
 
+from .agenda import MyInstitutionRoutine
+
 urlpatterns = [
+    path("institution-routine/", MyInstitutionRoutine.as_view()),
     path("institutions/", InstitutionListCreateView.as_view(), name="institution-list-create"),
     path("institutions/invitations/<uuid:invitation_id>/<str:action>/", InstitutionInvitationAnswerView.as_view(), name="institution-invitation-answer"),
     path("institutions/<uuid:org_id>/invite/", InstitutionInviteExistingView.as_view(), name="institution-invite-existing"),
@@ -43,6 +46,7 @@ urlpatterns = [
     path("institutions/<uuid:org_id>/", InstitutionOverviewView.as_view(), name="institution-overview"),
     path("institutions/<uuid:org_id>/members/", InstitutionMemberCreateView.as_view(), name="institution-members"),
     path("institutions/<uuid:org_id>/members/<uuid:member_id>/", InstitutionMemberDetailView.as_view(), name="institution-member-detail"),
+    path("institutions/<uuid:org_id>/academics/", InstitutionAcademicsView.as_view(), name="institution-academics"),
     path("institutions/<uuid:org_id>/classes/", InstitutionClassListCreateView.as_view(), name="institution-classes"),
     path("institutions/<uuid:org_id>/classes/<uuid:class_id>/assignments/", InstitutionClassAssignmentView.as_view(), name="institution-class-assignments"),
     path("institutions/<uuid:org_id>/classes/<uuid:class_id>/assignments/<uuid:member_id>/", InstitutionClassUnassignmentView.as_view(), name="institution-class-unassignment"),
