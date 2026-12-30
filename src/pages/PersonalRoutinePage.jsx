@@ -104,6 +104,7 @@ function Routine() {
       <Link to="/classes" className="routine-back"><ArrowLeft size={15} /> Classes</Link>
       <header>
         <h1 className="ui-page-title">My routine</h1>
+        <Link className="text-sm font-semibold text-brand" to="/institution-routine">Institution routine</Link>
         <div className="routine-actions">
           <DailyBoardPin />
           {data?.classes.length > 0 && <button className="routine-primary" disabled={busy} onClick={() => edit()}>

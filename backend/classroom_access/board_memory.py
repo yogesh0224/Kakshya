@@ -32,7 +32,7 @@ from .board_materials import (
 )
 from .models import ClassShift, ShiftTeachingState, TeachingPeriod, TeacherDailyPin, ShiftTeacherPinUse
 from .teaching_services import end_shift_teacher, _require_board_binding
-from .services import eligible_teacher
+from .section_shifts import shift_teacher
 
 MAX_PAYLOAD_BYTES = 1_500_000
 MAX_BOARDS = 20
@@ -546,7 +546,7 @@ def _confirmed_finished_board_receipt(*, shift_id, board, expected_revision, exp
         pk=expected_session_id, classroom=shift.classroom,
         status=TeachingSession.Status.ENDED, ended_at__gte=now - timedelta(days=1),
     ).first()
-    if lesson is None or not eligible_teacher(lesson.started_by, shift.classroom):
+    if lesson is None or not shift_teacher(lesson.started_by, shift):
         raise PermissionDenied("The original board finish could not be verified.")
     turn = lesson.current_stage.get("board_turn") or {}
     checkpoint = lesson.current_stage.get("board_checkpoint") or {}

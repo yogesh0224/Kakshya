@@ -126,5 +126,6 @@ export async function fetchInstitutionResourcePreview(id, memoryId, resourceId) 
 }
 
 export const changeAcademics = (id, body) => read(route(id, 'academics/'), {
+  timeoutMs: body.new?.length ? 150000 : 30000,
   method: 'POST', csrf: true, body,
 })

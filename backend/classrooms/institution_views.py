@@ -707,6 +707,29 @@ class InstitutionMemberDetailView(PrivateClassroomResponseMixin, APIView):
             return Response(status=status.HTTP_403_FORBIDDEN)
         if unfinished_board_turn_exists(organization=org, teacher=member.user):
             return Response(UNFINISHED_BOARD_LESSON, status=status.HTTP_409_CONFLICT)
+        from operations.models import AcademicPlan
+        # Removing staff must still revoke immediately, including date-only cover.
+        from .planning import clock, notice, subjects_for
+        from operations.models import AcademicSubject
+        if member.role != 'student':
+            linked = subjects_for(org)
+            for plan in AcademicPlan.objects.filter(section__grade__institution=org):
+                dirty = False
+                for key, item in plan.changes.items():
+                    if key[:10] >= str(clock().date()) and str(member.user_id) in item['teachers']:
+                        item['teachers'].remove(str(member.user_id))
+                        dirty = True
+                        notice(org, 'Routine changed', f'{key[:10]} · Teacher removed', linked.get(item['subject']),
+                               item['teachers'])
+                if dirty:
+                    plan.save(update_fields=['changes'])
+            for sub in member.lead_subjects.filter(section__grade__institution=org):
+                notice(org, 'Teacher removed', sub.classroom.name + ' · Reassignment pending', sub)
+            AcademicSubject.objects.filter(lead=member, section__grade__institution=org).update(
+                lead=None, managed_link=None)
+        org.academic_revision += 1
+        org.save(update_fields=['academic_revision'])
+        member.enrollments.all().delete()
         member.active = False
         member.save(update_fields=["active"])
         # Immediately revoke access to this institution's classrooms.
@@ -810,6 +833,11 @@ class InstitutionClassUnassignmentView(PrivateClassroomResponseMixin, APIView):
         if member.user_id == classroom.created_by_id:
             return Response({"detail": "Class creator access cannot be removed here."},
                             status=status.HTTP_400_BAD_REQUEST)
+        if member.lead_subjects.filter(classroom=classroom).exists() or member.enrollments.filter(
+                section__subjects__classroom=classroom).filter(
+                    Q(section__subjects__classroom=classroom, section__subjects__elective=False) |
+                    Q(electives__classroom=classroom)).exists():
+            return Response({'detail': 'Change this assignment in Academics first.'}, status=409)
         removed_teacher = ClassMembership.objects.filter(
             classroom=classroom, user=member.user,
             role=ClassMembership.Role.TEACHER,
@@ -1058,6 +1086,12 @@ class InstitutionAcademicsView(PrivateClassroomResponseMixin, APIView):
             return denied
         if not isinstance(request.data, dict):
             return Response({"detail": "Invalid change."}, status=400)
+        from .planning import ACTIONS
+        if request.data.get('action') in ACTIONS + ('enroll',):
+            # Lock in the same order as board claims and classroom assignment.
+            list(Classroom.objects.select_for_update().filter(
+                organization=org, academic_subject__isnull=False
+            ).order_by('pk').values_list('pk', flat=True))
         classes = lock_classes(org, request.data)
         org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
         denied = require_staff(request, org)

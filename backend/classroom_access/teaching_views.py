@@ -103,6 +103,8 @@ class PersonalDailyTeacherPinView(CoordinatorAccessView):
 
     def _assigned(self, request, org_id):
         org = get_object_or_404(Institution, pk=org_id, active=True)
+        from .section_shifts import cover_classes
+        from .teaching_services import nepal_day
         if not has_teaching_entitlement(request.user):
             raise PermissionDenied("Active teaching access is required.")
         if not InstitutionMembership.objects.filter(
@@ -113,7 +115,7 @@ class PersonalDailyTeacherPinView(CoordinatorAccessView):
             memberships__user=request.user,
             memberships__role=ClassMembership.Role.TEACHER,
             memberships__status=ClassMembership.Status.ACTIVE,
-        ).exists():
+        ).exists() and not cover_classes(request.user, nepal_day(), org).filter(organization=org).exists():
             raise PermissionDenied("You are not assigned to teach at this institution.")
         return org
 

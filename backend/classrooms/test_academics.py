@@ -75,3 +75,59 @@ class AcademicWorkspaceTests(APITestCase):
         self.change("link", section=section, class_ids=ids,
                     links=[{"id": i, "name": "Music"} for i in ids], expected=400)
         self.assertFalse(AcademicSubject.objects.exists())
+
+
+    def test_section_roster_tracks_core_but_preserves_direct_grants(self):
+        section = self.section()
+        self.change('add_subject', section=section, name='English')
+        original = AcademicSubject.objects.get()
+        student = User.objects.create_user(username='reader', email='reader@example.org')
+        self.org.memberships.create(user=student, role='student')
+        direct = ClassMembership.objects.create(classroom=original.classroom, user=student, role='student')
+        self.change('roster', section=section, members=[str(student.pk)], new=[
+            {'name': 'Student One', 'login': 'student-one'},
+            {'name': 'Student Two', 'login': 'student-two'},
+        ])
+        self.change('add_subject', section=section, name='Science')
+        self.assertEqual(student.class_memberships.count(), 2)
+        self.assertEqual(ClassMembership.objects.filter(role='student').count(), 6)
+        self.change('roster', section=section, members=[str(student.pk)], remove=True)
+        self.assertEqual(student.class_memberships.get(), direct)
+        self.assertTrue(User.objects.get(username='student-one').must_change_password)
+
+    def test_one_day_cover_is_not_a_class_grant(self):
+        from datetime import timedelta
+        from authenticate.models import TeachingEntitlement
+        from operations.models import AcademicPlan
+        from .planning import clock, slot_data, subjects_for
+        from .notification_api import real_classroom_events
+
+        section = self.section()
+        self.change('add_subject', section=section, name='Math')
+        sub = AcademicSubject.objects.get()
+        teachers = []
+        for name in ('regular', 'cover'):
+            teacher = User.objects.create_user(username=name, email=name+'@example.org')
+            TeachingEntitlement.objects.create(user=teacher, enabled=True)
+            self.org.memberships.create(user=teacher, role='teacher')
+            teachers.append(str(teacher.pk))
+        day = clock().date() + timedelta(days=1)
+        self.change('allocate', class_ids=[str(sub.pk)], teacher=teachers[0])
+        week = {f'{day.weekday()}:0': str(sub.pk)}
+        self.change('draft', section=section, week=week)
+        self.assertFalse(AcademicPlan.objects.get().week)
+        self.change('publish', section=section, week=week)
+        self.change('exceptions', date=str(day), entries=[{
+            'section': section, 'slot': 0, 'subject': str(sub.pk), 'teachers': teachers[1:],
+        }])
+        plan, subjects = AcademicPlan.objects.get(), subjects_for(self.org)
+        self.assertEqual(slot_data(plan, subjects, day, 0)['teachers'], teachers[1:])
+        self.assertEqual(slot_data(plan, subjects, day + timedelta(days=7), 0)['teachers'], teachers[:1])
+        self.assertFalse(teacher.class_memberships.exists())
+        self.assertEqual(real_classroom_events(teacher)[0]['title'], 'Routine changed')
+        other = self.change('add_section', grade=str(sub.section.grade_id), name='B')['id']
+        self.change('add_subject', section=other, name='English')
+        english = str(AcademicSubject.objects.get(section_id=other).pk)
+        self.change('allocate', class_ids=[english], teacher=teachers[0])
+        self.change('publish', section=other, week={f'{day.weekday()}:0': english}, expected=400)
+        self.assertFalse(AcademicPlan.objects.filter(section_id=other).exists())

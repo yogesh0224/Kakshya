@@ -35,7 +35,10 @@ from .views import (
 )
 
 
+from .agenda import MyInstitutionRoutine
+
 urlpatterns = [
+    path("institution-routine/", MyInstitutionRoutine.as_view()),
     path("institutions/", InstitutionListCreateView.as_view(), name="institution-list-create"),
     path("institutions/invitations/<uuid:invitation_id>/<str:action>/", InstitutionInvitationAnswerView.as_view(), name="institution-invitation-answer"),
     path("institutions/<uuid:org_id>/invite/", InstitutionInviteExistingView.as_view(), name="institution-invite-existing"),

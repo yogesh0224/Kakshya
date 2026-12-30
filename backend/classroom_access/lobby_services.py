@@ -24,7 +24,8 @@ from .models import (
     RoomDevice, ShiftTeachingState,
 )
 from .room_services import valid_room_session
-from .services import audit, eligible_teacher
+from .services import audit
+from .section_shifts import shift_teacher
 
 
 LOBBY_MAX_AGE = timedelta(hours=8)
@@ -322,7 +323,7 @@ def _check_challenge(*, challenge_token, user, now):
             lobby_session=challenge.lobby_session,
         ):
             raise PermissionDenied("This shift is already open on this board.")
-    if not getattr(user, "is_authenticated", False) or not eligible_teacher(user, shift.classroom):
+    if not getattr(user, "is_authenticated", False) or not shift_teacher(user, shift):
         raise PermissionDenied("Only an authorized class teacher may activate this shift.")
     if shift.weekly_routine_id:
         from .weekly_routines import _day_override
