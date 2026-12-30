@@ -79,6 +79,7 @@ class AdminAuditEvent(models.Model):
         return f"{self.actor} · {self.action} · {self.target_type}"
 
 class Institution(models.Model):
+    academic_revision = models.PositiveBigIntegerField(default=0)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=180)
     code = models.CharField(max_length=40, unique=True, db_index=True)
@@ -326,3 +327,37 @@ class Payment(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_positive")]
+
+
+class AcademicGrade(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name="academic_grades")
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["institution", "name"], name="unique_institution_grade")]
+
+
+class AcademicSection(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    grade = models.ForeignKey(AcademicGrade, on_delete=models.CASCADE, related_name="sections")
+    name = models.CharField(max_length=50)
+    room = models.CharField(max_length=60, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["grade", "name"], name="unique_grade_section")]
+
+
+class AcademicSubject(models.Model):
+    # A link, not a new access boundary. Unlinking never deletes the teaching record.
+    classroom = models.OneToOneField(Classroom, primary_key=True, on_delete=models.CASCADE,
+                                    related_name="academic_subject")
+    section = models.ForeignKey(AcademicSection, on_delete=models.CASCADE, related_name="subjects")
+    name = models.CharField(max_length=70)
+    elective = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["section", "name"], name="unique_section_subject")]

@@ -31,6 +31,7 @@ from classroom_access.revocation import unfinished_board_turn_exists, UNFINISHED
 from teaching.access import institution_memory_snapshot, institution_memory_resource_ids, institution_memory_trace
 from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
+from .academics import apply_change, curriculum, lock_classes
 from .previews import resource_preview_manifest, pptx_media_bytes
 from .private_responses import PrivateClassroomResponseMixin
 from .private_storage import (
@@ -533,6 +534,7 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
         return Response({
             "id": str(org.id), "name": org.name,
             "role": acting_role,
+            "academics": curriculum(org),
             "pending_coordinator_invitations": [
                 {
                     "id": str(invitation.id),
@@ -1036,3 +1038,27 @@ class InstitutionMemoryPptxMediaView(PrivateClassroomResponseMixin, APIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class InstitutionAcademicsView(PrivateClassroomResponseMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, org_id):
+        org = get_object_or_404(Institution, id=org_id, active=True)
+        denied = require_staff(request, org)
+        if denied:
+            return denied
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Invalid change."}, status=400)
+        classes = lock_classes(org, request.data)
+        org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
+        denied = require_staff(request, org)
+        if denied:
+            return denied
+        if request.data.get("revision") != org.academic_revision:
+            return Response({"detail": "Academics changed. Refresh before editing."}, status=409)
+        result = apply_change(org, request.user, request.data, classes)
+        org.academic_revision += 1
+        org.save(update_fields=["academic_revision"])
+        return Response({**result, "revision": org.academic_revision})
