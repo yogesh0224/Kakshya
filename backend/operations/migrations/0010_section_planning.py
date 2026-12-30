@@ -7,7 +7,7 @@ def uid():
 
 
 class Migration(migrations.Migration):
-    dependencies = [('operations', '0008_academics')]
+    dependencies = [('operations', '0009_academics')]
     operations = [
         migrations.AddField('institution', 'teacher_absences', models.JSONField(default=dict, blank=True)),
         migrations.AddField('academicsubject', 'lead', models.ForeignKey(

@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('operations', '0006_institution_contact_phone'),
+        ('operations', '0007_invitation_target_email'),
     ]
 
     operations = [

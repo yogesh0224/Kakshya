@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('classrooms', '0001_initial'),
-        ('operations', '0007_billing'),
+        ('operations', '0008_billing'),
     ]
 
     operations = [
