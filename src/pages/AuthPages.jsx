@@ -1,6 +1,7 @@
 import '../styles/VerificationEntry.css'
 import FeedbackToast from '../components/FeedbackToast'
 import EntryLayout from '../components/EntryLayout'
+import GoogleSignInOption from '../components/GoogleSignInOption'
 import { useEffect, useRef, useState } from 'react'
 import { validateEmail, validateLogin, validateRegistration, validatePasswordPair, readPasswordResetProof, scrubPasswordResetUrl } from '../lib/authFormValidation'
 import {
@@ -181,10 +182,11 @@ export function AccountLoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [googleBusy, setGoogleBusy] = useState(false)
 
   async function submit(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || googleBusy) return
     const validationError = validateLogin({ identifier, password })
     if (validationError) { setError(validationError); return }
     setError('')
@@ -229,10 +231,11 @@ export function AccountLoginPage() {
 
         <ErrorMessage>{error}</ErrorMessage>
 
-        <PrimaryButton disabled={busy || !identifier.trim() || !password}>
+        <PrimaryButton disabled={busy || googleBusy || !identifier.trim() || !password}>
           {busy ? 'Signing in…' : 'Sign in'}
         </PrimaryButton>
       </form>
+      <GoogleSignInOption disabled={busy} onBusyChange={setGoogleBusy} />
 
       <nav className="entry-links" aria-label="Account">
         <Link to="/auth/register"
@@ -257,10 +260,11 @@ export function AccountRegisterPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [googleBusy, setGoogleBusy] = useState(false)
 
   async function submit(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || googleBusy) return
     const validationError = validateRegistration({ name, email, password })
     if (validationError) { setError(validationError); return }
     setError('')
@@ -294,10 +298,11 @@ export function AccountRegisterPage() {
         />
 
         <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={busy || !name.trim() || !email.trim() || !password}>
+        <PrimaryButton disabled={busy || googleBusy || !name.trim() || !email.trim() || !password}>
           {busy ? 'Creating account…' : 'Create account'}
         </PrimaryButton>
       </form>
+      <GoogleSignInOption disabled={busy} onBusyChange={setGoogleBusy} />
 
       <p className="entry-return">
         <Link to="/auth/login" state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined} className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">

@@ -61,6 +61,8 @@ import {
   ManagedPasswordChangePage,
   ResetPasswordPage,
 } from './pages/AuthPages'
+import GoogleCallbackPage from './pages/GoogleCallbackPage'
+import { GOOGLE_CALLBACK_PATH, googleCallbackFlow } from './lib/googleAuthFlow'
 import { getAuthSession, getSessionHint } from './lib/localAuth'
 import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
 import { getServerClasses, replaceServerClasses, upsertServerClass } from './lib/localClasses'
@@ -377,6 +379,7 @@ function AppRouteContent() {
         <Route path="/auth" element={<PublicAuthRoute><Navigate to="/auth/login" replace /></PublicAuthRoute>} />
         <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
         <Route path="/auth/register" element={<PublicAuthRoute><AccountRegisterPage /></PublicAuthRoute>} />
+        <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
         <Route path="/auth/check-email" element={<PublicAuthRoute><CheckEmailPage /></PublicAuthRoute>} />
         <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
         <Route path="/auth/teacher/login" element={<Navigate to="/auth/login" replace />} />
@@ -461,6 +464,9 @@ function AppRouteContent() {
   )
 }
 
+// Strip provider callback secrets before React Router captures the location.
+googleCallbackFlow.capture(window)
+
 const appRouter = createBrowserRouter(
   [{ path: '*', element: <AppRouteContent /> }],
 )
@@ -478,7 +484,7 @@ function AppRoutes({ authSessionRevision }) {
 }
 
 function App() {
-  const [authReady, setAuthReady] = useState(() => !getSessionHint())
+  const [authReady, setAuthReady] = useState(() => !getSessionHint() && window.location.pathname !== GOOGLE_CALLBACK_PATH)
   const [authUnavailable, setAuthUnavailable] = useState(false)
   const [authAttempt, setAuthAttempt] = useState(0)
   const [retrying, setRetrying] = useState(false)
@@ -506,7 +512,9 @@ function App() {
     // present private cached classes until /auth/me confirmed identity.
     const cachedIdentity = getSessionHint()
     // Guests render immediately; any cookie-based session check continues in the background.
-    setAuthReady(!cachedIdentity)
+    const googleCallbackRoute = window.location.pathname === GOOGLE_CALLBACK_PATH
+    if (googleCallbackRoute) setAuthReady(false)
+    else setAuthReady(!cachedIdentity)
     const classesRequest = cachedIdentity?.authSource === 'django'
       ? requestKakshya('/api/classes/', { timeoutMs: 15000 }).catch(() => ({
           response: { ok: false, status: 0 },
@@ -532,6 +540,7 @@ function App() {
         }
         if (result.unavailable) {
           if (cachedIdentity) setAuthUnavailable(true)
+          else if (googleCallbackRoute) setAuthReady(true)
           return
         }
         if (result.authenticated) {
@@ -556,6 +565,7 @@ function App() {
         if (active) {
           setRetrying(false)
           if (cachedIdentity) setAuthUnavailable(true)
+          else if (googleCallbackRoute) setAuthReady(true)
         }
       })
     return () => { active = false }

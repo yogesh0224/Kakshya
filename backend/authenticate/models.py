@@ -14,6 +14,8 @@ class User(AbstractUser):
     phone = models.CharField(max_length=80, blank=True)
     institution = models.CharField(max_length=180, blank=True)
     must_change_password = models.BooleanField(default=False)
+    # Explicit provenance: never assume an imported or managed account was self-registered.
+    self_service_account = models.BooleanField(default=False, editable=False)
     board_credential_epoch = models.UUIDField(default=uuid.uuid4, editable=False)
     # Empty for existing accounts so unaffected sessions survive migration.
     account_credential_epoch = models.CharField(max_length=32, blank=True, default="", editable=False)
@@ -113,3 +115,23 @@ class EmailVerificationState(models.Model):
 
     def __str__(self):
         return f"email verification for {self.user_id}"
+
+
+class GoogleIdentity(models.Model):
+    """A single Google account binding; email alone is never an identity key."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="google_identity",
+    )
+    subject = models.CharField(max_length=255, unique=True, editable=False)
+    credential_fence = models.CharField(max_length=64, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+
+class GoogleOAuthChallenge(models.Model):
+    """A short-lived, atomically consumed challenge shared across workers."""
+
+    state_digest = models.CharField(max_length=64, primary_key=True, editable=False)
+    expires_at = models.DateTimeField(db_index=True)

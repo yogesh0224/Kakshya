@@ -3258,7 +3258,7 @@ test('startup routes never await the slow class list before showing verified das
   assert.match(app, /void refreshClassroomDirectory\(/)
   assert.doesNotMatch(app, /result\.authenticated \? hydrateClassrooms\(/)
   assert.match(app, /setAuthReady\(true\)/)
-  assert.match(app, /useState\(\(\) => !getSessionHint\(\)\)/)
+  assert.match(app, /useState\(\(\) => !getSessionHint\(\) && window\.location\.pathname !== GOOGLE_CALLBACK_PATH\)/)
   assert.match(app, /setAuthReady\(!cachedIdentity\)/)
   assert.match(app, /if \(cachedIdentity\) setAuthUnavailable\(true\)/)
   assert.match(app, /<Route path="\/" element={<PublicLandingPage \/>} \/>/)
