@@ -1,7 +1,7 @@
 import '../styles/VerificationEntry.css'
 import FeedbackToast from '../components/FeedbackToast'
 import EntryLayout from '../components/EntryLayout'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { validateEmail, validateLogin, validateRegistration, validatePasswordPair } from '../lib/authFormValidation'
 import {
   AlertCircle,
@@ -31,6 +31,8 @@ import {
   confirmKakshyaEmailVerification,
   hydrateAuthentication,
 } from '../lib/authenticateApi'
+
+const SignInForm = lazy(() => import('../components/SignInForm'))
 
 function Field({
   label,
@@ -186,7 +188,11 @@ export function AccountLoginPage() {
     event.preventDefault()
     if (busy) return
     const validationError = validateLogin({ identifier, password })
-    if (validationError) { setError(validationError); return }
+    if (validationError) {
+      setError(validationError)
+      event.currentTarget.elements.namedItem(identifier.trim() ? 'password' : 'username')?.focus()
+      return
+    }
     setError('')
     setBusy(true)
 
@@ -211,41 +217,17 @@ export function AccountLoginPage() {
   }
 
   return (
-    <EntryLayout title="Sign in">
-      <form onSubmit={submit} className="space-y-4">
-        <Field
-          label="Email or username"
-          value={identifier}
-          onChange={setIdentifier}
-          autoComplete="username"
-        />
-        <Field
-          label="Password"
-          type="password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-        />
-
-        <ErrorMessage>{error}</ErrorMessage>
-
-        <PrimaryButton disabled={busy || !identifier.trim() || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </PrimaryButton>
-      </form>
-
-      <nav className="entry-links" aria-label="Account">
-        <Link to="/auth/register"
-          state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}>
-          Create account
-        </Link>
-        <Link to="/auth/forgot-password">Forgot password?</Link>
-      </nav>
-      <nav className="entry-links entry-boards" aria-label="Shared board access">
-        <Link to="/board">Personal board</Link>
-        <Link to="/classroom">Institution board</Link>
-      </nav>
-    </EntryLayout>
+    <SignInForm
+      identifier={identifier}
+      setIdentifier={setIdentifier}
+      password={password}
+      setPassword={setPassword}
+      error={error}
+      clearError={() => setError('')}
+      busy={busy}
+      onSubmit={submit}
+      returnToInstitution={location.state?.from === '/institutions'}
+    />
   )
 }
 
