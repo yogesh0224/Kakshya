@@ -124,3 +124,7 @@ export async function fetchInstitutionResourcePreview(id, memoryId, resourceId) 
   return preview ? { ok: true, preview } :
     { ok: false, error: 'The teaching material preview is not available.' }
 }
+
+export const changeAcademics = (id, body) => read(route(id, 'academics/'), {
+  method: 'POST', csrf: true, body,
+})

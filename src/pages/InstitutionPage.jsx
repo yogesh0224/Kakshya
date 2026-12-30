@@ -7,6 +7,7 @@ import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, ClipboardCopy, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
+import AcademicsWorkspace from '../components/AcademicsWorkspace'
 import WorkspaceShell from '../components/WorkspaceShell'
 import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
 import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
@@ -65,7 +66,7 @@ function InstitutionWorkspace({ accountId }) {
   // Coordinators open today's actual classroom operations rather than
   // repeating a principal's oversight dashboard.
   const defaultTab = institutionStartTab(selectedOrganization?.role)
-  const activeTab = ['overview', 'people', 'classes', 'classroom'].includes(searchParams.get('tab'))
+  const activeTab = ['overview', 'people', 'classes', 'academics', 'classroom'].includes(searchParams.get('tab'))
     ? searchParams.get('tab') : defaultTab
   const [modal, setModal] = useState(null)
   const dialogRef = useRef(null)
@@ -565,12 +566,12 @@ function InstitutionWorkspace({ accountId }) {
               {[
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
-                { id: 'classes', text: 'Classes', icon: BookOpen },
+                { id: 'academics', text: 'Academics', icon: BookOpen },
                 { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
               ].map(({ id, text, icon: Icon }) => (
-                <button key={id} type="button" onClick={() => showTab(id)} disabled={working || modal === 'credentials'} aria-current={activeTab === id ? 'page' : undefined}
+                <button key={id} type="button" onClick={() => showTab(id)} disabled={working || modal === 'credentials'} aria-current={(activeTab === 'classes' ? 'academics' : activeTab) === id ? 'page' : undefined}
                   className={'focus-ring flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 border-b-2 py-2 text-xs font-semibold sm:flex-row sm:gap-2 sm:px-4 sm:text-[14px] ' +
-                    (activeTab === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
+                    ((activeTab === 'classes' ? 'academics' : activeTab) === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
                   <Icon className="hidden sm:block" size={16} aria-hidden="true"/>{text}
                 </button>
               ))}
@@ -837,11 +838,18 @@ function InstitutionWorkspace({ accountId }) {
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
 
+            {activeTab === 'academics' && (
+              <AcademicsWorkspace key={selectedId} overview={overview} disabled={peopleWritesDisabled}
+                run={run} openTimetable={openTimetable} openAssign={openAssign}
+                directory={(id) => { if (id) chooseClass(id); showTab('classes') }}
+              />
+            )}
             {activeTab === 'classes' ? (
               <section className="mt-5 space-y-4 institution-section" aria-label="Institution classes">
                 <header className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-baseline gap-2">
-                    <h2 className="ui-section-title text-ink">Classes</h2>
+                    <button className="text-sm font-semibold text-brand" onClick={() => showTab('academics')}>Academics</button>
+                    <ChevronRight size={14}/><h2 className="ui-section-title text-ink">Classes</h2>
                     <span className="text-sm font-medium text-muted">{classes.length}</span>
                   </div>
                   <button type="button" className={primary} disabled={peopleWritesDisabled} onClick={() => openModal('create-class')}><Plus size={15}/> Add class</button>
