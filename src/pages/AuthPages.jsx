@@ -2,7 +2,7 @@ import '../styles/VerificationEntry.css'
 import FeedbackToast from '../components/FeedbackToast'
 import EntryLayout from '../components/EntryLayout'
 import GoogleSignInOption from '../components/GoogleSignInOption'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { validateEmail, validateLogin, validateRegistration, validatePasswordPair, readPasswordResetProof, scrubPasswordResetUrl } from '../lib/authFormValidation'
 import {
   AlertCircle,
@@ -173,6 +173,8 @@ export function AuthEntryPage() {
   )
 }
 
+const SignInForm = lazy(() => import('../components/SignInForm'))
+
 export function AccountLoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -213,42 +215,22 @@ export function AccountLoginPage() {
   }
 
   return (
-    <EntryLayout title="Sign in">
-      <form onSubmit={submit} className="space-y-4">
-        <Field
-          label="Email or username"
-          value={identifier}
-          onChange={setIdentifier}
-          autoComplete="username"
-        />
-        <Field
-          label="Password"
-          type="password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-        />
-
-        <ErrorMessage>{error}</ErrorMessage>
-
-        <PrimaryButton disabled={busy || googleBusy || !identifier.trim() || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </PrimaryButton>
-      </form>
-      <GoogleSignInOption disabled={busy} onBusyChange={setGoogleBusy} />
-
-      <nav className="entry-links" aria-label="Account">
-        <Link to="/auth/register"
-          state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}>
-          Create account
-        </Link>
-        <Link to="/auth/forgot-password">Forgot password?</Link>
-      </nav>
-      <nav className="entry-links entry-boards" aria-label="Shared board access">
-        <Link to="/board">Personal board</Link>
-        <Link to="/classroom">Institution board</Link>
-      </nav>
-    </EntryLayout>
+    <Suspense fallback={<EntryLayout title="Sign in"><p role="status">Loading sign in…</p></EntryLayout>}>
+      <SignInForm
+        identifier={identifier}
+        setIdentifier={setIdentifier}
+        password={password}
+        setPassword={setPassword}
+        error={error}
+        clearError={() => setError('')}
+        busy={busy}
+        googleBusy={googleBusy}
+        onSubmit={submit}
+        returnToInstitution={location.state?.from === '/institutions'}
+      >
+        <GoogleSignInOption disabled={busy} onBusyChange={setGoogleBusy} />
+      </SignInForm>
+    </Suspense>
   )
 }
 

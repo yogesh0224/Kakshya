@@ -99,6 +99,9 @@ class KakshyaBrowserSmoke(unittest.TestCase):
                     12, f"Unexpected horizontal overflow at width={width}"
                 )
                 if width == 390:
+                    navigation = page.get_by_role("navigation", name="Public navigation")
+                    for label in ("For teachers", "For students", "Institutions"):
+                        expect(navigation.get_by_role("link", name=label)).to_be_visible()
                     menu = page.locator('button[aria-controls="landing-mobile-navigation"]')
                     expect(menu).to_be_visible()
                     menu.click()
@@ -113,6 +116,7 @@ class KakshyaBrowserSmoke(unittest.TestCase):
     def test_small_screen_board_choices_and_workspace_navigation(self):
         page = self.new_page(320)
         page.goto(BASE + "/auth/login")
+        page.get_by_role("button", name="Open board").click()
         board = page.get_by_role("navigation", name="Shared board access")
         expect(board.get_by_role("link", name="Institution board")).to_have_attribute("href", "/classroom")
         board.get_by_role("link", name="Personal board").click()

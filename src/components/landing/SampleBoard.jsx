@@ -1,3 +1,4 @@
+import { useDemoVisibility, useBoardFocus } from './lessonMotion'
 import { useRef, useState, useLayoutEffect, useEffect } from 'react'
 
 import { createPortal } from 'react-dom'
@@ -23,7 +24,11 @@ import { touchesStroke } from './lessonGeometry'
 import BoardSessionDock from '../BoardSessionDock'
 import { Marks } from './LessonArt'
 
-import { commitTemporaryStrokes, undoTemporaryStrokes, redoTemporaryStrokes } from '../../lib/sharedBoardInk'
+import {
+  commitTemporaryStrokes,
+  undoTemporaryStrokes,
+  redoTemporaryStrokes,
+} from '../../lib/sharedBoardInk'
 const titles = ['Present slides', 'Use a whiteboard', 'Review class notes'],
   icons = [Presentation, Pen, NotebookTabs]
 const clamp = (x) => Math.max(0, Math.min(1, x))
@@ -34,7 +39,7 @@ function point(event) {
   return [x, y]
 }
 
-function BoardCanvas({ canvas, page, sheet, tool, commit }) {
+export function BoardCanvas({ canvas, page, sheet, tool, commit }) {
   const [draft, setDraft] = useState(null)
   const pointer = useRef(null)
   const sequence = useRef(sheet.strokes.at(-1)?.id ?? 0)
@@ -46,7 +51,12 @@ function BoardCanvas({ canvas, page, sheet, tool, commit }) {
       id: event.pointerId,
       base: sheet,
       strokes: sheet.strokes,
-      stroke: { id: ++sequence.current, tool, weight: tool === 'Pen' ? 4 : 27, points: [point(event)] },
+      stroke: {
+        id: ++sequence.current,
+        tool,
+        weight: tool === 'Pen' ? 4 : 27,
+        points: [point(event)],
+      },
     }
     extend(event)
   }
@@ -84,13 +94,17 @@ function BoardCanvas({ canvas, page, sheet, tool, commit }) {
   return (
     <svg
       className="board-canvas"
+      tabIndex={0}
       ref={canvas}
       viewBox={'0 0 800 420'}
       preserveAspectRatio="xMidYMax meet"
       role="img"
       aria-label={page ? 'Practice whiteboard' : 'Binary search'}
       data-tool={tool}
-      onPointerDown={start}
+      onPointerDown={(event) => {
+        event.currentTarget.focus({ preventScroll: true })
+        start(event)
+      }}
       onPointerMove={extend}
       onPointerUp={finish}
       onPointerCancel={cancel}
@@ -124,16 +138,19 @@ export default function SampleBoard({
     clock = useRef(0),
     panel = useRef(),
     userPause = manual ?? reduced
+  const device = useRef()
+  const visible = useDemoVisibility(device)
+  useBoardFocus(device, full, expand)
   function go(i, stop = false) {
-    clock.current = stop || userPause ? 5050 : 0
+    clock.current = stop || userPause ? 6000 : 0
     set(i)
     view(0)
     bump((v) => v + 1)
     if (stop) play(true)
   }
   useLayoutEffect(() => {
-    if (selection) {
-      clock.current = 5050
+    if (selection?.index === 0) {
+      clock.current = 6000
       set(selection.index)
       view(0)
       bump((v) => v + 1)
@@ -149,7 +166,7 @@ export default function SampleBoard({
     save((old) => old.map((s, i) => (i === page ? next : s)))
   }
   function pause() {
-    clock.current = Math.max(clock.current, 5100)
+    clock.current = 6000
     play(true)
   }
   function choose(name) {
@@ -163,12 +180,10 @@ export default function SampleBoard({
   }, [reduced])
   useEffect(() => {
     function key(e) {
-      if (e.key === 'Escape') {
-        expand(false)
-      }
       if (
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === 'z' &&
+        panel.current?.contains(e.target) &&
         !reading &&
         stage !== 2 &&
         e.target.tagName !== 'INPUT'
@@ -186,19 +201,25 @@ export default function SampleBoard({
       writes = root.selectAll('[data-write]'),
       progress = root.select('.selected i')
     function draw(t) {
-      progress.style('transform', 'scaleX(' + clamp(t / 6000) + ')')
+      progress.style(
+        'transform',
+        'scaleX(' + (reduced && manual === null ? 1 : clamp(t / 6000)) + ')',
+      )
       const time = stage === 2 || (reduced && manual === null) ? 6000 : t
       paths.attr('stroke-dashoffset', function () {
         return 1 - clamp((time - this.dataset.line) / this.dataset.span)
       })
       writes.style('clip-path', function () {
-        return 'inset(-50% ' + (100 - 110 * clamp((time - this.dataset.write) / 960)) + '% -50% -10%)'
+        return (
+          'inset(-50% ' + (100 - 110 * clamp((time - this.dataset.write) / 960)) + '% -50% -10%)'
+        )
       })
       // Keep the board and phone anchored and readable throughout the loop.
       // Only the actual teaching ink and the current step's progress move.
     }
+    root.selectAll('.choices button:not(.selected) i').style('transform', null)
     draw(clock.current)
-    if (userPause || reading) return
+    if (userPause || reading || !visible) return
     let last = performance.now()
     const loop = timer(() => {
       const now = performance.now()
@@ -211,7 +232,7 @@ export default function SampleBoard({
       }
     })
     return () => loop.stop()
-  }, [stage, tick, userPause, review, full, reading, reduced, manual])
+  }, [stage, tick, userPause, review, full, reading, reduced, manual, visible])
   const graphic = (
     <svg viewBox="0 0 800 420">
       <Lesson page={page} />
@@ -262,16 +283,16 @@ export default function SampleBoard({
         </div>
         {children}
       </aside>
-      <section className={'device ' + (full ? 'full' : '')}>
+      <section ref={device} aria-label="Teaching demo" className={'device ' + (full ? 'full' : '')}>
         <div className="teacher-device">
           <div className="teacher-caption">
             <div className="caption">{stage === 2 ? 'Saved lesson' : 'Teacher’s board'}</div>
             <button
               className="play"
-              title={userPause ? 'Play demo' : 'Pause demo'}
-              aria-label={userPause ? 'Play demo' : 'Pause demo'}
+              title={userPause ? 'Play teaching demo' : 'Pause teaching demo'}
+              aria-label={userPause ? 'Play teaching demo' : 'Pause teaching demo'}
               onClick={() => {
-                if (reduced && manual === null) clock.current = 0
+                if (userPause && (clock.current >= 6000 || (reduced && manual === null))) clock.current = 0
                 play(!userPause)
               }}
             >
@@ -279,7 +300,7 @@ export default function SampleBoard({
             </button>
           </div>
           <div className="monitor">
-            <div className="scene" onPointerDownCapture={pause}>
+            <div className="scene" onPointerDownCapture={pause} onFocusCapture={pause}>
               {stage === 2 ? notes : <BoardCanvas key={page} {...{ canvas, page, sheet, tool, commit }} />}
             </div>
             {stage !== 2 && (
