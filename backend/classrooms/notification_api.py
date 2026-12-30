@@ -1,3 +1,5 @@
+from authenticate.access import has_teaching_entitlement
+from operations.models import InstitutionMembership
 from django.db import transaction
 from rest_framework import status
 from rest_framework.response import Response

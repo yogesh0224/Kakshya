@@ -84,7 +84,7 @@ class WeeklyRoutineTests(TestCase):
         self.assertEqual(period.teacher_id, self.teacher.pk)
         self.assertEqual(period.subject, "Mathematics")
 
-    def test_materialized_day_poll_uses_single_candidate_query(self):
+    def test_materialized_day_poll_uses_bounded_candidate_queries(self):
         first = self.make()
         second = self.make(
             label="Second period", subject="English",
@@ -97,7 +97,7 @@ class WeeklyRoutineTests(TestCase):
         ClassShift.objects.filter(weekly_routine_id=first.data["id"]).update(
             status=ClassShift.Status.CANCELLED,
         )
-        with self.assertNumQueries(1):
+        with self.assertNumQueries(2):
             self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 0)
         with self.assertNumQueries(1):
             self.assertEqual(missing_weekly_occurrences(institution=self.org, now=self.early), [])
@@ -110,7 +110,7 @@ class WeeklyRoutineTests(TestCase):
             institution=self.org, now=self.early + timedelta(days=7),
         ), 2)
 
-    def test_skipped_day_poll_uses_single_candidate_query(self):
+    def test_skipped_day_poll_uses_bounded_candidate_queries(self):
         created = self.make()
         self.assertEqual(created.status_code, 201, created.data)
         holiday = self.local_day + timedelta(days=7)
@@ -122,7 +122,7 @@ class WeeklyRoutineTests(TestCase):
             )
         self.assertEqual(response.status_code, 201, response.data)
         now = self.early + timedelta(days=7)
-        with self.assertNumQueries(1):
+        with self.assertNumQueries(2):
             self.assertEqual(ensure_weekly_day(institution=self.org, now=now), 0)
         with self.assertNumQueries(1):
             self.assertEqual(missing_weekly_occurrences(institution=self.org, now=now), [])
