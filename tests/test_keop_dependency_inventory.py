@@ -44,7 +44,9 @@ class DependencyInventoryTests(unittest.TestCase):
 
     def test_lock_matches_observed_count_and_direct_dependencies(self):
         pins = parse((ROOT / "backend/requirements-production.lock.txt").read_text())
-        self.assertEqual(len(pins), 21)
+        self.assertEqual(len(pins), 27)
+        self.assertTrue({"google-auth", "cryptography", "cffi", "pyasn1",
+                         "pyasn1-modules", "pycparser"} <= pins.keys())
         self.assertTrue({"django", "djangorestframework", "django-cors-headers", "psycopg",
                          "psycopg-binary", "python-dotenv", "django-storages", "boto3",
                          "pypdf", "redis", "gunicorn", "whitenoise"} <= pins.keys())
