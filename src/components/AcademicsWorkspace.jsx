@@ -243,10 +243,10 @@ export default function AcademicsWorkspace(props) {
     return <p role="status">Academics unavailable. Refresh institution records.</p>
   return <Workspace {...props} />
 }
-function Workspace({ overview, disabled, run, openTimetable, openAssign, directory: openDirectory }) {
+function Workspace({ sectionKey, planner, overview, disabled, run, openTimetable, openAssign, directory: openDirectory }) {
   const { grades, available } = useMemo(() => academicDirectory(overview), [overview])
   const sections = grades.flatMap((x) => x.sections)
-  const [target, to] = useState(null),
+  const [target, to] = useState(sectionKey || null),
     [tab, setTab] = useState('Subjects'),
     [query, search] = useState(''),
     [selection, choose] = useState([]),
@@ -529,18 +529,18 @@ function Workspace({ overview, disabled, run, openTimetable, openAssign, directo
             </button>
           )}
           {tab === 'Students' && (
-            <button className="primary" disabled={!active.length} onClick={() => prompt('Add student')}>
+            <button className="primary" onClick={() => planner('students',id)}>
               <Plus />
-              Add student
+              Manage roster
             </button>
           )}
+          {tab === 'Teachers' && maySchedule && <button className="primary" onClick={() => planner('allocation',id)}>Teaching allocation</button>}
           {tab === 'Routine' && maySchedule && (
             <button
               className="primary"
-              disabled={!active.length}
-              onClick={() => prompt('Manage timetable')}
+              onClick={() => planner('routine',id)}
             >
-              Manage timetable
+              Section routine
             </button>
           )}
         </div>
@@ -707,7 +707,11 @@ function Workspace({ overview, disabled, run, openTimetable, openAssign, directo
           </>
         ) : tab === 'Routine' ? (
           maySchedule ? (
-            <Routine org={overview.id} subjects={active} openTimetable={openTimetable} />
+            <>
+              <button className="record" onClick={() => planner('routine',id)}>Weekly routine · {Object.keys(overview.academics.plans?.[id]?.week || {}).length} periods <ChevronRight /></button>
+              <h4>Room timetables</h4>
+              <Routine org={overview.id} subjects={active} openTimetable={openTimetable} />
+            </>
           ) : (
             <p>Timetable management is available to owners and coordinators.</p>
           )

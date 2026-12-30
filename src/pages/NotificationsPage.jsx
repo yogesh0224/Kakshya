@@ -106,6 +106,7 @@ function NotificationsPage() {
       <div className="app-page-enter ui-container-reading ui-page">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="ui-page-title text-ink">Notifications</h1>
+          <button className="text-sm font-semibold text-brand" onClick={() => navigate('/institution-routine')}>Institution routine</button>
           {unreadCount > 0 && <button
             type="button"
             onClick={markAll}

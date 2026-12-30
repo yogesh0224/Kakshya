@@ -52,6 +52,11 @@ def require_class_coordinator(user, classroom):
     require_coordinator(user, classroom.organization)
 
 
+def _has_cover(institution, teacher, on_date):
+    from .section_shifts import cover_classes
+    return cover_classes(teacher, on_date, institution).filter(organization=institution).exists()
+
+
 def eligible_teacher(teacher, classroom):
     return (
         classroom_accepts_changes(classroom)
@@ -153,7 +158,7 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
         memberships__user=teacher,
         memberships__role="teacher",
         memberships__status="active",
-    ).exists():
+    ).exists() and not _has_cover(institution, teacher, on_date):
         raise ValidationError("Teacher must be actively assigned to an institution class.")
 
     record = TeacherDailyPin.objects.select_for_update().filter(
@@ -230,7 +235,7 @@ def recover_teacher_daily_pin(*, institution, teacher, on_date):
         memberships__user=teacher,
         memberships__role="teacher",
         memberships__status="active",
-    ).exists():
+    ).exists() and not _has_cover(institution, teacher, on_date):
         raise PermissionDenied("Only an actively assigned teacher can view this PIN.")
     record = TeacherDailyPin.objects.select_for_update().filter(
         institution=institution, teacher=teacher, local_date=on_date,
@@ -292,7 +297,7 @@ def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
         memberships__user=teacher,
         memberships__role="teacher",
         memberships__status="active",
-    ).exists():
+    ).exists() and not _has_cover(institution, teacher, on_date):
         return False
     if len(pin) == 12:
         from .portable_pin import matches_portable_pin
@@ -397,6 +402,8 @@ def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_
         opens_at__lt=closes_at, closes_at__gt=opens_at,
     ).exists():
         raise ValidationError("This class already has an overlapping shift.")
+    from .section_shifts import guard_dated
+    guard_dated(classroom, opens_at, closes_at)
     shift = ClassShift.objects.create(
         classroom=classroom, label=label, local_date=local_date,
         timezone_name=timezone_name, opens_at=opens_at, closes_at=closes_at,
@@ -416,6 +423,9 @@ def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
     classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
     shift = ClassShift.objects.select_for_update().get(pk=shift.pk, classroom=classroom)
     _lock_shift_authority(coordinator=coordinator, classroom=classroom)
+    from operations.models import SectionOpening
+    if SectionOpening.objects.filter(pk=shift.pk).exists():
+        raise ValidationError("Change this lesson in Academics → Routine.")
     now = now or timezone.now()
     if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
         raise ValidationError("Only planned shifts that have not started can be edited.")
@@ -452,6 +462,8 @@ def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
     ).exists():
         raise ValidationError("Existing teaching periods must remain inside the shift.")
 
+    from .section_shifts import guard_dated
+    guard_dated(classroom, opens_at, closes_at)
     shift.label, shift.local_date = label, local_date
     shift.opens_at, shift.closes_at = opens_at, closes_at
     shift.revision += 1
@@ -480,6 +492,9 @@ def cancel_shift(*, coordinator, shift, expected_revision, now=None):
         pk=shift.pk, classroom=classroom,
     )
     _lock_shift_authority(coordinator=coordinator, classroom=classroom)
+    from operations.models import SectionOpening
+    if SectionOpening.objects.filter(pk=shift.pk).exists():
+        raise ValidationError("Change this lesson in Academics → Routine.")
     now = now or timezone.now()
     if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
         raise ValidationError(
@@ -529,6 +544,8 @@ def create_period(*, coordinator, shift, teacher, position, subject,
     starts_at, ends_at = _aware(starts_at), _aware(ends_at)
     if not shift.opens_at <= starts_at < ends_at <= shift.closes_at:
         raise ValidationError("Period must fit inside its class shift.")
+    from .section_shifts import guard_dated
+    guard_dated(classroom, starts_at, ends_at, teacher.pk)
     if TeachingPeriod.objects.filter(shift=shift, position=position).exists():
         raise ValidationError("This shift already contains that period number.")
     if TeachingPeriod.objects.filter(

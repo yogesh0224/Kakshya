@@ -7,6 +7,8 @@ import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, ClipboardCopy, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
+import SectionPlanner from '../components/SectionPlanner'
+import { CalendarDays, GraduationCap, TableProperties } from 'lucide-react'
 import AcademicsWorkspace from '../components/AcademicsWorkspace'
 import WorkspaceShell from '../components/WorkspaceShell'
 import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
@@ -66,7 +68,8 @@ function InstitutionWorkspace({ accountId }) {
   // Coordinators open today's actual classroom operations rather than
   // repeating a principal's oversight dashboard.
   const defaultTab = institutionStartTab(selectedOrganization?.role)
-  const activeTab = ['overview', 'people', 'classes', 'academics', 'classroom'].includes(searchParams.get('tab'))
+  const [sectionKey, setSectionKey] = useState('')
+  const activeTab = ['students','allocation','routine','overview', 'people', 'classes', 'academics', 'classroom'].includes(searchParams.get('tab'))
     ? searchParams.get('tab') : defaultTab
   const [modal, setModal] = useState(null)
   const dialogRef = useRef(null)
@@ -446,7 +449,7 @@ function InstitutionWorkspace({ accountId }) {
     const scope = scopeRef.current
     const dialog = dialogRef.current
     try {
-      await navigator.clipboard.writeText(issued.login + '\n' + issued.password)
+      await navigator.clipboard.writeText(issued.rows ? issued.rows.map(r => r.login+'\t'+r.password).join('\n') : issued.login + '\n' + issued.password)
       if (isCurrent(scope) && dialogRef.current === dialog && dialog?.open) setCopyStatus('Credentials copied. Share them securely.')
     } catch {
       if (isCurrent(scope) && dialogRef.current === dialog && dialog?.open) setCopyStatus('Could not copy. Select and copy the credentials manually.')
@@ -562,15 +565,18 @@ function InstitutionWorkspace({ accountId }) {
         ) : null}
 
         {selectedOrganization ? (
-              <nav className="institution-tabs mt-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-1" aria-label="Institution sections">
+              <nav className="institution-tabs mt-4 flex overflow-x-auto border-b border-line sm:gap-1" aria-label="Institution sections">
               {[
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
                 { id: 'academics', text: 'Academics', icon: BookOpen },
+                { id: 'students', text: 'Students', icon: GraduationCap },
+                { id: 'allocation', text: 'Teaching allocation', icon: TableProperties },
+                { id: 'routine', text: 'Routine', icon: CalendarDays },
                 { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
               ].map(({ id, text, icon: Icon }) => (
                 <button key={id} type="button" onClick={() => showTab(id)} disabled={working || modal === 'credentials'} aria-current={(activeTab === 'classes' ? 'academics' : activeTab) === id ? 'page' : undefined}
-                  className={'focus-ring flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 border-b-2 py-2 text-xs font-semibold sm:flex-row sm:gap-2 sm:px-4 sm:text-[14px] ' +
+                  className={'focus-ring flex min-h-11 shrink-0 whitespace-nowrap flex-col items-center justify-center gap-1 border-b-2 px-2 py-2 text-xs font-semibold sm:flex-row sm:gap-2 sm:px-3 sm:text-[14px] ' +
                     ((activeTab === 'classes' ? 'academics' : activeTab) === id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
                   <Icon className="hidden sm:block" size={16} aria-hidden="true"/>{text}
                 </button>
@@ -838,8 +844,18 @@ function InstitutionWorkspace({ accountId }) {
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
 
+            {['students','allocation','routine'].includes(activeTab) && overview.academics && (
+              <SectionPlanner key={selectedId+activeTab} overview={overview} mode={activeTab}
+                sectionKey={sectionKey} selectSection={setSectionKey} go={showTab}
+                disabled={peopleWritesDisabled} run={run}
+                credentials={rows => {
+                  setIssued({rows, name:'each student separately', login:'', password:''})
+                  setModal('credentials')
+                }}/>
+            )}
             {activeTab === 'academics' && (
-              <AcademicsWorkspace key={selectedId} overview={overview} disabled={peopleWritesDisabled}
+              <AcademicsWorkspace key={selectedId} overview={overview} sectionKey={sectionKey}
+                planner={(mode,id) => { setSectionKey(id); showTab(mode) }}  disabled={peopleWritesDisabled}
                 run={run} openTimetable={openTimetable} openAssign={openAssign}
                 directory={(id) => { if (id) chooseClass(id); showTab('classes') }}
               />
@@ -1061,10 +1077,14 @@ function InstitutionWorkspace({ accountId }) {
             {modal === 'credentials' && issued ? (
               <div className="mt-4 space-y-3">
                 <div className="rounded-lg border border-attention/35 bg-attention-soft p-4">
+                  {issued.rows ? <div className="max-h-64 overflow-auto">
+                    <b>Student login · temporary password</b>
+                    {issued.rows.map(r => <p key={r.login} className="mt-2 break-all font-mono text-xs">{r.login} · {r.password}</p>)}
+                  </div> : <>
                   <p className="text-[12px] font-semibold text-ink">Login</p>
                   <p className="mt-1 break-all text-[13px]">{issued.login}</p>
                   <p className="mt-3 text-[12px] font-semibold text-ink">Temporary password</p>
-                  <p className="mt-1 break-all font-mono text-[13px] font-semibold">{issued.password}</p>
+                  <p className="mt-1 break-all font-mono text-[13px] font-semibold">{issued.password}</p></>}
                 </div>
                 <p className="text-[12px] text-muted">Give these details to {issued.name} securely. They must choose a new password when signing in. Select Done only after saving or sharing them securely.</p>
                 {copyStatus && <FeedbackToast message={copyStatus} tone="info" onDismiss={() => setCopyStatus('')} />}

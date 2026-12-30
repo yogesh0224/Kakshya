@@ -15,6 +15,7 @@ const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLesson
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
 const TeachingAccessPage = lazy(() => import('./pages/TeachingAccessPage'))
+const InstitutionRoutinePage = lazy(() => import('./pages/InstitutionRoutinePage'))
 const PersonalRoutinePage = lazy(() => import('./pages/PersonalRoutinePage'))
 const UnifiedClassesPage = lazy(() => import('./pages/UnifiedClassesPage'))
 const CreateClassPage = lazy(() => import('./pages/CreateClassPage'))
@@ -417,6 +418,7 @@ function AppRouteContent() {
         <Route path="/institutions/:orgId/memories/:memoryId/read" element={<RequireAuth><InstitutionLessonReaderPage /></RequireAuth>} />
         <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
+        <Route path="/institution-routine" element={<RequireAuth><InstitutionRoutinePage /></RequireAuth>} />
         <Route path="/my-routine" element={<RequireAuth><RequireTeachingEntitlement><PersonalRoutinePage /></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes" element={<RequireAuth><UnifiedClassesPage /></RequireAuth>} />
         <Route path="/teaching/classes" element={<RequireAuth><Navigate to="/classes" replace /></RequireAuth>} />

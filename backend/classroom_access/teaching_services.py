@@ -24,6 +24,7 @@ from .models import (
     ClassShift, InstitutionDailyClassPin, TeacherDailyPin, TeachingPeriod,
     ShiftTeachingState, ShiftTeacherPinUse,
 )
+from .section_shifts import shift_teacher
 from .services import eligible_teacher, require_coordinator, check_teacher_daily_pin
 
 
@@ -116,6 +117,10 @@ def revoke_shared_pin(*, coordinator, institution, now=None):
 
 def roster_for_shift(shift):
     """Only active, personally entitled and class-assigned teachers appear."""
+    from operations.models import SectionOpening
+    binding = SectionOpening.objects.filter(pk=shift.pk).first()
+    if binding:
+        return [m.user for m in binding.teachers.select_related('user') if shift_teacher(m.user, shift)]
     members = ClassMembership.objects.filter(
         classroom=shift.classroom, role=ClassMembership.Role.TEACHER,
         status=ClassMembership.Status.ACTIVE,
@@ -424,7 +429,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         teacher = User.objects.filter(pk=teacher_id).first()
     except (ValidationError, ValueError, TypeError):
         teacher = None
-    if teacher is None or not eligible_teacher(teacher, shift.classroom):
+    if teacher is None or not shift_teacher(teacher, shift):
         raise PermissionDenied("Only assigned class teachers can teach.")
     room = room_session.room if room_session else None
     if room is not None:
@@ -443,7 +448,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         pk=shift.classroom.organization_id,
     )
     teacher.refresh_from_db(fields=["is_active"])
-    if not locked_institution.active or not eligible_teacher(teacher, shift.classroom):
+    if not locked_institution.active or not shift_teacher(teacher, shift):
         raise PermissionDenied("Only currently assigned class teachers can teach.")
     # Time spent waiting for classroom, shift, state, board or institution
     # locks must not extend the permission window. A supplied clock is for

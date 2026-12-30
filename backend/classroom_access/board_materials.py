@@ -27,7 +27,7 @@ from .lobby_views import ClassOnlyAPIView, RestrictedBoardAPIView, no_store_resp
 from .models import IndependentBoardPass
 from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
 from .teaching_services import _require_board_binding, nepal_day
-from .services import eligible_teacher
+from .section_shifts import shift_teacher
 from .teaching_views import _board_session
 
 
@@ -60,7 +60,7 @@ def current_board_material_owner(*, shift_id, board, now=None,
             or not shift.opens_at <= now < shift.closes_at):
         from .board_memory import board_lesson
         board_lesson(shift=shift, teacher=teacher, state=state)
-    if not eligible_teacher(teacher, shift.classroom):
+    if not shift_teacher(teacher, shift):
         raise PermissionDenied("This teacher is no longer assigned to this class.")
 
     issued = TeacherDailyPin.objects.filter(

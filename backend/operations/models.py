@@ -79,6 +79,7 @@ class AdminAuditEvent(models.Model):
         return f"{self.actor} · {self.action} · {self.target_type}"
 
 class Institution(models.Model):
+    teacher_absences = models.JSONField(default=dict, blank=True)
     academic_revision = models.PositiveBigIntegerField(default=0)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=180)
@@ -361,3 +362,49 @@ class AcademicSubject(models.Model):
     class Meta:
         ordering = ["name"]
         constraints = [models.UniqueConstraint(fields=["section", "name"], name="unique_section_subject")]
+
+
+    lead = models.ForeignKey(InstitutionMembership, null=True, blank=True, on_delete=models.SET_NULL,
+                             related_name="lead_subjects")
+    managed_link = models.OneToOneField("classrooms.ClassMembership", null=True, blank=True,
+                                       on_delete=models.SET_NULL, related_name="lead_assignment")
+
+
+class SectionEnrollment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    section = models.ForeignKey(AcademicSection, on_delete=models.CASCADE, related_name="enrollments")
+    member = models.ForeignKey(InstitutionMembership, on_delete=models.CASCADE, related_name="enrollments")
+    electives = models.ManyToManyField(AcademicSubject, blank=True)
+    # Only links actually created by enrollment may be withdrawn by a transfer.
+    grants = models.ManyToManyField("classrooms.ClassMembership", blank=True, related_name="section_grants")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["section", "member"], name="one_section_enrollment")]
+
+
+class AcademicPlan(models.Model):
+    section = models.OneToOneField(AcademicSection, primary_key=True, on_delete=models.CASCADE, related_name="plan")
+    week = models.JSONField(default=dict)
+    draft = models.JSONField(null=True, blank=True)
+    changes = models.JSONField(default=dict)
+    starts = models.DateField(null=True, blank=True)
+
+
+class AcademicNotice(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE)
+    recipients = models.ManyToManyField(InstitutionMembership)
+    subject = models.ForeignKey(AcademicSubject, null=True, on_delete=models.CASCADE)
+    title = models.CharField(max_length=180)
+    detail = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SectionOpening(models.Model):
+    """Immutable binding to an individual dated board shift, never a general class grant."""
+    shift_id = models.UUIDField(primary_key=True)
+    section = models.ForeignKey(AcademicSection, on_delete=models.PROTECT)
+    classroom = models.ForeignKey(Classroom, on_delete=models.PROTECT)
+    day = models.DateField()
+    slot = models.PositiveSmallIntegerField()
+    teachers = models.ManyToManyField(InstitutionMembership)

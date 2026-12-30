@@ -5,19 +5,20 @@ from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 
 from operations.models import AcademicSection, AcademicSubject, InstitutionMembership
-from .models import Classroom, ClassMembership
+from .models import Classroom
 
 
 def curriculum(org):
-    grades = org.academic_grades.prefetch_related('sections__subjects__classroom')
+    from .planning import summary
+    grades = org.academic_grades.prefetch_related('sections__subjects__classroom', 'sections__subjects__lead')
     return {
-        'revision': org.academic_revision,
+        'revision': org.academic_revision, **summary(org),
         'grades': [{
             'id': grade.pk, 'name': grade.name,
             'sections': [{
                 'id': section.pk, 'name': section.name, 'room': section.room,
                 'subjects': [
-                    {'id': sub.pk, 'name': sub.name, 'elective': sub.elective}
+                    {'id': sub.pk, 'name': sub.name, 'elective': sub.elective, 'lead': sub.lead.user_id if sub.lead_id else None}
                     for sub in section.subjects.all() if sub.classroom.organization_id == org.pk
                 ],
             } for section in grade.sections.all()],
@@ -59,12 +60,23 @@ def unique_name(rows, data, limit, exclude=None):
 
 
 def new_subject(org, section, name, elective, actor, classroom=None):
+    existing_class = classroom is not None
     if not classroom:
         classroom = Classroom.objects.create(
             name=f'{section.grade.name} · {section.name} · {name}', subject=name,
             institution=org.name, organization=org, created_by=actor,
         )
-    return section.subjects.create(classroom=classroom, name=name, elective=elective)
+    from .planning import sync_core
+    sub = section.subjects.create(classroom=classroom, name=name, elective=elective)
+    sync_core(sub)
+    if existing_class:
+        existing = list(classroom.memberships.filter(role='teacher', status='active',
+            user__is_active=True, user__teaching_entitlement__enabled=True).values_list('user_id', flat=True)[:2])
+        if len(existing) == 1:
+            sub.lead = org.memberships.filter(user_id=existing[0], active=True,
+                role__in=['teacher','owner','coordinator']).first()
+            sub.save(update_fields=['lead'])
+    return sub
 
 
 def copy_subjects(org, sources, targets, actor):
@@ -102,7 +114,10 @@ def lock_classes(org, data):
 
 def apply_change(org, actor, data, classes):
     """Called after staff verification inside an institution-locked transaction."""
+    from .planning import ACTIONS, plan_change, sync_core, enroll
     op = data.get('action')
+    if op in ACTIONS:
+        return plan_change(org, actor, data)
     grades = org.academic_grades
     sections = AcademicSection.objects.filter(grade__institution=org).select_related('grade')
     if op == 'add_grade':
@@ -130,6 +145,8 @@ def apply_change(org, actor, data, classes):
 
     section = get_object_or_404(sections, pk=identifier(data.get('section')))
     if op == 'delete_section':
+        if section.enrollments.exists() or section.sectionopening_set.exists():
+            reject('This section has enrollment or teaching records.')
         if section.subjects.exists():
             reject('Unlink the subjects first.')
         section.delete()
@@ -164,6 +181,15 @@ def apply_change(org, actor, data, classes):
     if not classes or rows.count() != len(classes):
         reject('Choose subjects in this section.')
     if op == 'unlink':
+        from operations.models import AcademicPlan, SectionEnrollment
+        plan = AcademicPlan.objects.filter(section=section).first()
+        if plan and set(map(str, classes)).intersection(
+            set(plan.week.values()) | set((plan.draft or {}).values()) |
+            {v['subject'] for v in plan.changes.values()}
+        ):
+            reject('Remove scheduled periods before unlinking a subject.')
+        for e in SectionEnrollment.objects.filter(section=section):
+            e.grants.remove(*e.grants.filter(classroom_id__in=classes))
         rows.delete()
         return {}
     if op == 'copy':
@@ -177,12 +203,7 @@ def apply_change(org, actor, data, classes):
             InstitutionMembership, pk=identifier(data.get('member')), institution=org,
             active=True, user__is_active=True, role=InstitutionMembership.Role.STUDENT,
         )
-        for classroom in classes.values():
-            link, _ = ClassMembership.objects.get_or_create(
-                classroom=classroom, user=member.user, defaults={'role': ClassMembership.Role.STUDENT},
-            )
-            if link.role != 'student' or link.status != 'active':
-                reject('Review the existing class assignment first.')
+        enroll(org, section, [member], set(rows.filter(elective=True).values_list('pk', flat=True)))
         return {}
     if len(classes) != 1:
         reject('Choose one subject.')
@@ -193,6 +214,13 @@ def apply_change(org, actor, data, classes):
     elif op == 'set_type' and isinstance(data.get('elective'), bool):
         sub.elective = data['elective']
         sub.save(update_fields=['elective'])
+        if sub.elective:
+            # Retain existing students when converting a core subject.
+            sub.sectionenrollment_set.add(*section.enrollments.filter(
+                member__user_id__in=sub.classroom.memberships.filter(role='student', status='active').values('user_id')))
+        else:
+            sync_core(sub)
+            sub.sectionenrollment_set.clear()
     else:
         reject('Unknown academic change.')
     return {}

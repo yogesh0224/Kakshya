@@ -96,17 +96,24 @@ class PortableTeacherPinView(AttemptBudgetResponseMixin, APIView):
             organization__active=True, operational_status=Classroom.OperationalStatus.ACTIVE,
             memberships__user=teacher, memberships__role="teacher", memberships__status="active",
         ).select_related("organization").order_by("organization_id")
+        from .section_shifts import cover_classes
+        from classrooms.access import institution_member_allowed
+        covers = list(cover_classes(teacher, day).select_related('organization'))
+        def allowed(klass):
+            return eligible_teacher(teacher, klass) or (
+                klass in covers and institution_member_allowed(klass, teacher, 'teacher')
+                and cover_classes(teacher, day, klass.organization).filter(pk=klass.pk).exists())
         seen = set()
-        for room in classes:
+        for room in [*classes, *covers]:
             org = room.organization
-            if org.pk in seen or not eligible_teacher(teacher, room):
+            if org.pk in seen or not allowed(room):
                 continue
             seen.add(org.pk)
             if not TeacherDailyPin.objects.filter(institution=org, teacher=teacher, local_date=day).exists():
                 # Recheck under the same institution lock as a scope revocation.
                 from operations.models import Institution
                 room.organization = Institution.objects.select_for_update().get(pk=org.pk)
-                if not eligible_teacher(teacher, room):
+                if not allowed(room):
                     continue
                 if not TeacherDailyPin.objects.filter(institution=org, teacher=teacher, local_date=day).exists():
                     issue_teacher_daily_pin(coordinator=teacher, institution=org,

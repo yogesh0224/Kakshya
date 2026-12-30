@@ -254,6 +254,12 @@ def _validate_periods(*, data, raw):
 
 def _period_teacher_conflicts(data, periods, *, exclude_id=None):
     """Prevent the same teacher being booked in another class at the same time."""
+    from .section_shifts import guard_section_periods
+    if data.get("enabled", True):
+        windows = [(p["weekdays"], p["start_time"], p["end_time"], p["teacher"].pk) for p in periods]
+        if "start_time" in data:
+            windows.append((data["weekdays"], data["start_time"], data["end_time"], None))
+        guard_section_periods(data["classroom"], data["effective_from"], data["effective_until"], windows)
     if not periods:
         return
     candidates = WeeklyRoutine.objects.filter(
@@ -1019,6 +1025,9 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None, 
             ).exists():
                 continue
             raise
+    if routine_id is None:
+        from .section_shifts import ensure_section_day
+        ensure_section_day(institution=institution, room=room, classroom=classroom, now=now)
     return created
 
 

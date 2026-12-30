@@ -10,6 +10,8 @@ export function academicDirectory(overview) {
         .map((section) => {
           const students = new Map(),
             teachers = new Map()
+          const roster = new Set((overview.academics.enrolled?.[section.id] || []).map(e => e.user))
+          for (const person of overview.members || []) if (roster.has(person.id)) students.set(person.id,person)
           const subjects = section.subjects
             .map((item) => {
               linked.add(item.id)
