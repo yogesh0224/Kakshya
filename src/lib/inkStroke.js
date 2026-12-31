@@ -138,8 +138,14 @@ export function isPalmContactNearPen(event, penActivity, now = Date.now(), quiet
 }
 
 
+// Contact size may veto a gesture, but must never select a different tool.
+export function boardContactTool(tool, palmRadius, palmErase) {
+  if (palmRadius === null) return tool
+  return tool === 'eraser' && palmErase ? 'eraser' : null
+}
+
 // A browser that reports the default 1×1 touch footprint cannot identify a
-// palm. Only a deliberately broad primary contact can temporarily erase.
+// palm. A broad primary contact supplies size information only.
 export function boardPalmEraserRadius(event, rect, viewBox = '0 0 1000 1000') {
   if (event?.pointerType !== 'touch' || !canStartInkPointer(event)) return null
   const w = Number(event.width), h = Number(event.height)

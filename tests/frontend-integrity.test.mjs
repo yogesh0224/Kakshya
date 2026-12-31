@@ -1838,7 +1838,7 @@ test('live ink preview memoizes completed geometry independently of pointer fram
   const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   const layer = teaching.slice(teaching.indexOf('export function AnnotationLayer('),
     teaching.indexOf('aria-label="Presentation annotation layer"'))
-  assert.match(layer, /const visibleStrokes = eraserPreview \|\| strokes/)
+  assert.match(layer, /const visibleStrokes = tool === 'eraser' && eraserPreview \? eraserPreview : strokes/)
   assert.match(layer, /const completedPaths = useMemo\(\(\) => visibleStrokes\.map/)
   assert.match(layer, /\}\), \[visibleStrokes\]\)/)
   assert.match(teaching, /\{completedPaths\}/)
@@ -4373,7 +4373,7 @@ test('stylus cancellation and palm contacts cannot persist ghost ink', async () 
   assert.match(teaching, /onLostPointerCapture=\{stopDrawing\}/)
   assert.match(teaching, /draft && draft\.pointerId === event\.pointerId/)
   assert.match(teaching, /event\.isPrimary !== false && \(event\.buttons & 1\) === 1/)
-  assert.match(teaching, /if \(shouldCommitInkStroke\(event\)\) \{[\s\S]*?onEraseCommit\(eraser\.edited\)/)
+  assert.match(teaching, /if \(tool === 'eraser' && stageActive && shouldCommitInkStroke\(event\)\) \{[\s\S]*?onEraseCommit\(eraser\.edited\)/)
 })
 
 
@@ -4941,7 +4941,7 @@ test('classroom eraser commits only completed gestures into one undoable snapsho
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /useLayoutEffect\(\(\) => \{/)
   assert.match(live, /\[tool, space, targetKey, eraserRadius, writingFrame\?\.viewBox, palmErase, stageActive\]/)
-  assert.match(live, /if \(shouldCommitInkStroke\(event\)\)/)
+  assert.match(live, /if \(tool === 'eraser' && stageActive && shouldCommitInkStroke\(event\)\)/)
   assert.match(live, /if \(eraser\.changed\) onEraseCommit\(eraser\.edited\)/)
   assert.match(live, /erase: createInkEraserGesture\(\)/)
   assert.match(live, /draft\.erase\(draft\.edited, draft\.last, point,/)

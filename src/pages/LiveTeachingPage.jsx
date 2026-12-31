@@ -2,7 +2,7 @@ import BoardSessionDock from '../components/BoardSessionDock'
 import { BOARD_MAX_ZOOM, fitBoardDocumentViewport } from '../lib/presentationViewport'
 import '../styles/LiveTeaching.css'
 import { createPortal } from 'react-dom'
-import { boardPalmEraserRadius, smoothBoardInkPoints } from '../lib/inkStroke'
+import { boardContactTool, boardPalmEraserRadius, smoothBoardInkPoints } from '../lib/inkStroke'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { appendViewportSnapshot, buildViewportUpdates, currentMaterialVisit } from '../lib/viewportHistory'
 import {
@@ -941,10 +941,11 @@ export function AnnotationLayer({
     // Reject secondary pointers and pen barrel/right-click actions.
     if (!canStartInkPointer(event)) return
     const contactRect = event.currentTarget.getBoundingClientRect()
-    const palmRadius = boardTouch && palmErase && ['pen', 'highlight', 'eraser'].includes(tool)
+    const palmRadius = boardTouch && ['pen', 'highlight', 'eraser'].includes(tool)
       ? boardPalmEraserRadius(event, contactRect, space === 'workspace-v2' ? writingFrame?.viewBox : '0 0 1000 1000')
       : null
-    if (tool === 'eraser' || palmRadius !== null) {
+    if (!boardContactTool(tool, palmRadius, palmErase)) return
+    if (tool === 'eraser') {
       if (eraserRef.current || draftRef.current) return
       const rect = contactRect
       const pt = pointFromEvent(event, rect)
@@ -994,7 +995,7 @@ export function AnnotationLayer({
       if (pt) setPointer(pt)
       return
     }
-    if (tool === 'eraser' || eraserRef.current) {
+    if (tool === 'eraser') {
       const draft = eraserRef.current
       if (draft && draft.pointerId === event.pointerId) {
         // Pointer capture can outlive physical contact on some digitizers.
@@ -1027,7 +1028,7 @@ export function AnnotationLayer({
     }
     const eraser = eraserRef.current
     if (eraser?.pointerId === event.pointerId) {
-      if (shouldCommitInkStroke(event)) {
+      if (tool === 'eraser' && stageActive && shouldCommitInkStroke(event)) {
         advanceErasure(eraser, collectPoints(event, eraser.rect))
         if (eraser.changed) onEraseCommit(eraser.edited)
       }
@@ -1084,7 +1085,7 @@ export function AnnotationLayer({
   // Saved and eraser-preview stroke lists are immutable. Reuse the completed
   // path elements while only the pen preview or pointer changes. A real edit,
   // undo/redo, hydration or target change supplies a different visible list.
-  const visibleStrokes = eraserPreview || strokes
+  const visibleStrokes = tool === 'eraser' && eraserPreview ? eraserPreview : strokes
   const completedPaths = useMemo(() => visibleStrokes.map((stroke) => {
     const style = annotationStrokeStyle(stroke)
     return (
@@ -1144,7 +1145,7 @@ export function AnnotationLayer({
           pointerEvents="none"
         />
       ) : null}
-      {(tool === 'eraser' || eraserRef.current?.palm) && pointer ? (
+      {tool === 'eraser' && pointer ? (
         <circle cx={pointer.x} cy={pointer.y} r={eraserRef.current?.radius ?? eraserRadius} fill="none"
           stroke="#667085" strokeWidth="1.5" strokeDasharray="3 3"
           vectorEffect="non-scaling-stroke" pointerEvents="none" />
@@ -1749,8 +1750,8 @@ export function PresenterToolbar({
           </>
         )}
         </div>
-        {boardDock && <label className="mt-3 flex min-h-12 items-center justify-between gap-3 border-t border-line pt-2 text-sm font-semibold text-ink">
-          <span>Erase with palm <span className="block text-xs font-normal text-muted">Broad touch on supported screens; pen takes priority</span></span>
+        {boardDock && activeTool === 'eraser' && <label className="mt-3 flex min-h-12 items-center justify-between gap-3 border-t border-line pt-2 text-sm font-semibold text-ink">
+          <span>Use palm size <span className="block text-xs font-normal text-muted">Only while Eraser is selected</span></span>
           <input type="checkbox" checked={palmErase} onChange={event => onPalmEraseChange?.(event.target.checked)} className="h-6 w-6 accent-brand"/>
         </label>}
       </TeachingPopoverPanel>
