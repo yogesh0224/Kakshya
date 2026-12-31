@@ -166,11 +166,25 @@ test('board material polling retains its authorization interval and aborts on tu
   assert.match(deadline, /signal\?\.removeEventListener\('abort', abort\)/)
 })
 
-import { boardPalmEraserRadius, isPalmContactNearPen } from '../src/lib/inkStroke.js'
+import { boardContactTool, boardPalmEraserRadius, isPalmContactNearPen } from '../src/lib/inkStroke.js'
 import { normalizeEraserRadius, BOARD_MAX_ERASER_RADIUS } from '../src/lib/annotationEraser.js'
 const rect = { width: 1000, height: 1000 }
 const touch = { pointerType: 'touch', isPrimary: true, button: 0, width: 50, height: 40 }
-test('only broad primary touch triggers temporary board eraser', () => {
+test('broad board touches never turn writing tools into erasers', () => {
+  const broad = boardPalmEraserRadius(touch, rect)
+  for (const enabled of [true, false]) {
+    for (const tool of ['pen', 'highlight']) {
+      assert.equal(boardContactTool(tool, broad, enabled), null)
+      for (const event of [{ ...touch, pointerType: 'pen' }, { ...touch, width: 1, height: 1 }]) {
+        assert.equal(boardContactTool(tool, boardPalmEraserRadius(event, rect), enabled), tool)
+      }
+    }
+    assert.equal(boardContactTool('eraser', null, enabled), 'eraser')
+    assert.equal(boardContactTool('eraser', broad, enabled), enabled ? 'eraser' : null)
+  }
+})
+
+test('only broad primary touch supplies a board eraser radius', () => {
   assert.equal(boardPalmEraserRadius(touch, rect), 25)
   for (const event of [{ ...touch, width: 1, height: 1 }, {...touch, width: 15}, {...touch, pointerType: 'pen'}, {...touch, pointerType: 'mouse'}, {...touch, isPrimary: false}]) {
     assert.equal(boardPalmEraserRadius(event, rect), null)
