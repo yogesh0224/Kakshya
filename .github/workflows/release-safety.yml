@@ -103,6 +103,12 @@ jobs:
           "$RUNNER_TEMP/base/bin/python" backend/manage.py keop_schema_readiness --confirmed-local-postgres
           "$RUNNER_TEMP/base/bin/python" tests/recovery_rehearsal_fixture.py verify
 
+      - name: Exercise a real additive change and reject a destructive plan
+        run: |
+          python tests/rehearse_release_change.py
+          python tests/recovery_rehearsal_fixture.py verify
+          (cd previous && "$RUNNER_TEMP/base/bin/python" tests/recovery_rehearsal_fixture.py verify)
+
   verdict:
     name: release-verdict
     if: always()

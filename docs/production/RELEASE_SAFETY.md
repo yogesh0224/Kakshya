@@ -12,6 +12,8 @@ Pull requests compare the GitHub merge candidate with the base SHA. Main pushes 
 4. Review the candidate migration plan before applying it. Block changed or deleted existing migration files, reverse operations, raw SQL, data transformations and unrecognized operations. Only model creation and simple nullable field additions pass automatically. A block calls for a reviewed compatibility plan. Do not disable the check to ship a destructive change.
 5. Check for pending migrations and missing schema elements. Replay the lesson under both revisions against the upgraded schema. The existing schema command always reports an overall release HOLD because schema presence alone cannot approve deployment. Its exit status checks schema presence.
 
+After testing the candidate, CI rejects a simulated column removal and applies a synthetic nullable field to the populated lesson table. Both versions replay the lesson again. This last field exists only in the disposable job database.
+
 The fixture tests selected reads and session writes. It cannot prove compatibility for every write, production data size, DDL lock time or provider configuration. Previous main may differ from the running version after skipped releases. Compare the deployed SHA before rollout and rehearse from the actual deployed version in staging if it differs.
 
 ## Required checks
