@@ -181,3 +181,36 @@ test('static content keeps low-risk enforced rules separate from the candidate C
   assert.match(config, /process\.env\.KAKSHYA_CSP_VERIFY !== '1'/)
   assert.match(config, /preview: \{ headers: cspVerificationHeaders\(\) \}/)
 })
+
+test('sign-in body limit checks streamed bytes before forwarding and preserves other uploads', async () => {
+  const originalFetch = globalThis.fetch
+  const forwarded = []
+  const send = (body, path = '/api/auth/login/', headers = {}) => onRequest({
+    request: new Request('https://app.example.test' + path, {method: 'POST', body, headers, duplex: 'half'}),
+    env: {API_ORIGIN: 'https://api.example.test'},
+  })
+  globalThis.fetch = async req => {
+    forwarded.push(await req.text())
+    return new Response('ok')
+  }
+  try {
+    const full = 'a'.repeat(16384)
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(16000))
+        controller.enqueue(new Uint8Array(385))
+        controller.close()
+      },
+    })
+    const rejected = await send(stream)
+    assert.equal(rejected.status, 413)
+    assert.equal(rejected.headers.get('Cache-Control'), 'private, no-store')
+    assert.equal((await send('short', undefined, {'Content-Length': '16385'})).status, 413)
+    assert.deepEqual(forwarded, [])
+    assert.equal((await send(full)).status, 200)
+    assert.equal((await send(full + 'x', '/api/library/assets/')).status, 200)
+    assert.deepEqual(forwarded, [full, full + 'x'])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

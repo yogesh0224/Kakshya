@@ -114,6 +114,7 @@ class TrustedEdgeIdentityMiddleware:
                 if len(address) <= 45 and "%" not in address:
                     ip = ipaddress.ip_address(address)
                     request.META["REMOTE_ADDR"] = str(getattr(ip, "ipv4_mapped", None) or ip)
+                    request.kakshya_verified_client_ip = request.META["REMOTE_ADDR"]
             except (ValueError, TypeError):
                 pass
         return self.get_response(request)

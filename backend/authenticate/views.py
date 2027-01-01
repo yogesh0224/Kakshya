@@ -32,6 +32,7 @@ from .email_verification import (
     invalidate_email_challenge,
 )
 from .access import can_create_personal_class
+from .school_login import LoginThrottle, finish_success
 from .login_security import record_failed_login_attempt, reserve_reset_delivery
 
 logger = logging.getLogger(__name__)
@@ -322,7 +323,7 @@ class EmailVerificationConfirmView(APIView):
 class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LoginThrottle]
     throttle_scope = "auth_login"
 
     def post(self, request):
@@ -393,7 +394,9 @@ class LoginView(APIView):
             request.session.cycle_key()
         login(request, user)
         request.session["kakshya_session_started_at"] = int(time.time())
-        return Response(serialize_user(user))
+        response = Response(serialize_user(user))
+        finish_success(request)
+        return response
 
 
 class ChangePasswordView(APIView):
