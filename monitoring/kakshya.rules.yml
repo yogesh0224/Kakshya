@@ -1,0 +1,69 @@
+groups:
+  - name: kakshya
+    interval: 30s
+    rules:
+      - alert: KakshyaLessonSaveFailed
+        expr: kakshya_issue{reason="lesson_save_failed"} == 1
+        labels: {severity: critical}
+        annotations:
+          summary: "Lesson save returned a server error. Check saved revisions before retrying."
+      - alert: KakshyaDependencyUnavailable
+        expr: kakshya_issue{probe=~"web|postgres|backup",reason!="connection_pressure"} == 1
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Check {{ $labels.probe }} and the monitoring connection."
+      - alert: KakshyaPressure
+        expr: kakshya_issue{reason=~"cpu_pressure|memory_pressure|connection_pressure"} == 1
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: "Inspect sustained {{ $labels.reason }} before increasing concurrency."
+      - alert: KakshyaApiQuality
+        expr: kakshya_issue{probe="api",reason=~"slow_api|api_errors|repeated_save_conflicts"} == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Review {{ $labels.reason }} against the current class schedule."
+      - alert: KakshyaTelemetryIncomplete
+        expr: kakshya_issue{probe=~"api|resources",reason=~"probe_failed|invalid_telemetry|memory_limit_unknown|cpu_limit_unknown"} == 1
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Check {{ $labels.probe }} input and permissions."
+      - alert: KakshyaApiQuiet
+        expr: kakshya_issue{reason="no_api_samples"} == 1
+        for: 15m
+        labels: {severity: info}
+        annotations:
+          summary: "No recent API requests. Check for quiet hours or a stopped log feed."
+      - alert: KakshyaWebMonitorStale
+        expr: (abs(time() - kakshya_web_checked_seconds) > 180) or absent(kakshya_web_checked_seconds)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Check the web scheduler, clock and scrape target."
+      - alert: KakshyaPostgresMonitorStale
+        expr: (abs(time() - kakshya_postgres_checked_seconds) > 180) or absent(kakshya_postgres_checked_seconds)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Check the postgres scheduler, clock and scrape target."
+      - alert: KakshyaApiMonitorStale
+        expr: (abs(time() - kakshya_api_checked_seconds) > 180) or absent(kakshya_api_checked_seconds)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Check the api scheduler, clock and scrape target."
+      - alert: KakshyaResourcesMonitorStale
+        expr: (abs(time() - kakshya_resources_checked_seconds) > 180) or absent(kakshya_resources_checked_seconds)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Check the resources scheduler, clock and scrape target."
+      - alert: KakshyaBackupMonitorStale
+        expr: (abs(time() - kakshya_backup_checked_seconds) > 180) or absent(kakshya_backup_checked_seconds)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Check the backup scheduler, clock and scrape target."

@@ -1,0 +1,43 @@
+rule_files:
+  - kakshya.rules.yml
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'kakshya_issue{probe="api",reason="lesson_save_failed"}'
+        values: '1 1 stale'
+      - series: 'kakshya_issue{probe="resources",reason="memory_pressure"}'
+        values: '1x8'
+      - series: 'kakshya_web_checked_seconds'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: KakshyaLessonSaveFailed
+        exp_alerts:
+          - exp_labels: {severity: critical, probe: api, reason: lesson_save_failed}
+            exp_annotations:
+              summary: "Lesson save returned a server error. Check saved revisions before retrying."
+      - eval_time: 1m
+        alertname: KakshyaLessonSaveFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: KakshyaPressure
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KakshyaPressure
+        exp_alerts:
+          - exp_labels: {severity: warning, probe: resources, reason: memory_pressure}
+            exp_annotations:
+              summary: "Inspect sustained memory_pressure before increasing concurrency."
+      - eval_time: 5m
+        alertname: KakshyaWebMonitorStale
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Check the web scheduler, clock and scrape target."
+      - eval_time: 2m
+        alertname: KakshyaBackupMonitorStale
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Check the backup scheduler, clock and scrape target."
