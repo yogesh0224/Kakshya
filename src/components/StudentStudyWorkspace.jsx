@@ -3,7 +3,7 @@ import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
 import { safeResourceFileUrl } from '../lib/resourceNavigation'
 import '../styles/ClassMemory.css'
 import FeedbackToast from './FeedbackToast'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -361,7 +361,14 @@ export default function StudentStudyWorkspace({
     navigate(step.momentKey || step.key, step.checkpoint)
   }
 
-  useEffect(() => {
+  // A key can arrive after the URL changes but before React commits the
+  // route. Advance from the last keyboard destination during that interval.
+  const keyboardIndex = useRef(readingIndex)
+  useLayoutEffect(() => {
+    keyboardIndex.current = readingIndex
+  }, [readingIndex, studyTarget, writingOnly, selectedVersion?.session?.id])
+
+  useLayoutEffect(() => {
     function onKeyDown(event) {
       if (toolsDialogRef.current?.open || toolsHistoryRef.current?.open || viewOptionsRef.current?.open) return
       if (event.key === 'Escape') {
@@ -384,16 +391,28 @@ export default function StudentStudyWorkspace({
       // The full Class Memory reader uses the same first/last shortcut as
       // the lesson sections. Ordinary resource readers keep native
       // Home/End scrolling, and inputs/buttons retain their own key behavior.
+      if (chronologicalReplay) {
+        const last = readingSequence.length - 1
+        let index = keyboardIndex.current
+        if (event.key === 'Home') index = 0
+        else if (event.key === 'End') index = last
+        else if (event.key === 'ArrowLeft' && index > 0) index -= 1
+        else if (event.key === 'ArrowRight' && index >= 0 && index < last) index += 1
+        else return
+        if (!readingSequence[index]) return
+        event.preventDefault()
+        keyboardIndex.current = index
+        navigateStep(readingSequence[index])
+        return
+      }
       if (fullMemoryMode && navigation.moments.length && event.key === 'Home') {
         event.preventDefault()
-        if (chronologicalReplay) navigateStep(readingSequence[0])
-        else onNavigate(navigation.moments[0].key)
+        onNavigate(navigation.moments[0].key)
         return
       }
       if (fullMemoryMode && navigation.moments.length && event.key === 'End') {
         event.preventDefault()
-        if (chronologicalReplay) navigateStep(readingSequence[readingSequence.length-1])
-        else onNavigate(navigation.moments[navigation.moments.length - 1].key)
+        onNavigate(navigation.moments[navigation.moments.length - 1].key)
         return
       }
       if (event.key === 'ArrowLeft' && previous) {
