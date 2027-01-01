@@ -37,7 +37,7 @@ function RequestRow({ item, expanded, toggle, busyId, resolve }) {
           {!user.is_active && <small className="request-inactive">Inactive account</small>}
         </span>
         <span>
-          <strong>{item.subjects}</strong>
+          <strong>{item.is_extension ? 'Extend Class Memory and Library' : item.subjects}</strong>
           <small>{item.teaching_context}</small>
         </span>
         <span className="request-date">
@@ -107,7 +107,12 @@ function TeachingQueue() {
     const name = applicant(item.user)
     const identity = name + ' (' + (item.user.email || '@' + item.user.username) + ')'
     if (decision === 'declined' && !await confirmAction('Decline the teaching request from ' + identity + '?')) return
-    if (decision === 'approved' && !await confirmAction('Approve teaching access for ' + identity + '? This enables teacher-only class operations.')) return
+    if (decision === 'approved') {
+      const confirmed = item.is_extension
+        ? await confirmAction('Extend ' + identity + ' to 90 days of Class Memory and 100 Library files? This restores lessons that expired less than 7 days ago.')
+        : await confirmAction('Approve teaching access for ' + identity + '? This enables teacher-only class operations.')
+      if (!confirmed) return
+    }
     if (revision !== getAuthRevision()) return
     setBusyId(item.id)
     setNotice(null)

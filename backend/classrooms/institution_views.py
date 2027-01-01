@@ -22,6 +22,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from authenticate.presentation import teacher_label
+from authenticate.independent import account_limits
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import EmailVerificationState, TeachingEntitlement, User
 from authenticate.views import create_username
@@ -173,6 +174,11 @@ def require_staff(request, organization):
     return None
 
 
+def can_create_institution(user):
+    # Self-service is scoped to personal classrooms.
+    return can_create_personal_class(user) and not account_limits(user)
+
+
 class InstitutionListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request):
         # Staff can manage an institution; assigned teachers only see their
@@ -207,7 +213,7 @@ class InstitutionListCreateView(PrivateClassroomResponseMixin, APIView):
             } for inv in pending],
             "can_create": bool(
                 request.user.is_staff or (
-                    can_create_personal_class(request.user)
+                    can_create_institution(request.user)
                     and not settings.KAKSHYA_INSTITUTION_REVIEW_ONLY
                 )
             ),
@@ -219,7 +225,7 @@ class InstitutionListCreateView(PrivateClassroomResponseMixin, APIView):
             return Response({
                 "detail": "New institutions require platform review. Request access from Institutions.",
             }, status=status.HTTP_403_FORBIDDEN)
-        if not (request.user.is_staff or can_create_personal_class(request.user)):
+        if not (request.user.is_staff or can_create_institution(request.user)):
             return Response({"detail": "Approved teaching access is required to create an institution."},
                             status=status.HTTP_403_FORBIDDEN)
         name = request.data.get("name")

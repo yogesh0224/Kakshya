@@ -1,3 +1,4 @@
+import MemoryExpiry from '../components/MemoryExpiry'
 import FeedbackToast from '../components/FeedbackToast'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, PencilLine, Repeat2, RefreshCw } from 'lucide-react'
@@ -364,7 +365,7 @@ function ClassMemoryPage({ audience = 'student', authRevision }) {
     <div className="memory-state ui-container-reading ui-page">
       <Link to={memoryIndexPath} className="focus-ring inline-flex items-center gap-2 text-brand text-[13px] font-semibold"><ArrowLeft size={16}/> {teacherView ? 'Past lessons' : 'Class notebook'}</Link>
       <h1 className="mt-4 text-[22px] font-semibold text-ink break-words">{lessonTitle}</h1>
-      <p className="mt-1 text-[13px] text-muted">{formatSessionDate(memory.endedAt)}</p>
+      <p className="mt-1 text-[13px] text-muted">{formatSessionDate(memory.endedAt)}<MemoryExpiry expiresAt={memory.expiresAt} /></p>
       <p className="my-5 rounded-xl border border-line bg-white p-5 text-sm text-muted">No saved pages or whiteboards to replay.</p>
       {teacherTools}
     </div>

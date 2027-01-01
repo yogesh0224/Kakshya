@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from authenticate.independent import lesson_deadline
 from authenticate.access import has_teaching_entitlement
 from classrooms.models import Classroom, Resource
 from classrooms.access import active_teacher_membership, classroom_accepts_changes
@@ -289,6 +290,7 @@ def end_teaching_session(*, session, user, title=""):
     }
 
     memory = ClassMemory.objects.create(
+        expires_at=lesson_deadline(session, ended_at),
         session=session,
         classroom=session.classroom,
         committed_by=user,

@@ -806,6 +806,12 @@ function LibraryPage() {
           </div>
         </div>
 
+        {session?.authSource === 'django' && storageUsage?.limits && (
+          <p className="mt-3 ui-body-sm text-muted">
+            {storageUsage.count} of {storageUsage.limits.files} files · Up to {formatLibraryBytes(storageUsage.limits.file_bytes)} each
+            <Link to="/teach" className="focus-ring ml-3 font-semibold text-brand">Teaching access</Link>
+          </p>
+        )}
         {session?.authSource === 'django' && storageUsage ? (
           <details className="mt-2 w-fit max-w-full text-[12px] text-muted"
             aria-label="Library original file storage budget">

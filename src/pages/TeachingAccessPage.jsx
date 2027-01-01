@@ -11,7 +11,7 @@ import {
   Plus,
   ShieldCheck,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getAuthSession } from '../lib/localAuth'
 import {
@@ -23,6 +23,72 @@ import {
   requestTeachingAccess,
 } from '../lib/localTeachingAccess'
 import { fetchServerTeachingAccess, submitServerTeachingAccess } from '../lib/teachingAccessApi'
+
+function IndependentTeaching({ access, onUpdate }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const { limits, canStartFree, extensionStatus } = access
+  const free = limits.plan === 'free'
+
+  async function submit(action) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await submitServerTeachingAccess({ action })
+      if (!result.teachingEnabled || !getAuthSession()?.teachingEnabled) {
+        throw new Error('Could not confirm teaching access. Refresh this page to check again.')
+      }
+      onUpdate(result)
+      if (action === 'start_free') navigate('/classes/new')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="mt-6 max-w-xl border-t border-line pt-5">
+      <h2 className="ui-section-title text-ink">
+        {canStartFree ? 'Start teaching for free' : free ? 'Independent teaching' : 'Extended teaching access'}
+      </h2>
+      <p className="mt-2 ui-body-sm text-muted">
+        You and your students can revisit each saved lesson for {limits.memory_days} days.
+        Your Library holds {limits.files} files, up to {limits.file_bytes / 1048576} MB each
+        and {limits.storage_bytes / 1048576} MB in total.
+      </p>
+      {canStartFree ? (
+        <button type="button" disabled={busy} onClick={() => submit('start_free')}
+          className="focus-ring mt-5 min-h-11 rounded-control bg-brand px-5 ui-label text-white hover:bg-brand-strong">
+          {busy ? 'Starting…' : 'Create my first class'}
+        </button>
+      ) : (
+        <>
+          <Link className="focus-ring mt-4 inline-block ui-label text-brand" to="/classes/new">Create a class</Link>
+          {free && (
+            <div className="mt-6 border-t border-line pt-5 ui-body-sm text-muted">
+              {extensionStatus === 'pending' ? (
+                <p role="status">Your request is under review. You can keep teaching for free.</p>
+              ) : (
+                <>
+                  {extensionStatus === 'declined' && <p>Your last request was declined. Free teaching is still active.</p>}
+                  <p>Need more space? Request 100 files and 90 days of Class Memory. Approval also restores lessons that expired less than 7 days ago.</p>
+                  <button type="button" disabled={busy} onClick={() => submit('extend')}
+                    className="ui-control ui-control-md ui-button focus-ring mt-3 bg-white text-brand">
+                    {busy ? 'Sending…' : 'Request extended access'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {error && <p className="mt-3 ui-body-sm text-ink" role="alert">{error}</p>}
+    </section>
+  )
+}
 
 function RequestForm({ session, onRequested }) {
   const [teachingContext, setTeachingContext] = useState('')
@@ -319,6 +385,7 @@ function TeachingAccessPage() {
     (!isDjango || Boolean(access.teachingEnabled))
   const creationAvailable = teachingEnabled && canCreateClass(userId)
   const liveAvailable = teachingEnabled && canStartTeachingSession(userId)
+  const independent = verified && isDjango && (access.canStartFree || (teachingEnabled && access.limits?.plan))
   const status = verified ? access.status || 'none' : 'unverified'
 
   return (
@@ -328,7 +395,7 @@ function TeachingAccessPage() {
           <h1 className="ui-page-title text-ink">{status === 'none' ? 'Teach on Kakshya' : 'Teaching access'}</h1>
           {/* The server returns an entitlement, with no subscription record.
               Approved and paused states already have a dedicated panel. */}
-          {status !== 'none' && !(isDjango && (status === 'approved' || status === 'suspended')) && (
+          {!independent && status !== 'none' && !(isDjango && (status === 'approved' || status === 'suspended')) && (
             <span className="rounded-full border border-line bg-white px-3 py-1 ui-meta text-muted">
               {verified ? getTeachingAccessStatusLabel(access) : 'Checking server permissions'}
             </span>
@@ -349,7 +416,9 @@ function TeachingAccessPage() {
           </div>
         ) : null}
 
-        {status === 'none' || status === 'declined' ? (
+        {independent && <IndependentTeaching access={access} onUpdate={setAccess} />}
+
+        {!independent && (status === 'none' || status === 'declined') ? (
           <div className="mt-5">
             {status === 'declined' ? <DeclinedState /> : null}
             <div className="rounded-panel border border-line bg-surface shadow-panel">
@@ -361,7 +430,7 @@ function TeachingAccessPage() {
           </div>
         ) : null}
 
-        {status === 'requested' ? <div className="mt-5"><RequestedState /></div> : null}
+        {!independent && status === 'requested' ? <div className="mt-5"><RequestedState /></div> : null}
 
         {status === 'trial' ? (
           <div className="mt-5">
@@ -373,7 +442,7 @@ function TeachingAccessPage() {
           </div>
         ) : null}
 
-        {status === 'approved' && teachingEnabled ? <div className="mt-5"><ApprovedState creationAvailable={creationAvailable} /></div> : null}
+        {!independent && status === 'approved' && teachingEnabled ? <div className="mt-5"><ApprovedState creationAvailable={creationAvailable} /></div> : null}
 
         {status === 'suspended' || (status === 'approved' && !teachingEnabled) ? (
           <section className="app-panel-enter mt-5 rounded-panel border border-attention/25 bg-surface p-5 shadow-panel">

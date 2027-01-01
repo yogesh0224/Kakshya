@@ -9,6 +9,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Sum
 
+from authenticate.independent import account_limits
 from authenticate.models import User
 from authenticate.access import has_teaching_entitlement
 from django.utils.crypto import constant_time_compare
@@ -22,8 +23,10 @@ def original_upload_usage(user):
         original_upload_bytes=Sum("size_bytes"),
     )
     used = int(aggregate["original_upload_bytes"] or 0)
-    quota = settings.KAKSHYA_TEACHER_ASSET_QUOTA_BYTES
+    limits = account_limits(user)
+    quota = limits["storage_bytes"] if limits else settings.KAKSHYA_TEACHER_ASSET_QUOTA_BYTES
     return {
+        **({"limits": limits} if limits else {}),
         "asset_count": aggregate["asset_count"],
         "original_upload_bytes": used,
         "original_upload_quota_bytes": quota,
@@ -45,6 +48,9 @@ def create_asset_with_budget(*, user, serializer):
             raise PermissionDenied("Active teaching access is required to upload Library files.")
         usage = original_upload_usage(locked)
         incoming = int(serializer.validated_data["file"].size)
+        limits = usage.get("limits")
+        if limits and (usage["asset_count"] >= limits["files"] or incoming > limits["file_bytes"]):
+            return None, usage
         if incoming > usage["original_upload_remaining_bytes"]:
             return None, usage
         asset = serializer.save(uploaded_by=locked)

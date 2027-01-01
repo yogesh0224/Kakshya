@@ -1,3 +1,4 @@
+import MemoryExpiry from './MemoryExpiry'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X, Search } from 'lucide-react'
@@ -238,7 +239,7 @@ export default function NotebookLessons({
                 const count = memoryMomentCount(memory)
                 const contents = (
                   <>
-                    <span className="notebook-title">{titleFor(memory)}</span>
+                    <span className="notebook-title">{titleFor(memory)}<MemoryExpiry expiresAt={memory.expiresAt} /></span>
                     {group.key && <time dateTime={memory.endedAt}>{timeLabel(memory.endedAt)}</time>}
                     <span className="notebook-duration">
                       {!count

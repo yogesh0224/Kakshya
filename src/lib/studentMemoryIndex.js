@@ -14,6 +14,7 @@ export function normalizeStudentMemoryIndex(payload, classId, scope = 'all') {
     const endedAt = Number.isFinite(Date.parse(row.ended_at)) ? row.ended_at : row.created_at
     const start = Date.parse(row.started_at), end = Date.parse(row.ended_at)
     memories.push({ id: row.id, classId, topic: row.title, endedAt,
+      ...(typeof row.expires_at === 'string' ? { expiresAt: row.expires_at } : {}),
       durationSeconds: Number.isFinite(start) && Number.isFinite(end) && end > start ? Math.round((end-start)/1000) : 0,
       serverBacked: true, summaryOnly: true, studentMomentCount: row.moment_count })
   }
