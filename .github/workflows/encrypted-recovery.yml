@@ -1,0 +1,38 @@
+name: Encrypted recovery rehearsal
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/encrypted-recovery.yml
+      - scripts/keop_backup_*.py
+      - scripts/keop_media_*.py
+      - tests/*backup*
+      - tests/recovery_rehearsal_fixture.py
+      - tests/rehearse_encrypted_recovery.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable PostgreSQL 18 image with test dependencies
+        run: |
+          docker build -t kakshya-recovery-test -f - backend <<'DOCKER'
+          FROM postgres:18-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends python3-venv gnupg
+          COPY requirements.txt /tmp/requirements.txt
+          RUN python3 -m venv /opt/rehearsal && /opt/rehearsal/bin/pip install -r /tmp/requirements.txt
+          DOCKER
+      - name: Rehearse encrypted recovery without external network or cloud credentials
+        run: |
+          docker run --rm --network none --entrypoint bash \
+            -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
+            -e REHEARSAL_COMMIT="$GITHUB_SHA" kakshya-recovery-test \
+            tests/rehearse_encrypted_recovery.sh
