@@ -114,7 +114,7 @@ def lock_classes(org, data):
 
 def apply_change(org, actor, data, classes):
     """Called after staff verification inside an institution-locked transaction."""
-    from .planning import ACTIONS, plan_change, sync_core, enroll
+    from .planning import ACTIONS, plan_change, subject_id, sync_core, enroll
     op = data.get('action')
     if op in ACTIONS:
         return plan_change(org, actor, data)
@@ -184,7 +184,7 @@ def apply_change(org, actor, data, classes):
         from operations.models import AcademicPlan, SectionEnrollment
         plan = AcademicPlan.objects.filter(section=section).first()
         if plan and set(map(str, classes)).intersection(
-            set(plan.week.values()) | set((plan.draft or {}).values()) |
+            set(map(subject_id, plan.week.values())) | set(map(subject_id, (plan.draft or {}).values())) |
             {v['subject'] for v in plan.changes.values()}
         ):
             reject('Remove scheduled periods before unlinking a subject.')

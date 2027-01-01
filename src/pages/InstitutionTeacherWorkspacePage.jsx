@@ -1,3 +1,4 @@
+import ScheduledMaterials from '../components/ScheduledMaterials'
 import './WorkspaceHome.css'
 import '../styles/InstitutionPage.css'
 import FeedbackToast from '../components/FeedbackToast'
@@ -97,7 +98,9 @@ function ScanQr() {
 function TeacherClassList({ classes, preparation = false, compact = false }) {
   if (!classes.length) return <p className="px-4 py-5 text-[13px] text-muted">No classes assigned yet.</p>
   if (compact) return <ul className="teacher-list divide-y divide-line">
-    {classes.map(entry => <li key={entry.id}>
+    {classes.map(entry => entry.scheduled_only ?
+      <li key={entry.id}><span>{entry.name}</span><ScheduledMaterials entry={entry}/></li> :
+      <li key={entry.id}>
       <Link to={'/classes/' + encodeURIComponent(entry.id)} className="focus-ring flex min-w-0 items-center gap-2 rounded text-ink hover:text-brand">
         <div className="min-w-0">
           <p className="break-words text-sm font-semibold">{entry.name}</p>
@@ -113,7 +116,9 @@ function TeacherClassList({ classes, preparation = false, compact = false }) {
     </li>)}
   </ul>
   return <div className="divide-y divide-line">
-    {classes.map((entry) => <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+    {classes.map((entry) => entry.scheduled_only ?
+      <div key={entry.id} className="flex items-center justify-between py-3"><span>{entry.name}</span><ScheduledMaterials entry={entry}/></div> :
+      <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="min-w-0">
         <p className="text-[15px] font-semibold text-ink">{entry.name}</p>
         <p className="mt-1 text-[12px] text-muted">
@@ -318,6 +323,7 @@ function TeacherWorkspace({ orgId }) {
         <h1 className="min-w-0 flex-[1_1_280px] break-words ui-page-title text-ink">{data?.display_name || 'My institution'}</h1>
         <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Classroom actions">
           {homeVisible && <>
+            <Link className="text-sm font-semibold text-brand" to="/institution-routine">My routine</Link>
             <DailyBoardPin label="Daily PIN" compact/>
             <button ref={approvalTrigger} type="button" aria-haspopup="dialog" disabled={manualBusy || Boolean(recoveryBusy)} onClick={openApproval}
               className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-50">
@@ -363,7 +369,8 @@ function TeacherWorkspace({ orgId }) {
                   const isCompleted = status === 'Completed'
                   const attention = status === 'Recovery required' || status === 'Finishing'
                   const hasTimeChange = Date.parse(period.effective_start_at) !== Date.parse(period.scheduled_start_at) || Date.parse(period.effective_end_at) !== Date.parse(period.scheduled_end_at)
-                  const className = data.classes.find(item => item.id === period.classroom_id)?.name
+                  const assignedClass = data.classes.find(item => item.id === period.classroom_id)
+                  const className = assignedClass?.name
                   return <li key={period.id} className="grid grid-cols-[78px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3.5 sm:grid-cols-[100px_minmax(0,1fr)_minmax(100px,auto)] sm:gap-4 sm:px-5">
                     <div className="tabular-nums">
                       <p className="text-sm font-semibold text-ink">{nepalTime(period.effective_start_at)}</p>
@@ -371,7 +378,8 @@ function TeacherWorkspace({ orgId }) {
                       {hasTimeChange && <p className="mt-1 text-xs text-muted">Originally {nepalTime(period.scheduled_start_at)} – {nepalTime(period.scheduled_end_at)}</p>}
                     </div>
                     <div className="min-w-0">
-                      <Link to={'/classes/' + encodeURIComponent(period.classroom_id)} className="focus-ring break-words text-sm font-semibold text-ink hover:text-brand">{period.subject}</Link>
+                      {assignedClass?.scheduled_only ? <strong>{period.subject}</strong> :
+                        <Link to={'/classes/' + encodeURIComponent(period.classroom_id)} className="focus-ring break-words text-sm font-semibold text-ink hover:text-brand">{period.subject}</Link>}
                       <p className="mt-0.5 break-words text-xs text-muted">{className}</p>
                       <p className="mt-1 break-words text-xs text-muted">{period.room_source === 'unknown' ? 'Room not confirmed' : (period.room_source === 'bound' ? 'Board: ' : 'Room: ') + period.room_name}</p>
                       {period.room_source === 'unknown' && <span className="sr-only">Check with coordinator</span>}

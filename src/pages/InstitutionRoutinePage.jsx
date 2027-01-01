@@ -1,3 +1,4 @@
+import DailyBoardPin from "../components/DailyBoardPin"
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -51,6 +52,7 @@ function Agenda({ rev }) {
                 <ChevronRight />
               </button>
             </div>
+            {data?.can_teach && <DailyBoardPin label="Daily PIN" compact />}
             <Link to="/notifications">Notifications</Link>
           </div>
           {data === null ? (
@@ -80,7 +82,7 @@ function Agenda({ rev }) {
                       <td>
                         <b>{v.name}</b>
                         <br />
-                        <small>{v.school}</small>
+                        <small>{v.school}{v.room && ' · ' + v.room}</small>
                       </td>
                       <td>{v.cancel ? 'Cancelled' : v.teachers.join(', ') || 'Uncovered'}</td>
                     </tr>

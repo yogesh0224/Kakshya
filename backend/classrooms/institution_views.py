@@ -184,9 +184,13 @@ class InstitutionListCreateView(PrivateClassroomResponseMixin, APIView):
             user=request.user, role=ClassMembership.Role.TEACHER,
             status=ClassMembership.Status.ACTIVE,
         )
+        from classroom_access.section_shifts import cover_classes
+        from classroom_access.teaching_services import nepal_day
+        scheduled = cover_classes(request.user, nepal_day()).filter(
+            organization_id=OuterRef('institution_id')) if entitled else Classroom.objects.none()
         memberships = InstitutionMembership.objects.filter(
             user=request.user, active=True, institution__active=True,
-        ).annotate(assigned_teacher=Exists(assigned)).filter(
+        ).annotate(assigned_teacher=Exists(assigned) | Exists(scheduled)).filter(
             Q(role__in=STAFF) | (
                 Q(role=InstitutionMembership.Role.TEACHER, assigned_teacher=True)
                 if entitled else Q(pk__isnull=True)
@@ -265,21 +269,26 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
         if (membership is None or not has_teaching_entitlement(request.user)):
             return Response({"detail": "Teaching access to this institution is unavailable."},
                             status=status.HTTP_403_FORBIDDEN)
-        classes = list(Classroom.objects.filter(
+        from classroom_access.section_shifts import cover_classes
+        from operations.models import SectionOpening
+        day = nepal_day()
+        regular = Classroom.objects.filter(
             organization=org, operational_status=Classroom.OperationalStatus.ACTIVE,
             memberships__user=request.user,
             memberships__role=ClassMembership.Role.TEACHER,
             memberships__status=ClassMembership.Status.ACTIVE,
-        ).distinct().order_by("name").prefetch_related(
-            institution_enabled_rooms_prefetch(org.pk),
-        ))
+        )
+        classes = list((regular | cover_classes(request.user, day, org).filter(organization=org))
+                       .distinct().order_by('name').prefetch_related(institution_enabled_rooms_prefetch(org.pk)))
         if not classes:
             return Response({"detail": "You are not assigned to an active class here."},
                             status=status.HTTP_403_FORBIDDEN)
-        day = nepal_day()
         from classroom_access.models import ClassShift
+        regular_ids = set(regular.values_list('pk', flat=True))
         agenda = teacher_day_agenda(institution=org, teacher=request.user, classes=classes, day=day)
         shifts = list(ClassShift.objects.filter(
+            Q(classroom__in=regular) | Q(pk__in=SectionOpening.objects.filter(
+                teachers__user=request.user, day=day).values('shift_id')),
             classroom__in=classes, local_date=day,
         ).order_by("opens_at").values(
             "id", "classroom_id", "label", "opens_at", "closes_at", "status",
@@ -301,6 +310,7 @@ class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
             "pin_delivery_available": False,
             "classes": [{
                 "id": str(c.id), "name": c.name, "subject": c.subject,
+                "scheduled_only": c.pk not in regular_ids,
                 "rooms": [{
                     "id": str(room.id), "name": room.name,
                 } for room in c._enabled_institution_rooms],

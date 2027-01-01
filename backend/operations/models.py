@@ -80,6 +80,7 @@ class AdminAuditEvent(models.Model):
 
 class Institution(models.Model):
     teacher_absences = models.JSONField(default=dict, blank=True)
+    class_timings = models.JSONField(default=list, blank=True)
     academic_revision = models.PositiveBigIntegerField(default=0)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=180)

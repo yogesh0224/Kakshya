@@ -22,7 +22,7 @@ from .models import (
 
 
 @transaction.atomic
-def start_teaching_session(*, classroom, user, mode):
+def start_teaching_session(*, classroom, user, mode, board_shift=None):
     # Protect all server-side creation paths, not just the HTTP endpoint.
     # Historical Online/Hybrid records are unaffected by this new-session gate.
     if mode != TeachingSession.Mode.CLASSROOM:
@@ -36,7 +36,15 @@ def start_teaching_session(*, classroom, user, mode):
         raise ValidationError("Teaching access is required to start a teaching session.")
 
     if not active_teacher_membership(user, classroom):
-        raise ValidationError("Only an active teacher can start a teaching session.")
+        # The room claim has already verified the daily PIN and bound this turn.
+        # Personal starts never receive this internal, locked shift.
+        from classroom_access.models import ShiftTeachingState
+        from classroom_access.section_shifts import shift_teacher
+        if (board_shift is None or board_shift.classroom_id != classroom.pk
+                or board_shift.status != 'active' or not shift_teacher(user, board_shift)
+                or not ShiftTeachingState.objects.filter(
+                    shift=board_shift, current_teacher=user, started_at__isnull=False).exists()):
+            raise ValidationError("Only an active teacher can start a teaching session.")
 
     if not classroom_accepts_changes(classroom):
         raise ValidationError(

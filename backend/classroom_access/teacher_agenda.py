@@ -112,6 +112,40 @@ def teacher_day_agenda(*, institution, teacher, classes, day):
             period_status=("cancelled" if shift.status == ClassShift.Status.CANCELLED else period.status),
             shift_status=shift.status, room=room,
         ))
+    # Section lessons exist before the coordinator launches a room. Project
+    # only this teacher's effective assignments, including dated replacements.
+    from classrooms.planning import periods as school_periods, interval, slot_data, subjects_for
+    from operations.models import AcademicPlan, SectionOpening
+    subjects = subjects_for(institution)
+    bindings = {b.shift_id: (b.section_id, b.slot) for b in SectionOpening.objects.filter(
+        day=day, teachers__user=teacher, classroom_id__in=classes_by_id)}
+    openings = {bindings[s.pk]: s for s in shifts.filter(pk__in=bindings).exclude(
+        status='cancelled').select_related('board_teaching__room_session')}
+    for plan in AcademicPlan.objects.filter(section__grade__institution=institution).select_related('section'):
+        for i in range(len(school_periods(institution))):
+            item = slot_data(plan, subjects, day, i)
+            if not item or item['cancel'] or str(teacher.pk) not in item['teachers']:
+                continue
+            sub = subjects.get(item['subject'])
+            if not sub or sub.pk not in classes_by_id or sub.section_id != plan.pk:
+                continue
+            start, end = interval(day, i, institution)
+            opening = openings.get((plan.pk, i))
+            state = getattr(opening, 'board_teaching', None)
+            rooms = rooms_by_class[sub.pk]
+            room_id = next(iter(rooms)) if len(rooms) == 1 else None
+            room = room_fields(sub.pk, room_id, 'scheduled')
+            if state and state.room_session_id:
+                room = room_fields(sub.pk, state.room_session.room_id, 'bound')
+            recorded.append(row(
+                class_id=sub.pk, key=f'section:{plan.pk}:{day}:{i}',
+                source='recorded' if opening else 'projected',
+                shift_id=opening.pk if opening else None, routine_id=plan.pk,
+                label=plan.section.name, subject=sub.name, start=start, end=end,
+                effective_start=start, effective_end=end, room=room,
+                period_status='active' if state and state.current_teacher_id == teacher.pk else 'scheduled',
+                shift_status=opening.status if opening else None,
+            ))
     recorded_ids = {str(pk) for pk in recorded_routines}
     return sorted(
         recorded + [item for item in projected if item["routine_id"] not in recorded_ids],

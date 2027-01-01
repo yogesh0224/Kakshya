@@ -438,3 +438,79 @@
 .sp .sp-event p {
   margin: 4px 0;
 }
+
+.sp .sp-day {
+  table-layout: auto;
+  font-variant-numeric: tabular-nums;
+}
+.sp .sp-day :is(th, td) {
+  min-width: 146px;
+  border-right: 1px solid var(--stroke);
+}
+.sp .sp-day th {
+  text-align: left;
+  font-size: 13px;
+}
+.sp .sp-day tbody th {
+  position: sticky;
+  left: 0;
+  background: #fbfcfe;
+  z-index: 1;
+}
+.sp .sp-day td {
+  padding: 0;
+}
+.sp .sp-day button {
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 0;
+}
+.sp .sp-day button:disabled {
+  opacity: 0.78;
+}
+.sp .sp-day button:not(:disabled):hover {
+  background: #eff5ff;
+}
+.sp .sp-day small {
+  display: block;
+  font-weight: 500;
+}
+.sp .sp-day .uncovered {
+  color: #954300;
+  background: #fff8eb;
+}
+.sp .sp-hours,
+.sp .sp-builder {
+  display: grid;
+  grid-template-columns: 20px 1fr 1.15fr 1.15fr;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+.sp .sp-builder {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sp .sp-hours input {
+  min-width: 0;
+  width: 100%;
+  padding: 5px;
+}
+.sp details summary {
+  color: #155eef;
+  cursor: pointer;
+  font-weight: 650;
+}
+@media (max-width: 500px) {
+  .sp .sp-hours {
+    grid-template-columns: 16px 1fr 1fr;
+  }
+  .sp .sp-hours > :nth-child(2) {
+    grid-column: 2 / -1;
+  }
+  .sp .sp-hours > :nth-child(3) {
+    grid-column: 2;
+  }
+}
