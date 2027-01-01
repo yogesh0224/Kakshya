@@ -120,18 +120,27 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}?view=history")
         reader = learner.get_by_role("main", name="Class Memory reader")
         expect(reader).to_be_visible(timeout=20000)
+        # The URL can update before React commits the next selection. Wait
+        # for both before navigating again so each key sees the right note.
+        position = learner.locator('[aria-label="Position in lesson"]')
+        learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
+        expect(position).to_have_text("1/2")
         reader.focus()
         reader.press("End")
         learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
+        expect(position).to_have_text("2/2")
         # Route search-param updates can change focus after End. Send each
         # navigation key to the reader itself, not an unrelated browser
         # control that legitimately owns Home/arrow keyboard behavior.
         reader.press("Home")
         learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
+        expect(position).to_have_text("1/2")
         reader.press("ArrowRight")
         learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
+        expect(position).to_have_text("2/2")
         reader.press("ArrowLeft")
         learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
+        expect(position).to_have_text("1/2")
         after = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.assertEqual(before["snapshot"], after["snapshot"])
 
