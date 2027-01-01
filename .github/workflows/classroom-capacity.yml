@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workload: [capacity, stability]
+        workload: [capacity, stability, profile]
     services:
       postgres:
         image: postgres:16-alpine
@@ -57,4 +57,11 @@ jobs:
             -c "CREATE DATABASE capacity_ci OWNER capacity_ci"
           python backend/manage.py migrate --noinput
       - name: Exercise signed-in polls, simultaneous board saves and recovery
-        run: python scripts/ci_classroom_${{ matrix.workload }}.py
+        env:
+          PROFILE_WORKERS: ${{ matrix.workload == 'profile' && '1' || '0' }}
+        run: |
+          if [ "${{ matrix.workload }}" = capacity ]; then
+            python scripts/ci_classroom_capacity.py
+          else
+            python scripts/ci_classroom_stability.py
+          fi

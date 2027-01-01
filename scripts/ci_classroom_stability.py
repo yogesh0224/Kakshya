@@ -2,18 +2,23 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import timedelta
+import gc
+import os
+import tracemalloc
+from collections import Counter
 from pathlib import Path
-from threading import Barrier
 from time import monotonic, sleep
 from unittest.mock import patch
 
 from ci_classroom_capacity import (
-    connect, percentile, report, request, require, seed, slots, start, worker_group,
+    connect, drain_threads, percentile, report, request, require, seed, slots, start,
+    verify_cleanup, worker_group,
 )
 
-MINUTES = 10
+PROFILE = os.getenv("PROFILE_WORKERS") == "1"
+MINUTES = 3 if PROFILE else 10
 WAVES = 12
-STUDENTS = 500
+STUDENTS = 200 if PROFILE else 500
 
 
 def rotate_lesson(fixture):
@@ -28,10 +33,23 @@ def rotate_lesson(fixture):
     return lesson
 
 
-def drain(barrier):
-    from django.db import connections
-    connections.close_all()
-    barrier.wait(timeout=10)
+def allocation_sample(pipe, previous):
+    gc.collect()
+    counts = Counter(type(obj).__name__ for obj in gc.get_objects())
+    snapshot = tracemalloc.take_snapshot()
+    if previous is None:
+        pipe.send("baseline")
+    else:
+        before, prior_counts = previous
+        growth = snapshot.compare_to(before, "lineno")
+        # Only source locations and aggregate sizes. Never serialize objects.
+        lines = []
+        for group in sorted(growth, key=lambda g: -g.size_diff)[:12]:
+            frame = group.traceback[0]
+            path = "/".join(Path(frame.filename).parts[-3:])
+            lines.append(f"{path}:{frame.lineno} +{group.size_diff // 1024} KiB ({group.count_diff} blocks)")
+        pipe.send((lines, (counts - prior_counts).most_common(10)))
+    return snapshot, counts
 
 
 def serve(pipe, index, workers, students, boards, lesson, now):
@@ -46,14 +64,20 @@ def serve(pipe, index, workers, students, boards, lesson, now):
         return now + timedelta(seconds=monotonic() - origin)
 
     with patch("django.utils.timezone.now", new=clock), ThreadPoolExecutor(max_workers=2) as pool:
+        baseline = None
+        if PROFILE and index == 0:
+            tracemalloc.start()
         pipe.send("ready")
         while True:
             command = pipe.recv()
             if command is None:
+                drain_threads(pool, 2)
                 return
+            if command == "measure":
+                baseline = allocation_sample(pipe, baseline)
+                continue
             if command == "drain":
-                barrier = Barrier(2)
-                list(pool.map(drain, [barrier, barrier]))
+                drain_threads(pool, 2)
                 pipe.send("drained")
                 continue
             if command == "outage":
@@ -122,7 +146,7 @@ def interrupt_and_recover(processes, pipes, revision):
         pipe.send("drain")
     for pipe in pipes:
         require(pipe.poll(15) and pipe.recv() == "drained", "Database drain failed")
-    require(slots() == 1, "Worker connections left open")
+    verify_cleanup("Before outage")
     with ExitStack() as stack:
         for _ in range(7):
             stack.enter_context(connect())
@@ -166,9 +190,18 @@ def run():
             report(f"| {minute} | {len(polls)} | {percentile(polls, .95)} | "
                    f"{sum(t > 5 for t in polls)} | {len(saves)} | {percentile(saves, .95)} | "
                    f"{a:.1f} | {b:.1f} | {peak:.1f} | {db_peak} |")
+            if PROFILE and minute in (1, MINUTES):
+                pipes[0].send("measure")
+                require(pipes[0].poll(20), "Allocation snapshot timeout")
+                result = pipes[0].recv()
+                if minute == MINUTES:
+                    lines, types = result
+                    report("\nWorker A retained Python allocations after collection, minute 1 to 3:")
+                    for line in lines:
+                        report("- " + line)
+                    report(f"Tracked object growth: {types}")
         report(f"\nSustained workload: {monotonic() - started:.1f} s. Completed lessons: {len(completed)}.")
         interrupt_and_recover(processes, pipes, revision)
-    require(slots() == 1, "Connections survived worker exit")
     require(ClassMemory.objects.filter(session_id__in=completed).count() == MINUTES, "Missing memory")
     for _, _, lesson_id, _ in boards:
         require(TeachingSession.objects.get(pk=lesson_id).revision == revision + 1, "Lost board save")

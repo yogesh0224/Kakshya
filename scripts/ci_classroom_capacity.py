@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from math import ceil
 from multiprocessing import get_context
+from threading import Barrier
 from time import monotonic, sleep
 from unittest.mock import patch
 
@@ -127,6 +128,30 @@ def slots():
         return cursor.fetchone()[0]
 
 
+def drain_threads(pool, count):
+    barrier = Barrier(count)
+
+    def close_thread(_):
+        from django.db import connections
+        connections.close_all()
+        # Every thread must close its own connection before any can return.
+        barrier.wait(timeout=10)
+
+    list(pool.map(close_thread, range(count)))
+
+
+def verify_cleanup(label):
+    # Process termination and PostgreSQL backend exit are asynchronous.
+    started = monotonic()
+    initial = current = slots()
+    while current > 1 and monotonic() - started < 2:
+        sleep(0.05)
+        current = slots()
+    elapsed = round((monotonic() - started) * 1000)
+    report(f"\n{label}: {initial} to {current} database connections in {elapsed} ms.")
+    require(current == 1, f"{label}: {current} slots still occupied after {elapsed} ms")
+
+
 def report(line):
     print(line, flush=True)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as out:
@@ -154,6 +179,7 @@ def worker(pipe, index, workers, threads, limit, students, boards, now):
         while True:
             message = pipe.recv()
             if message is None:
+                drain_threads(pool, threads)
                 return
             count, revision, burst, due = message
             jobs = [(i, "poll", students[i]) for i in range(index, count, workers)]
@@ -232,6 +258,7 @@ def worker_group(target, workers, *args):
         for process in processes:
             process.join(10)
             require(process.exitcode == 0, "Worker exit failed")
+        verify_cleanup("After worker exit")
     finally:
         for process in processes:
             if process.is_alive():
@@ -258,7 +285,6 @@ def profile(config, students, boards, now, revision, waves):
 
 
 def exhaustion(pool, student):
-    require(slots() == 1, "Worker database connections still open")
     with ExitStack() as stack:
         # One monitoring connection plus seven holders. Never fill server-wide slots.
         for _ in range(7):
