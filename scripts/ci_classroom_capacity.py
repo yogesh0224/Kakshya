@@ -1,4 +1,5 @@
 """Fixed local multi-process CI workload. No URL, credentials or traffic options."""
+import json
 import os
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -105,11 +106,11 @@ def request(kind, target, revision, due):
                 "expected_session_id": lesson,
             }, format="json")
         status = str(response.status_code)
-        if status == "503" and response.json().get("code") == "poll_busy":
+        if status == "503" and json.loads(response.content).get("code") == "poll_busy":
             require(response.get("Retry-After") == "5", "Missing retry interval")
             status = "busy"
         if status == "200":
-            data = response.json() or {}
+            data = json.loads(response.content) or {}
             if kind == "poll":
                 valid = data.get("id") == lesson and data.get("follow_enabled") is True
             else:

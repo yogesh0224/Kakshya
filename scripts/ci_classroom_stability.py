@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import timedelta
 import gc
+import json
 import os
 import tracemalloc
 from collections import Counter
@@ -52,12 +53,47 @@ def allocation_sample(pipe, previous):
     return snapshot, counts
 
 
+class LocalSession:
+    """Use normal WSGI request signals instead of test-client instrumentation."""
+
+    def __init__(self, application, client):
+        from django.test import RequestFactory
+        self.application = application
+        self.factory = RequestFactory()
+        self.factory.cookies.update(client.cookies)
+        self.token = None
+
+    def send(self, request):
+        # These endpoints have small non-streaming JSON responses. Closing
+        # dispatches request_finished on the same thread as the request.
+        response = self.application(request.environ, lambda status, headers: None)
+        try:
+            require(not response.streaming, "Unexpected streaming response")
+            self.factory.cookies.update(response.cookies)
+            return response
+        finally:
+            response.close()
+
+    def get(self, url):
+        return self.send(self.factory.get(url))
+
+    def post(self, url, data, *, format):
+        require(format == "json", "Expected JSON")
+        if self.token is None:
+            csrf = self.get("/api/classroom-access/csrf/")
+            require(csrf.status_code == 200, "Unable to obtain CSRF token")
+            self.token = json.loads(csrf.content)["csrfToken"]
+        return self.send(self.factory.post(
+            url, data, content_type="application/json", HTTP_X_CSRFTOKEN=self.token,
+        ))
+
+
 def serve(pipe, index, workers, students, boards, lesson, now):
-    from django.test.client import ClientHandler
-    handler = ClientHandler()
-    handler.load_middleware()
-    for client, *_ in students:
-        client.handler = handler
+    from django.core.handlers.wsgi import WSGIHandler
+    application = WSGIHandler()
+    students = [(LocalSession(application, client), *rest) for client, *rest in students]
+    boards = [(LocalSession(application, client), *rest) for client, *rest in boards]
+    lesson.client = LocalSession(application, lesson.client)
     origin = monotonic()
 
     def clock():
