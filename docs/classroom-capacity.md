@@ -6,7 +6,13 @@ Each wave uses separate signed-in Django clients split evenly across two managed
 
 - Latency runs from planned arrival through response validation, including queue time. Processing time is measured per request from worker start through validation, then aggregated separately.
 - Queue delay includes scheduler lag. Over five seconds indicates a missed poll interval. Wave time includes drain and sampling overhead. Two saves per wave are individual observations with p95 equal to the slower save.
-- Peak slots are sampled about every 100 ms during arrivals and 50 ms during drain, including the controller. After the burst, workers disconnect and a separate probe fills only the six slots for this role. A seventh connection must be refused. A signed-in poll on a drained worker must return a server error (500 or 503) while slots are full. This intentional failure is reported separately. A fresh query and a 100-student recovery wave must succeed after release. A 500 records current failure behavior and does not imply graceful overload handling.
+- Peak slots are sampled about every 100 ms during arrivals and 50 ms during drain, including the controller. After the burst, workers disconnect and a separate probe fills only the six slots for this role. A seventh connection must be refused. A signed-in poll on a drained worker must return 503 while slots are full. This intentional failure is reported separately. A fresh query and a 100-student recovery wave must succeed after release.
 - Any incorrect lesson, disabled follow status, failed save, unexpected response or failed recovery fails the rehearsal. Timing is diagnostic. Compare repeated runs before setting thresholds.
 
 This is a short backend exercise with small ink snapshots. It excludes network, browser, reverse proxy, real Gunicorn processes, Redis, media traffic and sustained multi-interval load. It cannot establish a safe production user count.
+
+## Optional live polling limit
+
+KAKSHYA_ACTIVE_POLL_SLOTS defaults to zero (disabled). A positive value caps simultaneous active-lesson GETs per Django process before session database access. Choose a value below the number of threads per process only after measuring headroom. Excess polls return 503 with Retry-After. This does not bound the upstream queue or reserve threads across processes. Reset to zero to disable it. The standard rehearsal leaves it off.
+
+The browser staggers subsequent live-stage reads and backs off after failures. The fixed CI arrival schedule deliberately does not simulate browser timers or retry writes.

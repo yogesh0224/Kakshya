@@ -2,6 +2,8 @@ from django.contrib import admin
 from django.urls import include, path
 
 
+handler500 = "kakshya.availability.api_server_error"
+
 urlpatterns = [
     path("site-control-4d8b6e20/", admin.site.urls),
     path("api/auth/", include("authenticate.urls")),

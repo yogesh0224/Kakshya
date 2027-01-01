@@ -193,7 +193,7 @@ def exhaustion(pool, student):
         # Use a drained application thread so the ORM needs a new connection.
         result = pool.submit(request, "poll", student, 0, monotonic()).result(timeout=10)
         report(f"\nPoll with no free database slot returned {result[1]} in {result[3]*1000:.1f} ms.")
-        require(result[1] in {"500", "503"}, "Unexpected response during connection refusal")
+        require(result[1] == "503", "Unexpected response during connection refusal")
     with connect() as probe:
         require(probe.execute("SELECT 1").fetchone() == (1,), "Reconnect failed")
     report("\nSix role connections held. Seventh refused. Fresh query succeeded after release.\n")

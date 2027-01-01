@@ -223,11 +223,12 @@ export function fetchActiveTeachingSession(classId) {
   return coalesceClassroomRead('active-session-request', classId, async () => {
   try {
     const { response, payload } = await requestKakshya(
-      '/api/classes/' + classId + '/teaching-sessions/active/',
+      '/api/classes/' + classId + '/teaching-sessions/active/', { timeoutMs: 15000 },
     )
     if (!response.ok) {
       return {
         ok: false,
+        retrySeconds: response.headers?.get?.('Retry-After'),
         notFound: response.status === 404,
         forbidden: response.status === 401 || response.status === 403,
         error: apiError(payload, 'No active teaching session is available.'),
