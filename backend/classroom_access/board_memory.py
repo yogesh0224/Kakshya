@@ -13,7 +13,7 @@ import re
 from uuid import UUID
 from datetime import timedelta
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
 
 from classrooms.access import classroom_accepts_changes
@@ -252,23 +252,45 @@ def serialize_board_lesson(shift, teacher, state, session):
     }
 
 
-def _lock_checkpoint_scope(*, shift_id, board):
-    """Acquire the same authority locks for live saves and receipt recovery."""
+def _require_active_institution(institution_id, *, autosave):
+    from operations.models import Institution
+
+    if autosave and connection.vendor == "postgresql":
+        # Autosaves only read institution authority. FOR SHARE permits other
+        # readers but conflicts with UPDATE (including non-key changes) and
+        # the exclusive locks taken by PIN changes. Hold until atomic exit.
+        table = connection.ops.quote_name(Institution._meta.db_table)
+        pk = connection.ops.quote_name(Institution._meta.pk.column)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT active FROM {table} WHERE {pk} = %s FOR SHARE",
+                [institution_id],
+            )
+            row = cursor.fetchone()
+        active = row and row[0]
+    else:
+        active = Institution.objects.select_for_update().get(pk=institution_id).active
+    if not active:
+        raise PermissionDenied("This institution is unavailable.")
+
+
+def _lock_checkpoint_scope(*, shift_id, board, autosave=False):
+    """Lock checkpoint authority in the same order for saves and recovery."""
     if (board.get("room_session") is None) == (board.get("lobby_session") is None):
         raise PermissionDenied("Exactly one valid board session is required.")
     # Match native starts and finalization, which also lock the classroom.
     from classrooms.models import Classroom
     candidate = get_object_or_404(ClassShift.objects.only("classroom_id"), pk=shift_id)
-    Classroom.objects.select_for_update().get(pk=candidate.classroom_id)
+    classroom = Classroom.objects.select_for_update().get(pk=candidate.classroom_id)
     shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id,
                               classroom_id=candidate.classroom_id)
+    shift.classroom = classroom
     state = ShiftTeachingState.objects.select_for_update().filter(shift=shift).first()
     if state is None:
         raise PermissionDenied("No board teaching state exists for this shift.")
     # Match the PIN-claim lock ordering: shift -> state -> room -> institution.
     # A coordinator unpair/PIN rotation must not slip between authorization
     # and a Class Memory write.
-    from operations.models import Institution
     if board.get("room_session") is not None:
         from .models import RoomDevice
         RoomDevice.objects.select_for_update().get(
@@ -283,11 +305,7 @@ def _lock_checkpoint_scope(*, shift_id, board):
         board["lobby_session"].refresh_from_db()
     if not shift.classroom.organization_id:
         raise PermissionDenied("This class has no institution.")
-    institution = Institution.objects.select_for_update().get(
-        pk=shift.classroom.organization_id,
-    )
-    if not institution.active:
-        raise PermissionDenied("This institution is unavailable.")
+    _require_active_institution(classroom.organization_id, autosave=autosave)
     return shift, state
 
 
@@ -311,7 +329,9 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
     checkpoint_identity = _checkpoint_identity(
         payload, expected_revision, "finish" if allow_finalization else "checkpoint",
     )
-    shift, state = _lock_checkpoint_scope(shift_id=shift_id, board=board)
+    shift, state = _lock_checkpoint_scope(
+        shift_id=shift_id, board=board, autosave=not allow_finalization,
+    )
     authorized, teacher = current_board_material_owner(
         shift_id=shift.pk, board=board,
         allow_finalization=allow_finalization,
