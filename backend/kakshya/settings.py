@@ -60,6 +60,10 @@ INSTALLED_APPS = [
     "classroom_access.apps.ClassroomAccessConfig",
 ]
 
+KAKSHYA_ACTIVE_POLL_SLOTS = int(os.environ.get("KAKSHYA_ACTIVE_POLL_SLOTS", "0"))
+if KAKSHYA_ACTIVE_POLL_SLOTS < 0:
+    raise ImproperlyConfigured("KAKSHYA_ACTIVE_POLL_SLOTS cannot be negative")
+
 MIDDLEWARE = [
     "authenticate.middleware.AuthNoStoreMiddleware",
     "kakshya.security_events.SecurityEventMiddleware",
@@ -68,6 +72,7 @@ MIDDLEWARE = [
     "authenticate.middleware.TrustedEdgeIdentityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "classrooms.upload_boundary.LibraryUploadBoundaryMiddleware",
+    "kakshya.availability.ActivePollLimit",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
