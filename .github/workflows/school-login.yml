@@ -1,0 +1,38 @@
+name: School login accounting
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/school-login.yml
+      - backend/authenticate/**
+      - backend/kakshya/settings.py
+      - backend/kakshya/school_policy.py
+      - tests/school_redis_check.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  accounting:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    services:
+      redis:
+        image: redis:8.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt
+      - name: Verify concurrent reservations on disposable Redis
+        env:
+          DJANGO_SECRET_KEY: disposable-ci-only
+          KAKSHYA_REDIS_URL: redis://127.0.0.1:6379/14
+        run: python -B tests/school_redis_check.py

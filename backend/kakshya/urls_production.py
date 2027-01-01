@@ -2,7 +2,7 @@
 from django.http import JsonResponse
 from django.urls import path
 from django.views.decorators.http import require_safe
-from .urls import urlpatterns as application_urls
+from .urls import handler500, urlpatterns as application_urls
 
 
 @require_safe

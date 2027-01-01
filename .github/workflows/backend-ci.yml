@@ -18,7 +18,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: kakshya_test
           POSTGRES_USER: kakshya
@@ -80,6 +80,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
+      - name: Test backup capture, verification and archive handling
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: python -B -m unittest discover -s tests -p 'test_keop_backup_*.py' -v
+
       - name: Django system check
         run: python backend/manage.py check
 
@@ -116,7 +121,7 @@ jobs:
       - name: Run backend tests
         # Exercise the new institution classroom login, PIN, QR, shift, and
         # resource authorization boundaries on an isolated CI database too.
-        run: python backend/manage.py test authenticate classrooms teaching operations classroom_access
+        run: python backend/manage.py test authenticate classrooms teaching operations classroom_access kakshya.test_availability
 
       - name: Publish disposable PostgreSQL performance comparison
         if: always()
@@ -146,19 +151,21 @@ jobs:
           test "$POSTGRES_DB" = "kakshya_test"
           test -n "$POSTGRES_CONTAINER"
           export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=kakshya
-          # Use the client binaries from the same disposable PostgreSQL 16
+          # Use the client binaries from the same disposable PostgreSQL 18
           # service, not the runner's newer default client. Stream the dump
           # to the host without a volume or persistent credential.
-          pg16() {
+          pg_client() {
             docker exec -i -e PGPASSWORD -e PGHOST -e PGPORT -e PGUSER "$POSTGRES_CONTAINER" "$@"
           }
-          pg16 pg_dump --version
-          pg16 pg_restore --version
+          server_version="$(pg_client psql -XAt -d "$POSTGRES_DB" -c 'SHOW server_version_num')"
+          test "$((server_version / 10000))" = 18
+          pg_client pg_dump --version
+          pg_client pg_restore --version
 
           recovery_root="$(mktemp -d)"
           restore_db="kakshya_restore_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
           cleanup() {
-            pg16 dropdb --if-exists "$restore_db" || true
+            pg_client dropdb --if-exists "$restore_db" || true
             rm -rf "$recovery_root"
           }
           trap cleanup EXIT
@@ -176,14 +183,14 @@ jobs:
             --media-root "$recovery_root/cutover-media" --confirm-local-quiesced
 
           # No concurrent writers: fixture finished before both backups.
-          pg16 pg_dump --format=custom --no-owner --no-acl --dbname="$POSTGRES_DB" > "$recovery_root/database.dump"
+          pg_client pg_dump --format=custom --no-owner --no-acl --dbname="$POSTGRES_DB" > "$recovery_root/database.dump"
           test -s "$recovery_root/database.dump"
           tar -czf "$recovery_root/private-media.tar.gz" -C "$KAKSHYA_MEDIA_ROOT" .
           # Archive created here from synthetic files only; never extract an
           # external or untrusted archive with this CI workflow.
           tar -xzf "$recovery_root/private-media.tar.gz" -C "$recovery_root/restore-media"
-          pg16 createdb "$restore_db"
-          pg16 pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_db" < "$recovery_root/database.dump"
+          pg_client createdb "$restore_db"
+          pg_client pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_db" < "$recovery_root/database.dump"
           POSTGRES_DB="$restore_db" KAKSHYA_MEDIA_ROOT="$recovery_root/restore-media" \
             python tests/recovery_rehearsal_fixture.py verify
           DJANGO_DEBUG=1 POSTGRES_DB="$restore_db" python -B -m scripts.keop_media_references \
