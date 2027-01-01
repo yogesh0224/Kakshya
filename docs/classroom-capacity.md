@@ -1,18 +1,24 @@
-# Classroom capacity rehearsal
+# Isolated classroom worker comparison
 
-The Classroom capacity rehearsal workflow runs on a pull request to main that changes this document, its workflow or the script. Use the job summary to compare runs on the same revision. It uses a new PostgreSQL service and a dedicated non-superuser role on a disposable GitHub runner. Never point it at existing data.
+This integration draft combines #397, #399 and #401 (including #400). Run only on disposable GitHub-hosted Linux CI. The workflow has no deployment step or external load target. It provisions PostgreSQL 16 with an eight-connection non-superuser role. Every run seeds 1,000 signed-in students and two classrooms at one school.
 
-Each wave uses separate signed-in Django clients split evenly across two managed classes. The first three waves spread one poll per student over five seconds, offering 20, 100 and 200 polls per second. The burst submits 1,000 at once. Both boards submit a revision-checked save at the midpoint of each wave. Waves drain before the next starts. The four request threads represent four application slots in one Python process. The first wave includes first-use session work, and subsequent waves reuse previously seen students. The fixture clock stays fixed for board authorization. Elapsed time uses the monotonic clock.
+## Read the job summary
 
-- Latency runs from planned arrival through response validation, including queue time. Processing time is measured per request from worker start through validation, then aggregated separately.
-- Queue delay includes scheduler lag. Over five seconds indicates a missed poll interval. Wave time includes drain and sampling overhead. Two saves per wave are individual observations with p95 equal to the slower save.
-- Peak slots are sampled about every 100 ms during arrivals and 50 ms during drain, including the controller. After the burst, workers disconnect and a separate probe fills only the six slots for this role. A seventh connection must be refused. A signed-in poll on a drained worker must return 503 while slots are full. This intentional failure is reported separately. A fresh query and a 100-student recovery wave must succeed after release.
-- Any incorrect lesson, disabled follow status, failed save, unexpected response or failed recovery fails the rehearsal. Timing is diagnostic. Compare repeated runs before setting thresholds.
+Each row reports completed successes and a separate count of other outcomes. Latencies cover successes only. Always compare success counts first. A busy result is an explicit HTTP 503 poll_busy with a five-second retry hint. The fixed workload never retries. Any other error in a wave fails CI. Both board saves must succeed with the expected lesson and revision, even with admission limits enabled.
 
-This is a short backend exercise with small ink snapshots. It excludes network, browser, reverse proxy, real Gunicorn processes, Redis, media traffic and sustained multi-interval load. It cannot establish a safe production user count.
+| Processes | Threads each | Poll slots per process | Available DB slots including monitor |
+| --- | --- | --- | --- |
+| 1 | 4 | unlimited | 6 |
+| 2 | 2 | unlimited | 6 |
+| 2 | 2 | 1 | 6 |
+| 3 | 2 | unlimited | 8 |
 
-## Optional live polling limit
+The script closes database handles before forking. Each process gets its own thread pool and one shared student middleware chain. Students and boards are distributed round-robin. Processes are recreated for each profile. Two idle connections reserve capacity in the six-slot profiles and are excluded from reported peaks. The controller samples about every 50 ms and counts as one slot. Each configuration leaves one theoretical spare after accounting for all threads and the controller. Extra production clients, additional replicas and overlapping deployments need separate budgets.
 
-KAKSHYA_ACTIVE_POLL_SLOTS defaults to zero (disabled). A positive value caps simultaneous active-lesson GETs per Django process before session database access. Choose a value below the number of threads per process only after measuring headroom. Excess polls return 503 with Retry-After. This does not bound the upstream queue or reserve threads across processes. Reset to zero to disable it. The standard rehearsal leaves it off.
+Each profile runs in forward and reverse order on the same runner. Each student sends one poll per wave. The first three waves spread 100, 500 and 1,000 polls over five seconds. The burst releases 1,000 together. Two boards save small ink snapshots halfway through each arrival sequence. Requests drain before the next wave. The fixture clock stays fixed for board authorization. Latency uses monotonic time from scheduled arrival and includes queueing. The over-five-second count flags missed intervals. With two saves the p95 is the slower save. Session state persists across waves and passes. Timing is diagnostic and includes test-client overhead.
 
-The browser staggers subsequent live-stage reads and backs off after failures. The fixed CI arrival schedule deliberately does not simulate browser timers or retry writes.
+After the profiles exit, a separate check occupies all eight role connections. A ninth connection must be refused and a signed-in poll must return HTTP 503. After release, a new query, 100 polls and two saves must succeed. Final revisions must match.
+
+## Limits
+
+This measures a short Django workload with real local PostgreSQL and independent Python processes. It excludes Gunicorn scheduling, HTTP transport, Redis, proxies, browser backoff, media traffic and sustained production load. The cap bounds active session reads inside a worker, without controlling an upstream queue. KAKSHYA_ACTIVE_POLL_SLOTS remains zero by default. No Railway capacity or pricing decision should rely on this exercise alone.

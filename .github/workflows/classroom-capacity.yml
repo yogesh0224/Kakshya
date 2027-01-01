@@ -13,7 +13,7 @@ permissions:
 jobs:
   rehearsal:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 14
     services:
       postgres:
         image: postgres:16-alpine
@@ -43,12 +43,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r backend/requirements.txt
-      - name: Create isolated role with six connection slots
+      - name: Create isolated role with eight connection slots
         env:
           PGPASSWORD: ci-admin
         run: |
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 \
-            -c "CREATE ROLE capacity_ci LOGIN PASSWORD 'capacity-fixture' CONNECTION LIMIT 6" \
+            -c "CREATE ROLE capacity_ci LOGIN PASSWORD 'capacity-fixture' CONNECTION LIMIT 8" \
             -c "CREATE DATABASE capacity_ci OWNER capacity_ci"
           python backend/manage.py migrate --noinput
       - name: Exercise signed-in polls, simultaneous board saves and recovery
