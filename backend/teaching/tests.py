@@ -5,6 +5,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import ClassMembership, Classroom, Resource
+from .access import student_stage, visible_resource_ids
 from .models import ClassMemory, TeachingSession
 from .services import start_teaching_session
 
@@ -56,6 +57,31 @@ class TeachingSessionApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         return response.data["id"]
+
+    def test_resource_poll_uses_one_query_and_rechecks_visibility(self):
+        # Like the active endpoint, load a fresh session without its classroom.
+        session = TeachingSession.objects.get(pk=self.start_session())
+        resource_id = str(self.resource.pk)
+        session.current_stage = {
+            "mode": "resource", "follow_enabled": True, "page": 2,
+            "resource": {"id": resource_id, "name": "stale title"},
+        }
+        for visibility in (Resource.Visibility.CLASS_VISIBLE, Resource.Visibility.PRESENT_ONLY):
+            Resource.objects.filter(pk=self.resource.pk).update(visibility=visibility)
+            with self.assertNumQueries(1):
+                self.assertEqual(student_stage(session), {
+                    "mode": "resource", "resource_id": resource_id, "page": 2,
+                    "resource": {
+                        "id": resource_id, "name": self.resource.name, "kind": self.resource.kind,
+                    },
+                })
+
+        # Presentation permission must never carry over to saved replay.
+        with self.assertNumQueries(1):
+            self.assertEqual(visible_resource_ids(session, [resource_id]), set())
+        Resource.objects.filter(pk=self.resource.pk).update(visibility=Resource.Visibility.TEACHER_PRIVATE)
+        with self.assertNumQueries(1):
+            self.assertEqual(student_stage(session), {"mode": "hidden"})
 
     def test_following_requires_teacher_opt_in_on_each_active_lesson(self):
         session_id = self.start_session()

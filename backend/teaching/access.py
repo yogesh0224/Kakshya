@@ -21,21 +21,24 @@ def _presented_resource_id(session):
     return str(stage.get("resource_id") or "")
 
 
-def visible_resource_ids(session, ids, *, live=False):
+def _visible_resources(session, ids, *, live=False, fields=()):
+    """Use the same row for the permission check and the student projection."""
     requested = {str(item) for item in ids if item}
     if not requested:
-        return set()
+        return
     presented = _presented_resource_id(session) if live else ""
-    visible = set()
     for resource in Resource.objects.filter(
-        classroom=session.classroom, id__in=requested,
-    ).filter(valid_resource_asset_provenance_q()):
+        classroom_id=session.classroom_id, id__in=requested,
+    ).filter(valid_resource_asset_provenance_q()).only("id", "visibility", *fields):
         if resource.visibility == Resource.Visibility.CLASS_VISIBLE or (
             live and resource.visibility == Resource.Visibility.PRESENT_ONLY
             and str(resource.id) == presented
         ):
-            visible.add(str(resource.id))
-    return visible
+            yield resource
+
+
+def visible_resource_ids(session, ids, *, live=False):
+    return {str(item.id) for item in _visible_resources(session, ids, live=live)}
 
 
 def student_stage(session):
@@ -43,9 +46,10 @@ def student_stage(session):
     mode = stage.get("mode")
     if mode == "resource":
         resource_id = _presented_resource_id(session)
-        if resource_id not in visible_resource_ids(session, [resource_id], live=True):
+        resources = _visible_resources(session, [resource_id], live=True, fields=("name", "kind"))
+        resource = next(resources, None)
+        if resource is None or str(resource.id) != resource_id:
             return {"mode": "hidden"}
-        resource = Resource.objects.get(id=resource_id, classroom=session.classroom)
         result = {
             "mode": "resource",
             "resource": {"id": str(resource.id), "name": resource.name, "kind": resource.kind},
