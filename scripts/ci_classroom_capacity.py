@@ -161,7 +161,8 @@ def phase(pool, label, students, boards, revision, burst=False):
         errors = Counter(row[1] for row in rows if row[1] != "200")
         report(f"| {label} | {kind} | {len(rows)} | {dict(errors) or '-'} | "
                f"{percentile(times, .5)} | {percentile(times, .95)} | {percentile(times, .99)} | "
-               f"{percentile([row[2] for row in rows], .95)} | {sum(t > 5 for t in times)} | "
+               f"{percentile([row[2] for row in rows], .95)} | "
+               f"{percentile([row[3] - row[2] for row in rows], .95)} | {sum(t > 5 for t in times)} | "
                f"{elapsed:.2f} | {peak} |")
     require(all(row[1] == "200" for row in results), "Unexpected response in " + label)
 
@@ -172,7 +173,7 @@ def drain(barrier):
     barrier.wait(timeout=10)
 
 
-def exhaustion():
+def exhaustion(pool, student):
     from django.db import connection
 
     def connect():
@@ -189,6 +190,10 @@ def exhaustion():
                 raise RuntimeError("Role limit not enforced")
         except psycopg.OperationalError as exc:
             require("too many connections for role" in str(exc), "Unexpected refusal")
+        # Use a drained application thread so the ORM needs a new connection.
+        result = pool.submit(request, "poll", student, 0, monotonic()).result(timeout=10)
+        report(f"\nPoll with no free database slot returned {result[1]} in {result[3]*1000:.1f} ms.")
+        require(result[1] in {"500", "503"}, "Unexpected response during connection refusal")
     with connect() as probe:
         require(probe.execute("SELECT 1").fetchone() == (1,), "Reconnect failed")
     report("\nSix role connections held. Seventh refused. Fresh query succeeded after release.\n")
@@ -198,8 +203,8 @@ def run():
     from teaching.models import TeachingSession
     students, boards, now = seed()
     with patch("django.utils.timezone.now", return_value=now), ThreadPoolExecutor(max_workers=4) as pool:
-        report("| Wave | Route | Count | Errors | p50 ms | p95 ms | p99 ms | Queue p95 ms | >5s | Wave s | Peak slots |")
-        report("|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|")
+        report("| Wave | Route | Count | Errors | p50 ms | p95 ms | p99 ms | Queue p95 ms | Processing p95 ms | >5s | Wave s | Peak slots |")
+        report("|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|")
         for revision, (label, count) in enumerate([
             ("100", 100), ("500", 500), ("1000", 1000), ("burst", 1000), ("recovery", 100),
         ], 1):
@@ -207,8 +212,8 @@ def run():
             if label == "burst":
                 barrier = Barrier(4)
                 list(pool.map(drain, [barrier] * 4))
-                exhaustion()
-                report("| Wave | Route | Count | Errors | p50 ms | p95 ms | p99 ms | Queue p95 ms | >5s | Wave s | Peak slots |")
+                exhaustion(pool, students[0])
+                report("| Wave | Route | Count | Errors | p50 ms | p95 ms | p99 ms | Queue p95 ms | Processing p95 ms | >5s | Wave s | Peak slots |")
                 report("|---|---|---:|---|---:|---:|---:|---:|---:|---:|")
         for _, _, lesson, _ in boards:
             require(TeachingSession.objects.get(pk=lesson).revision == 6, "Lost save")
