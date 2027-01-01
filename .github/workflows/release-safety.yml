@@ -40,6 +40,17 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U kakshya -d kakshya_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
+      rollback:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: kakshya
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: kakshya_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U kakshya -d kakshya_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DJANGO_SECRET_KEY: disposable-test-only
       DJANGO_DEBUG: "0"
@@ -126,13 +137,11 @@ jobs:
 
       - name: Read candidate-created lessons and private media with the rollback application
         env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
+          POSTGRES_PORT: "5433"
         run: |
-          test -n "$PG_CONTAINER"
           test "$POSTGRES_HOST" = 127.0.0.1
-          export POSTGRES_DB=kakshya_restore_1801
+          test "$POSTGRES_DB" = kakshya_test
           export KAKSHYA_MEDIA_ROOT="$(mktemp -d)"
-          docker exec "$PG_CONTAINER" createdb -U kakshya "$POSTGRES_DB"
           python backend/manage.py migrate --noinput
           python tests/recovery_rehearsal_fixture.py seed
           (cd previous && "$RUNNER_TEMP/base/bin/python" tests/recovery_rehearsal_fixture.py verify)
