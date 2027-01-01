@@ -22,3 +22,13 @@ After the profiles exit, a separate check occupies all eight role connections. A
 ## Limits
 
 This measures a short Django workload with real local PostgreSQL and independent Python processes. It excludes Gunicorn scheduling, HTTP transport, Redis, proxies, browser backoff, media traffic and sustained production load. The cap bounds active session reads inside a worker, without controlling an upstream queue. KAKSHYA_ACTIVE_POLL_SLOTS remains zero by default. No Railway capacity or pricing decision should rely on this exercise alone.
+
+## Sustained worker test
+
+The stability job runs in its own disposable PostgreSQL service. Two independent processes with two request threads each serve the same 500 signed-in students over 120 five-second intervals. Both boards save once per interval. A third classroom starts a session, records a resource and finishes the lesson every minute. These are short lifecycle checks. Confirming ten distinct Class Memory records and both final board revisions is mandatory.
+
+Each wave drains before the next. Arrival deadlines stay anchored to the original schedule, so a slow wave increases latency in later waves. The script stops if a wave falls 30 seconds behind. The synthetic classroom clock advances with elapsed time. No browser, external load target or deployment is involved.
+
+The job samples Linux proportional set size (PSS) for the two workers and PostgreSQL activity roughly every 250 ms. The minute rows show end-of-minute PSS per worker and the highest sampled combined PSS. The controller, database server and cache services are excluded from memory totals. Compare the first warmed minutes with the last few. Timing and memory are observations, without arbitrary pass thresholds. An upward trend merits a longer run and allocation profiling before attributing it to a leak.
+
+The controller and four request threads have a maximum of five expected database connections. Unexpected extra connections or an idle transaction older than ten seconds fail the run. After ten minutes, the test deliberately closes the thread connections and verifies only the controller remains. Seven temporary holders fill the eight-slot test role. One signed-in poll must return 503. After release the very same workers must complete 100 polls and two saves, then exit without leaving database sessions behind. This checks new connection refusal and recovery, not a crash during a transaction. Ten minutes cannot demonstrate full-day stability.

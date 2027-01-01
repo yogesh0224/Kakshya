@@ -2,7 +2,7 @@
 import os
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from math import ceil
 from multiprocessing import get_context
 from time import monotonic, sleep
@@ -17,7 +17,7 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def start():
+def start(workload):
     require(os.getenv("GITHUB_ACTIONS") == "true", "Disposable CI only")
     os.environ["DJANGO_SETTINGS_MODULE"] = "kakshya.settings"
     django.setup()
@@ -39,7 +39,7 @@ def start():
         CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
         PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
     ):
-        run()
+        workload()
 
 
 def seed():
@@ -207,12 +207,9 @@ def connect():
                            password=connection.settings_dict["PASSWORD"], connect_timeout=3)
 
 
-def profile(config, students, boards, now, revision, waves):
+@contextmanager
+def worker_group(target, workers, *args):
     from django.db import connections
-    workers, threads, limit, budget = config
-    report(f"\n### {workers}x{threads} | poll cap {limit} | slots {budget}\n")
-    report("| Wave | Route | OK | Errors | p50 ms | p95 ms | p99 ms | Queue p95 ms | Processing p95 ms | >5s | Wave s | Peak slots |")
-    report("|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     # No live database sockets or request threads at fork time.
     connections.close_all()
     ctx = get_context("fork")
@@ -220,8 +217,8 @@ def profile(config, students, boards, now, revision, waves):
     try:
         for index in range(workers):
             parent, child = ctx.Pipe()
-            process = ctx.Process(target=worker, args=(
-                child, index, workers, threads, limit, students, boards, now,
+            process = ctx.Process(target=target, args=(
+                child, index, workers, *args,
             ))
             process.start()
             child.close()
@@ -229,13 +226,7 @@ def profile(config, students, boards, now, revision, waves):
             pipes.append(parent)
         for pipe in pipes:
             require(pipe.poll(20) and pipe.recv() == "ready", "Worker startup failed")
-        with ExitStack() as stack:
-            reserved = 8 - budget
-            for _ in range(reserved):
-                stack.enter_context(connect())
-            for label, count in waves:
-                phase(pipes, label, count, revision, limit, reserved)
-                revision += 1
+        yield processes, pipes
         for pipe in pipes:
             pipe.send(None)
         for process in processes:
@@ -248,6 +239,21 @@ def profile(config, students, boards, now, revision, waves):
             process.join(5)
         for pipe in pipes:
             pipe.close()
+
+
+def profile(config, students, boards, now, revision, waves):
+    workers, threads, limit, budget = config
+    report(f"\n### {workers}x{threads} | poll cap {limit} | slots {budget}\n")
+    report("| Wave | Route | OK | Errors | p50 ms | p95 ms | p99 ms | Queue p95 ms | Processing p95 ms | >5s | Wave s | Peak slots |")
+    report("|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    with worker_group(worker, workers, threads, limit, students, boards, now) as (_, pipes):
+        with ExitStack() as stack:
+            reserved = 8 - budget
+            for _ in range(reserved):
+                stack.enter_context(connect())
+            for label, count in waves:
+                phase(pipes, label, count, revision, limit, reserved)
+                revision += 1
     return revision
 
 
@@ -290,4 +296,4 @@ def run():
 
 
 if __name__ == "__main__":
-    start()
+    start(run)

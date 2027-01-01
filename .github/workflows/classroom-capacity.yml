@@ -6,6 +6,7 @@ on:
       - ".github/workflows/classroom-capacity.yml"
       - "scripts/ci_classroom_capacity.py"
       - "docs/classroom-capacity.md"
+      - "scripts/ci_classroom_stability.py"
 
 permissions:
   contents: read
@@ -13,7 +14,11 @@ permissions:
 jobs:
   rehearsal:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        workload: [capacity, stability]
     services:
       postgres:
         image: postgres:16-alpine
@@ -52,4 +57,4 @@ jobs:
             -c "CREATE DATABASE capacity_ci OWNER capacity_ci"
           python backend/manage.py migrate --noinput
       - name: Exercise signed-in polls, simultaneous board saves and recovery
-        run: python scripts/ci_classroom_capacity.py
+        run: python scripts/ci_classroom_${{ matrix.workload }}.py
