@@ -100,10 +100,16 @@ function ScrollToTop() {
   return null
 }
 
+const InitialSessionPending = createContext(true)
+
 function RequireAuth({ children }) {
+  const pending = useContext(InitialSessionPending)
   const location = useLocation()
   const session = getAuthSession()
 
+  // A valid HttpOnly cookie can outlive the local account hint. Preserve
+  // the requested route until the initial session check has settled.
+  if (!session && pending) return <LoadingWorkspace />
   if (!session) {
     return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search }} />
   }
@@ -490,6 +496,7 @@ function AppRoutes({ authSessionRevision }) {
 }
 
 function App() {
+  const [sessionPending, setSessionPending] = useState(true)
   const [authReady, setAuthReady] = useState(() => !getSessionHint() && window.location.pathname !== GOOGLE_CALLBACK_PATH)
   const [authUnavailable, setAuthUnavailable] = useState(false)
   const [authAttempt, setAuthAttempt] = useState(0)
@@ -531,6 +538,7 @@ function App() {
     hydrateAuthentication()
       .then((result) => {
         if (!active) return
+        setSessionPending(false)
         setRetrying(false)
         // A superseded /me result cannot authorize the parallel old classes read.
         if (result.superseded) {
@@ -569,6 +577,7 @@ function App() {
       })
       .catch(() => {
         if (active) {
+          setSessionPending(false)
           setRetrying(false)
           if (cachedIdentity) setAuthUnavailable(true)
           else if (googleCallbackRoute) setAuthReady(true)
@@ -624,7 +633,11 @@ function App() {
     )
   }
   if (!authReady && !classBoardRoute) return <LoadingWorkspace />
-  return <AppRoutes authSessionRevision={authSessionRevision} />
+  return (
+    <InitialSessionPending.Provider value={sessionPending}>
+      <AppRoutes authSessionRevision={authSessionRevision} />
+    </InitialSessionPending.Provider>
+  )
 }
 
 export default App

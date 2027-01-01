@@ -11,6 +11,11 @@ function accessError(payload, fallback) {
 
 function normalizeServerTeachingAccess(payload) {
   return {
+    ...(payload?.limits ? {
+      limits: payload.limits,
+      canStartFree: payload.can_start_free === true,
+      extensionStatus: payload.extension_status || '',
+    } : {}),
     status: payload?.status || 'none',
     teachingEnabled: Boolean(payload?.teaching_enabled),
     requestId: payload?.request_id || null,
@@ -45,6 +50,7 @@ export async function fetchServerTeachingAccess() {
 }
 
 export async function submitServerTeachingAccess({
+  action,
   teachingContext,
   subjects,
   studentCount = '',
@@ -56,6 +62,7 @@ export async function submitServerTeachingAccess({
     method: 'POST',
     csrf: true,
     body: {
+      ...(action ? { action } : {}),
       teaching_context: teachingContext,
       subjects,
       student_count: studentCount,

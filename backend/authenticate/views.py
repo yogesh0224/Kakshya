@@ -31,6 +31,7 @@ from .email_verification import (
     send_verification_link, within_resend_cooldown, is_blocked_disposable_email,
     invalidate_email_challenge,
 )
+from .independent import activate_free, can_start_free, independent_status
 from .access import can_create_personal_class
 from .login_security import record_failed_login_attempt, reserve_reset_delivery
 
@@ -86,6 +87,7 @@ def serialize_teaching_access(user):
         status_value = "none"
 
     return {
+        **independent_status(user, entitlement, request_record),
         "status": status_value,
         "teaching_enabled": entitlement_enabled,
         "can_create_personal_class": can_create_personal_class(user),
@@ -542,12 +544,36 @@ class TeachingAccessView(APIView):
     def get(self, request):
         return Response(serialize_teaching_access(request.user))
 
+    @transaction.atomic
     def post(self, request):
-        existing_entitlement = TeachingEntitlement.objects.filter(user=request.user).first()
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not user.is_active or not constant_time_compare(user.get_session_auth_hash(), request.user.get_session_auth_hash()):
+            return Response(status=403)
+        existing_entitlement = TeachingEntitlement.objects.filter(user=user).first()
+        current = TeachingAccessRequest.objects.filter(user=user).first()
+        action = request.data.get("action")
+        if action == "start_free":
+            if not can_start_free(user, existing_entitlement, current):
+                return Response({"detail": "Free teaching requires an eligible verified account."}, status=403)
+            activate_free(user)
+            return Response(serialize_teaching_access(user), status=201)
+        if action == "extend":
+            if not (existing_entitlement and existing_entitlement.enabled
+                    and existing_entitlement.independent_plan == "free"):
+                return Response({"detail": "Only active free teachers can request an extension."}, status=403)
+            if not current or current.status != TeachingAccessRequest.Status.PENDING:
+                TeachingAccessRequest.objects.update_or_create(user=user, defaults={
+                    "teaching_context": "Independent teacher · Extend access",
+                    "subjects": "90 days of Class Memory and up to 100 Library uploads",
+                    "note": str(request.data.get("note", "")).strip()[:1000],
+                    "status": TeachingAccessRequest.Status.PENDING,
+                    "requested_at": timezone.now(), "resolved_at": None, "resolved_by": None,
+                })
+            return Response(serialize_teaching_access(user))
+
         if existing_entitlement and existing_entitlement.enabled:
             return Response(serialize_teaching_access(request.user))
 
-        current = TeachingAccessRequest.objects.filter(user=request.user).first()
         if existing_entitlement or (current and current.status == TeachingAccessRequest.Status.APPROVED):
             return Response(
                 {"detail": "Teaching access is currently paused. Contact Kakshya support to reactivate it."},

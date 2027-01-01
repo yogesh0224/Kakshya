@@ -127,7 +127,7 @@ function FirstClass({ name, creationAvailable, status }) {
   const description = creationAvailable ? 'Set up your classroom, add materials and invite students.'
     : pending ? 'You can keep learning while we review your teaching request.'
     : review ? 'Check your teaching status and see what you can do next.'
-    : 'Request teaching access to create classes and lead live lessons.'
+    : 'Create a class, invite students and teach live.'
   return (
     <div className="home-start mx-auto max-w-[840px] py-4">
       <h1 className="ui-page-title break-words text-ink">{greetingForNow()}, {name}</h1>
@@ -143,7 +143,7 @@ function FirstClass({ name, creationAvailable, status }) {
           <h2 className="ui-section-title text-ink">{title}</h2>
           <p className="mt-2 mb-6 ui-body-sm text-muted">{description}</p>
           <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring mt-auto inline-flex min-h-11 items-center gap-3 rounded-control border border-line px-5 ui-label text-brand hover:bg-brand-soft">
-            {creationAvailable ? 'Create class' : pending ? 'View request' : review ? 'View status' : 'Request access'}
+            {creationAvailable ? 'Create class' : pending ? 'View request' : review ? 'View status' : 'Get started'}
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </section>

@@ -1,3 +1,4 @@
+import MemoryExpiry from '../components/MemoryExpiry'
 import {
   ArrowLeft,
   ArrowRight,
@@ -353,6 +354,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                               {!memory.summaryOnly && ' · ' + durationLabel(memory.durationSeconds)}
                               {!memory.summaryOnly && memory.teachingMode && ' · ' + getTeachingMode(memory.teachingMode).shortLabel}
                               {memory.id === latest?.id && !normalizedQuery && <span className="ml-2 font-semibold text-brand">Latest</span>}
+                              <MemoryExpiry expiresAt={memory.expiresAt} />
                             </p>
                             {!teacherView && memory.id === savedPosition?.sessionId && (
                               <p className="mt-1 text-xs font-medium text-brand">Reading position saved on this device</p>

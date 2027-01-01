@@ -926,6 +926,11 @@ class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
         serializer.is_valid(raise_exception=True)
         asset, usage = create_asset_with_budget(user=request.user, serializer=serializer)
         if asset is None:
+            limits = usage.get("limits")
+            if limits and serializer.validated_data["file"].size > limits["file_bytes"]:
+                return Response({"detail": f"Choose a file up to {limits['file_bytes'] / 1048576:g} MB."}, status=413)
+            if limits and usage["asset_count"] >= limits["files"]:
+                return Response({"detail": f"Your Library holds {limits['files']} files. Reuse a file or request more space in Teaching access."}, status=409)
             return Response(
                 {
                     "code": "original_upload_quota_exceeded",

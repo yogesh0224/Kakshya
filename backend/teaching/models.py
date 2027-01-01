@@ -180,6 +180,8 @@ class AnnotationDocument(models.Model):
 
 
 class ClassMemory(models.Model):
+    # NULL is permanent. Historical rows deliberately receive no deadline.
+    expires_at = models.DateTimeField(null=True, editable=False)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     session = models.OneToOneField(
         TeachingSession,

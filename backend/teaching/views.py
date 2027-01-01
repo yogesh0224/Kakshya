@@ -3,6 +3,8 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 from django.conf import settings
 from django.utils.crypto import constant_time_compare
 from authenticate.models import User
@@ -119,6 +121,16 @@ def teacher_resource_or_404(session, user, resource_id):
     return None
 
 
+def available_memories():
+    return ClassMemory.objects.filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
+
+
+def expired_session(session):
+    return session.status == TeachingSession.Status.ENDED and ClassMemory.objects.filter(
+        session=session, expires_at__lte=timezone.now(),
+    ).exists()
+
+
 def teacher_session_or_403(request, session_id, *, allow_finish=False):
     candidate = get_object_or_404(TeachingSession, id=session_id)
     if candidate.started_by_id != request.user.id:
@@ -157,6 +169,8 @@ def teacher_session_or_403(request, session_id, *, allow_finish=False):
             {"detail": "This teaching session is controlled by the paired class board. Save and hand over there."},
             status=status.HTTP_409_CONFLICT,
         )
+    if expired_session(session):
+        return session, Response(status=404)
     return session, None
 
 
@@ -171,6 +185,8 @@ def member_session_or_403(request, session_id):
     if (membership.role == ClassMembership.Role.TEACHER
             and session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
+    if expired_session(session):
+        return session, Response(status=404)
     return session, None
 
 
@@ -703,7 +719,7 @@ class ClassMemoryReuseView(PrivateClassroomResponseMixin, APIView):
                 status=status.HTTP_409_CONFLICT,
             )
         memory = get_object_or_404(
-            ClassMemory.objects.select_related("classroom", "session"), id=memory_id,
+            available_memories().select_related("classroom", "session"), id=memory_id,
         )
         if (not active_teacher_membership(request.user, memory.classroom)
                 or memory.session.started_by_id != request.user.id):
@@ -731,7 +747,7 @@ class ClassMemoryReuseView(PrivateClassroomResponseMixin, APIView):
 def student_memory_index(memories, membership, *, latest=False, resume_id=None):
     """Current-visibility metadata only; do not serialize saved ink."""
     rows = memories.order_by("-created_at", "-id").only(
-        "id", "classroom_id", "title", "created_at", "snapshot",
+        "id", "classroom_id", "title", "created_at", "expires_at", "snapshot",
     )
 
     def collect(queryset, first_only=False):
@@ -744,6 +760,8 @@ def student_memory_index(memories, membership, *, latest=False, resume_id=None):
                     metadata = student_memory_index_fields(memory, allowed)
                     if metadata is None:
                         continue
+                    if memory.expires_at:
+                        metadata["expires_at"] = memory.expires_at
                     results.append(metadata)
                     if first_only:
                         return results
@@ -764,7 +782,7 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
         if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        memories = ClassMemory.objects.filter(classroom=classroom)
+        memories = available_memories().filter(classroom=classroom)
         if membership.role == ClassMembership.Role.TEACHER:
             memories = memories.filter(session__started_by=request.user)
 
@@ -787,7 +805,7 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
             offset = (page - 1) * limit
             records = list(
                 memories.order_by("-created_at", "-id")
-                .values("id", "session_id", "classroom_id", "title", "created_at")
+                .values("id", "session_id", "classroom_id", "title", "created_at", "expires_at")
                 [offset:offset + limit + 1]
             )
             has_more = len(records) > limit
@@ -799,6 +817,7 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
                         "classroom_id": str(item["classroom_id"]),
                         "title": item["title"],
                         "created_at": item["created_at"],
+                        **({"expires_at": item["expires_at"]} if item["expires_at"] else {}),
                     }
                     for item in records[:limit]
                 ],
@@ -844,7 +863,7 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
 class ClassMemoryDetailView(PrivateMemoryJsonResponseMixin, APIView):
     def get(self, request, memory_id):
         memory = get_object_or_404(
-            ClassMemory.objects.select_related("classroom", "session"),
+            available_memories().select_related("classroom", "session"),
             id=memory_id,
         )
         membership = active_membership(request.user, memory.classroom)
@@ -858,7 +877,7 @@ class ClassMemoryDetailView(PrivateMemoryJsonResponseMixin, APIView):
 
 def bookmark_memory_or_forbidden(request, memory_id):
     memory = get_object_or_404(
-        ClassMemory.objects.select_related("classroom", "session"), id=memory_id,
+        available_memories().select_related("classroom", "session"), id=memory_id,
     )
     if (not active_teacher_membership(request.user, memory.classroom)
             or memory.session.started_by_id != request.user.id):

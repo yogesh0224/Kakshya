@@ -81,6 +81,35 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         expect(page.get_by_role("button", name="Exit focused study view")).to_be_visible()
         page.get_by_role("button", name="Exit focused study view").click()
 
+    def test_cookie_only_student_opens_lesson_without_home_redirect(self):
+        teacher = self.new_page(1440)
+        learner = self.new_page(390)
+        self.login(teacher, "ci-teacher@example.test")
+        self.login(learner, "ci-learner@example.test")
+        room = self.require(teacher, "POST", "/api/classes/", 201, {"name": "Direct lesson link"})
+        path = f"/api/classes/{room['id']}/"
+        self.require(teacher, "POST", path + "memberships/", 201, {
+            "email": "ci-learner@example.test", "role": "student",
+        })
+        session = self.require(teacher, "POST", path + "teaching-sessions/", 201, {"mode": "classroom"})
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        board = self.require(teacher, "POST", stage + "whiteboards/", 201, {
+            "name": "Proof", "client_key": "proof-board",
+        })
+        self.require(teacher, "POST", stage + "moments/", 201, {
+            "kind": "whiteboard", "whiteboard_id": board["id"],
+        })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {"title": "Proof"})
+        fresh = self.new_page(390)
+        fresh.context.add_cookies(learner.context.cookies())
+        link = f"/student/classes/{room['id']}/memory/{memory['id']}?moment=0"
+        fresh.goto(BASE + link)
+        expect(fresh.get_by_role("main", name="Class Memory reader")).to_be_visible(timeout=20000)
+        self.assertIn(link, fresh.url)
+        guest = self.new_page(390)
+        guest.goto(BASE + link)
+        guest.wait_for_url(re.compile(r"/auth/login(?:$|[?#])"), timeout=12000)
+
     def test_teacher_student_keyboard_navigation_preserves_memory(self):
         teacher = self.new_page(1440)
         learner = self.new_page(390)

@@ -88,6 +88,12 @@ class AnnotationDocumentSerializer(serializers.ModelSerializer):
 
 
 class ClassMemorySerializer(serializers.ModelSerializer):
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.expires_at:
+            data["expires_at"] = serializers.DateTimeField().to_representation(instance.expires_at)
+        return data
+
     session_id = serializers.UUIDField(read_only=True)
     classroom_id = serializers.UUIDField(read_only=True)
 

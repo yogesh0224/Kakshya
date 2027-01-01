@@ -127,3 +127,13 @@ test('member replay scopes read and bookmark responses to account, route and ver
   const api = readFileSync(new URL('../src/lib/resourcePreviewApi.js', import.meta.url), 'utf8')
   assert.match(api, /status: response.status,\s*notFound: response.status === 404/)
 })
+
+test('teacher and student histories show the same optional deadline without carrying ink', () => {
+  const lesson = { ...sample(), expires_at: '2026-11-25T05:00:00Z', started_at: '', ended_at: '', moment_count: 1 }
+  const teacher = normalizeTeacherMemoryPage(page([lesson]), 'class-1').memories[0]
+  const student = normalizeStudentMemoryIndex({ scope: 'all', results: [lesson] }, 'class-1')[0]
+  for (const row of [teacher, student]) {
+    assert.equal(row.expiresAt, lesson.expires_at)
+    assert.equal(row.snapshot, undefined)
+  }
+})

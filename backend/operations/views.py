@@ -13,6 +13,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from authenticate.independent import limits_for, RECOVERY_DAYS
 from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from authenticate.email_verification import invalidate_email_challenge
 from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
@@ -34,6 +35,7 @@ def serialize_teaching_request(record):
     return {
         "id": str(record.id),
         "status": record.status,
+        "is_extension": bool(getattr(getattr(record.user, "teaching_entitlement", None), "independent_plan", "")),
         "teaching_context": record.teaching_context,
         "subjects": record.subjects,
         "student_count": record.student_count,
@@ -453,7 +455,7 @@ class AdminUserDetailView(APIView):
                     user=user,
                     status=TeachingAccessRequest.Status.PENDING,
                 ).first()
-                if pending_request:
+                if pending_request and not entitlement.independent_plan:
                     pending_request.status = TeachingAccessRequest.Status.APPROVED
                     pending_request.resolved_at = timezone.now()
                     pending_request.resolved_by = request.user
@@ -553,7 +555,7 @@ class AdminTeachingRequestListView(APIView):
         if page < 1 or not 1 <= limit <= 200:
             return Response({"detail": "Invalid page or limit."}, status=400)
 
-        queryset = TeachingAccessRequest.objects.select_related("user")
+        queryset = TeachingAccessRequest.objects.select_related("user__teaching_entitlement")
         if query:
             queryset = queryset.filter(
                 Q(user__display_name__icontains=query)
@@ -582,6 +584,9 @@ class AdminTeachingRequestDetailView(APIView):
 
     @transaction.atomic
     def patch(self, request, request_id):
+        # Lock the account before the request, as in self-service and account moderation.
+        applicant = TeachingAccessRequest.objects.filter(pk=request_id).values("user_id")
+        User.objects.select_for_update().filter(pk__in=applicant).first()
         record = (
             TeachingAccessRequest.objects.select_for_update()
             .select_related("user")
@@ -615,12 +620,25 @@ class AdminTeachingRequestDetailView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        entitlement = TeachingEntitlement.objects.filter(user=record.user).first()
+        extending = bool(entitlement and entitlement.independent_plan)
+        if extending and not entitlement.enabled and decision == TeachingAccessRequest.Status.APPROVED:
+            return Response({"detail": "Teaching is paused for this account."}, status=409)
+
         record.status = decision
         record.resolved_at = timezone.now()
         record.resolved_by = request.user
         record.save(update_fields=["status", "resolved_at", "resolved_by"])
 
-        if decision == TeachingAccessRequest.Status.APPROVED:
+        if decision == TeachingAccessRequest.Status.APPROVED and extending:
+            entitlement.independent_plan = "extended"
+            entitlement.save(update_fields=["independent_plan"])
+            days = limits_for("extended")["memory_days"]
+            ClassMemory.objects.filter(
+                session__started_by=record.user, classroom__organization__isnull=True,
+                expires_at__gt=record.resolved_at - timedelta(days=RECOVERY_DAYS),
+            ).update(expires_at=F("created_at") + timedelta(days=days))
+        elif decision == TeachingAccessRequest.Status.APPROVED:
             entitlement, created = TeachingEntitlement.objects.get_or_create(user=record.user)
             if created or not entitlement.enabled:
                 entitlement.enabled_at = timezone.now()
@@ -633,7 +651,7 @@ class AdminTeachingRequestDetailView(APIView):
             action=f"teaching_request.{decision}",
             target_type="teaching_access_request",
             target_id=record.id,
-            summary=f"{decision.title()} teaching access for {record.user.display_name or record.user.email}.",
+            summary=f"{decision.title()} {'extended ' if extending else ''}teaching access for {record.user.display_name or record.user.email}.",
             metadata={"user_id": str(record.user_id)},
         )
 

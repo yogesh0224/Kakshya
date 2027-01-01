@@ -43,6 +43,9 @@ class TeachingEntitlement(models.Model):
         on_delete=models.CASCADE,
         related_name="teaching_entitlement",
     )
+    independent_plan = models.CharField(
+        max_length=12, blank=True, default="", choices=[("free", "Free"), ("extended", "Extended")],
+    )
     enabled = models.BooleanField(default=False)
     # Institution-provisioned teachers may teach assigned classes without
     # receiving permission to create their own independent classrooms.

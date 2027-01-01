@@ -22,6 +22,7 @@ export function normalizeTeacherMemoryPage(payload, classId, page = 1, limit = 2
       id: item.id,
       classId: String(classId),
       topic: item.title,
+      ...(typeof item.expires_at === 'string' ? { expiresAt: item.expires_at } : {}),
       endedAt: item.created_at,
       serverBacked: true,
       summaryOnly: true,

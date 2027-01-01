@@ -139,7 +139,7 @@ export function normalizeLibraryStorageUsage(payload) {
   const count = payload?.asset_count
   if (![used, quota, remaining, count].every(value => Number.isSafeInteger(value) && value >= 0) ||
       quota === 0 || remaining !== Math.max(0, quota - used)) return null
-  return { used, quota, remaining, count }
+  return { used, quota, remaining, count, ...(payload.limits ? { limits: payload.limits } : {}) }
 }
 
 export function libraryQuotaWarning(usage) {
