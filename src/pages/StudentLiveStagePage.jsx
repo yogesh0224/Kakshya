@@ -1,4 +1,5 @@
 import '../styles/FollowLesson.css'
+import { startLessonPolling } from '../lib/lessonPolling'
 import FeedbackToast from '../components/FeedbackToast'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -247,32 +248,25 @@ function StudentLiveStagePage() {
     if (!item?.serverBacked) return undefined
 
     let active = true
-    let checking = false
     setServerStatus({ classId, phase: 'checking', sessionId: '', error: '' })
     async function checkTeacherStage() {
-      if (document.hidden || checking) return
-      checking = true
-      try {
-        const result = await fetchActiveTeachingSession(classId)
-        if (!active) return
-        if (result.forbidden) {
-          setServerStatus({ classId, phase: 'denied', sessionId: '', error: result.error || 'Teaching access denied.' })
-        } else if (result.ok && followableLessonId(item, result.session)) {
-          setServerStatus({ classId, phase: 'live', sessionId: result.session.id, accountId: session?.userId, session: result.session, error: '' })
-        } else if (result.ok || result.notFound) {
-          setServerStatus({ classId, phase: 'ended', sessionId: '', error: '' })
-        } else {
-          setServerStatus({ classId, phase: 'unavailable', sessionId: '', error: result.error || 'Connection to teaching was lost.' })
-        }
-      } finally { checking = false }
+      const result = await fetchActiveTeachingSession(classId)
+      if (!active) return
+      if (result.forbidden) {
+        setServerStatus({ classId, phase: 'denied', sessionId: '', error: result.error || 'Teaching access denied.' })
+      } else if (result.ok && followableLessonId(item, result.session)) {
+        setServerStatus({ classId, phase: 'live', sessionId: result.session.id, accountId: session?.userId, session: result.session, error: '' })
+      } else if (result.ok || result.notFound) {
+        setServerStatus({ classId, phase: 'ended', sessionId: '', error: '' })
+      } else {
+        setServerStatus({ classId, phase: 'unavailable', sessionId: '', error: result.error || 'Connection to teaching was lost.' })
+      }
+      return result
     }
-    void checkTeacherStage()
-    const timer = window.setInterval(checkTeacherStage, 5000)
-    document.addEventListener('visibilitychange', checkTeacherStage)
+    const stop = startLessonPolling(checkTeacherStage)
     return () => {
       active = false
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', checkTeacherStage)
+      stop()
     }
   }, [classId, item?.serverBacked, session?.userId, retryCount])
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from .school_policy import addresses as school_addresses
 from .redis_policy import supported_redis_url, redis_options
 
 
@@ -60,6 +61,10 @@ INSTALLED_APPS = [
     "classroom_access.apps.ClassroomAccessConfig",
 ]
 
+KAKSHYA_ACTIVE_POLL_SLOTS = int(os.environ.get("KAKSHYA_ACTIVE_POLL_SLOTS", "0"))
+if KAKSHYA_ACTIVE_POLL_SLOTS < 0:
+    raise ImproperlyConfigured("KAKSHYA_ACTIVE_POLL_SLOTS cannot be negative")
+
 MIDDLEWARE = [
     "authenticate.middleware.AuthNoStoreMiddleware",
     "kakshya.security_events.SecurityEventMiddleware",
@@ -68,6 +73,7 @@ MIDDLEWARE = [
     "authenticate.middleware.TrustedEdgeIdentityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "classrooms.upload_boundary.LibraryUploadBoundaryMiddleware",
+    "kakshya.availability.ActivePollLimit",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -420,3 +426,12 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+
+# Disabled by default. Never derive this list from browser input.
+KAKSHYA_SCHOOL_LOGIN_IPS = school_addresses(os.getenv("KAKSHYA_SCHOOL_LOGIN_IPS", ""))
+if KAKSHYA_SCHOOL_LOGIN_IPS:
+    rate = REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["auth_login"]
+    if not redis_url or not KAKSHYA_EDGE_SECRET:
+        raise ImproperlyConfigured("School sign-in requires shared Redis and verified edge identity.")
+    if not re.fullmatch(r"[1-9][0-9]{0,2}/min", rate) or int(rate.split("/")[0]) > 120:
+        raise ImproperlyConfigured("School sign-in requires a login rate of 1 to 120 per minute.")

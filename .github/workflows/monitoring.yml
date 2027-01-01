@@ -1,0 +1,53 @@
+name: Monitoring rehearsal
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/monitoring.yml
+      - scripts/keop_monitor.py
+      - scripts/keop_backup_archive.py
+      - tests/test_keop_monitor.py
+      - monitoring/**
+      - backend/kakshya/api_*.py
+      - backend/operations/keop_connection_budget.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  monitor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      pg:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: kakshya_test
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kakshya_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test signals and output redaction
+        run: python -B -m unittest discover -s tests -p 'test_keop_monitor.py' -v
+      - name: Check a disposable PostgreSQL service and generate textfiles
+        run: |
+          set -eu
+          pip install 'psycopg[binary]>=3.2,<4'
+          export PGSERVICEFILE="$RUNNER_TEMP/ci-service.conf"
+          printf '%s\n' '[kakshya_monitor]' 'host=127.0.0.1' 'user=postgres' 'dbname=kakshya_test' 'password=ci-only' > "$PGSERVICEFILE"
+          mkdir "$RUNNER_TEMP/metrics"
+          python -B -m scripts.keop_monitor --textfile-dir "$RUNNER_TEMP/metrics" postgres
+          grep -q '^kakshya_postgres_connection_ratio ' "$RUNNER_TEMP/metrics/kakshya_postgres_monitor.prom"
+      - name: Validate rules and simulate alert firing and recovery
+        run: |
+          docker run --rm --network none --entrypoint /bin/promtool \
+            -v "$GITHUB_WORKSPACE/monitoring:/rules:ro" -w /rules \
+            prom/prometheus:v3.5.0 test rules kakshya.test.yml
