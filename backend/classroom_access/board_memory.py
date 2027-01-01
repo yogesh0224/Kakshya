@@ -252,28 +252,6 @@ def serialize_board_lesson(shift, teacher, state, session):
     }
 
 
-def _require_active_institution(institution_id, *, autosave):
-    from operations.models import Institution
-
-    if autosave and connection.vendor == "postgresql":
-        # Autosaves only read institution authority. FOR SHARE permits other
-        # readers but conflicts with UPDATE (including non-key changes) and
-        # the exclusive locks taken by PIN changes. Hold until atomic exit.
-        table = connection.ops.quote_name(Institution._meta.db_table)
-        pk = connection.ops.quote_name(Institution._meta.pk.column)
-        with connection.cursor() as cursor:
-            cursor.execute(
-                f"SELECT active FROM {table} WHERE {pk} = %s FOR SHARE",
-                [institution_id],
-            )
-            row = cursor.fetchone()
-        active = row and row[0]
-    else:
-        active = Institution.objects.select_for_update().get(pk=institution_id).active
-    if not active:
-        raise PermissionDenied("This institution is unavailable.")
-
-
 def _lock_checkpoint_scope(*, shift_id, board, autosave=False):
     """Lock checkpoint authority in the same order for saves and recovery."""
     if (board.get("room_session") is None) == (board.get("lobby_session") is None):
@@ -305,7 +283,26 @@ def _lock_checkpoint_scope(*, shift_id, board, autosave=False):
         board["lobby_session"].refresh_from_db()
     if not shift.classroom.organization_id:
         raise PermissionDenied("This class has no institution.")
-    _require_active_institution(classroom.organization_id, autosave=autosave)
+    from operations.models import Institution
+
+    institution_id = classroom.organization_id
+    if autosave and connection.vendor == "postgresql":
+        # Autosaves only read institution authority. FOR SHARE permits other
+        # readers but conflicts with UPDATE (including non-key changes) and
+        # the exclusive locks taken by PIN changes. Hold until atomic exit.
+        table = connection.ops.quote_name(Institution._meta.db_table)
+        pk = connection.ops.quote_name(Institution._meta.pk.column)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT active FROM {table} WHERE {pk} = %s FOR SHARE",
+                [institution_id],
+            )
+            row = cursor.fetchone()
+        active = row and row[0]
+    else:
+        active = Institution.objects.select_for_update().get(pk=institution_id).active
+    if not active:
+        raise PermissionDenied("This institution is unavailable.")
     return shift, state
 
 
