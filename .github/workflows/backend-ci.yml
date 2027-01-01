@@ -116,7 +116,7 @@ jobs:
       - name: Run backend tests
         # Exercise the new institution classroom login, PIN, QR, shift, and
         # resource authorization boundaries on an isolated CI database too.
-        run: python backend/manage.py test authenticate classrooms teaching operations classroom_access
+        run: python backend/manage.py test authenticate classrooms teaching operations classroom_access kakshya.test_availability
 
       - name: Publish disposable PostgreSQL performance comparison
         if: always()

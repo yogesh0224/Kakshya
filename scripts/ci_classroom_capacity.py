@@ -32,6 +32,7 @@ def start():
         cursor.execute("SELECT rolsuper, rolconnlimit FROM pg_roles WHERE rolname = current_user")
         require(cursor.fetchone() == (False, 6), "Require a dedicated six-slot role")
     with override_settings(
+        ROOT_URLCONF="kakshya.urls_production",
         KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
         KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
         KAKSHYA_CLASS_PIN_PEPPER="synthetic-capacity-fixture-only-0000",
