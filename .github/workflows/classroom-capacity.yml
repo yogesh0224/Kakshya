@@ -1,0 +1,55 @@
+name: Classroom capacity rehearsal
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/classroom-capacity.yml"
+      - "scripts/ci_classroom_capacity.py"
+      - "docs/classroom-capacity.md"
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-admin
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: classroom-capacity-ci-only
+      DJANGO_DEBUG: "0"
+      DJANGO_SECURE_SSL_REDIRECT: "0"
+      DJANGO_SECURE_COOKIES: "0"
+      DJANGO_ALLOWED_HOSTS: testserver
+      POSTGRES_DB: capacity_ci
+      POSTGRES_USER: capacity_ci
+      POSTGRES_PASSWORD: capacity-fixture
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      PYTHONPATH: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt
+      - name: Create isolated role with eight connection slots
+        env:
+          PGPASSWORD: ci-admin
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE capacity_ci LOGIN PASSWORD 'capacity-fixture' CONNECTION LIMIT 8" \
+            -c "CREATE DATABASE capacity_ci OWNER capacity_ci"
+          python backend/manage.py migrate --noinput
+      - name: Exercise signed-in polls, simultaneous board saves and recovery
+        run: python scripts/ci_classroom_capacity.py
