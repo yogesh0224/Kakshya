@@ -32,11 +32,46 @@ function getApiOrigin(env) {
   return origin.origin
 }
 
+// Bound only the small sign-in form. Keep file and lesson uploads streaming.
+const loginLimit = 16 * 1024
+
+async function boundedLogin(request) {
+  const length = request.headers.get('Content-Length')
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > loginLimit)) {
+    return apiResponse('Sign-in request too large.', 413)
+  }
+  if (!request.body) return request
+  const reader = request.body.getReader()
+  const bytes = new Uint8Array(loginLimit)
+  let size = 0
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (value.byteLength > loginLimit - size) {
+        void reader.cancel().catch(() => {})
+        return apiResponse('Sign-in request too large.', 413)
+      }
+      bytes.set(value, size)
+      size += value.byteLength
+    }
+  } catch {
+    return apiResponse('Could not read sign-in request.', 400)
+  } finally {
+    reader.releaseLock()
+  }
+  return new Request(request, { body: bytes.slice(0, size) })
+}
+
 export async function onRequest({ request, env }) {
   const apiOrigin = getApiOrigin(env)
   if (apiOrigin instanceof Response) return apiOrigin
 
   const incomingUrl = new URL(request.url)
+  if (request.method === 'POST' && incomingUrl.pathname === '/api/auth/login/') {
+    request = await boundedLogin(request)
+    if (request instanceof Response) return request
+  }
   const upstreamUrl = new URL(apiOrigin)
   upstreamUrl.pathname = incomingUrl.pathname
   upstreamUrl.search = incomingUrl.search
