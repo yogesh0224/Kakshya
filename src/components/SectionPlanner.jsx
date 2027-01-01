@@ -18,6 +18,7 @@ import { easeCubicOut } from 'd3-ease'
 import { academicDirectory } from '../lib/academicDirectory'
 import { changeAcademics } from '../lib/institutionApi'
 import { confirmAction } from '../lib/feedback'
+import { weeklyLesson, rankedTeachers, overlaps, buildPeriods } from '../lib/sectionDay'
 import '../styles/SectionPlanner.css'
 
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
@@ -110,17 +111,16 @@ function Teacher({
   name = 'teacher',
   multiple = false,
   optional = false,
+  regular,
 }) {
-  const list = teachers
-    .map((t) => ({ ...t, reason: busy(t.id) }))
-    .sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || a.name.localeCompare(b.name))
+  const list = rankedTeachers(teachers, busy, regular)
   return (
     <select name={name} required={!optional} multiple={multiple} value={value} onChange={change}>
       {!multiple && <option value="">{optional ? 'Leave uncovered' : 'Choose teacher'}</option>}
       {list.map((t) => (
         <option key={t.id} disabled={!!t.reason} value={t.id}>
           {t.name}
-          {t.reason ? ' — ' + t.reason : ''}
+          {t.reason ? ' — ' + t.reason : t.familiar ? ' — teaches this section' : ''}
         </option>
       ))}
     </select>
@@ -153,7 +153,7 @@ export default function SectionPlanner({
     [cells, setCells] = useState([]),
     [multi, setMulti] = useState(false)
   const [day, setDay] = useState(a.today),
-    [daily, setDaily] = useState(() => window.innerWidth < 690),
+    [daily, setDaily] = useState(true),
     [editing, edit] = useState(false)
   const [teacher, setTeacher] = useState(''),
     [destination, setDest] = useState(''),
@@ -163,6 +163,9 @@ export default function SectionPlanner({
     [selected, pick] = useState([]),
     [term, find] = useState(''),
     [absDate, setAbsDate] = useState(a.today)
+  const [shift, chooseShift] = useState('')
+  const [board, setBoard] = useState(true)
+  const [byTeacher, groupTeachers] = useState(false)
   const area = useRef()
   useLayoutEffect(() => reveal(area.current), [day, s?.id, mode, daily, editing])
   function show(d) {
@@ -217,7 +220,16 @@ export default function SectionPlanner({
     return <p>Only owners and coordinators manage teaching allocations and routines.</p>
   const plan = a.plans[s.id] || {},
     week = editing ? (plan.draft ?? plan.week ?? {}) : plan.week || {},
-    times = a.times
+    times = a.times,
+    ends = a.ends,
+    shifts = [...new Set(a.shifts)],
+    current = shifts.includes(shift) ? shift : shifts[0],
+    indices = times.map((_, i) => i).filter((i) => a.shifts[i] === current)
+  const regular = (section) =>
+    new Set([
+      ...section.teachers.map((t) => t.id),
+      ...Object.values(a.plans[section.id]?.week || {}).flatMap((v) => weeklyLesson(v, byId).teachers),
+    ])
   const picker = (
     <select
       aria-label="Section"
@@ -683,12 +695,12 @@ export default function SectionPlanner({
                 {teachers.map((t) => (
                   <tr key={t.id}>
                     <td>{t.name}</td>
-                    <td>{sections.filter((c) => c.subjects.some((v) => v.lead === t.id)).length}</td>
+                    <td>{sections.filter((c) => regular(c).has(t.id)).length}</td>
                     <td>
                       {
                         Object.values(a.plans)
                           .flatMap((p) => Object.values(p.week))
-                          .filter((id) => byId.get(id)?.lead === t.id).length
+                          .filter((id) => weeklyLesson(id, byId).teachers.includes(t.id)).length
                       }
                     </td>
                   </tr>
@@ -706,20 +718,44 @@ export default function SectionPlanner({
       override = plan.changes?.[date + ':' + slot]
     if (!template && override) return { ...override, changed: true }
     if (!template && plan.starts && date < plan.starts) return null
-    const subject = (template ? week : plan.week)?.[weekday(date) + ':' + slot]
-    if (!subject) return null
-    const lead = byId.get(subject)?.lead
-    return { subject, teachers: lead ? [lead] : [] }
+    return weeklyLesson((template ? week : plan.week)?.[weekday(date) + ':' + slot], byId)
   }
-  function busy(id, date, slot, skip) {
+  function busy(id, date, slot, skip, ignore = -1, other = skip) {
     if (a.absences[date]?.includes(id)) return 'Absent'
-    return sections.find((c) => c.id !== skip && entry(c, date, slot)?.teachers.includes(id))?.label || ''
+    if (
+      a.reservations?.some(
+        (r) =>
+          r.teacher === id &&
+          r.start < ends[slot] &&
+          r.end > times[slot] &&
+          (r.date
+            ? r.date === date
+            : r.days.includes(weekday(date)) &&
+              r.first <= date &&
+              (!r.last || date <= r.last) &&
+              !r.skip.includes(date)),
+      )
+    )
+      return 'Board timetable'
+    return (
+      sections.find((c) =>
+        times.some(
+          (_, i) =>
+            !(c.id === skip && i === slot) &&
+            !(c.id === other && i === ignore) &&
+            overlaps(times, ends, slot, i) &&
+            entry(c, date, i)?.teachers.includes(id),
+        ),
+      )?.label || ''
+    )
   }
-  function lesson(x, slot) {
-    const v = entry(s, x, slot, editing)
+  function lesson(x, slot, section = s) {
+    selectSection(section.id)
+    const v = entry(section, x, slot, editing)
     setSubject(v?.subject || '')
     setOp(v && !v.cancel ? 'Replace teacher' : 'Add lesson')
     show({ type: editing ? 'slot' : 'day', x, slot, v })
+    if (editing) setTeacher(v?.teachers[0] || '')
   }
   function draft(next) {
     commit('draft', { week: next }, 'Draft saved')
@@ -743,13 +779,17 @@ export default function SectionPlanner({
       editing &&
       c &&
       sections.find((other) => {
-        if (other.id === s.id) return false
-        const otherSubject = byId.get(a.plans[other.id]?.week?.[key])
-        return (
-          otherSubject &&
-          ((c.lead && otherSubject.lead === c.lead) ||
-            (s.room && normalize(s.room) === normalize(other.room)))
-        )
+        return times.some((_, j) => {
+          if ((other.id === s.id && i === j) || !overlaps(times, ends, i, j)) return false
+          const otherWeek = other.id === s.id ? week : a.plans[other.id]?.week
+          const otherLesson = weeklyLesson(otherWeek?.[weekday(x) + ':' + j], byId)
+          return (
+            otherLesson &&
+            (other.id === s.id ||
+              v.teachers.some((t) => otherLesson.teachers.includes(t)) ||
+              (s.room && normalize(s.room) === normalize(other.room)))
+          )
+        })
       })
     const blocked = !editing && !upcoming(x, times[i])
     return (
@@ -802,22 +842,102 @@ export default function SectionPlanner({
       </td>
     )
   }
+  function dayGrid() {
+    const lessons = indices.map((i) =>
+      sections.map((section) => ({ section, value: entry(section, day, i) })),
+    )
+    return (
+      <table className="sp-day">
+        <thead>
+          <tr>
+            <th>{byTeacher ? 'Teacher' : 'Section'}</th>
+            {indices.map((i) => (
+              <th key={i}>
+                {times[i]} – {ends[i]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {(byTeacher ? teachers : sections).map((row, n) => (
+            <tr key={row.id}>
+              <th scope="row">
+                {byTeacher ? row.name : row.label}
+                <small>{byTeacher ? a.absences[day]?.includes(row.id) && 'Absent' : row.room}</small>
+              </th>
+              {indices.map((i, j) => {
+                const cell = byTeacher
+                  ? lessons[j].find((r) => r.value?.teachers.includes(row.id))
+                  : lessons[j][n]
+                const v = cell?.value
+                return (
+                  <td key={i}>
+                    {cell ? (
+                      <button
+                        disabled={disabled || !upcoming(day, times[i])}
+                        onClick={() => lesson(day, i, cell.section)}
+                        className={v && !v.cancel && !v.teachers.length ? 'uncovered' : ''}
+                      >
+                        {v ? (
+                          <>
+                            {byId.get(v.subject)?.name}
+                            <small>
+                              {v.cancel
+                                ? 'Cancelled'
+                                : byTeacher
+                                  ? cell.section.label
+                                  : v.teachers.map(name).join(' + ') || 'Needs cover'}
+                            </small>
+                            {v.changed && <small>Changed</small>}
+                          </>
+                        ) : (
+                          <span aria-label={'Add lesson at ' + times[i]}>+</span>
+                        )}
+                      </button>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+  }
   function routine() {
     const start = add(day, -((weekday(day) + 1) % 7)),
       dates = order.map((_, i) => add(start, i))
-    const identical = order.every((d) => times.every((_, i) => week[d + ':' + i] === week['6:' + i]))
+    const identical = order.every((d) =>
+      times.every((_, i) => JSON.stringify(week[d + ':' + i]) === JSON.stringify(week['6:' + i])),
+    )
     const slots = Object.keys(week).length
     return (
       <>
         <div className="sp-bar">
           <div className="sp-row">
-            {picker}
+            {!board && picker}
+            {shifts.length > 1 && (
+              <select aria-label="Shift" value={current} onChange={(e) => chooseShift(e.target.value)}>
+                {shifts.map((label) => (
+                  <option key={label}>{label}</option>
+                ))}
+              </select>
+            )}
             {editing ? (
               <span className="sp-tag">Weekly draft</span>
             ) : (
               <div className="sp-switch">
-                {['Week', 'Day'].map((l, i) => (
-                  <button key={l} aria-pressed={daily === !!i} onClick={() => setDaily(!!i)}>
+                {['All classes', 'Week', 'Day'].map((l, i) => (
+                  <button
+                    key={l}
+                    aria-pressed={i === 0 ? board : !board && daily === (i === 2)}
+                    onClick={() => {
+                      setBoard(i === 0)
+                      setDaily(i !== 1)
+                    }}
+                  >
                     {l}
                   </button>
                 ))}
@@ -847,6 +967,7 @@ export default function SectionPlanner({
               </>
             ) : (
               <>
+                <button onClick={() => show({ type: 'times' })}>Class timings</button>
                 <button
                   className="sp-border"
                   onClick={() => {
@@ -860,6 +981,7 @@ export default function SectionPlanner({
                 <button
                   className="sp-primary"
                   onClick={() => {
+                    setBoard(false)
                     setDaily(false)
                     edit(true)
                   }}
@@ -902,6 +1024,16 @@ export default function SectionPlanner({
               </button>
             </div>
           )}
+          {board && (
+            <div className="sp-switch">
+              <button aria-pressed={!byTeacher} onClick={() => groupTeachers(false)}>
+                By class
+              </button>
+              <button aria-pressed={byTeacher} onClick={() => groupTeachers(true)}>
+                By teacher
+              </button>
+            </div>
+          )}
           {daily ? (
             <input
               type="date"
@@ -939,23 +1071,35 @@ export default function SectionPlanner({
             </div>
           ))}
         <div className="sp-scroll">
-          <table className="sp-week">
-            <thead>
-              <tr>
-                <th>Period</th>
-                {(daily ? [day] : dates).map((x) => (
-                  <th key={x} className={x === a.today && !editing ? 'today' : ''}>
-                    {days[weekday(x)]} {!editing && <b>{date(x).getUTCDate()}</b>}
-                  </th>
+          {board ? (
+            dayGrid()
+          ) : (
+            <table className="sp-week">
+              <thead>
+                <tr>
+                  <th>Period</th>
+                  {(daily ? [day] : dates).map((x) => (
+                    <th key={x} className={x === a.today && !editing ? 'today' : ''}>
+                      {days[weekday(x)]} {!editing && <b>{date(x).getUTCDate()}</b>}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {indices.map((i, n) => (
+                  <PeriodRow
+                    key={i}
+                    i={i}
+                    at={times[i]}
+                    end={ends[i]}
+                    previous={ends[indices[n - 1]]}
+                    dates={daily ? [day] : dates}
+                    period={period}
+                  />
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {times.map((at, i) => (
-                <PeriodRow key={at} i={i} at={at} dates={daily ? [day] : dates} period={period} />
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          )}
         </div>
         <div className="sp-bar sp-foot">
           <small>
@@ -971,7 +1115,9 @@ export default function SectionPlanner({
             </button>
           )}
         </div>
-        {!slots && !editing && <p>Set regular teachers in Teaching allocation, then edit your first week.</p>}
+        {!slots && !editing && !board && (
+          <p>Choose Edit routine to assign subjects and teachers for the week.</p>
+        )}
         {dialog && routineDialog()}
       </>
     )
@@ -979,6 +1125,14 @@ export default function SectionPlanner({
   function routineDialog() {
     const { x, slot, v, type } = dialog,
       title = days[weekday(x || day)] + ' · ' + (times[slot] || '')
+    if (type === 'times')
+      return (
+        <Timings
+          {...common}
+          initial={times.map((t, i) => [t, ends[i], a.shifts[i]])}
+          apply={(periods) => commit('timings', { periods }, 'Class times saved')}
+        />
+      )
     if (type === 'events')
       return (
         <Panel {...common} title="Institution notifications">
@@ -1024,7 +1178,7 @@ export default function SectionPlanner({
               targets = formValues(f, 'to')
             if (!targets.length) return setError('Choose a destination day.')
             for (let d of targets)
-              times.forEach((_, i) => {
+              indices.forEach((i) => {
                 let k = d + ':' + i,
                   val = week[source + ':' + i]
                 if (val) next[k] = val
@@ -1043,7 +1197,7 @@ export default function SectionPlanner({
               ))}
             </select>
           </label>
-          <h3>Replace periods on</h3>
+          <h3>Replace {current} periods on</h3>
           {order.map((d) => (
             <label className="sp-check" key={d}>
               <input name="to" type="checkbox" value={d} defaultChecked />
@@ -1066,7 +1220,7 @@ export default function SectionPlanner({
           <option value="">Free period</option>
           {options.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name} · {name(c.lead)}
+              {c.name}
             </option>
           ))}
         </select>
@@ -1082,13 +1236,24 @@ export default function SectionPlanner({
             const next = { ...week }
             for (const d of f.elements.repeat.checked ? order : [weekday(x)]) {
               const k = d + ':' + slot
-              if (subject) next[k] = subject
+              if (subject) next[k] = { subject, teacher }
               else delete next[k]
             }
             draft(next)
           }}
         >
           {subjectField}
+          {subject && (
+            <label>
+              Teacher for this period
+              <Teacher
+                teachers={teachers}
+                regular={regular(s)}
+                value={teacher}
+                change={(e) => setTeacher(e.target.value)}
+              />
+            </label>
+          )}
           <label className="sp-check">
             <input type="checkbox" name="repeat" />
             Repeat this period Sunday to Friday
@@ -1142,6 +1307,7 @@ export default function SectionPlanner({
               {times[r.slot]} · {r.section.label} · {byId.get(r.v.subject)?.name}
               <Teacher
                 teachers={teachers.filter((t) => !r.v.teachers.includes(t.id))}
+                regular={regular(r.section)}
                 name={'cover' + i}
                 optional
                 busy={(id) => busy(id, absDate, r.slot, r.section.id)}
@@ -1151,12 +1317,47 @@ export default function SectionPlanner({
         </Panel>
       )
     }
+    const swaps =
+      op === 'Swap periods'
+        ? sections.flatMap((section) =>
+            times.flatMap((at, i) => {
+              if ((section.id === s.id && slot === i) || !upcoming(x, at)) return []
+              const other = entry(section, x, i)
+              if (!other?.teachers.length || other.cancel) return []
+              const match = (group, id) =>
+                group.subjects.find(
+                  (c) =>
+                    c.classroom.status === 'active' &&
+                    normalize(c.name) === normalize(byId.get(id)?.name || ''),
+                )
+              const left = match(s, other.subject),
+                right = match(section, v.subject)
+              if (!left || !right || (left.id === v.subject && v.teachers.join() === other.teachers.join()))
+                return []
+              const blocked =
+                other.teachers.some((t) => busy(t, x, slot, s.id, i, section.id)) ||
+                v.teachers.some((t) => busy(t, x, i, section.id, slot, s.id))
+              return [
+                {
+                  id: section.id + ':' + i,
+                  blocked,
+                  label: [at, section.label, left.name, other.teachers.map(name).join(', ')].join(' · '),
+                  entries: [
+                    { section: s.id, slot, subject: left.id, teachers: other.teachers },
+                    { section: section.id, slot: i, subject: right.id, teachers: v.teachers },
+                  ],
+                },
+              ]
+            }),
+          )
+        : []
     const actions =
       v && !v.cancel
         ? [
             'Replace teacher',
             'Add teacher',
             ...(v.teachers.length ? ['Remove teacher'] : []),
+            ...(v.teachers.length ? ['Swap periods'] : []),
             'Cancel period',
             'Change subject',
           ]
@@ -1170,6 +1371,11 @@ export default function SectionPlanner({
         title={title + ' · ' + format(x)}
         save="Save & notify"
         onSubmit={(f) => {
+          if (op === 'Swap periods') {
+            const choice = swaps.find((item) => item.id === f.elements.swap.value && !item.blocked)
+            if (!choice) return setError('Select an available period.')
+            return commit('exceptions', { date: x, entries: choice.entries }, 'Periods swapped')
+          }
           let ts = [...(v?.teachers || [])],
             index = Number(f.elements.old?.value || 0)
           if (different) ts = [teacher]
@@ -1216,6 +1422,21 @@ export default function SectionPlanner({
             ))}
           </select>
         </label>
+        {op === 'Swap periods' && (
+          <label>
+            Exchange subjects and teachers
+            <select name="swap" required defaultValue="">
+              <option value="">Choose another upcoming period</option>
+              {swaps.map((item) => (
+                <option key={item.id} value={item.id} disabled={item.blocked}>
+                  {item.label}
+                  {item.blocked ? ' — busy' : ''}
+                </option>
+              ))}
+            </select>
+            {!swaps.some((item) => !item.blocked) && <small>No compatible periods available today.</small>}
+          </label>
+        )}
         {different && subjectField}
         {['Replace teacher', 'Remove teacher'].includes(op) && !!v?.teachers.length && (
           <label>
@@ -1234,6 +1455,7 @@ export default function SectionPlanner({
             Teacher
             <Teacher
               teachers={teachers}
+              regular={regular(s)}
               value={teacher}
               change={(e) => setTeacher(e.target.value)}
               busy={(id) =>
@@ -1253,13 +1475,14 @@ export default function SectionPlanner({
     </section>
   )
 }
-function PeriodRow({ at, i, dates, period }) {
-  const end = new Date(+new Date('2000-01-01T' + at + ':00Z') + 2700000).toISOString().slice(11, 16)
+function PeriodRow({ at, end, previous, i, dates, period }) {
   return (
     <>
-      {i === 3 && (
+      {previous && previous !== at && (
         <tr className="sp-break">
-          <td colSpan={dates.length + 1}>Lunch break · 12:15 – 12:45</td>
+          <td colSpan={dates.length + 1}>
+            Break · {previous} – {at}
+          </td>
         </tr>
       )}
       <tr>
@@ -1271,5 +1494,103 @@ function PeriodRow({ at, i, dates, period }) {
         {dates.map((x) => period(x, i))}
       </tr>
     </>
+  )
+}
+
+function Timings({ initial, apply, ...common }) {
+  const [rows, setRows] = useState(initial)
+  const [message, warn] = useState('')
+  function generate(f, append) {
+    const fields = f.elements
+    const next = buildPeriods(
+      fields.startAt.value,
+      +fields.count.value,
+      +fields.duration.value,
+      +fields.gap.value,
+      fields.shiftName.value,
+    )
+    if (!next.length || (append && next.length + rows.length > 32))
+      return warn(
+        'Check the shift name, number of periods and times. Finish before midnight, with up to 32 periods total.',
+      )
+    setRows(append ? [...rows, ...next] : next)
+    warn('')
+  }
+  function update(i, j, value) {
+    setRows(rows.map((row, n) => (n === i ? row.map((v, k) => (k === j ? value : v)) : row)))
+  }
+  return (
+    <Panel {...common} title="Class timings" save="Apply to institution" onSubmit={() => apply(rows)}>
+      <p>Applies to every section in Kathmandu time. Lessons and dated changes keep their period numbers.</p>
+      <details>
+        <summary>Build a shift</summary>
+        <div className="sp-builder">
+          <label>
+            Shift
+            <input name="shiftName" maxLength={32} defaultValue="Morning" />
+          </label>
+          <label>
+            Starts
+            <input type="time" name="startAt" defaultValue="06:30" />
+          </label>
+          <label>
+            Periods
+            <input type="number" name="count" defaultValue="5" />
+          </label>
+          <label>
+            Minutes each
+            <input type="number" name="duration" defaultValue="40" />
+          </label>
+          <label>
+            Break (min)
+            <input type="number" name="gap" defaultValue="0" />
+          </label>
+        </div>
+        <div className="sp-row">
+          <button type="button" className="sp-border" onClick={(e) => generate(e.target.form, false)}>
+            Replace preview
+          </button>
+          <button type="button" className="sp-border" onClick={(e) => generate(e.target.form, true)}>
+            Append shift
+          </button>
+        </div>
+        {message && <p role="alert">{message}</p>}
+      </details>
+      <p>Adjust individual times below. Leave a gap for a break.</p>
+      <div className="sp-hours">
+        <b>#</b>
+        <b>Shift</b>
+        <b>Start</b>
+        <b>End</b>
+      </div>
+      {rows.map((row, i) => (
+        <div className="sp-hours" key={i}>
+          <span>{i + 1}</span>
+          {[2, 0, 1].map((j) => (
+            <input
+              key={j}
+              type={j === 2 ? 'text' : 'time'}
+              required
+              maxLength={32}
+              aria-label={['Start', 'End', 'Shift'][j] + ' ' + (i + 1)}
+              value={row[j]}
+              onChange={(e) => update(i, j, e.target.value)}
+            />
+          ))}
+        </div>
+      ))}
+      <div className="sp-row">
+        <button
+          type="button"
+          disabled={rows.length >= 32}
+          onClick={() => setRows([...rows, [rows.at(-1)[1], '', rows.at(-1)[2]]])}
+        >
+          + Period
+        </button>
+        <button type="button" disabled={rows.length === 1} onClick={() => setRows(rows.slice(0, -1))}>
+          Remove last
+        </button>
+      </div>
+    </Panel>
   )
 }

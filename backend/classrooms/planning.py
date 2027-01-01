@@ -20,16 +20,71 @@ from .models import ClassMembership
 
 ZONE = ZoneInfo("Asia/Kathmandu")
 TIMES = ("10:00", "10:45", "11:30", "12:45", "13:30", "14:15")
-ACTIONS = ("roster", "allocate", "draft", "discard", "publish", "exceptions", "clear_absence")
+ACTIONS = ("timings", "roster", "allocate", "draft", "discard", "publish", "exceptions", "clear_absence")
 
 
 def clock():
     return timezone.now().astimezone(ZONE)
 
 
-def interval(day, slot):
-    start = datetime.combine(day, time.fromisoformat(TIMES[slot]), ZONE)
-    return start, start + timedelta(minutes=45)
+DEFAULT_PERIODS = list(zip(TIMES, ('10:45', '11:30', '12:15', '13:30', '14:15', '15:00')))
+
+
+def periods(org):
+    return [row[:2] for row in org.class_timings] or DEFAULT_PERIODS
+
+
+def interval(day, slot, org=None):
+    pair = (periods(org) if org else DEFAULT_PERIODS)[slot]
+    return tuple(datetime.combine(day, time.fromisoformat(value), ZONE) for value in pair)
+
+
+def configure_times(org, rows, plans):
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 32:
+        reject('Choose 1 to 32 periods.')
+    previous = defaultdict(str)
+    for row in rows:
+        if not isinstance(row, list) or len(row) not in (2, 3):
+            reject('Enter start and end times.')
+        if len(row) == 2:
+            row.append('Day')
+        if not isinstance(row[2], str) or not 1 <= len(row[2].strip()) <= 32:
+            reject('Enter a shift name of up to 32 characters.')
+        row[2] = row[2].strip()
+        for value in row[:2]:
+            try:
+                if time.fromisoformat(value).strftime('%H:%M') != value:
+                    raise ValueError
+            except (TypeError, ValueError):
+                reject('Use 24-hour times in HH:MM format.')
+        if row[0] < previous[row[2]] or row[1] <= row[0]:
+            reject('Periods must be in order, without overlap.')
+        previous[row[2]] = row[1]
+    now = clock()
+    today = now.date()
+    for plan in plans.values():
+        keys = set(plan.week) | set(plan.draft or {}) | {k for k in plan.changes if k[:10] >= str(today)}
+        if any(int(k.split(':')[1]) >= len(rows) for k in keys):
+            reject('Clear lessons, drafts and upcoming changes in the removed periods first.')
+        for i, old in enumerate(periods(org)):
+            if i >= len(rows) or list(old) == rows[i][:2]:
+                continue
+            if f'{today.weekday()}:{i}' in plan.week or f'{today}:{i}' in plan.changes:
+                if min(old[0], rows[i][0]) <= now.strftime('%H:%M') < max(old[1], rows[i][1]):
+                    reject('This would move a lesson across the current time. Change it after class.')
+    org.class_timings = rows
+    org.save(update_fields=['class_timings'])
+
+
+def subject_id(value):
+    return value['subject'] if isinstance(value, dict) else value
+
+
+def weekly_entry(value, subjects):
+    if value:
+        sid = subject_id(value)
+        teacher = value['teacher'] if isinstance(value, dict) else lead_id(subjects.get(sid))
+        return dict(subject=sid, teachers=[teacher] if teacher else [], cancel=False)
 
 
 def staff(org):
@@ -51,6 +106,37 @@ def notice(org, title, text, subject=None, teachers=(), students=()):
         event.recipients.add(*recipients)
 
 
+def board_reservations(org, today):
+    """Availability only. No board credentials, resource or session data."""
+    busy = []
+    rules = WeeklyRoutine.objects.filter(classroom__organization=org, enabled=True).filter(
+        Q(effective_until__isnull=True) | Q(effective_until__gte=today)
+    ).prefetch_related('skipped_dates', 'day_overrides', 'period_templates')
+    for rule in rules:
+        skip = [r.local_date for r in rule.skipped_dates.all() if r.local_date >= today]
+        for change in rule.day_overrides.all():
+            if change.local_date < today:
+                continue
+            skip.append(change.local_date)
+            for item in change.periods:
+                busy.append(dict(date=change.local_date, teacher=item['teacher_id'],
+                                 start=item['start_time'], end=item['end_time']))
+        for item in list(rule.period_templates.all()) or [rule]:
+            if item.teacher_id:
+                busy.append(dict(teacher=item.teacher_id, days=item.weekdays, skip=skip,
+                                 first=rule.effective_from, last=rule.effective_until,
+                                 start=item.start_time.strftime('%H:%M'), end=item.end_time.strftime('%H:%M')))
+    for shift in ClassShift.objects.filter(classroom__organization=org, local_date__gte=today,
+            weekly_routine__isnull=True).exclude(status='cancelled').exclude(
+            pk__in=SectionOpening.objects.values('shift_id')).prefetch_related('periods'):
+        for item in shift.periods.all():
+            if item.status != TeachingPeriod.Status.CANCELLED:
+                busy.append(dict(date=shift.local_date, teacher=item.teacher_id,
+                                 start=item.effective_start_at.astimezone(ZONE).strftime('%H:%M'),
+                                 end=item.effective_end_at.astimezone(ZONE).strftime('%H:%M')))
+    return busy
+
+
 def summary(org):
     today = clock().date()
     plans = {str(p.pk): dict(week=p.week, draft=p.draft, starts=p.starts,
@@ -64,7 +150,10 @@ def summary(org):
         enrolled[str(e.section_id)].append(dict(user=e.member.user_id, electives=[s.pk for s in e.electives.all()]))
     recent = list(AcademicNotice.objects.filter(institution=org).order_by('-created_at')
                   .values('id', 'title', 'detail', 'created_at')[:40])
-    return dict(events=recent, absences=org.teacher_absences, plans=plans, enrolled=enrolled, times=TIMES, today=today)
+    return dict(events=recent, absences=org.teacher_absences, plans=plans, enrolled=enrolled,
+                reservations=board_reservations(org, today), times=[v[0] for v in periods(org)],
+                ends=[v[1] for v in periods(org)], today=today,
+                shifts=[v[2] for v in org.class_timings] or ['Day'] * len(DEFAULT_PERIODS))
 
 
 def sync_core(sub):
@@ -152,10 +241,7 @@ def slot_data(plan, subjects, day, slot):
         return plan.changes[key]
     if plan.starts and day < plan.starts:
         return None
-    subject = plan.week.get(f'{day.weekday()}:{slot}')
-    if subject:
-        teacher = lead_id(subjects.get(subject))
-        return dict(subject=subject, teachers=[teacher] if teacher else [], cancel=False)
+    return weekly_entry(plan.week.get(f'{day.weekday()}:{slot}'), subjects)
 
 
 def validate(org, plans, subjects):
@@ -163,7 +249,8 @@ def validate(org, plans, subjects):
     now = clock()
     today = now.date()
     valid = {str(m.user_id) for m in staff(org)}
-    occupied = {}
+    occupied = defaultdict(list)
+    windows = periods(org)
     dates = {date.fromisoformat(d) for d in org.teacher_absences if d >= str(today)}
     for plan in plans.values():
         for k in plan.changes:
@@ -180,50 +267,59 @@ def validate(org, plans, subjects):
         for weekday in rule.weekdays:
             by_day[weekday].append(rule)
     def reserve(key, slot, sub, teachers):
-        if key == today and interval(today, slot)[0] <= now:
+        if key == today and interval(today, slot, org)[1] <= now:
             return
         if not sub or sub.classroom.operational_status != 'active':
             reject('Remove inactive subjects from the routine first.')
-        for index, teacher in enumerate(teachers):
-            if teacher in org.teacher_absences.get(str(key), []):
-                reject(f'Absent teacher still scheduled at {TIMES[slot]} · {sub.classroom.name}.')
-            if teacher not in valid:
+        for index, teacher in enumerate(teachers or [None]):
+            if (teacher in org.teacher_absences.get(str(key), [])
+                    and (key != today or interval(today, slot, org)[0] > now)):
+                reject(f'Absent teacher still scheduled at {periods(org)[slot][0]} · {sub.classroom.name}.')
+            if teacher and teacher not in valid:
                 reject(f'Reassign the teacher for {sub.classroom.name}.')
-            for field in [('teacher', teacher), ('room', sub.section.room.strip().casefold())]:
-                if not field[1] or (index and field[0] == "room"):
+            for field in [('teacher', teacher), ('room', sub.section.room.strip().casefold()),
+                          ('section', sub.section_id)]:
+                if not field[1] or (index and field[0] != "teacher"):
                     continue
-                token = (key, slot, field)
-                if token in occupied:
-                    reject(f'{field[0].title()} conflict at {TIMES[slot]} · {occupied[token]} and {sub.classroom.name}.')
-                occupied[token] = sub.classroom.name
+                start_at, end_at = windows[slot]
+                reserved = occupied[key, field]
+                for begin, finish, name in reserved:
+                    if begin < end_at and start_at < finish:
+                        reject(f'{field[0].title()} conflict at {start_at} · {name} and {sub.classroom.name}.')
+                reserved.append((start_at, end_at, sub.classroom.name))
         for shift in manual.get(key, []):
-            begins, finishes = interval(key, slot)
+            begins, finishes = interval(key, slot, org)
             if shift.opens_at < finishes and shift.closes_at > begins and (
                     shift.classroom_id == sub.pk or any(
                         p.status != TeachingPeriod.Status.CANCELLED and str(p.teacher_id) in teachers
                         and p.effective_start_at < finishes and p.effective_end_at > begins
                         for p in shift.periods.all())):
-                reject(f'Board conflict on {key} at {TIMES[slot]}.')
+                reject(f'Board conflict on {key} at {periods(org)[slot][0]}.')
         weekday = key if isinstance(key, int) else key.weekday()
-        start, end = interval(today, slot)
+        start, end = interval(today, slot, org)
         for rule in by_day[weekday]:
             if not isinstance(key, int):
+                if any(r.local_date == key for r in rule.day_overrides.all()):
+                    if rule.classroom_id == sub.pk and rule.start_time < end.time() and start.time() < rule.end_time:
+                        reject('Existing board timetable conflicts with this lesson.')
                 for change in rule.day_overrides.all():
                     if change.local_date == key and any(
                         p['teacher_id'] in teachers and p['start_time'] < end.strftime('%H:%M')
                         and p['end_time'] > start.strftime('%H:%M') for p in change.periods):
                         reject('Teacher already assigned in the board timetable.')
+                if any(r.local_date == key for r in rule.day_overrides.all()):
+                    continue
             if not isinstance(key, int) and (rule.effective_from > key or
                     (rule.effective_until and rule.effective_until < key) or
                     any(r.local_date == key for r in rule.skipped_dates.all())):
                 continue
             if rule.classroom_id == sub.pk and rule.start_time < end.time() and start.time() < rule.end_time:
-                reject(f'Existing board timetable conflicts with {sub.classroom.name} at {TIMES[slot]}.')
+                reject(f'Existing board timetable conflicts with {sub.classroom.name} at {periods(org)[slot][0]}.')
             for period in list(rule.period_templates.all()) or [rule]:
                 if (weekday in period.weekdays and period.start_time < end.time() and
                         start.time() < period.end_time and
                         (str(period.teacher_id) in teachers or rule.classroom_id == sub.pk)):
-                    reject(f'Existing board timetable conflicts with {sub.classroom.name} at {TIMES[slot]}.')
+                    reject(f'Existing board timetable conflicts with {sub.classroom.name} at {periods(org)[slot][0]}.')
     # Inspect additional one-off board shifts without counting our own projections.
     manual = defaultdict(list)
     for shift in ClassShift.objects.filter(classroom__organization=org, local_date__gte=today,
@@ -234,10 +330,12 @@ def validate(org, plans, subjects):
     for plan in plans.values():
         for k, sid in plan.week.items():
             day, slot = map(int, k.split(':'))
-            sub = subjects.get(sid)
-            reserve(day, slot, sub, [lead_id(sub)])
+            item = weekly_entry(sid, subjects)
+            if not item['teachers']:
+                reject('Assign a teacher to every recurring lesson.')
+            reserve(day, slot, subjects.get(item['subject']), item['teachers'])
         for day in dates:
-            for slot in range(len(TIMES)):
+            for slot in range(len(periods(org))):
                 entry = slot_data(plan, subjects, day, slot)
                 if entry and not entry['cancel']:
                     reserve(day, slot, subjects.get(entry['subject']), entry['teachers'])
@@ -340,7 +438,19 @@ def plan_change(org, actor, data):
         org.save(update_fields=['teacher_absences'])
         notice(org, 'Absence cleared', f'{day} · Existing cover is unchanged.', teachers=[user_id])
         return {}
-    if op == 'allocate':
+    if op == 'timings':
+        configure_times(org, data.get('periods'), plans)
+        changed.update(plans)
+        for sub in subjects.values():
+            if sub.section_id in plans:
+                recipients = {t for v in plans[sub.section_id].week.values() if subject_id(v) == str(sub.pk)
+                              for t in weekly_entry(v, subjects)['teachers']}
+                recipients.update(t for k, v in plans[sub.section_id].changes.items()
+                                  if k[:10] >= str(clock().date()) and v['subject'] == str(sub.pk)
+                                  for t in v['teachers'])
+                if recipients:
+                    notice(org, 'Class times changed', sub.classroom.name + ' · Check your routine.', sub, recipients)
+    elif op == 'allocate':
         allocate(org, actor, data, subjects)
         changed.update(subjects[str(i)].section_id for i in identifiers(data['class_ids']))
     elif op == 'exceptions':
@@ -365,10 +475,10 @@ def plan_change(org, actor, data):
             section = get_object_or_404(AcademicSection, grade__institution=org, pk=identifier(entry.get('section')))
             plan = plans.setdefault(section.pk, AcademicPlan(section=section))
             slot = entry.get('slot')
-            if type(slot) is not int or not 0 <= slot < len(TIMES) or (section.pk, slot) in seen:
+            if type(slot) is not int or not 0 <= slot < len(periods(org)) or (section.pk, slot) in seen:
                 reject('Choose each period once.')
             seen.add((section.pk, slot))
-            if interval(day, slot)[0] <= clock():
+            if interval(day, slot, org)[0] <= clock():
                 reject('Only upcoming lessons can be changed.')
             key = f'{day}:{slot}'
             before = slot_data(plan, subjects, day, slot)
@@ -393,7 +503,7 @@ def plan_change(org, actor, data):
                     return 'Free'
                 who = ', '.join(teachers.get(t, 'Unavailable') for t in value['teachers'])
                 return subjects[value['subject']].name + ' · ' + ('Cancelled' if value['cancel'] else who or 'Uncovered')
-            detail = f'{section.grade.name} {section.name} · {day} {TIMES[slot]} · {describe(before)} → {describe(after)}'
+            detail = f'{section.grade.name} {section.name} · {day} {periods(org)[slot][0]} · {describe(before)} → {describe(after)}'
             affected = [v for v in (before, after) if v]
             for sid in {v['subject'] for v in affected}:
                 notice(org, 'Routine changed', detail, subjects[sid],
@@ -406,27 +516,40 @@ def plan_change(org, actor, data):
             plan.save()
             return {}
         raw = data.get('week')
-        if not isinstance(raw, dict) or len(raw) > 42:
+        if not isinstance(raw, dict) or len(raw) > 7 * len(periods(org)):
             reject('Check the weekly timetable.')
         week = {}
         for key, value in raw.items():
-            sid = str(identifier(value))
-            if key not in {f'{d}:{p}' for d in range(7) for p in range(len(TIMES))} or (
+            sid = str(identifier(value.get('subject') if isinstance(value, dict) else value))
+            if key not in {f'{d}:{p}' for d in range(7) for p in range(len(periods(org)))} or (
                     sid not in subjects or subjects[sid].section_id != section.pk):
                 reject('Select subjects and periods in this section.')
-            week[key] = sid
+            week[key] = (dict(subject=sid, teacher=str(identifier(value.get('teacher'))))
+                         if isinstance(value, dict) else sid)
+        selected = {v['teacher'] for v in week.values() if isinstance(v, dict)}
+        if selected and not selected <= {str(m.user_id) for m in staff(org)}:
+            reject('Choose active teachers from this institution.')
         if op == 'draft':
             plan.draft = week
             plan.save()
             return {}
-        for sid in set(week.values()) | set(plan.week.values()):
+        now = clock()
+        for i in range(len(periods(org))):
+            start, end = interval(now.date(), i, org)
+            key = f'{now.weekday()}:{i}'
+            if (start <= now < end and week.get(key) != plan.week.get(key)
+                    and f'{now.date()}:{i}' not in plan.changes):
+                reject('This would change a period already in progress. Publish after it ends.')
+        for sid in set(map(subject_id, week.values())) | set(map(subject_id, plan.week.values())):
             sub = subjects[sid]
-            def slots(w):
-                return ', '.join(('Mon','Tue','Wed','Thu','Fri','Sat','Sun')[int(k[0])]+' '+TIMES[int(k[-1])]
-                                 for k, v in sorted(w.items()) if v == sid)
-            if slots(week) != slots(plan.week):
-                notice(org, 'Weekly routine published', sub.classroom.name+' · '+(slots(week) or 'Removed'),
-                       sub, [lead_id(sub)] if sub.lead_id else [])
+            def assignments(w):
+                return {k: weekly_entry(v, subjects)['teachers'] for k, v in w.items() if subject_id(v) == sid}
+            new, old = assignments(week), assignments(plan.week)
+            if new != old:
+                slots = ', '.join(('Mon','Tue','Wed','Thu','Fri','Sat','Sun')[int(k[0])] + ' ' +
+                                  periods(org)[int(k.split(':')[1])][0] for k in sorted(new))
+                notice(org, 'Weekly routine published', sub.classroom.name+' · '+(slots or 'Removed'),
+                       sub, {t for group in [*new.values(), *old.values()] for t in group})
         plan.week, plan.draft = week, None
         plan.starts = plan.starts or clock().date()
         changed.add(section.pk)
@@ -439,14 +562,20 @@ def plan_change(org, actor, data):
 
 
 def refresh_openings(org, plans, subjects, changed):
-    from classroom_access.models import ShiftActivationChallenge
+    from classroom_access.models import ShiftActivationChallenge, ShiftTeachingState
     for binding in SectionOpening.objects.filter(section_id__in=changed, day__gte=clock().date()):
         shift = ClassShift.objects.select_for_update().get(pk=binding.pk)
-        if shift.opens_at <= clock() or shift.status == 'cancelled':
+        if shift.status == 'cancelled':
             continue
         entry = slot_data(plans.get(binding.section_id), subjects, binding.day, binding.slot)
-        if entry and entry['subject'] == str(binding.classroom_id) and not entry['cancel'] and (
-            set(entry['teachers']) == set(map(str, binding.teachers.values_list('user_id', flat=True)))):
+        if (entry and not entry['cancel'] and entry['subject'] == str(binding.classroom_id)
+                and binding.slot < len(periods(org))
+                and (shift.opens_at, shift.closes_at) == interval(binding.day, binding.slot, org)
+                and set(entry['teachers']) == set(map(str, binding.teachers.values_list('user_id', flat=True)))):
+            continue
+        if shift.opens_at <= clock():
+            if shift.closes_at > clock() or ShiftTeachingState.objects.filter(shift=shift, current_teacher__isnull=False).exists():
+                reject('Finish the active board lesson before changing this period.')
             continue
         if shift.status != 'planned':
             reject('A board has already opened this lesson.')

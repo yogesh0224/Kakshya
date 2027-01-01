@@ -243,7 +243,9 @@ def _board_roster_payload(shift, *, room=None, now=None):
     """
     now = now or timezone.now()
     roster = roster_for_shift(shift)
-    assigned_count = ClassMembership.objects.filter(
+    from operations.models import SectionOpening
+    opening = SectionOpening.objects.filter(pk=shift.pk).first()
+    assigned_count = opening.teachers.count() if opening else ClassMembership.objects.filter(
         classroom=shift.classroom,
         role=ClassMembership.Role.TEACHER,
         status=ClassMembership.Status.ACTIVE,
@@ -621,7 +623,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     from teaching.models import TeachingSession
     lesson = start_teaching_session(
         classroom=shift.classroom, user=teacher,
-        mode=TeachingSession.Mode.CLASSROOM,
+        mode=TeachingSession.Mode.CLASSROOM, board_shift=shift,
     )
     lesson.current_stage = {
         "mode": "whiteboard",
